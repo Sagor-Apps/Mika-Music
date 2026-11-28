@@ -8,9 +8,15 @@ import android.media.MediaFormat
 import android.net.Uri
 import android.os.Build
 import android.util.LruCache
+import com.example.cache.MikaPersistentCache
+import com.example.cache.MikaPersistentCache.CacheCategory
 import com.example.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.nio.ByteOrder
 import java.util.Locale
@@ -28,40 +34,49 @@ object WaveformExtractor {
     private const val CACHE_DIR = "waveform_cache"
     private val memoryCache = LruCache<String, FloatArray>(64)
 
-    private fun cacheFile(context: Context, song: Song): File {
-        val dir = File(context.cacheDir, CACHE_DIR).apply { if (!exists()) mkdirs() }
-        return File(dir, "wf2_${song.id}_${song.dateModifiedSec}.dat")
-    }
-
     suspend fun getOrExtractWaveform(context: Context, song: Song): FloatArray = withContext(Dispatchers.IO) {
-        val memKey = "v2_${song.id}_${song.dateModifiedSec}"
+        val memKey = "v2_${song.id}_${song.dateModifiedSec}_${song.durationMs}"
         memoryCache.get(memKey)?.let { return@withContext it }
 
-        val file = cacheFile(context, song)
-        if (file.exists() && file.length() > 0L) {
-            val loaded = runCatching {
-                val parts = file.readText().split(",")
-                if (parts.size == BAR_COUNT) {
-                    FloatArray(BAR_COUNT) { idx -> parts[idx].toFloatOrNull()?.coerceIn(0.10f, 1.0f) ?: 0.25f }
-                } else null
-            }.getOrNull()
-            if (loaded != null) {
-                memoryCache.put(memKey, loaded)
-                return@withContext loaded
+        val cachedBytes = MikaPersistentCache.getOrPutBytes(
+            context = context,
+            category = CacheCategory.WAVEFORMS,
+            key = memKey
+        ) {
+            val extracted = extractPeaksFast(context, song) ?: return@getOrPutBytes null
+            encodeBinaryWaveform(extracted)
+        }
+
+        if (cachedBytes != null) {
+            val decoded = decodeBinaryWaveform(cachedBytes)
+            if (decoded != null) {
+                memoryCache.put(memKey, decoded)
+                return@withContext decoded
             }
         }
 
-        val extracted = extractPeaksFast(context, song)
-        if (extracted != null) {
-            runCatching {
-                file.writeText(formatWaveformCsv(extracted))
-            }
-            memoryCache.put(memKey, extracted)
-            return@withContext extracted
-        }
         val fallback = deterministicFallbackWaveform(song)
         memoryCache.put(memKey, fallback)
         fallback
+    }
+
+    internal fun encodeBinaryWaveform(values: FloatArray): ByteArray {
+        val baos = ByteArrayOutputStream(values.size * 4)
+        DataOutputStream(baos).use { dos ->
+            for (v in values) {
+                dos.writeFloat(v.coerceIn(0.10f, 1.0f))
+            }
+        }
+        return baos.toByteArray()
+    }
+
+    internal fun decodeBinaryWaveform(bytes: ByteArray): FloatArray? {
+        if (bytes.size != BAR_COUNT * 4) return null
+        return runCatching {
+            DataInputStream(ByteArrayInputStream(bytes)).use { dis ->
+                FloatArray(BAR_COUNT) { dis.readFloat().coerceIn(0.10f, 1.0f) }
+            }
+        }.getOrNull()
     }
 
     internal fun formatWaveformCsv(values: FloatArray): String =
@@ -276,11 +291,13 @@ object WaveformExtractor {
 
     fun clearCache(context: Context): Long {
         memoryCache.evictAll()
+        var freed = MikaPersistentCache.clearCategory(context, CacheCategory.WAVEFORMS)
         val dir = File(context.cacheDir, CACHE_DIR)
-        var freed = 0L
-        dir.listFiles()?.forEach {
-            freed += it.length()
-            it.delete()
+        if (dir.exists()) {
+            dir.listFiles()?.forEach {
+                freed += it.length()
+                it.delete()
+            }
         }
         return freed
     }

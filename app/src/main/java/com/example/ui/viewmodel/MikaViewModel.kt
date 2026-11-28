@@ -277,11 +277,28 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     val trashedSongs: StateFlow<List<Song>> = repository.trashedSongsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private fun sameStructuralSongList(old: List<Song>, new: List<Song>): Boolean {
+        if (old === new) return true
+        if (old.size != new.size) return false
+        for (i in old.indices) {
+            val a = old[i]
+            val b = new[i]
+            if (a !== b && a != b) {
+                if (a.id != b.id || a.lastPlaybackPositionMs == b.lastPlaybackPositionMs) return false
+                if (a.copy(lastPlaybackPositionMs = b.lastPlaybackPositionMs) != b) return false
+            }
+        }
+        return true
+    }
+
+    private val libraryStructuralSongs = rawSongs
+        .distinctUntilChanged(::sameStructuralSongList)
+
     private val songSortPrefs = settings
         .map { it.sortField to it.sortDirection }
         .distinctUntilChanged()
 
-    val sortedSongs: StateFlow<List<Song>> = combine(rawSongs, songSortPrefs) { songs, (sortField, sortDir) ->
+    val sortedSongs: StateFlow<List<Song>> = combine(libraryStructuralSongs, songSortPrefs) { songs, (sortField, sortDir) ->
         sortSongs(songs, sortField, sortDir)
     }
         .flowOn(Dispatchers.Default)
@@ -322,7 +339,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val libraryStats: StateFlow<LibraryStats> = combine(
-        rawSongs,
+        libraryStructuralSongs,
         playlists,
         trashedSongs,
         hiddenSongs,
@@ -336,6 +353,20 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     val playHistory: StateFlow<List<com.example.data.db.PlayHistoryEntity>> = repository.playHistoryFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val playHistorySongs: StateFlow<List<Song>> = combine(
+        repository.playHistoryFlow,
+        libraryStructuralSongs,
+        recentlyPlayed
+    ) { history, songs, recent ->
+        if (songs.isEmpty()) return@combine recent
+        val songById = songs.associateBy { it.id }
+        history.mapNotNull { songById[it.songId] }
+            .distinctBy { it.id }
+            .ifEmpty { recent }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val recentlyPlayedPlaylists: StateFlow<List<Playlist>> = repository.recentlyPlayedPlaylistsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -346,7 +377,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .map { it.albumSortField to it.albumSortDirection }
         .distinctUntilChanged()
 
-    val albums: StateFlow<List<Album>> = combine(rawSongs, albumSortPrefs) { songs, (sortField, sortDir) ->
+    val albums: StateFlow<List<Album>> = combine(libraryStructuralSongs, albumSortPrefs) { songs, (sortField, sortDir) ->
         val albumIdNameCounts = songs.groupBy { it.albumId }
             .mapValues { (_, list) -> list.map { it.album.trim().ifBlank { "Unknown Album" }.lowercase() }.distinct().size }
         val durationByAlbumKey = HashMap<String, Long>()
@@ -379,7 +410,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .map { it.artistSortField to it.artistSortDirection }
         .distinctUntilChanged()
 
-    val artists: StateFlow<List<Artist>> = combine(rawSongs, artistSortPrefs) { songs, (sortField, sortDir) ->
+    val artists: StateFlow<List<Artist>> = combine(libraryStructuralSongs, artistSortPrefs) { songs, (sortField, sortDir) ->
         val artistIdNameCounts = songs.groupBy { it.artistId }
             .mapValues { (_, list) -> list.map { it.artist.trim().ifBlank { "Unknown Artist" }.lowercase() }.distinct().size }
         val playCountByArtistKey = HashMap<String, Int>()
@@ -409,7 +440,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val genres: StateFlow<List<GenreItem>> = combine(
-        rawSongs,
+        libraryStructuralSongs,
         _genreSortField,
         _genreSortDirection
     ) { songs, sortField, sortDir ->
@@ -456,7 +487,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .map { it.folderListSortField to it.folderListSortDirection }
         .distinctUntilChanged()
 
-    val allFolders: StateFlow<List<FolderItem>> = combine(rawSongs, folderListSortPrefs) { songs, (sortField, sortDir) ->
+    val allFolders: StateFlow<List<FolderItem>> = combine(libraryStructuralSongs, folderListSortPrefs) { songs, (sortField, sortDir) ->
         val rawFolders = songs.groupBy { it.folderPath }
             .map { (path, list) ->
                 FolderItem(
@@ -475,7 +506,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val folderBrowserState: StateFlow<FolderBrowserState> = combine(
-        rawSongs,
+        libraryStructuralSongs,
         _currentFolderPath,
         _folderSortField,
         _folderSortDirection,
@@ -497,7 +528,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     val searchResults: StateFlow<SearchResultsState> = combine(
         _searchQuery.debounce(120).distinctUntilChanged(),
-        rawSongs,
+        libraryStructuralSongs,
         artists,
         albums,
         combine(playlists, allFolders, genres, _rawVideos) { pl, fo, ge, vi ->
@@ -552,9 +583,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         playbackController.connect()
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { com.example.data.backup.BackupManager.ensureMikaStorageFolders(app) }
-        }
         viewModelScope.launch {
             val initial = repository.settingsFlow.first()
             ArtworkManager.groupByAlbumEnabled = initial.groupArtworkByAlbum
@@ -596,9 +624,12 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         observeCurrentTrackArtAndLyrics()
-        refreshLocalBackups()
         viewModelScope.launch(Dispatchers.IO) {
+            delay(350L)
+            runCatching { com.example.data.backup.BackupManager.ensureMikaStorageFolders(app) }
+            com.example.cache.MikaPersistentCache.runStartupMaintenance(app)
             _cacheSizeBytes.value = repository.getTotalCacheSizeBytes()
+            refreshLocalBackups()
         }
         viewModelScope.launch {
             delay(1500L)

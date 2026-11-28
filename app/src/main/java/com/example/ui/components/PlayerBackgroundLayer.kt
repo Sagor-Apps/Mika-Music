@@ -225,6 +225,26 @@ fun PlayerBackgroundLayer(
                 )
             }
             PlayerBackgroundMode.MESH_GRADIENT -> {
+                val meshColors1 = remember(c1, intensity) {
+                    listOf(
+                        c1.copy(alpha = (0.44f * intensity).coerceIn(0.12f, 0.85f)),
+                        c1.copy(alpha = (0.14f * intensity).coerceIn(0.04f, 0.42f)),
+                        Color.Transparent
+                    )
+                }
+                val meshColors2 = remember(c2, intensity) {
+                    listOf(
+                        c2.copy(alpha = (0.40f * intensity).coerceIn(0.10f, 0.82f)),
+                        c2.copy(alpha = (0.12f * intensity).coerceIn(0.03f, 0.36f)),
+                        Color.Transparent
+                    )
+                }
+                val meshColors3 = remember(c1, intensity) {
+                    listOf(
+                        c1.copy(alpha = (0.24f * intensity).coerceIn(0.06f, 0.56f)),
+                        Color.Transparent
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -243,11 +263,7 @@ fun PlayerBackgroundLayer(
 
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(
-                                c1.copy(alpha = (0.44f * intensity).coerceIn(0.12f, 0.85f)),
-                                c1.copy(alpha = (0.14f * intensity).coerceIn(0.04f, 0.42f)),
-                                Color.Transparent
-                            ),
+                            colors = meshColors1,
                             center = Offset(cx1, cy1),
                             radius = size.width * 0.90f
                         ),
@@ -256,11 +272,7 @@ fun PlayerBackgroundLayer(
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(
-                                c2.copy(alpha = (0.40f * intensity).coerceIn(0.10f, 0.82f)),
-                                c2.copy(alpha = (0.12f * intensity).coerceIn(0.03f, 0.36f)),
-                                Color.Transparent
-                            ),
+                            colors = meshColors2,
                             center = Offset(cx2, cy2),
                             radius = size.width * 0.92f
                         ),
@@ -269,10 +281,7 @@ fun PlayerBackgroundLayer(
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(
-                                c1.copy(alpha = (0.24f * intensity).coerceIn(0.06f, 0.56f)),
-                                Color.Transparent
-                            ),
+                            colors = meshColors3,
                             center = Offset(cx3, cy3),
                             radius = size.width * 0.78f
                         ),
@@ -351,6 +360,23 @@ fun PlayerBackgroundLayer(
                 }
             }
             PlayerBackgroundMode.BOKEH -> {
+                val bokehColorsEven = remember(c1, intensity) {
+                    listOf(
+                        c1.copy(alpha = (0.22f * intensity).coerceIn(0.06f, 0.56f)),
+                        c1.copy(alpha = (0.09f * intensity).coerceIn(0.02f, 0.28f)),
+                        Color.Transparent
+                    )
+                }
+                val bokehColorsOdd = remember(c2, intensity) {
+                    listOf(
+                        c2.copy(alpha = (0.22f * intensity).coerceIn(0.06f, 0.56f)),
+                        c2.copy(alpha = (0.09f * intensity).coerceIn(0.02f, 0.28f)),
+                        Color.Transparent
+                    )
+                }
+                val bokehStrokeColor = remember(intensity) {
+                    Color.White.copy(alpha = (0.11f * intensity).coerceIn(0.04f, 0.26f))
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -371,15 +397,10 @@ fun PlayerBackgroundLayer(
                             0.04f * sin((animPhase * 2f * PI + idx * 0.8f).toFloat())
                         } else 0f
                         val center = Offset(((bx + swayX).mod(1f)) * size.width, driftY * size.height)
-                        val color = if (idx % 2 == 0) c1 else c2
                         val rPx = rDp.dp.toPx()
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(
-                                    color.copy(alpha = (0.22f * intensity).coerceIn(0.06f, 0.56f)),
-                                    color.copy(alpha = (0.09f * intensity).coerceIn(0.02f, 0.28f)),
-                                    Color.Transparent
-                                ),
+                                colors = if (idx % 2 == 0) bokehColorsEven else bokehColorsOdd,
                                 center = center,
                                 radius = rPx
                             ),
@@ -388,7 +409,7 @@ fun PlayerBackgroundLayer(
                         )
                         if (idx % 3 == 0) {
                             drawCircle(
-                                color = Color.White.copy(alpha = (0.11f * intensity).coerceIn(0.04f, 0.26f)),
+                                color = bokehStrokeColor,
                                 radius = rPx * 0.86f,
                                 center = center,
                                 style = Stroke(width = 1.2.dp.toPx())

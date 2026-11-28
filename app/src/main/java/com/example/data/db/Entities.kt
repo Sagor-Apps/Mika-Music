@@ -20,7 +20,11 @@ import com.example.model.Song
         Index(value = ["isFavorite"]),
         Index(value = ["lastPlayedAt"]),
         Index(value = ["playCount"]),
-        Index(value = ["dateAddedSec"])
+        Index(value = ["dateAddedSec"]),
+        Index(value = ["isTrashed", "isHidden", "dateAddedSec"]),
+        Index(value = ["isTrashed", "isHidden", "lastPlayedAt"]),
+        Index(value = ["isTrashed", "isHidden", "playCount", "lastPlayedAt"]),
+        Index(value = ["isTrashed", "isHidden", "isFavorite"])
     ]
 )
 data class SongEntity(

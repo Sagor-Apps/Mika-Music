@@ -167,7 +167,18 @@ data class Playlist(
     val songs: List<Song> = emptyList()
 ) {
     val songCount: Int get() = songs.size
-    val totalDurationMs: Long get() = songs.sumOf { it.durationMs }
+    private var cachedTotalDurationMs: Long = -1L
+    val totalDurationMs: Long
+        get() {
+            val cached = cachedTotalDurationMs
+            if (cached >= 0L) return cached
+            var sum = 0L
+            for (i in songs.indices) {
+                sum += songs[i].durationMs
+            }
+            cachedTotalDurationMs = sum
+            return sum
+        }
 }
 
 @Immutable

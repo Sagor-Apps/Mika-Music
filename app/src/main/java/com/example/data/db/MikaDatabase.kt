@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedQueueEntity::class,
         TrackTagOverrideEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class MikaDatabase : RoomDatabase() {
@@ -93,6 +93,15 @@ abstract class MikaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_isTrashed_isHidden_dateAddedSec` ON `songs` (`isTrashed`, `isHidden`, `dateAddedSec`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_isTrashed_isHidden_lastPlayedAt` ON `songs` (`isTrashed`, `isHidden`, `lastPlayedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_isTrashed_isHidden_playCount_lastPlayedAt` ON `songs` (`isTrashed`, `isHidden`, `playCount`, `lastPlayedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_isTrashed_isHidden_isFavorite` ON `songs` (`isTrashed`, `isHidden`, `isFavorite`)")
+            }
+        }
+
         fun getInstance(context: Context): MikaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -100,7 +109,16 @@ abstract class MikaDatabase : RoomDatabase() {
                     MikaDatabase::class.java,
                     "mika_music.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8,
+                        MIGRATION_8_9
+                    )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

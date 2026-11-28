@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -98,18 +99,12 @@ fun MiniPlayer(
 ) {
     val song = playbackState.currentSong ?: return
     val mikaColors = LocalMikaColors.current
-    val progressState by progressFlow.collectAsStateWithLifecycle()
-    val totalDurationMs = progressState.durationMs.takeIf { it > 0L } ?: song.durationMs
-    val liveProgressFraction = if (totalDurationMs > 0L) {
-        (progressState.positionMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
-    } else 0f
 
     if (miniPlayerConfig.enableMicroMiniPlayer) {
         MicroMiniPlayer(
             song = song,
             isPlaying = playbackState.isPlaying,
-            progressFraction = liveProgressFraction,
-            totalDurationMs = totalDurationMs,
+            progressFlow = progressFlow,
             microStyle = miniPlayerConfig.microStyle,
             microPosition = miniPlayerConfig.microPosition,
             showProgressIndicator = miniPlayerConfig.showProgressIndicator,
@@ -149,44 +144,70 @@ fun MiniPlayer(
     val latestPrev by rememberUpdatedState(onSkipPrevious)
     val latestSeekTo by rememberUpdatedState(onSeekTo)
     val latestSwipeToSkip by rememberUpdatedState(miniPlayerConfig.swipeToChangeTrack)
-    val latestLiveFraction by rememberUpdatedState(liveProgressFraction)
-    val latestTotalDurationMs by rememberUpdatedState(totalDurationMs)
+    val latestProgressFlow by rememberUpdatedState(progressFlow)
+    val latestFallbackDurationMs by rememberUpdatedState(song.durationMs)
 
     var isScrubbing by remember(song.id) { mutableStateOf(false) }
-    var scrubFraction by remember(song.id) { mutableFloatStateOf(liveProgressFraction) }
-    val displayedProgress = if (isScrubbing) scrubFraction else liveProgressFraction
+    var scrubFraction by remember(song.id) { mutableFloatStateOf(0f) }
+    var scrubTotalDurationMs by remember(song.id) { mutableLongStateOf(song.durationMs) }
 
-    val backgroundBrush = when {
-        forceTrackColors && artworkAccentPair != null -> {
-            Brush.linearGradient(
-                colors = listOf(
-                    lerp(mikaColors.surfaceElevated, artworkAccentPair.first, 0.34f),
-                    lerp(mikaColors.surfaceElevated, artworkAccentPair.second, 0.26f)
+    val backgroundBrush = remember(
+        forceTrackColors,
+        artworkAccentPair,
+        mikaColors.surfaceElevated,
+        mikaColors.applyGradientToMiniPlayer,
+        miniPlayerConfig.style,
+        accent,
+        secondaryAccent
+    ) {
+        when {
+            forceTrackColors && artworkAccentPair != null -> {
+                Brush.linearGradient(
+                    colors = listOf(
+                        lerp(mikaColors.surfaceElevated, artworkAccentPair.first, 0.34f),
+                        lerp(mikaColors.surfaceElevated, artworkAccentPair.second, 0.26f)
+                    )
                 )
-            )
-        }
-        mikaColors.applyGradientToMiniPlayer || miniPlayerConfig.style == MiniPlayerStyle.FLOATING_PILL || miniPlayerConfig.style == MiniPlayerStyle.VINYL_SPIN -> {
-            mikaColors.surfaceBrush(
-                baseColor = mikaColors.surfaceElevated,
-                overrideStart = artworkAccentPair?.first ?: accent.copy(alpha = 0.28f),
-                overrideEnd = artworkAccentPair?.second ?: secondaryAccent.copy(alpha = 0.20f),
-                alphaScale = if (miniPlayerConfig.style == MiniPlayerStyle.MINIMAL) 0.55f else 0.88f
-            )
-        }
-        else -> {
-            Brush.linearGradient(listOf(mikaColors.surfaceElevated, mikaColors.surfaceElevated))
+            }
+            mikaColors.applyGradientToMiniPlayer || miniPlayerConfig.style == MiniPlayerStyle.FLOATING_PILL || miniPlayerConfig.style == MiniPlayerStyle.VINYL_SPIN -> {
+                mikaColors.surfaceBrush(
+                    baseColor = mikaColors.surfaceElevated,
+                    overrideStart = artworkAccentPair?.first ?: accent.copy(alpha = 0.28f),
+                    overrideEnd = artworkAccentPair?.second ?: secondaryAccent.copy(alpha = 0.20f),
+                    alphaScale = if (miniPlayerConfig.style == MiniPlayerStyle.MINIMAL) 0.55f else 0.88f
+                )
+            }
+            else -> {
+                Brush.linearGradient(listOf(mikaColors.surfaceElevated, mikaColors.surfaceElevated))
+            }
         }
     }
 
-    val outerShape = when (miniPlayerConfig.style) {
-        MiniPlayerStyle.FLOATING_PILL -> RoundedCornerShape(32.dp)
-        MiniPlayerStyle.MINIMAL -> RoundedCornerShape(14.dp)
-        else -> RoundedCornerShape(
-            topStart = miniPlayerConfig.cornerRadiusDp.dp,
-            topEnd = miniPlayerConfig.cornerRadiusDp.dp,
-            bottomStart = if (miniPlayerConfig.style == MiniPlayerStyle.CLASSIC) 0.dp else 18.dp,
-            bottomEnd = if (miniPlayerConfig.style == MiniPlayerStyle.CLASSIC) 0.dp else 18.dp
+    val bannerOverlayBrush = remember(mikaColors.surfaceElevated) {
+        Brush.horizontalGradient(
+            listOf(
+                mikaColors.surfaceElevated.copy(alpha = 0.72f),
+                mikaColors.surfaceElevated.copy(alpha = 0.52f),
+                mikaColors.surfaceElevated.copy(alpha = 0.80f)
+            )
         )
+    }
+
+    val floatingProgressBrush = remember(accent, secondaryAccent) {
+        Brush.horizontalGradient(listOf(accent, secondaryAccent))
+    }
+
+    val outerShape = remember(miniPlayerConfig.style, miniPlayerConfig.cornerRadiusDp) {
+        when (miniPlayerConfig.style) {
+            MiniPlayerStyle.FLOATING_PILL -> RoundedCornerShape(32.dp)
+            MiniPlayerStyle.MINIMAL -> RoundedCornerShape(14.dp)
+            else -> RoundedCornerShape(
+                topStart = miniPlayerConfig.cornerRadiusDp.dp,
+                topEnd = miniPlayerConfig.cornerRadiusDp.dp,
+                bottomStart = if (miniPlayerConfig.style == MiniPlayerStyle.CLASSIC) 0.dp else 18.dp,
+                bottomEnd = if (miniPlayerConfig.style == MiniPlayerStyle.CLASSIC) 0.dp else 18.dp
+            )
+        }
     }
 
     val outerHorizontalPadding = when (miniPlayerConfig.style) {
@@ -245,7 +266,11 @@ fun MiniPlayer(
                         var totalY = 0f
                         var axisLocked = 0 // 1 = horizontal, 2 = vertical
                         var scrubMode = false
-                        val startFraction = latestLiveFraction
+                        val currentProgress = latestProgressFlow.value
+                        val totalDurMs = currentProgress.durationMs.takeIf { it > 0L } ?: latestFallbackDurationMs
+                        val startFraction = if (totalDurMs > 0L) {
+                            (currentProgress.positionMs.toFloat() / totalDurMs.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
                         val velocityTracker = VelocityTracker()
                         velocityTracker.addPosition(down.uptimeMillis, down.position)
 
@@ -273,8 +298,9 @@ fun MiniPlayer(
 
                             if (releasedEarly) return@awaitEachGesture
 
-                            if (timedOut && latestTotalDurationMs > 0L) {
+                            if (timedOut && totalDurMs > 0L) {
                                 scrubMode = true
+                                scrubTotalDurationMs = totalDurMs
                                 isScrubbing = true
                                 scrubFraction = startFraction
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -286,9 +312,9 @@ fun MiniPlayer(
                                 if (!change.pressed) {
                                     if (scrubMode) {
                                         change.consume()
-                                        if (abs(totalX) > 3f && latestTotalDurationMs > 0L) {
-                                            val seekMs = (scrubFraction * latestTotalDurationMs).toLong()
-                                                .coerceIn(0L, latestTotalDurationMs)
+                                        if (abs(totalX) > 3f && totalDurMs > 0L) {
+                                            val seekMs = (scrubFraction * totalDurMs).toLong()
+                                                .coerceIn(0L, totalDurMs)
                                             latestSeekTo(seekMs)
                                         }
                                     } else if (axisLocked == 1 && latestSwipeToSkip) {
@@ -358,15 +384,7 @@ fun MiniPlayer(
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        mikaColors.surfaceElevated.copy(alpha = 0.72f),
-                                        mikaColors.surfaceElevated.copy(alpha = 0.52f),
-                                        mikaColors.surfaceElevated.copy(alpha = 0.80f)
-                                    )
-                                )
-                            )
+                            .background(bannerOverlayBrush)
                     )
                 }
 
@@ -376,13 +394,12 @@ fun MiniPlayer(
                         .then(if (applyNavigationBarsPadding) Modifier.navigationBarsPadding() else Modifier)
                 ) {
                     if (miniPlayerConfig.style == MiniPlayerStyle.MINIMAL && (miniPlayerConfig.showProgressIndicator || isScrubbing)) {
-                        LinearProgressIndicator(
-                            progress = { displayedProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.dp),
-                            color = accent,
-                            trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                        MiniPlayerMinimalLinearProgress(
+                            progressFlow = progressFlow,
+                            fallbackDurationMs = song.durationMs,
+                            isScrubbing = isScrubbing,
+                            scrubFraction = scrubFraction,
+                            accent = accent
                         )
                     }
 
@@ -446,10 +463,10 @@ fun MiniPlayer(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (isScrubbing && totalDurationMs > 0L) {
-                                val scrubPosMs = (scrubFraction * totalDurationMs).toLong()
+                            if (isScrubbing && scrubTotalDurationMs > 0L) {
+                                val scrubPosMs = (scrubFraction * scrubTotalDurationMs).toLong()
                                 Text(
-                                    text = "Seek · ${Formatters.formatDuration(scrubPosMs)} / ${Formatters.formatDuration(totalDurationMs)}",
+                                    text = "Seek · ${Formatters.formatDuration(scrubPosMs)} / ${Formatters.formatDuration(scrubTotalDurationMs)}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = accent,
                                     maxLines = 1,
@@ -505,7 +522,10 @@ fun MiniPlayer(
 
                         MiniPlayerPlayButton(
                             isPlaying = playbackState.isPlaying,
-                            progress = displayedProgress,
+                            progressFlow = progressFlow,
+                            fallbackDurationMs = song.durationMs,
+                            isScrubbing = isScrubbing,
+                            scrubFraction = scrubFraction,
                             showRing = (miniPlayerConfig.showProgressIndicator || isScrubbing) &&
                                 miniPlayerConfig.style != MiniPlayerStyle.MINIMAL &&
                                 miniPlayerConfig.style != MiniPlayerStyle.FLOATING_PILL,
@@ -536,23 +556,13 @@ fun MiniPlayer(
                     if ((miniPlayerConfig.style == MiniPlayerStyle.FLOATING_PILL && miniPlayerConfig.showProgressIndicator) ||
                         (isScrubbing && miniPlayerConfig.style != MiniPlayerStyle.MINIMAL)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
-                                .padding(bottom = 5.dp)
-                                .height(3.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(displayedProgress)
-                                    .height(3.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.horizontalGradient(listOf(accent, secondaryAccent)))
-                            )
-                        }
+                        MiniPlayerFloatingBarProgress(
+                            progressFlow = progressFlow,
+                            fallbackDurationMs = song.durationMs,
+                            isScrubbing = isScrubbing,
+                            scrubFraction = scrubFraction,
+                            progressBrush = floatingProgressBrush
+                        )
                     }
                 }
             }
@@ -561,9 +571,95 @@ fun MiniPlayer(
 }
 
 @Composable
+private fun rememberLiveProgressFraction(
+    progressFlow: StateFlow<PlaybackProgressState>,
+    fallbackDurationMs: Long,
+    isScrubbing: Boolean,
+    scrubFraction: Float
+): Float {
+    if (isScrubbing) return scrubFraction
+    val progressState by progressFlow.collectAsStateWithLifecycle()
+    val totalDur = progressState.durationMs.takeIf { it > 0L } ?: fallbackDurationMs
+    return if (totalDur > 0L) {
+        (progressState.positionMs.toFloat() / totalDur.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+}
+
+@Composable
+private fun MiniPlayerMinimalLinearProgress(
+    progressFlow: StateFlow<PlaybackProgressState>,
+    fallbackDurationMs: Long,
+    isScrubbing: Boolean,
+    scrubFraction: Float,
+    accent: Color
+) {
+    val displayedProgress = rememberLiveProgressFraction(progressFlow, fallbackDurationMs, isScrubbing, scrubFraction)
+    LinearProgressIndicator(
+        progress = { displayedProgress },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(3.dp),
+        color = accent,
+        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    )
+}
+
+@Composable
+private fun MiniPlayerFloatingBarProgress(
+    progressFlow: StateFlow<PlaybackProgressState>,
+    fallbackDurationMs: Long,
+    isScrubbing: Boolean,
+    scrubFraction: Float,
+    progressBrush: Brush
+) {
+    val displayedProgress = rememberLiveProgressFraction(progressFlow, fallbackDurationMs, isScrubbing, scrubFraction)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 5.dp)
+            .height(3.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(displayedProgress)
+                .height(3.dp)
+                .clip(CircleShape)
+                .background(progressBrush)
+        )
+    }
+}
+
+@Composable
+private fun MiniPlayerCircularRing(
+    progressFlow: StateFlow<PlaybackProgressState>,
+    fallbackDurationMs: Long,
+    isScrubbing: Boolean,
+    scrubFraction: Float,
+    size: androidx.compose.ui.unit.Dp,
+    color: Color,
+    trackColor: Color,
+    strokeWidth: androidx.compose.ui.unit.Dp
+) {
+    val displayedProgress = rememberLiveProgressFraction(progressFlow, fallbackDurationMs, isScrubbing, scrubFraction)
+    CircularProgressIndicator(
+        progress = { displayedProgress },
+        modifier = Modifier.size(size),
+        color = color,
+        trackColor = trackColor,
+        strokeWidth = strokeWidth
+    )
+}
+
+@Composable
 private fun MiniPlayerPlayButton(
     isPlaying: Boolean,
-    progress: Float,
+    progressFlow: StateFlow<PlaybackProgressState>,
+    fallbackDurationMs: Long,
+    isScrubbing: Boolean,
+    scrubFraction: Float,
     showRing: Boolean,
     accentColor: Color,
     playIcon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -580,9 +676,12 @@ private fun MiniPlayerPlayButton(
                 .testTag("mini_player_play_pause")
         ) {
             if (showRing) {
-                CircularProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.size(50.dp),
+                MiniPlayerCircularRing(
+                    progressFlow = progressFlow,
+                    fallbackDurationMs = fallbackDurationMs,
+                    isScrubbing = isScrubbing,
+                    scrubFraction = scrubFraction,
+                    size = 50.dp,
                     color = accentColor,
                     trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
                     strokeWidth = 2.8.dp
@@ -602,8 +701,7 @@ private fun MiniPlayerPlayButton(
 fun MicroMiniPlayer(
     song: Song,
     isPlaying: Boolean,
-    progressFraction: Float,
-    totalDurationMs: Long = song.durationMs,
+    progressFlow: StateFlow<PlaybackProgressState>,
     microStyle: MicroMiniPlayerStyle,
     microPosition: MicroMiniPlayerPosition = MicroMiniPlayerPosition.RIGHT,
     showProgressIndicator: Boolean,
@@ -641,12 +739,12 @@ fun MicroMiniPlayer(
     val latestPrev by rememberUpdatedState(onSkipPrevious)
     val latestSeekTo by rememberUpdatedState(onSeekTo)
     val latestSwipeToSkip by rememberUpdatedState(swipeToChangeTrack)
-    val latestLiveFraction by rememberUpdatedState(progressFraction)
-    val latestTotalDurationMs by rememberUpdatedState(totalDurationMs)
+    val latestProgressFlow by rememberUpdatedState(progressFlow)
+    val latestFallbackDurationMs by rememberUpdatedState(song.durationMs)
 
     var isScrubbing by remember(song.id) { mutableStateOf(false) }
-    var scrubFraction by remember(song.id) { mutableFloatStateOf(progressFraction) }
-    val displayedProgress = if (isScrubbing) scrubFraction else progressFraction
+    var scrubFraction by remember(song.id) { mutableFloatStateOf(0f) }
+    var scrubTotalDurationMs by remember(song.id) { mutableLongStateOf(song.durationMs) }
 
     val isForeground = rememberIsAppForeground()
     val isVinyl = microStyle == MicroMiniPlayerStyle.VINYL_DISC
@@ -671,7 +769,11 @@ fun MicroMiniPlayer(
             var totalY = 0f
             var axisLocked = 0
             var scrubMode = false
-            val startFraction = latestLiveFraction
+            val currentProgress = latestProgressFlow.value
+            val totalDurMs = currentProgress.durationMs.takeIf { it > 0L } ?: latestFallbackDurationMs
+            val startFraction = if (totalDurMs > 0L) {
+                (currentProgress.positionMs.toFloat() / totalDurMs.toFloat()).coerceIn(0f, 1f)
+            } else 0f
             val velocityTracker = VelocityTracker()
             velocityTracker.addPosition(down.uptimeMillis, down.position)
 
@@ -699,8 +801,9 @@ fun MicroMiniPlayer(
 
                 if (releasedEarly) return@awaitEachGesture
 
-                if (timedOut && latestTotalDurationMs > 0L) {
+                if (timedOut && totalDurMs > 0L) {
                     scrubMode = true
+                    scrubTotalDurationMs = totalDurMs
                     isScrubbing = true
                     scrubFraction = startFraction
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -712,9 +815,9 @@ fun MicroMiniPlayer(
                     if (!change.pressed) {
                         if (scrubMode) {
                             change.consume()
-                            if (abs(totalX) > 3f && latestTotalDurationMs > 0L) {
-                                val seekMs = (scrubFraction * latestTotalDurationMs).toLong()
-                                    .coerceIn(0L, latestTotalDurationMs)
+                            if (abs(totalX) > 3f && totalDurMs > 0L) {
+                                val seekMs = (scrubFraction * totalDurMs).toLong()
+                                    .coerceIn(0L, totalDurMs)
                                 latestSeekTo(seekMs)
                             }
                         } else if (axisLocked == 1 && latestSwipeToSkip) {
@@ -760,20 +863,29 @@ fun MicroMiniPlayer(
         }
     }
 
-    val containerBg = when {
-        forceTrackColors && artworkAccentPair != null -> Brush.horizontalGradient(
-            listOf(
-                lerp(mikaColors.surfaceElevated, artworkAccentPair.first, 0.34f),
-                lerp(mikaColors.surfaceElevated, artworkAccentPair.second, 0.28f)
+    val containerBg = remember(
+        forceTrackColors,
+        artworkAccentPair,
+        mikaColors.surfaceElevated,
+        microStyle,
+        accent,
+        secondaryAccent
+    ) {
+        when {
+            forceTrackColors && artworkAccentPair != null -> Brush.horizontalGradient(
+                listOf(
+                    lerp(mikaColors.surfaceElevated, artworkAccentPair.first, 0.34f),
+                    lerp(mikaColors.surfaceElevated, artworkAccentPair.second, 0.28f)
+                )
             )
-        )
-        microStyle == MicroMiniPlayerStyle.AURORA_PILL -> Brush.horizontalGradient(
-            listOf(
-                lerp(mikaColors.surfaceElevated, accent, 0.28f),
-                lerp(mikaColors.surfaceElevated, secondaryAccent, 0.24f)
+            microStyle == MicroMiniPlayerStyle.AURORA_PILL -> Brush.horizontalGradient(
+                listOf(
+                    lerp(mikaColors.surfaceElevated, accent, 0.28f),
+                    lerp(mikaColors.surfaceElevated, secondaryAccent, 0.24f)
+                )
             )
-        )
-        else -> Brush.linearGradient(listOf(mikaColors.surfaceElevated, mikaColors.surfaceElevated))
+            else -> Brush.linearGradient(listOf(mikaColors.surfaceElevated, mikaColors.surfaceElevated))
+        }
     }
 
     val dockAlignment = when (microPosition) {
@@ -799,8 +911,8 @@ fun MicroMiniPlayer(
             horizontalAlignment = columnHorizontalAlignment,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            AnimatedVisibility(visible = isScrubbing && totalDurationMs > 0L) {
-                val scrubMs = (scrubFraction * totalDurationMs).toLong()
+            AnimatedVisibility(visible = isScrubbing && scrubTotalDurationMs > 0L) {
+                val scrubMs = (scrubFraction * scrubTotalDurationMs).toLong()
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -809,7 +921,7 @@ fun MicroMiniPlayer(
                     modifier = Modifier.testTag("micro_mini_player_scrub_badge")
                 ) {
                     Text(
-                        text = "${Formatters.formatDuration(scrubMs)} / ${Formatters.formatDuration(totalDurationMs)}",
+                        text = "${Formatters.formatDuration(scrubMs)} / ${Formatters.formatDuration(scrubTotalDurationMs)}",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = accent,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -858,9 +970,12 @@ fun MicroMiniPlayer(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             if (showProgressIndicator || isScrubbing) {
-                                CircularProgressIndicator(
-                                    progress = { displayedProgress },
-                                    modifier = Modifier.size(42.dp),
+                                MiniPlayerCircularRing(
+                                    progressFlow = progressFlow,
+                                    fallbackDurationMs = song.durationMs,
+                                    isScrubbing = isScrubbing,
+                                    scrubFraction = scrubFraction,
+                                    size = 42.dp,
                                     color = MaterialTheme.colorScheme.onPrimary,
                                     trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.24f),
                                     strokeWidth = 2.4.dp
@@ -876,14 +991,19 @@ fun MicroMiniPlayer(
                     }
                 }
             } else {
-                val dockShape = when (microStyle) {
-                    MicroMiniPlayerStyle.MINIMAL_TAG -> RoundedCornerShape(16.dp)
-                    else -> RoundedCornerShape(50)
+                val dockShape = remember(microStyle) {
+                    when (microStyle) {
+                        MicroMiniPlayerStyle.MINIMAL_TAG -> RoundedCornerShape(16.dp)
+                        else -> RoundedCornerShape(50)
+                    }
+                }
+                val auroraBrush = remember(accent, secondaryAccent) {
+                    Brush.horizontalGradient(listOf(accent, secondaryAccent))
                 }
                 val borderStroke = when (microStyle) {
                     MicroMiniPlayerStyle.AURORA_PILL -> BorderStroke(
                         width = 1.6.dp,
-                        brush = Brush.horizontalGradient(listOf(accent, secondaryAccent))
+                        brush = auroraBrush
                     )
                     else -> BorderStroke(1.dp, accent.copy(alpha = if (isScrubbing) 0.75f else 0.36f))
                 }
@@ -973,9 +1093,12 @@ fun MicroMiniPlayer(
                                         .testTag("mini_player_play_pause")
                                 ) {
                                     if ((showProgressIndicator || isScrubbing) && microStyle != MicroMiniPlayerStyle.MINIMAL_TAG) {
-                                        CircularProgressIndicator(
-                                            progress = { displayedProgress },
-                                            modifier = Modifier.size(40.dp),
+                                        MiniPlayerCircularRing(
+                                            progressFlow = progressFlow,
+                                            fallbackDurationMs = song.durationMs,
+                                            isScrubbing = isScrubbing,
+                                            scrubFraction = scrubFraction,
+                                            size = 40.dp,
                                             color = accent,
                                             trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f),
                                             strokeWidth = 2.4.dp
@@ -992,13 +1115,12 @@ fun MicroMiniPlayer(
                         }
 
                         if (microStyle == MicroMiniPlayerStyle.MINIMAL_TAG && (showProgressIndicator || isScrubbing)) {
-                            LinearProgressIndicator(
-                                progress = { displayedProgress },
-                                modifier = Modifier
-                                    .width(92.dp)
-                                    .height(2.5.dp),
-                                color = accent,
-                                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                            MicroMiniPlayerTagLinearProgress(
+                                progressFlow = progressFlow,
+                                fallbackDurationMs = song.durationMs,
+                                isScrubbing = isScrubbing,
+                                scrubFraction = scrubFraction,
+                                accent = accent
                             )
                         }
                     }
@@ -1006,4 +1128,23 @@ fun MicroMiniPlayer(
             }
         }
     }
+}
+
+@Composable
+private fun MicroMiniPlayerTagLinearProgress(
+    progressFlow: StateFlow<PlaybackProgressState>,
+    fallbackDurationMs: Long,
+    isScrubbing: Boolean,
+    scrubFraction: Float,
+    accent: Color
+) {
+    val displayedProgress = rememberLiveProgressFraction(progressFlow, fallbackDurationMs, isScrubbing, scrubFraction)
+    LinearProgressIndicator(
+        progress = { displayedProgress },
+        modifier = Modifier
+            .width(92.dp)
+            .height(2.5.dp),
+        color = accent,
+        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    )
 }

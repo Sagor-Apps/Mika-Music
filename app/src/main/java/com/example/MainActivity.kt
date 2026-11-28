@@ -330,12 +330,7 @@ fun MikaAppRoot(
     val pendingSystemTrashRequest by viewModel.pendingSystemTrashRequest.collectAsStateWithLifecycle()
     val pendingSystemWriteRequest by viewModel.pendingSystemWriteRequest.collectAsStateWithLifecycle()
 
-    val playHistorySongs = remember(playHistory, rawSongs, recentlyPlayed) {
-        val songById = rawSongs.associateBy { it.id }
-        playHistory.mapNotNull { songById[it.songId] }
-            .distinctBy { it.id }
-            .ifEmpty { recentlyPlayed }
-    }
+    val playHistorySongs by viewModel.playHistorySongs.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(statusMessage) {

@@ -613,7 +613,11 @@ fun FoldersScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            items(browserState.breadcrumbs.size) { index ->
+                            items(
+                                count = browserState.breadcrumbs.size,
+                                key = { index -> "${index}_${browserState.breadcrumbs[index].second ?: "root"}" },
+                                contentType = { "folder_breadcrumb" }
+                            ) { index ->
                                 val (label, path) = browserState.breadcrumbs[index]
                                 val isLast = index == browserState.breadcrumbs.lastIndex
                                 Row(verticalAlignment = Alignment.CenterVertically) {

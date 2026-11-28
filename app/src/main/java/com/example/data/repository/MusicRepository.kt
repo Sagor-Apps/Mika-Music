@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import com.example.cache.MikaPersistentCache
 import com.example.data.db.MikaDao
 import com.example.data.db.PlayHistoryEntity
 import com.example.data.db.PlaylistEntity
@@ -33,6 +34,7 @@ import com.example.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -116,10 +118,35 @@ class MusicRepository(
         list.map { applyOverride(it, overrides[it.id]) }
     }
 
+    private val structuralSongsForPlaylistsFlow: Flow<List<SongEntity>> =
+        dao.observeAllSongs().distinctUntilChanged { old, new ->
+            if (old.size != new.size) return@distinctUntilChanged false
+            for (i in old.indices) {
+                val a = old[i]
+                val b = new[i]
+                if (a.id != b.id ||
+                    a.title != b.title ||
+                    a.artist != b.artist ||
+                    a.album != b.album ||
+                    a.durationMs != b.durationMs ||
+                    a.dateModifiedSec != b.dateModifiedSec ||
+                    a.isFavorite != b.isFavorite ||
+                    a.hasLyrics != b.hasLyrics ||
+                    a.mood != b.mood ||
+                    a.rating != b.rating ||
+                    a.playCount != b.playCount ||
+                    a.lastPlayedAt != b.lastPlayedAt
+                ) {
+                    return@distinctUntilChanged false
+                }
+            }
+            true
+        }
+
     val playlistsFlow: Flow<List<Playlist>> = combine(
         dao.observePlaylists(),
         dao.observeAllPlaylistSongRefs(),
-        dao.observeAllSongs(),
+        structuralSongsForPlaylistsFlow,
         overridesByIdFlow
     ) { playlists, refs, songs, overrides ->
         val songMap = songs.associateBy({ it.id }, { applyOverride(it, overrides[it.id]) })
@@ -795,28 +822,19 @@ class MusicRepository(
         var freed = ArtworkManager.clearCache(context)
         freed += WaveformExtractor.clearCache(context)
         freed += VideoScanner.clearCache(context)
-        val coilDir = File(context.cacheDir, "coil_image_cache")
-        if (coilDir.exists()) {
-            coilDir.walkTopDown().filter { it.isFile }.forEach { file ->
-                freed += file.length()
-                file.delete()
+        freed += MikaPersistentCache.clearAll(context)
+        listOf("coil_image_cache", "track_artwork_cache", "waveform_cache", "video_thumbs").forEach { name ->
+            val legacyDir = File(context.cacheDir, name)
+            if (legacyDir.exists()) {
+                freed += legacyDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                legacyDir.deleteRecursively()
             }
         }
         return freed
     }
 
     fun getTotalCacheSizeBytes(): Long {
-        var total = ArtworkManager.getCacheSizeBytes(context)
-        total += VideoScanner.getCacheSizeBytes(context)
-        val waveformDir = File(context.cacheDir, "waveform_cache")
-        if (waveformDir.exists()) {
-            total += waveformDir.listFiles()?.sumOf { it.length() } ?: 0L
-        }
-        val coilDir = File(context.cacheDir, "coil_image_cache")
-        if (coilDir.exists()) {
-            total += coilDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-        }
-        return total
+        return MikaPersistentCache.calculateTotalSizeBytes(context)
     }
 
     suspend fun clearPlaybackHistory() {
@@ -831,7 +849,9 @@ class MusicRepository(
     suspend fun clearAllAppData() {
         dao.clearAllUserData()
         settingsDataStore.resetAllSettings()
-        ArtworkManager.clearCache(context)
+        clearAllAppCaches()
+        File(context.filesDir, "custom_artwork").deleteRecursively()
+        File(context.filesDir, "lyrics").deleteRecursively()
         File(context.filesDir, "custom_lyrics").deleteRecursively()
     }
 

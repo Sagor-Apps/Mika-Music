@@ -2,12 +2,19 @@ package com.example.media
 
 import android.content.Context
 import android.net.Uri
+import android.util.LruCache
+import com.example.cache.MikaPersistentCache
+import com.example.cache.MikaPersistentCache.CacheCategory
 import com.example.model.LyricLine
 import com.example.model.LyricsData
 import com.example.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.EOFException
 import java.io.File
 import java.io.FileInputStream
@@ -29,6 +36,9 @@ object LyricsParser {
     )
 
     private const val CUSTOM_LYRICS_DIR = "lyrics"
+
+    private data class CachedLyricsResult(val data: LyricsData?)
+    private val lyricsMemoryCache = LruCache<String, CachedLyricsResult>(48)
 
     fun resolveCustomLyricsFile(context: Context, songId: Long): File {
         val dir = File(context.filesDir, CUSTOM_LYRICS_DIR)
@@ -123,42 +133,131 @@ object LyricsParser {
     }
 
     suspend fun loadLyrics(context: Context, song: Song): LyricsData? = withContext(Dispatchers.IO) {
-        // 0. Check user-edited or imported custom lyrics cached per song
+        // 0. Check user-edited or imported custom lyrics stored persistently in filesDir/lyrics
         val customFile = File(File(context.filesDir, CUSTOM_LYRICS_DIR), "${song.id}.lrc")
         if (customFile.exists() && customFile.canRead()) {
+            val customKey = "custom_${song.id}_${customFile.lastModified()}"
+            lyricsMemoryCache.get(customKey)?.let { return@withContext it.data }
             val customContent = runCatching { customFile.readText(StandardCharsets.UTF_8) }.getOrNull()
             if (!customContent.isNullOrBlank()) {
-                return@withContext parseRawText(customContent, "Saved Lyrics")
+                val parsed = parseRawText(customContent, "Saved Lyrics")
+                lyricsMemoryCache.put(customKey, CachedLyricsResult(parsed))
+                return@withContext parsed
             }
         }
 
-        // 1. Check local .lrc / .txt sidecar file (same folder or Lyrics subfolder)
-        val lrcFile = resolveLrcFile(song.filePath)
-        if (lrcFile != null) {
-            val content = runCatching { lrcFile.readText(StandardCharsets.UTF_8) }.getOrNull()
-            if (!content.isNullOrBlank()) {
-                return@withContext parseRawText(content, "Local LRC")
+        val cacheKey = "lyr_${song.id}_${song.dateModifiedSec}_${song.tagRevision}"
+        lyricsMemoryCache.get(cacheKey)?.let { return@withContext it.data }
+
+        return@withContext MikaPersistentCache.withKeyLock(CacheCategory.LYRICS, cacheKey) {
+            lyricsMemoryCache.get(cacheKey)?.let { return@withKeyLock it.data }
+
+            val diskCached = MikaPersistentCache.getBytes(context, CacheCategory.LYRICS, cacheKey)
+            if (diskCached != null) {
+                val decoded = decodeLyricsEnvelope(diskCached)
+                if (decoded != null) {
+                    lyricsMemoryCache.put(cacheKey, decoded)
+                    return@withKeyLock decoded.data
+                }
+            }
+
+            // 1. Check local .lrc / .txt sidecar file (same folder or Lyrics subfolder)
+            val lrcFile = resolveLrcFile(song.filePath)
+            if (lrcFile != null) {
+                val content = runCatching { lrcFile.readText(StandardCharsets.UTF_8) }.getOrNull()
+                if (!content.isNullOrBlank()) {
+                    val parsed = parseRawText(content, "Local LRC")
+                    val encoded = encodeLyricsEnvelope(parsed)
+                    MikaPersistentCache.putBytes(context, CacheCategory.LYRICS, cacheKey, encoded)
+                    lyricsMemoryCache.put(cacheKey, CachedLyricsResult(parsed))
+                    return@withKeyLock parsed
+                }
+            }
+
+            // 2. Check SAF document sibling sidecar if track lives inside an SAF tree
+            val safLrc = readSafSiblingLrc(context, song)
+            if (!safLrc.isNullOrBlank()) {
+                val parsed = parseRawText(safLrc, "Local LRC")
+                val encoded = encodeLyricsEnvelope(parsed)
+                MikaPersistentCache.putBytes(context, CacheCategory.LYRICS, cacheKey, encoded)
+                lyricsMemoryCache.put(cacheKey, CachedLyricsResult(parsed))
+                return@withKeyLock parsed
+            }
+
+            // 3. Check embedded tags via File (fast) or ContentResolver URI fallback (Scoped Storage)
+            val embedded = extractEmbeddedLyrics(context, song)
+            if (!embedded.isNullOrBlank()) {
+                val parsed = parseRawText(embedded, "Embedded Tags")
+                val encoded = encodeLyricsEnvelope(parsed)
+                MikaPersistentCache.putBytes(context, CacheCategory.LYRICS, cacheKey, encoded)
+                lyricsMemoryCache.put(cacheKey, CachedLyricsResult(parsed))
+                return@withKeyLock parsed
+            }
+
+            // Cache negative miss for unchanged track revision so repeat plays don't re-parse containers
+            MikaPersistentCache.putBytes(context, CacheCategory.LYRICS, cacheKey, encodeLyricsEnvelope(null))
+            lyricsMemoryCache.put(cacheKey, CachedLyricsResult(null))
+            null
+        }
+    }
+
+    private fun encodeLyricsEnvelope(data: LyricsData?): ByteArray {
+        val baos = ByteArrayOutputStream()
+        DataOutputStream(baos).use { dos ->
+            if (data == null) {
+                dos.writeBoolean(false)
+            } else {
+                dos.writeBoolean(true)
+                dos.writeBoolean(data.isSynced)
+                dos.writeUTF(data.sourceLabel)
+                dos.writeInt(data.lines.size)
+                for (line in data.lines) {
+                    dos.writeLong(line.timestampMs)
+                    val utf = line.text.toByteArray(StandardCharsets.UTF_8)
+                    dos.writeInt(utf.size)
+                    dos.write(utf)
+                }
             }
         }
+        return baos.toByteArray()
+    }
 
-        // 2. Check SAF document sibling sidecar if track lives inside anSAF tree
-        val safLrc = readSafSiblingLrc(context, song)
-        if (!safLrc.isNullOrBlank()) {
-            return@withContext parseRawText(safLrc, "Local LRC")
+    private fun decodeLyricsEnvelope(bytes: ByteArray): CachedLyricsResult? {
+        return runCatching {
+            DataInputStream(ByteArrayInputStream(bytes)).use { dis ->
+                val hasData = dis.readBoolean()
+                if (!hasData) return@runCatching CachedLyricsResult(null)
+                val synced = dis.readBoolean()
+                val source = dis.readUTF()
+                val count = dis.readInt().coerceIn(0, 20_000)
+                val lines = ArrayList<LyricLine>(count)
+                repeat(count) {
+                    val ts = dis.readLong()
+                    val len = dis.readInt()
+                    if (len < 0 || len > 65_536) return@runCatching null
+                    val buf = ByteArray(len)
+                    dis.readFully(buf)
+                    lines.add(LyricLine(ts, String(buf, StandardCharsets.UTF_8)))
+                }
+                CachedLyricsResult(LyricsData(isSynced = synced, lines = lines, sourceLabel = source))
+            }
+        }.getOrNull()
+    }
+
+    private fun evictMemoryLyricsForSong(songId: Long) {
+        val prefixes = listOf("custom_${songId}_", "lyr_${songId}_")
+        val keys = lyricsMemoryCache.snapshot().keys
+        for (k in keys) {
+            if (prefixes.any { k.startsWith(it) }) {
+                lyricsMemoryCache.remove(k)
+            }
         }
-
-        // 3. Check embedded tags via File (fast) or ContentResolver URI fallback (Scoped Storage)
-        val embedded = extractEmbeddedLyrics(context, song)
-        if (!embedded.isNullOrBlank()) {
-            return@withContext parseRawText(embedded, "Embedded Tags")
-        }
-
-        null
     }
 
     suspend fun saveCustomLyrics(context: Context, songId: Long, rawText: String): LyricsData? = withContext(Dispatchers.IO) {
         val clean = rawText.trim()
         val target = resolveCustomLyricsFile(context, songId)
+        evictMemoryLyricsForSong(songId)
         if (clean.isEmpty()) {
             if (target.exists()) target.delete()
             return@withContext null
@@ -168,6 +267,7 @@ object LyricsParser {
     }
 
     suspend fun deleteCustomLyrics(context: Context, songId: Long): Boolean = withContext(Dispatchers.IO) {
+        evictMemoryLyricsForSong(songId)
         val target = File(File(context.filesDir, CUSTOM_LYRICS_DIR), "${songId}.lrc")
         if (target.exists()) target.delete() else false
     }

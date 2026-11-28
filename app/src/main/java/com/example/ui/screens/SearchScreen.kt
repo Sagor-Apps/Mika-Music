@@ -500,7 +500,7 @@ fun SearchScreen(
             ) {
                 if (results.songs.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.SONGS)) {
                     item { GroupTitle("Songs (${results.songs.size})") }
-                    items(results.songs, key = { "s_${it.id}" }) { song ->
+                    items(results.songs, key = { "s_${it.id}" }, contentType = { "song_row" }) { song ->
                         SongRow(
                             song = song,
                             isCurrentTrack = song.id == currentSongId,
@@ -530,7 +530,7 @@ fun SearchScreen(
 
                 if (results.artists.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.ARTISTS)) {
                     item { GroupTitle("Artists (${results.artists.size})") }
-                    items(results.artists, key = { "ar_${it.id}_${it.name}" }) { artist ->
+                    items(results.artists, key = { "ar_${it.id}_${it.name}" }, contentType = { "artist_row" }) { artist ->
                         Surface(
                             onClick = {
                                 onCommitQuery(query)
@@ -560,7 +560,7 @@ fun SearchScreen(
 
                 if (results.albums.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.ALBUMS)) {
                     item { GroupTitle("Albums (${results.albums.size})") }
-                    items(results.albums, key = { "al_${it.id}_${it.name}" }) { album ->
+                    items(results.albums, key = { "al_${it.id}_${it.name}" }, contentType = { "album_row" }) { album ->
                         Surface(
                             onClick = {
                                 onCommitQuery(query)
@@ -590,7 +590,7 @@ fun SearchScreen(
 
                 if (results.genres.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.GENRES)) {
                     item { GroupTitle("Genres (${results.genres.size})") }
-                    items(results.genres, key = { "gn_${it.name}" }) { genre ->
+                    items(results.genres, key = { "gn_${it.name}" }, contentType = { "genre_row" }) { genre ->
                         Surface(
                             onClick = {
                                 onCommitQuery(query)
@@ -620,7 +620,7 @@ fun SearchScreen(
 
                 if (results.playlists.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.PLAYLISTS)) {
                     item { GroupTitle("Playlists (${results.playlists.size})") }
-                    items(results.playlists, key = { "pl_${it.id}" }) { pl ->
+                    items(results.playlists, key = { "pl_${it.id}" }, contentType = { "playlist_row" }) { pl ->
                         Surface(
                             onClick = {
                                 onCommitQuery(query)
@@ -646,7 +646,7 @@ fun SearchScreen(
 
                 if (results.folders.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.FOLDERS)) {
                     item { GroupTitle("Folders (${results.folders.size})") }
-                    items(results.folders, key = { "fd_${it.path}" }) { folder ->
+                    items(results.folders, key = { "fd_${it.path}" }, contentType = { "folder_row" }) { folder ->
                         Surface(
                             onClick = {
                                 onCommitQuery(query)
@@ -672,7 +672,7 @@ fun SearchScreen(
 
                 if (results.videos.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.VIDEOS)) {
                     item { GroupTitle("Videos (${results.videos.size})") }
-                    items(results.videos, key = { "vd_${it.id}_${it.contentUri}" }) { video ->
+                    items(results.videos, key = { "vd_${it.id}_${it.contentUri}" }, contentType = { "video_row" }) { video ->
                         Surface(
                             onClick = {
                                 onCommitQuery(query)

@@ -58,12 +58,17 @@ import com.example.model.VideoItem
 import com.example.model.VideoSortField
 import com.example.playback.AudioSpectrumAnalyzer
 import com.example.ui.theme.mikaTypography
+import com.example.cache.MikaPersistentCache
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -75,6 +80,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -741,7 +747,8 @@ class ExampleRobolectricTest {
                 MikaDatabase.MIGRATION_4_5,
                 MikaDatabase.MIGRATION_5_6,
                 MikaDatabase.MIGRATION_6_7,
-                MikaDatabase.MIGRATION_7_8
+                MikaDatabase.MIGRATION_7_8,
+                MikaDatabase.MIGRATION_8_9
             )
             .allowMainThreadQueries()
             .build()
@@ -1251,7 +1258,7 @@ class ExampleRobolectricTest {
         v7Helper.close()
 
         val roomDb = androidx.room.Room.databaseBuilder(context, MikaDatabase::class.java, dbName)
-            .addMigrations(MikaDatabase.MIGRATION_7_8)
+            .addMigrations(MikaDatabase.MIGRATION_7_8, MikaDatabase.MIGRATION_8_9)
             .allowMainThreadQueries()
             .build()
         try {
@@ -2248,6 +2255,193 @@ class ExampleRobolectricTest {
         ((value ushr 16) and 0xFF).toByte(),
         ((value ushr 24) and 0xFF).toByte()
     )
+
+    @Test
+    fun `persistent cache stores inside filesDir handles versioning ttl lru eviction singleflight and preserves user data`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MikaPersistentCache.resetStatsForTests()
+        MikaPersistentCache.clearAll(context)
+        var fakeNow = 1_000_000L
+        MikaPersistentCache.clockMs = { fakeNow }
+
+        val customArtDir = File(context.filesDir, "custom_artwork").apply { mkdirs() }
+        val userArtFile = File(customArtDir, "song_99.jpg").apply { writeText("user-custom-art") }
+        val userLyricsDir = File(context.filesDir, "lyrics").apply { mkdirs() }
+        val userLyricsFile = File(userLyricsDir, "song_99.lrc").apply { writeText("[00:01.00]Mika") }
+
+        try {
+            // 1. Stored strictly under filesDir/mika_cache (not cacheDir)
+            val root = MikaPersistentCache.rootDir(context)
+            assertTrue(root.absolutePath.startsWith(context.filesDir.absolutePath))
+            assertFalse(root.absolutePath.startsWith(context.cacheDir.absolutePath))
+
+            // 2. Write & read back bytes + schema marker preservation across categories
+            val payload = byteArrayOf(1, 2, 3, 4, 5, 6)
+            assertTrue(MikaPersistentCache.putBytesSync(context, MikaPersistentCache.CacheCategory.METADATA, "k_meta", payload))
+            assertTrue(MikaPersistentCache.putBytesSync(context, MikaPersistentCache.CacheCategory.LYRICS, "k_lyr", byteArrayOf(9, 8, 7)))
+            assertArrayEquals(payload, MikaPersistentCache.getBytesSync(context, MikaPersistentCache.CacheCategory.METADATA, "k_meta"))
+
+            // Simulated schema mismatch in LYRICS only invalidates LYRICS, preserving METADATA
+            val lyricsDir = File(root, MikaPersistentCache.CacheCategory.LYRICS.folderName)
+            File(lyricsDir, ".schema_ver").writeText("999")
+            MikaPersistentCache.resetStatsForTests()
+            assertNull(MikaPersistentCache.getBytesSync(context, MikaPersistentCache.CacheCategory.LYRICS, "k_lyr"))
+            assertArrayEquals(payload, MikaPersistentCache.getBytesSync(context, MikaPersistentCache.CacheCategory.METADATA, "k_meta"))
+
+            // 3. TTL expiration via clock advancement
+            MikaPersistentCache.setCategoryTtlMs(MikaPersistentCache.CacheCategory.METADATA, 5_000L)
+            assertTrue(MikaPersistentCache.putBytesSync(context, MikaPersistentCache.CacheCategory.METADATA, "k_ttl", byteArrayOf(42, 43)))
+            assertArrayEquals(byteArrayOf(42, 43), MikaPersistentCache.getBytesSync(context, MikaPersistentCache.CacheCategory.METADATA, "k_ttl"))
+            fakeNow += 6_000L
+            assertNull(MikaPersistentCache.getBytesSync(context, MikaPersistentCache.CacheCategory.METADATA, "k_ttl"))
+
+            // 4. LRU max-size enforcement evicts oldest accessed item and keeps newest
+            MikaPersistentCache.setCategoryTtlMs(MikaPersistentCache.CacheCategory.WAVEFORMS, 0L)
+            MikaPersistentCache.setCategoryMaxSizeBytes(MikaPersistentCache.CacheCategory.WAVEFORMS, 100L)
+            val oldBlock = ByteArray(45) { 1 }
+            val newBlock = ByteArray(45) { 2 }
+            MikaPersistentCache.putBytesSync(context, MikaPersistentCache.CacheCategory.WAVEFORMS, "old_key", oldBlock)
+            fakeNow += 1_000L
+            MikaPersistentCache.putBytesSync(context, MikaPersistentCache.CacheCategory.WAVEFORMS, "new_key", newBlock)
+            MikaPersistentCache.enforceCategoryMaintenance(context, MikaPersistentCache.CacheCategory.WAVEFORMS)
+            assertNull(MikaPersistentCache.getBytesSync(context, MikaPersistentCache.CacheCategory.WAVEFORMS, "old_key"))
+            assertArrayEquals(newBlock, MikaPersistentCache.getBytesSync(context, MikaPersistentCache.CacheCategory.WAVEFORMS, "new_key"))
+
+            // 5. Per-key single-flight deduplication runs producer only once across concurrent callers
+            val producerCalls = AtomicInteger(0)
+            val results = runBlocking {
+                (1..6).map {
+                    async {
+                        MikaPersistentCache.getOrPutBytes(context, MikaPersistentCache.CacheCategory.WAVEFORMS, "singleflight_key") {
+                            producerCalls.incrementAndGet()
+                            byteArrayOf(7, 7, 7)
+                        }
+                    }
+                }.awaitAll()
+            }
+            assertEquals(1, producerCalls.get())
+            results.forEach { assertArrayEquals(byteArrayOf(7, 7, 7), it) }
+
+            // 6. clearAll removes caches while leaving user-owned folders untouched
+            assertTrue(MikaPersistentCache.calculateTotalSizeBytes(context) > 0L)
+            MikaPersistentCache.clearAll(context)
+            assertEquals(0L, MikaPersistentCache.calculateTotalSizeBytes(context))
+            assertTrue(userArtFile.exists())
+            assertEquals("user-custom-art", userArtFile.readText())
+            assertTrue(userLyricsFile.exists())
+            assertEquals("[00:01.00]Mika", userLyricsFile.readText())
+        } finally {
+            MikaPersistentCache.clockMs = { System.currentTimeMillis() }
+            MikaPersistentCache.setCategoryTtlMs(MikaPersistentCache.CacheCategory.METADATA, -1L)
+            MikaPersistentCache.setCategoryMaxSizeBytes(MikaPersistentCache.CacheCategory.WAVEFORMS, -1L)
+            MikaPersistentCache.clearAll(context)
+            userArtFile.delete()
+            userLyricsFile.delete()
+        }
+    }
+
+    @Test
+    fun `database migration 8 to 9 creates composite song query indices without losing rows`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "mika_migration_8_9_test.db"
+        context.deleteDatabase(dbName)
+        var openedHelper: SupportSQLiteOpenHelper? = null
+        try {
+            val callback = object : SupportSQLiteOpenHelper.Callback(8) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS songs (
+                            id INTEGER NOT NULL PRIMARY KEY,
+                            title TEXT NOT NULL,
+                            artist TEXT NOT NULL,
+                            album TEXT NOT NULL,
+                            albumId INTEGER NOT NULL,
+                            artistId INTEGER NOT NULL,
+                            durationMs INTEGER NOT NULL,
+                            contentUri TEXT NOT NULL,
+                            filePath TEXT NOT NULL,
+                            folderPath TEXT NOT NULL,
+                            folderName TEXT NOT NULL,
+                            mimeType TEXT NOT NULL,
+                            sizeBytes INTEGER NOT NULL,
+                            dateAddedSec INTEGER NOT NULL,
+                            dateModifiedSec INTEGER NOT NULL,
+                            trackNumber INTEGER NOT NULL DEFAULT 0,
+                            year INTEGER NOT NULL DEFAULT 0,
+                            genre TEXT NOT NULL DEFAULT '',
+                            bitrateKbps INTEGER NOT NULL DEFAULT 0,
+                            sampleRateHz INTEGER NOT NULL DEFAULT 0,
+                            hasLyrics INTEGER NOT NULL DEFAULT 0,
+                            playCount INTEGER NOT NULL DEFAULT 0,
+                            lastPlayedAt INTEGER NOT NULL DEFAULT 0,
+                            isFavorite INTEGER NOT NULL DEFAULT 0,
+                            isHidden INTEGER NOT NULL DEFAULT 0,
+                            mood TEXT NOT NULL DEFAULT '',
+                            rating INTEGER NOT NULL DEFAULT 0,
+                            isTrashed INTEGER NOT NULL DEFAULT 0,
+                            trashedAt INTEGER NOT NULL DEFAULT 0,
+                            tagRevision INTEGER NOT NULL DEFAULT 0,
+                            lastPlaybackPositionMs INTEGER NOT NULL DEFAULT 0
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL(
+                        "INSERT INTO songs (id, title, artist, album, albumId, artistId, durationMs, contentUri, filePath, folderPath, folderName, mimeType, sizeBytes, dateAddedSec, dateModifiedSec, isFavorite) VALUES (42, 'Index Track', 'Artist', 'Album', 1, 2, 180000, 'content://media/42', '/music/42.mp3', '/music', 'music', 'audio/mpeg', 2048, 1000, 1000, 1)"
+                    )
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+            }
+            val helper = FrameworkSQLiteOpenHelperFactory().create(
+                SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(dbName)
+                    .callback(callback)
+                    .build()
+            )
+            openedHelper = helper
+            val db = helper.writableDatabase
+            MikaDatabase.MIGRATION_8_9.migrate(db)
+
+            val indexNames = mutableSetOf<String>()
+            db.query("PRAGMA index_list('songs')").use { cursor ->
+                val nameCol = cursor.getColumnIndexOrThrow("name")
+                while (cursor.moveToNext()) {
+                    indexNames.add(cursor.getString(nameCol))
+                }
+            }
+            assertTrue(indexNames.contains("index_songs_isTrashed_isHidden_dateAddedSec"))
+            assertTrue(indexNames.contains("index_songs_isTrashed_isHidden_lastPlayedAt"))
+            assertTrue(indexNames.contains("index_songs_isTrashed_isHidden_playCount_lastPlayedAt"))
+            assertTrue(indexNames.contains("index_songs_isTrashed_isHidden_isFavorite"))
+
+            db.query("SELECT title, isFavorite FROM songs WHERE id = 42").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Index Track", c.getString(0))
+                assertEquals(1, c.getInt(1))
+            }
+        } finally {
+            openedHelper?.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun `playlist totalDurationMs memoizes song durations accurately`() {
+        val songs = listOf(
+            sampleHomeSong(1L, "A", 1L, "Art", 1L, "Alb", 0, 0L, 1L, "", 0).copy(durationMs = 120_000L),
+            sampleHomeSong(2L, "B", 1L, "Art", 1L, "Alb", 0, 0L, 2L, "", 0).copy(durationMs = 240_500L)
+        )
+        val playlist = com.example.model.Playlist(
+            id = 10L,
+            name = "Mix",
+            songs = songs,
+            createdAt = 1_000L,
+            lastPlayedAt = 2_000L
+        )
+        assertEquals(360_500L, playlist.totalDurationMs)
+        assertEquals(360_500L, playlist.totalDurationMs)
+    }
 
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {
         val size = 8 + payload.size

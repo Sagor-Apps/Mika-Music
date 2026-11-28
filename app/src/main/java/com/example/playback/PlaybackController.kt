@@ -82,7 +82,12 @@ class PlaybackController(
     private var activeTrackedSong: Song? = null
     private var activeTrackedPosMs: Long = 0L
     private var lastAutoResumedMediaId: String? = null
-    private val trackPositionCache = HashMap<Long, Long>()
+    private val trackPositionCache = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    private val lastDbPersistedPosCache = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    @Volatile
+    private var lastSnapshotSavedSongId: Long = -1L
+    @Volatile
+    private var lastSnapshotSavedPosMs: Long = -1L
     @Volatile
     private var cachedSettings: AppSettings = AppSettings()
 
@@ -127,7 +132,8 @@ class PlaybackController(
         song: Song,
         posMs: Long,
         forceResetToZero: Boolean = false,
-        durationOverrideMs: Long = 0L
+        durationOverrideMs: Long = 0L,
+        persistToDbNow: Boolean = true
     ) {
         val effectiveDuration = maxOf(song.durationMs, durationOverrideMs)
         val currentSettings = cachedSettings
@@ -152,19 +158,16 @@ class PlaybackController(
             return
         }
         trackPositionCache[song.id] = toSave
+        if (!persistToDbNow && !forceResetToZero) {
+            return
+        }
+        val prevDb = lastDbPersistedPosCache[song.id]
+        if (prevDb != null && kotlin.math.abs(prevDb - toSave) < 750L && !(toSave == 0L && prevDb != 0L)) {
+            return
+        }
+        lastDbPersistedPosCache[song.id] = toSave
         scope.launch(Dispatchers.IO + NonCancellable) {
-            val latestSettings = repository.settingsFlow.first().also { cachedSettings = it }
-            val latestSave = if (forceResetToZero) {
-                0L
-            } else {
-                computeTrackPositionToPersist(
-                    posMs = posMs,
-                    durationMs = effectiveDuration,
-                    minDurationMin = latestSettings.restorePositionMinDurationMin
-                ) ?: return@launch
-            }
-            trackPositionCache[song.id] = latestSave
-            repository.saveSongPlaybackPosition(song.id, latestSave)
+            repository.saveSongPlaybackPosition(song.id, toSave)
         }
     }
 
@@ -545,14 +548,18 @@ class PlaybackController(
                 if (p != null && p.mediaItemCount > 0) {
                     syncProgressOnce(p)
                     tickCount++
-                    if (tickCount % 8 == 0) {
+                    // Update lightweight DataStore snapshot + in-memory cache every 3s without touching Room;
+                    // flush Room checkpoint every 16s during continuous playback (and immediately on pause/stop/switch).
+                    if (tickCount % 12 == 0) {
                         val pos = currentEffectivePositionMs(p)
                         val song = _playbackState.value.currentSong
+                        val flushRoomDb = (tickCount % 64 == 0)
                         if (song != null) {
                             saveTrackPositionAsync(
                                 song = song,
                                 posMs = pos,
-                                durationOverrideMs = p.duration.coerceAtLeast(0L)
+                                durationOverrideMs = p.duration.coerceAtLeast(0L),
+                                persistToDbNow = flushRoomDb
                             )
                         }
                         persistCurrentSnapshot(pos)
@@ -1494,6 +1501,11 @@ class PlaybackController(
         val p = mediaController ?: return
         val song = _playbackState.value.currentSong ?: queueSongs.getOrNull(p.currentMediaItemIndex) ?: return
         val pos = (positionOverrideMs ?: currentEffectivePositionMs(p, song)).coerceAtLeast(0L)
+        if (lastSnapshotSavedSongId == song.id && kotlin.math.abs(lastSnapshotSavedPosMs - pos) < 500L) {
+            return
+        }
+        lastSnapshotSavedSongId = song.id
+        lastSnapshotSavedPosMs = pos
         val shuffle = p.shuffleModeEnabled
         val repeat = p.repeatMode.toDomainRepeat()
         scope.launch(Dispatchers.IO + NonCancellable) {
@@ -1529,21 +1541,27 @@ class PlaybackController(
         val queueSong = queueSongs.firstOrNull { it.id == songId } ?: activeTrackedSong?.takeIf { it.id == songId }
         val effectiveDur = maxOf(durationMs.coerceAtLeast(0L), queueSong?.durationMs ?: 0L)
         val repeat = repeatModeInt.toDomainRepeat()
+        val latestSettings = cachedSettings
+        val trackPos = if (markCompleted) {
+            0L
+        } else {
+            computeTrackPositionToPersist(
+                posMs = effectivePos,
+                durationMs = effectiveDur,
+                minDurationMin = latestSettings.restorePositionMinDurationMin
+            )
+        }
+        lastSnapshotSavedSongId = songId
+        lastSnapshotSavedPosMs = effectivePos
         scope.launch(Dispatchers.IO + NonCancellable) {
             repository.savePlaybackSnapshot(songId, effectivePos, shuffleEnabled, repeat)
-            val latestSettings = repository.settingsFlow.first().also { cachedSettings = it }
-            val trackPos = if (markCompleted) {
-                0L
-            } else {
-                computeTrackPositionToPersist(
-                    posMs = effectivePos,
-                    durationMs = effectiveDur,
-                    minDurationMin = latestSettings.restorePositionMinDurationMin
-                )
-            }
             if (trackPos != null) {
                 trackPositionCache[songId] = trackPos
-                repository.saveSongPlaybackPosition(songId, trackPos)
+                val prevDb = lastDbPersistedPosCache[songId]
+                if (prevDb == null || kotlin.math.abs(prevDb - trackPos) >= 750L || (trackPos == 0L && prevDb != 0L)) {
+                    lastDbPersistedPosCache[songId] = trackPos
+                    repository.saveSongPlaybackPosition(songId, trackPos)
+                }
             }
         }
     }

@@ -16,6 +16,8 @@ import android.util.LruCache
 import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.example.cache.MikaPersistentCache
+import com.example.cache.MikaPersistentCache.CacheCategory
 import com.example.model.VideoItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -26,7 +28,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
@@ -41,6 +43,7 @@ object VideoScanner {
     private const val KEY_FILE_URIS = "picked_video_uris"
     private const val KEY_TREE_URIS = "picked_video_tree_uris"
     private const val KEY_META_CACHE_JSON = "video_meta_index_v1"
+    private const val CACHE_META_KEY = "video_meta_index_v2"
     private const val THUMB_DIR = "video_thumbs"
     private const val MAX_SAF_DEPTH = 7
     private const val MAX_DIR_DEPTH = 5
@@ -66,15 +69,16 @@ object VideoScanner {
         val lastModifiedSec: Long
     )
 
-    private fun thumbDir(context: Context): File {
-        val dir = File(context.cacheDir, THUMB_DIR)
-        if (!dir.exists()) dir.mkdirs()
-        return dir
+    private fun thumbDir(context: Context): File =
+        MikaPersistentCache.categoryDir(context, CacheCategory.VIDEO_THUMBS)
+
+    private fun thumbFileName(uriStr: String): String {
+        val hash = abs(uriStr.hashCode()).toString(16)
+        return "vthumb_$hash.jpg"
     }
 
     private fun expectedThumbFile(context: Context, uriStr: String): File {
-        val hash = abs(uriStr.hashCode()).toString(16)
-        return File(thumbDir(context), "vthumb_$hash.jpg")
+        return MikaPersistentCache.getDirectFile(context, CacheCategory.VIDEO_THUMBS, thumbFileName(uriStr))
     }
 
     fun suggestedVideosInitialTreeUri(): Uri? {
@@ -135,21 +139,25 @@ object VideoScanner {
             .remove(KEY_TREE_URIS)
             .remove(KEY_META_CACHE_JSON)
             .apply()
+        MikaPersistentCache.invalidateKey(context, CacheCategory.METADATA, CACHE_META_KEY)
         thumbMemoryCache.evictAll()
     }
 
     fun clearCache(context: Context): Long {
         thumbMemoryCache.evictAll()
-        var freed = 0L
-        thumbDir(context).listFiles()?.forEach {
-            freed += it.length()
-            it.delete()
+        var freed = MikaPersistentCache.clearCategory(context, CacheCategory.VIDEO_THUMBS)
+        val legacyDir = File(context.cacheDir, THUMB_DIR)
+        if (legacyDir.exists()) {
+            legacyDir.listFiles()?.forEach {
+                freed += it.length()
+                it.delete()
+            }
         }
         return freed
     }
 
     fun getCacheSizeBytes(context: Context): Long {
-        return thumbDir(context).listFiles()?.sumOf { it.length() } ?: 0L
+        return MikaPersistentCache.calculateCategorySizeBytes(context, CacheCategory.VIDEO_THUMBS)
     }
 
     /**
@@ -170,7 +178,7 @@ object VideoScanner {
         extensionBlacklist: Set<String> = emptySet()
     ): List<VideoItem> = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val metaCache = loadMetaCache(prefs)
+        val metaCache = loadMetaCache(context, prefs)
         val metaCacheDirty = AtomicBoolean(false)
         val collected = ConcurrentHashMap<String, VideoItem>()
         val dedupBySig = ConcurrentHashMap<String, VideoItem>()
@@ -309,7 +317,7 @@ object VideoScanner {
         }
 
         if (metaCacheDirty.get()) {
-            saveMetaCache(prefs, metaCache)
+            saveMetaCache(context, metaCache)
         }
         collected.values.toList()
     }
@@ -698,7 +706,15 @@ object VideoScanner {
             }
         }
 
-        candidateRoots.forEach { walkFileDir(it, depth = 0) }
+        // Pre-filter non-existent/unreadable roots and deduplicate canonical paths before walking
+        val uniqueReadableRoots = LinkedHashMap<String, File>()
+        for (root in candidateRoots) {
+            if (root.exists() && root.isDirectory && root.canRead()) {
+                val canonical = runCatching { root.canonicalPath }.getOrDefault(root.absolutePath)
+                uniqueReadableRoots.putIfAbsent(canonical, root)
+            }
+        }
+        uniqueReadableRoots.values.forEach { walkFileDir(it, depth = 0) }
         return found
     }
 
@@ -998,78 +1014,86 @@ object VideoScanner {
         return withContext(Dispatchers.IO) {
             thumbMemoryCache.get(video.contentUri)?.let { return@withContext it }
 
-            val diskFile = video.thumbnailPath?.let(::File)
-                ?.takeIf { it.exists() && it.length() > 0L }
-                ?: expectedThumbFile(context, video.contentUri).takeIf { it.exists() && it.length() > 0L }
+            MikaPersistentCache.withKeyLock(CacheCategory.VIDEO_THUMBS, video.contentUri) {
+                thumbMemoryCache.get(video.contentUri)?.let { return@withKeyLock it }
 
-            if (diskFile != null) {
-                val decoded = runCatching {
-                    BitmapFactory.decodeFile(diskFile.absolutePath)?.asImageBitmap()
-                }.getOrNull()
-                if (decoded != null) {
-                    thumbMemoryCache.put(video.contentUri, decoded)
-                    return@withContext decoded
-                }
-            }
+                val tName = thumbFileName(video.contentUri)
+                val diskFile = video.thumbnailPath?.let(::File)
+                    ?.takeIf { it.exists() && it.length() > 0L }
+                    ?: MikaPersistentCache.getValidDirectFile(context, CacheCategory.VIDEO_THUMBS, tName)
 
-            thumbSemaphore.withPermit {
-                thumbMemoryCache.get(video.contentUri)?.let { return@withPermit it }
-                val uri = runCatching { Uri.parse(video.contentUri) }.getOrNull() ?: return@withPermit null
-
-                var bitmap: Bitmap? = null
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.scheme == "content") {
-                    bitmap = runCatching {
-                        context.contentResolver.loadThumbnail(uri, Size(480, 270), null)
+                if (diskFile != null) {
+                    val decoded = runCatching {
+                        BitmapFactory.decodeFile(diskFile.absolutePath)?.asImageBitmap()
                     }.getOrNull()
-                }
-
-                if (bitmap == null) {
-                    val retriever = MediaMetadataRetriever()
-                    bitmap = try {
-                        if (uri.scheme == "file" && uri.path != null) {
-                            retriever.setDataSource(uri.path)
-                        } else {
-                            retriever.setDataSource(context, uri)
-                        }
-                        retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                            ?: retriever.frameAtTime
-                    } catch (_: Throwable) {
-                        null
-                    } finally {
-                        runCatching { retriever.release() }
+                    if (decoded != null) {
+                        thumbMemoryCache.put(video.contentUri, decoded)
+                        return@withKeyLock decoded
                     }
                 }
 
-                val rawBmp = bitmap ?: return@withPermit null
-                val targetW = 480
-                val scale = targetW.toFloat() / rawBmp.width.coerceAtLeast(1)
-                val scaled = if (scale < 1f) {
-                    Bitmap.createScaledBitmap(
-                        rawBmp,
-                        targetW,
-                        (rawBmp.height * scale).toInt().coerceAtLeast(160),
-                        true
-                    )
-                } else rawBmp
+                thumbSemaphore.withPermit {
+                    thumbMemoryCache.get(video.contentUri)?.let { return@withPermit it }
+                    val uri = runCatching { Uri.parse(video.contentUri) }.getOrNull() ?: return@withPermit null
 
-                val outFile = expectedThumbFile(context, video.contentUri)
-                runCatching {
-                    FileOutputStream(outFile).use { fos ->
+                    var bitmap: Bitmap? = null
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.scheme == "content") {
+                        bitmap = runCatching {
+                            context.contentResolver.loadThumbnail(uri, Size(480, 270), null)
+                        }.getOrNull()
+                    }
+
+                    if (bitmap == null) {
+                        val retriever = MediaMetadataRetriever()
+                        bitmap = try {
+                            if (uri.scheme == "file" && uri.path != null) {
+                                retriever.setDataSource(uri.path)
+                            } else {
+                                retriever.setDataSource(context, uri)
+                            }
+                            retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                                ?: retriever.frameAtTime
+                        } catch (_: Throwable) {
+                            null
+                        } finally {
+                            runCatching { retriever.release() }
+                        }
+                    }
+
+                    val rawBmp = bitmap ?: return@withPermit null
+                    val targetW = 480
+                    val scale = targetW.toFloat() / rawBmp.width.coerceAtLeast(1)
+                    val scaled = if (scale < 1f) {
+                        Bitmap.createScaledBitmap(
+                            rawBmp,
+                            targetW,
+                            (rawBmp.height * scale).toInt().coerceAtLeast(160),
+                            true
+                        )
+                    } else rawBmp
+
+                    MikaPersistentCache.writeDirectFileAtomic(context, CacheCategory.VIDEO_THUMBS, tName) { fos ->
                         scaled.compress(Bitmap.CompressFormat.JPEG, 82, fos)
                     }
-                }
 
-                val imageBitmap = scaled.asImageBitmap()
-                thumbMemoryCache.put(video.contentUri, imageBitmap)
-                if (scaled !== rawBmp) rawBmp.recycle()
-                imageBitmap
+                    val imageBitmap = scaled.asImageBitmap()
+                    thumbMemoryCache.put(video.contentUri, imageBitmap)
+                    if (scaled !== rawBmp) rawBmp.recycle()
+                    imageBitmap
+                }
             }
         }
     }
 
-    private fun loadMetaCache(prefs: android.content.SharedPreferences): ConcurrentHashMap<String, CachedVideoMeta> {
+    private fun loadMetaCache(
+        context: Context,
+        prefs: android.content.SharedPreferences
+    ): ConcurrentHashMap<String, CachedVideoMeta> {
         val map = ConcurrentHashMap<String, CachedVideoMeta>()
-        val raw = prefs.getString(KEY_META_CACHE_JSON, null) ?: return map
+        val cacheBytes = MikaPersistentCache.getBytesSync(context, CacheCategory.METADATA, CACHE_META_KEY)
+        val raw = cacheBytes?.let { String(it, StandardCharsets.UTF_8) }
+            ?: prefs.getString(KEY_META_CACHE_JSON, null)
+            ?: return map
         runCatching {
             val root = JSONObject(raw)
             val keys = root.keys()
@@ -1088,12 +1112,17 @@ object VideoScanner {
                     lastModifiedSec = obj.optLong("lm", 0L)
                 )
             }
+            // Migrate legacy SharedPreferences blob into filesDir persistent cache once
+            if (cacheBytes == null && map.isNotEmpty()) {
+                saveMetaCache(context, map)
+                prefs.edit().remove(KEY_META_CACHE_JSON).apply()
+            }
         }
         return map
     }
 
     private fun saveMetaCache(
-        prefs: android.content.SharedPreferences,
+        context: Context,
         cache: Map<String, CachedVideoMeta>
     ) {
         runCatching {
@@ -1112,7 +1141,12 @@ object VideoScanner {
                 }
                 root.put(uriStr, obj)
             }
-            prefs.edit().putString(KEY_META_CACHE_JSON, root.toString()).apply()
+            MikaPersistentCache.putBytesSync(
+                context,
+                CacheCategory.METADATA,
+                CACHE_META_KEY,
+                root.toString().toByteArray(StandardCharsets.UTF_8)
+            )
         }
     }
 }

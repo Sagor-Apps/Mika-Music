@@ -6,27 +6,27 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -115,9 +115,9 @@ fun EqualizerWaveOverlay(
     barColor: Color = Color.White
 ) {
     val isForeground = rememberIsAppForeground()
-    val heights = if (isAnimating && isForeground) {
+    val animatedStates: List<State<Float>>? = if (isAnimating && isForeground) {
         val transition = rememberInfiniteTransition(label = "eq_wave")
-        val bar1 by transition.animateFloat(
+        val bar1 = transition.animateFloat(
             initialValue = 0.3f,
             targetValue = 1.0f,
             animationSpec = infiniteRepeatable(
@@ -126,7 +126,7 @@ fun EqualizerWaveOverlay(
             ),
             label = "bar1"
         )
-        val bar2 by transition.animateFloat(
+        val bar2 = transition.animateFloat(
             initialValue = 0.9f,
             targetValue = 0.25f,
             animationSpec = infiniteRepeatable(
@@ -135,7 +135,7 @@ fun EqualizerWaveOverlay(
             ),
             label = "bar2"
         )
-        val bar3 by transition.animateFloat(
+        val bar3 = transition.animateFloat(
             initialValue = 0.4f,
             targetValue = 0.95f,
             animationSpec = infiniteRepeatable(
@@ -144,7 +144,7 @@ fun EqualizerWaveOverlay(
             ),
             label = "bar3"
         )
-        val bar4 by transition.animateFloat(
+        val bar4 = transition.animateFloat(
             initialValue = 0.7f,
             targetValue = 0.35f,
             animationSpec = infiniteRepeatable(
@@ -153,23 +153,34 @@ fun EqualizerWaveOverlay(
             ),
             label = "bar4"
         )
-        listOf(bar1, bar2, bar3, bar4)
+        remember(bar1, bar2, bar3, bar4) { listOf(bar1, bar2, bar3, bar4) }
     } else {
-        remember { listOf(0.45f, 0.7f, 0.5f, 0.65f) }
+        null
     }
 
-    Row(
-        modifier = modifier.height(20.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        heights.forEach { fraction ->
-            Box(
-                modifier = Modifier
-                    .width(3.5.dp)
-                    .fillMaxHeight(fraction)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(barColor)
+    Canvas(modifier = modifier.size(width = 23.dp, height = 20.dp)) {
+        val barWidthPx = 3.5.dp.toPx()
+        val gapPx = 3.dp.toPx()
+        val radiusPx = 2.dp.toPx()
+        val corner = CornerRadius(radiusPx, radiusPx)
+        val f0 = animatedStates?.get(0)?.value ?: 0.45f
+        val f1 = animatedStates?.get(1)?.value ?: 0.70f
+        val f2 = animatedStates?.get(2)?.value ?: 0.50f
+        val f3 = animatedStates?.get(3)?.value ?: 0.65f
+        for (i in 0 until 4) {
+            val frac = when (i) {
+                0 -> f0
+                1 -> f1
+                2 -> f2
+                else -> f3
+            }.coerceIn(0.15f, 1f)
+            val barH = size.height * frac
+            val left = i * (barWidthPx + gapPx)
+            drawRoundRect(
+                color = barColor,
+                topLeft = Offset(left, size.height - barH),
+                size = ComposeSize(barWidthPx, barH),
+                cornerRadius = corner
             )
         }
     }
