@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
+import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,12 +29,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -62,11 +66,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +84,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -100,24 +108,36 @@ import com.example.model.AppSettings
 import com.example.model.ArtworkGestureAction
 import com.example.model.BackgroundEffect
 import com.example.model.BottomNavDest
+import com.example.model.BottomNavMode
+import com.example.model.BottomNavStyle
+import androidx.compose.animation.AnimatedContent
 import com.example.model.CrossfadeStyle
 import com.example.model.GradientStyle
+import com.example.model.HomeSectionId
+import com.example.model.LibraryTabStyle
 import com.example.model.MainTab
+import com.example.model.MikaFontOption
 import com.example.model.PlaybackIconStyle
+import com.example.model.PlayingTrackHighlightStyle
 import com.example.model.SeekBarStyle
 import com.example.model.Song
+import com.example.model.SongTileStyle
+import com.example.model.StatsSectionId
 import com.example.model.TabLongPressAction
 import com.example.model.TabTapAction
 import com.example.model.ThemeMode
 import com.example.model.TrackSwipeAction
 import com.example.ui.components.MikaGlassSurface
+import com.example.ui.components.MikaScreenHeader
 import com.example.ui.components.MikaSeekBar
+import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.components.MikaVerticalFastScroller
 import com.example.ui.icons.MikaIcons
-import com.example.ui.theme.BrandDisplayFontFamily
 import com.example.ui.theme.LocalMikaColors
 import com.example.ui.theme.mikaScaledIcon
+import com.example.ui.theme.resolveMikaFontFamily
 import com.example.util.Formatters
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.abs
 
@@ -125,8 +145,8 @@ private enum class SettingsCategory(
     val title: String,
     val subtitle: String
 ) {
-    APPEARANCE("Appearance", "Theme, colors, text size & gradients"),
-    CUSTOMIZATION("Customization", "App icons, seek bars, controls & swipe gestures"),
+    THEME("Theme", "Theme mode, colors & gradients"),
+    CUSTOMIZATION("Customization", "App icons, text size, effects, seek bars & gestures"),
     NAVIGATION("Navigation & Tabs", "Bottom bar, visible tabs & tap actions"),
     PLAYBACK("Playback & Audio", "Gapless, crossfade, mixing & skip step"),
     LIBRARY("Library & Filters", "Rescan, folders, blacklist & duplicates"),
@@ -139,7 +159,8 @@ private data class SettingsSearchEntry(
     val keywords: String,
     val icon: ImageVector,
     val category: SettingsCategory? = null,
-    val actionKey: String = ""
+    val actionKey: String = "",
+    val sectionKey: String = ""
 )
 
 private data class FontScalePreset(
@@ -182,6 +203,8 @@ fun SettingsScreen(
     onSetApplyColorOnApp: (Boolean) -> Unit = {},
     onSetApplyColorOnPlayer: (Boolean) -> Unit = {},
     onSetFontScale: (Float) -> Unit,
+    onSetGeneralFont: (MikaFontOption) -> Unit = {},
+    onSetHeadingFont: (MikaFontOption) -> Unit = {},
     onSetCornerRadiusDp: (Int) -> Unit = {},
     onSetGradientStyle: (GradientStyle) -> Unit,
     onSetGradientTargets: (Boolean, Boolean, Boolean) -> Unit,
@@ -208,6 +231,9 @@ fun SettingsScreen(
     onSetRememberLastPosition: (Boolean) -> Unit,
     onSetAllowSimultaneousPlayback: (Boolean) -> Unit,
     onSetShowBottomNavBar: (Boolean) -> Unit = {},
+    onSetBottomNavMode: (BottomNavMode) -> Unit = {},
+    onSetHideTopLibraryTabs: (Boolean) -> Unit = {},
+    onSetBottomNavStyle: (BottomNavStyle) -> Unit = {},
     onClearArtworkCache: () -> Unit,
     onClearAllAppCaches: () -> Unit = {},
     onClearPlaybackHistory: () -> Unit,
@@ -246,15 +272,56 @@ fun SettingsScreen(
     onPickCustomAppIcon: () -> Unit = {},
     onSetSeekBarStyle: (SeekBarStyle) -> Unit = {},
     onSetPlaybackIconStyle: (PlaybackIconStyle) -> Unit = {},
+    onSetShowActualArtworkInLists: (Boolean) -> Unit = {},
     onSetShowActualArtworkRatio: (Boolean) -> Unit = {},
     onSetShowLikeButtonInList: (Boolean) -> Unit = {},
+    onSetTrackSwipeEnabled: (Boolean) -> Unit = {},
     onSetTrackSwipeActions: (TrackSwipeAction?, TrackSwipeAction?) -> Unit = { _, _ -> },
     onSetSwipeToOpenDrawer: (Boolean) -> Unit = {},
+    onSetLibraryTabStyle: (LibraryTabStyle) -> Unit = {},
+    onSetPlayingTrackHighlightStyle: (PlayingTrackHighlightStyle) -> Unit = {},
+    onSetSongTileStyle: (SongTileStyle) -> Unit = {},
+    onToggleStatsSectionHidden: (StatsSectionId) -> Unit = {},
+    onMoveStatsSection: (StatsSectionId, Int) -> Unit = { _, _ -> },
+    onResetStatsSectionLayout: () -> Unit = {},
+    onSetShowHomeGreeting: (Boolean) -> Unit = {},
+    onToggleHomeSectionHidden: (HomeSectionId) -> Unit = {},
+    onMoveHomeSection: (HomeSectionId, Int) -> Unit = { _, _ -> },
+    onResetHomeSectionLayout: () -> Unit = {},
+    onSetFoldersHierarchy: (Boolean, Boolean) -> Unit = { _, _ -> },
     onResetAllSettings: () -> Unit = {},
-    onClearAllAppData: () -> Unit = {}
+    onClearAllAppData: () -> Unit = {},
+    isDrawerOpen: Boolean = false,
+    initialCategoryName: String? = null,
+    initialHighlightKey: String? = null,
+    onOpenCategory: ((String, String?) -> Unit)? = null
 ) {
-    var selectedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
+    val routeCategory = remember(initialCategoryName) {
+        initialCategoryName?.let { name -> SettingsCategory.entries.firstOrNull { it.name == name } }
+    }
+    var localSelectedCategory by rememberSaveable(
+        initialCategoryName,
+        stateSaver = Saver(
+            save = { it?.name },
+            restore = { saved ->
+                saved?.let { name -> SettingsCategory.entries.firstOrNull { it.name == name } }
+            }
+        )
+    ) { mutableStateOf(routeCategory) }
+    val selectedCategory = if (onOpenCategory != null) routeCategory else localSelectedCategory
+    var isSearchPageOpen by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var pendingHighlightKey by remember(initialHighlightKey) { mutableStateOf(initialHighlightKey) }
+    var activeHighlightKey by remember { mutableStateOf<String?>(null) }
+
+    val openCategory: (SettingsCategory, String?) -> Unit = { cat, highlightKey ->
+        if (onOpenCategory != null) {
+            onOpenCategory(cat.name, highlightKey)
+        } else {
+            pendingHighlightKey = highlightKey
+            localSelectedCategory = cat
+        }
+    }
     var showExcludedFoldersSheet by remember { mutableStateOf(false) }
     var showCustomColorPicker by remember(settings.accentColorId) {
         mutableStateOf(settings.accentColorId == "custom")
@@ -275,9 +342,18 @@ fun SettingsScreen(
         )
     }
 
-    BackHandler(enabled = selectedCategory != null || searchQuery.isNotEmpty()) {
-        if (selectedCategory != null) {
-            selectedCategory = null
+    BackHandler(
+        enabled = !isDrawerOpen && (
+            isSearchPageOpen || searchQuery.isNotEmpty() || (onOpenCategory == null && localSelectedCategory != null)
+            )
+    ) {
+        if (onOpenCategory == null && localSelectedCategory != null) {
+            localSelectedCategory = null
+            activeHighlightKey = null
+            pendingHighlightKey = null
+        } else if (isSearchPageOpen) {
+            isSearchPageOpen = false
+            searchQuery = ""
         } else {
             searchQuery = ""
         }
@@ -360,144 +436,156 @@ fun SettingsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    val activeCat = selectedCategory
-                    if (activeCat != null) {
-                        Text(
-                            text = activeCat.title,
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontFamily = BrandDisplayFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "Settings",
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontFamily = BrandDisplayFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 22.sp
-                                ),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(
-                                    0.75.dp,
-                                    if (searchQuery.isNotEmpty()) accent.copy(alpha = 0.65f)
-                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(36.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = MikaIcons.Search,
-                                        contentDescription = "Search settings",
-                                        tint = if (searchQuery.isNotEmpty()) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(mikaScaledIcon(16.dp))
-                                    )
-                                    Box(
-                                        modifier = Modifier.weight(1f),
-                                        contentAlignment = Alignment.CenterStart
-                                    ) {
-                                        if (searchQuery.isEmpty()) {
-                                            Text(
-                                                text = "Search...",
-                                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        BasicTextField(
-                                            value = searchQuery,
-                                            onValueChange = { searchQuery = it },
-                                            singleLine = true,
-                                            textStyle = MaterialTheme.typography.bodySmall.copy(
-                                                fontSize = 13.sp,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            ),
-                                            cursorBrush = SolidColor(accent),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("settings_search_input")
-                                        )
-                                    }
-                                    if (searchQuery.isNotEmpty()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .clip(CircleShape)
-                                                .clickable { searchQuery = "" },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = MikaIcons.Close,
-                                                contentDescription = "Clear search",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+            val activeCat = selectedCategory
+            if (activeCat != null) {
+                MikaScreenHeader(
+                    title = activeCat.title,
+                    onNavigationClick = {
+                        if (onOpenCategory != null) {
+                            onBack()
+                        } else {
+                            localSelectedCategory = null
+                            activeHighlightKey = null
+                            pendingHighlightKey = null
                         }
                     }
-                },
-                navigationIcon = {
-                    IconButton(
+                )
+            } else if (isSearchPageOpen) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background)
+                        .statusBarsPadding()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MikaTooltipIconButton(
+                        description = "Close settings search",
                         onClick = {
-                            when {
-                                selectedCategory != null -> selectedCategory = null
-                                searchQuery.isNotEmpty() -> searchQuery = ""
-                                else -> onBack()
-                            }
+                            isSearchPageOpen = false
+                            searchQuery = ""
                         },
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("settings_search_back")
                     ) {
                         Icon(
                             imageVector = MikaIcons.ArrowLeft,
                             contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(mikaScaledIcon(24.dp))
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (searchQuery.isNotEmpty()) accent.copy(alpha = 0.65f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Search,
+                                contentDescription = "Search settings",
+                                tint = if (searchQuery.isNotEmpty()) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(mikaScaledIcon(18.dp))
+                            )
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Search settings, styles, gestures...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    cursorBrush = SolidColor(accent),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_search_input")
+                                )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .clickable { searchQuery = "" }
+                                        .testTag("settings_search_clear"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.Close,
+                                        contentDescription = "Clear search",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                MikaScreenHeader(
+                    title = "Settings",
+                    onNavigationClick = onBack,
+                    actions = {
+                        MikaTooltipIconButton(
+                            description = "Search settings",
+                            onClick = { isSearchPageOpen = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("settings_search_button")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Search,
+                                contentDescription = "Search settings",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(mikaScaledIcon(22.dp))
+                            )
+                        }
+                    }
                 )
-            )
+            }
         }
     ) { padding ->
+        val viewStateKey = when {
+            selectedCategory != null -> "cat_${selectedCategory.name}"
+            isSearchPageOpen -> "search"
+            else -> "hub"
+        }
         AnimatedContent(
-            targetState = selectedCategory,
+            targetState = viewStateKey,
             transitionSpec = {
-                if (targetState != null) {
-                    (slideInHorizontally(tween(200)) { it / 4 } + fadeIn(tween(180)))
-                        .togetherWith(slideOutHorizontally(tween(180)) { -it / 6 } + fadeOut(tween(150)))
+                if (targetState != "hub") {
+                    (slideInHorizontally(tween(170)) { it / 5 } + fadeIn(tween(150)))
+                        .togetherWith(slideOutHorizontally(tween(150)) { -it / 7 } + fadeOut(tween(120)))
                 } else {
-                    (slideInHorizontally(tween(200)) { -it / 4 } + fadeIn(tween(180)))
-                        .togetherWith(slideOutHorizontally(tween(180)) { it / 6 } + fadeOut(tween(150)))
+                    (slideInHorizontally(tween(170)) { -it / 5 } + fadeIn(tween(150)))
+                        .togetherWith(slideOutHorizontally(tween(150)) { it / 7 } + fadeOut(tween(120)))
                 }
             },
             label = "settings_navigation",
@@ -505,87 +593,118 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .testTag("settings_screen")
-        ) { activeCategory ->
+        ) { currentStateKey ->
+            val activeCategory = if (currentStateKey.startsWith("cat_")) {
+                SettingsCategory.entries.firstOrNull { "cat_${it.name}" == currentStateKey }
+            } else null
+
             if (activeCategory == null) {
                 val hubListState = rememberLazyListState()
                 val searchableEntries = remember {
                     listOf(
-                        SettingsSearchEntry("Theme Mode", "Dark, Light or System", "theme dark light system mode pitch black", MikaIcons.Palette, SettingsCategory.APPEARANCE),
-                        SettingsSearchEntry("Auto Coloring & Color Targets", "Match artwork and apply to app or player", "auto coloring palette artwork tint apply app player", MikaIcons.Palette, SettingsCategory.APPEARANCE),
-                        SettingsSearchEntry("Accent Color", "Preset or custom color picker", "accent color custom picker", MikaIcons.Palette, SettingsCategory.APPEARANCE),
-                        SettingsSearchEntry("Font Size", "Scale UI text", "font size text scale typography", MikaIcons.Lyrics, SettingsCategory.APPEARANCE),
-                        SettingsSearchEntry("Gradients", "Linear, radial & aurora styles", "gradient surface player style", MikaIcons.Palette, SettingsCategory.APPEARANCE),
-                        SettingsSearchEntry("Launcher App Icon", "Switch presets or pick icon from storage", "app icon preset custom aurora violet mono neon", MikaIcons.MagicPen, SettingsCategory.CUSTOMIZATION),
-                        SettingsSearchEntry("App Icon Size", "Scale icons across bars & controls", "icon size scale compact large customization", MikaIcons.MagicPen, SettingsCategory.CUSTOMIZATION),
-                        SettingsSearchEntry("Corner Border Radius", "Adjust card & artwork corner rounding", "corner border radius shape rounded sharp pill", MikaIcons.Brush, SettingsCategory.CUSTOMIZATION),
-                        SettingsSearchEntry("Playback Control Icons", "Normal, broken, outline, capsule & minimal", "playback icon style normal broken outline capsule play pause", MikaIcons.PlayLinear, SettingsCategory.CUSTOMIZATION),
-                        SettingsSearchEntry("Seek Bar Style", "Capsule, waveform, live flow, wavy or ruler", "seek bar slider style waveform live flow wavy pulse tick ruler", MikaIcons.SliderHorizontal, SettingsCategory.CUSTOMIZATION),
-                        SettingsSearchEntry("Lists, Like Button & Swipe Actions", "Swipe left/right actions, like button, actual art, drawer swipe", "swipe left right action like button actual artwork drawer", MikaIcons.SwapHorizontal, SettingsCategory.CUSTOMIZATION),
-                        SettingsSearchEntry("Bottom Navigation Bar", "Reorder & visibility for Home, Folders, Library & Videos", "bottom navigation bar nav video home folders", MikaIcons.Category, SettingsCategory.NAVIGATION),
-                        SettingsSearchEntry("Visible Tabs & Actions", "Reorder tabs, startup tab, tap & long-press actions", "tabs order visible hide startup tap long press", MikaIcons.Category, SettingsCategory.NAVIGATION),
-                        SettingsSearchEntry("Gapless & Crossfade", "Fade curve, play/pause fade & seek step", "gapless crossfade fade play pause skip interval silence remember", MikaIcons.Equalizer, SettingsCategory.PLAYBACK),
-                        SettingsSearchEntry("Folders, Auto-Scan & Blacklist", "Excluded folders, .nomedia, album artwork & extension blacklist", "exclude folder scan rescan startup nomedia blacklist album group", MikaIcons.Folder, SettingsCategory.LIBRARY),
-                        SettingsSearchEntry("Duplicate File Detector", "Find and remove duplicate tracks", "duplicate file detector clean storage", MikaIcons.Copy, SettingsCategory.LIBRARY),
-                        SettingsSearchEntry("Cache & History", "Clear all app cache, artwork cache or history", "cache clear all artwork history search playback storage reset", MikaIcons.Cleaning, SettingsCategory.STORAGE),
+                        SettingsSearchEntry("Theme Mode", "Dark, Light or System", "theme dark light system mode", MikaIcons.Palette, SettingsCategory.THEME, sectionKey = "theme_colors"),
+                        SettingsSearchEntry("Accent Color", "Preset or custom color picker", "accent color custom picker", MikaIcons.Palette, SettingsCategory.THEME, sectionKey = "theme_colors"),
+                        SettingsSearchEntry("Gradients", "Linear & aurora surface styles", "gradient surface player style linear aurora", MikaIcons.Palette, SettingsCategory.THEME, sectionKey = "gradients"),
+                        SettingsSearchEntry("Auto Coloring & Color Targets", "Match artwork, wallpaper, pitch black & targets", "auto coloring palette artwork tint apply app player pitch black wallpaper", MikaIcons.Palette, SettingsCategory.THEME, sectionKey = "color_extras"),
+                        SettingsSearchEntry("Launcher App Icon", "Switch presets or pick icon from storage", "app icon preset custom aurora violet mono crystal classic mika girl", MikaIcons.MagicPen, SettingsCategory.CUSTOMIZATION, sectionKey = "launcher_icon"),
+                        SettingsSearchEntry("Font Style, Size & Corners", "Change general & heading fonts, scale text, icons & corners", "font style general font heading font merienda quicksand archivo rubik wallpoet nunito font size text scale typography app icon size corner border radius rounded", MikaIcons.Lyrics, SettingsCategory.CUSTOMIZATION, sectionKey = "typography_sizing"),
+                        SettingsSearchEntry("Library Top Tab Style", "Floating pills, underline, glass, segmented or outline tabs", "library tab style pills underline glass segmented outline top tabs", MikaIcons.Category, SettingsCategory.CUSTOMIZATION, sectionKey = "library_tab_style"),
+                        SettingsSearchEntry("Now Playing Highlight Style", "Aurora glow, accent bar, frosted pill, neon or tint", "now playing highlight track style active song glow bar neon tint", MikaIcons.MusicPlay, SettingsCategory.CUSTOMIZATION, sectionKey = "playing_highlight_style"),
+                        SettingsSearchEntry("Song Tile Style", "Classic list, elevated card, glass capsule, compact & showcase", "song tile track row layout card glass compact dense showcase style", MikaIcons.MusicNote, SettingsCategory.CUSTOMIZATION, sectionKey = "song_tile_style"),
+                        SettingsSearchEntry("Playback Control Icons", "Normal, broken, outline, capsule & minimal", "playback icon style normal broken outline capsule play pause", MikaIcons.PlayLinear, SettingsCategory.CUSTOMIZATION, sectionKey = "playback_icons"),
+                        SettingsSearchEntry("Seek Bar Styles", "Capsule, waveform, live flow, wavy or ruler", "seek bar slider style waveform live flow wavy pulse tick ruler", MikaIcons.SliderHorizontal, SettingsCategory.CUSTOMIZATION, sectionKey = "seek_bar_style"),
+                        SettingsSearchEntry("Track List & Swipe Gestures", "Enable swipe gestures, swipe actions, artwork & like button", "swipe left right enable track gesture action like button actual artwork ratio lists drawer", MikaIcons.SwapHorizontal, SettingsCategory.CUSTOMIZATION, sectionKey = "list_swipe"),
+                        SettingsSearchEntry("Home Screen Layout", "Greeting banner, show/hide & reorder Home sections", "home greeting sections videos mixes layout reorder hide", MikaIcons.HomeLinear, SettingsCategory.CUSTOMIZATION, sectionKey = "home_customization"),
+                        SettingsSearchEntry("Statistics Layout", "Show, hide or reorder Statistics page cards", "statistics stats layout hide reorder visibility cards", MikaIcons.Chart, SettingsCategory.CUSTOMIZATION, sectionKey = "statistics_layout"),
+                        SettingsSearchEntry("Visual Effects & Gestures", "Blur, glow, parallax, seasonal effects & artwork gestures", "blur glow parallax snow sakura artwork tap gesture customization", MikaIcons.Star, SettingsCategory.CUSTOMIZATION, sectionKey = "visual_effects"),
+                        SettingsSearchEntry("Artwork Gestures", "Double-tap lyrics, tap & long-press artwork actions", "artwork gestures double tap lyrics long press", MikaIcons.Disc, SettingsCategory.CUSTOMIZATION, sectionKey = "artwork_gestures"),
+                        SettingsSearchEntry("Bottom Navigation Bar", "Toggle bottom bar, destinations vs library tabs & dock style", "bottom navigation bar library tabs style capsule pill classic minimal video home folders", MikaIcons.Category, SettingsCategory.NAVIGATION, sectionKey = "bottom_nav"),
+                        SettingsSearchEntry("Visible Tabs & Top Bar", "Hide top tabs, reorder tabs & default startup tab", "tabs order visible hide top startup tab", MikaIcons.Category, SettingsCategory.NAVIGATION, sectionKey = "visible_tabs"),
+                        SettingsSearchEntry("Tab Interaction Actions", "Configure tab tap & long-press actions", "tab tap long press shuffle scroll top customize", MikaIcons.Category, SettingsCategory.NAVIGATION, sectionKey = "tab_actions"),
+                        SettingsSearchEntry("Gapless, Crossfade & Mixing", "Skip silence, fade curve, play/pause fade & seek step", "gapless crossfade fade play pause skip interval silence remember", MikaIcons.Equalizer, SettingsCategory.PLAYBACK, sectionKey = "playback_audio"),
+                        SettingsSearchEntry("Session & Audio Focus", "Remember last position & simultaneous playback", "remember last position audio focus simultaneous other apps", MikaIcons.MusicNote, SettingsCategory.PLAYBACK, sectionKey = "session_focus"),
+                        SettingsSearchEntry("Auto-Scan & Folders", "Startup scan, audio/video auto-scan, folder hierarchy & .nomedia", "auto scan startup audio video hierarchy subfolder nomedia album artwork local folder", MikaIcons.Folder, SettingsCategory.LIBRARY, sectionKey = "auto_scan_folders"),
+                        SettingsSearchEntry("Library Filters & Excluded Folders", "Rescan, excluded folders, min duration & file size", "exclude folder rescan duration file size lyrics badges", MikaIcons.Filter, SettingsCategory.LIBRARY, sectionKey = "indexing_filters"),
+                        SettingsSearchEntry("Extension Blacklist", "Exclude specific audio extensions from library scans", "extension blacklist amr 3gp mid wma ogg filter ignore", MikaIcons.FolderExclude, SettingsCategory.LIBRARY, sectionKey = "extension_blacklist"),
+                        SettingsSearchEntry("Duplicate File Detector", "Find and remove duplicate tracks", "duplicate file detector clean storage", MikaIcons.Copy, SettingsCategory.LIBRARY, sectionKey = "duplicate_detector"),
+                        SettingsSearchEntry("Cache & History", "Clear all app cache, artwork cache or history", "cache clear all artwork history search playback", MikaIcons.Cleaning, SettingsCategory.STORAGE, sectionKey = "cache_history"),
+                        SettingsSearchEntry("Reset & Data Management", "Reset all settings or wipe app data", "reset default clear all data storage", MikaIcons.Refresh, SettingsCategory.STORAGE, sectionKey = "reset_data"),
+                        SettingsSearchEntry("Player Style Studio", "Customize Mini Player, Micro Mini Player & Full Player styles", "mini player micro mini player compact full player style visualizer vinyl classic", MikaIcons.StyleTune, actionKey = "player_style"),
                         SettingsSearchEntry("Home Screen Widget", "Customize home screen widget & preview", "widget home screen style controls preview", MikaIcons.HomeLinear, actionKey = "widget"),
-                        SettingsSearchEntry("Player Style Studio", "Customize Mini Player & Full Player styles", "mini player full player style visualizer vinyl classic", MikaIcons.StyleTune, actionKey = "player_style"),
                         SettingsSearchEntry("Player Background", "Mesh gradient, ambient lights, bokeh or photo", "player background mesh bokeh vignette custom photo", MikaIcons.Palette, actionKey = "player_bg"),
-                        SettingsSearchEntry("Visual Effects & Gestures", "Blur, glow, parallax, seasonal effects & artwork gestures", "blur glow parallax snow sakura artwork tap gesture customization", MikaIcons.Star, SettingsCategory.CUSTOMIZATION),
-                        SettingsSearchEntry("Backup & Restore", "ZIP backups in /mika/backup", "backup restore export import location zip", MikaIcons.BackupUpload, actionKey = "backup"),
+                        SettingsSearchEntry("Backup & Restore", "ZIP backups in Internal Storage/Mika/Backups", "backup restore export import location zip", MikaIcons.BackupUpload, actionKey = "backup"),
                         SettingsSearchEntry("Statistics", "Listening insights & breakdown", "statistics stats top tracks", MikaIcons.Chart, actionKey = "stats"),
-                        SettingsSearchEntry("Trash Bin", "Recover or delete tracks", "trash bin delete restore", MikaIcons.Trash, actionKey = "trash"),
-                        SettingsSearchEntry("About", "Developer, socials, donate & version", "about developer sagor islam facebook telegram donate", MikaIcons.InfoCircle, actionKey = "about")
+                        SettingsSearchEntry("About", "Support, app info, share logs & version", "about developer sagor support email github share logs app info", MikaIcons.InfoCircle, actionKey = "about")
                     )
                 }
                 val filteredSearch = remember(searchQuery, searchableEntries) {
                     val q = searchQuery.trim().lowercase()
-                    if (q.isEmpty()) emptyList()
+                    if (q.isEmpty()) searchableEntries
                     else searchableEntries.filter {
                         it.title.lowercase().contains(q) ||
                             it.subtitle.lowercase().contains(q) ||
-                            it.keywords.lowercase().contains(q)
+                            it.keywords.lowercase().contains(q) ||
+                            it.category?.title?.lowercase()?.contains(q) == true
                     }
                 }
-                MikaVerticalFastScroller(
-                    listState = hubListState,
-                    totalItems = if (searchQuery.isNotBlank()) filteredSearch.size + 1 else 10,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    LazyColumn(
-                        state = hubListState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("settings_hub_list"),
-                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 120.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                if (currentStateKey == "search") {
+                    val quickTags = remember {
+                        listOf("Song Tile", "Tab Style", "Highlight", "Swipe", "Blacklist", "Crossfade", "Seek Bar", "Theme")
+                    }
+                    MikaVerticalFastScroller(
+                        listState = hubListState,
+                        totalItems = filteredSearch.size + 2,
+                        modifier = Modifier.fillMaxSize()
                     ) {
-
-                        if (searchQuery.isNotBlank()) {
+                        LazyColumn(
+                            state = hubListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("settings_search_page"),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 120.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            item(key = "quick_chips") {
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(quickTags, key = { it }) { tag ->
+                                        val selected = searchQuery.equals(tag, ignoreCase = true)
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { searchQuery = if (selected) "" else tag },
+                                            label = { Text(tag, fontWeight = FontWeight.SemiBold) }
+                                        )
+                                    }
+                                }
+                            }
                             if (filteredSearch.isEmpty()) {
-                                item {
+                                item(key = "empty_search") {
                                     Text(
-                                        text = "No matching settings",
+                                        text = "No matching settings found for \"$searchQuery\"",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 20.dp)
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                                     )
                                 }
                             } else {
-                                items(filteredSearch, key = { it.title }) { entry ->
+                                items(filteredSearch, key = { "${it.title}_${it.sectionKey}" }) { entry ->
                                     SettingsHubRow(
                                         icon = entry.icon,
                                         title = entry.title,
                                         subtitle = entry.subtitle,
+                                        categoryBadge = entry.category?.title ?: "Quick Action",
                                         onClick = {
+                                            isSearchPageOpen = false
                                             searchQuery = ""
                                             when {
-                                                entry.category != null -> selectedCategory = entry.category
+                                                entry.category != null -> openCategory(entry.category, entry.sectionKey.ifBlank { null })
                                                 entry.actionKey == "widget" -> onOpenWidgetSettings()
                                                 entry.actionKey == "player_style" -> onOpenPlayerStyleStudio()
                                                 entry.actionKey == "player_bg" -> onOpenPlayerBackground()
                                                 entry.actionKey == "backup" -> onOpenBackup()
                                                 entry.actionKey == "stats" -> onOpenStatistics()
-                                                entry.actionKey == "trash" -> onOpenTrash()
                                                 entry.actionKey == "about" -> onOpenAbout()
                                             }
                                         },
@@ -593,20 +712,37 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                        } else {
+                        }
+                    }
+                } else {
+                    MikaVerticalFastScroller(
+                        listState = hubListState,
+                        totalItems = 12,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        LazyColumn(
+                            state = hubListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("settings_hub_list"),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 120.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             item {
                                 SettingsHubRow(
                                     icon = MikaIcons.Palette,
-                                    title = SettingsCategory.APPEARANCE.title,
-                                    onClick = { selectedCategory = SettingsCategory.APPEARANCE },
-                                    testTag = "settings_cat_appearance"
+                                    title = SettingsCategory.THEME.title,
+                                    subtitle = SettingsCategory.THEME.subtitle,
+                                    onClick = { openCategory(SettingsCategory.THEME, null) },
+                                    testTag = "settings_cat_theme"
                                 )
                             }
                             item {
                                 SettingsHubRow(
                                     icon = MikaIcons.Brush,
                                     title = SettingsCategory.CUSTOMIZATION.title,
-                                    onClick = { selectedCategory = SettingsCategory.CUSTOMIZATION },
+                                    subtitle = SettingsCategory.CUSTOMIZATION.subtitle,
+                                    onClick = { openCategory(SettingsCategory.CUSTOMIZATION, null) },
                                     testTag = "settings_cat_customization"
                                 )
                             }
@@ -614,7 +750,8 @@ fun SettingsScreen(
                                 SettingsHubRow(
                                     icon = MikaIcons.Category,
                                     title = SettingsCategory.NAVIGATION.title,
-                                    onClick = { selectedCategory = SettingsCategory.NAVIGATION },
+                                    subtitle = SettingsCategory.NAVIGATION.subtitle,
+                                    onClick = { openCategory(SettingsCategory.NAVIGATION, null) },
                                     testTag = "settings_cat_navigation"
                                 )
                             }
@@ -622,7 +759,8 @@ fun SettingsScreen(
                                 SettingsHubRow(
                                     icon = MikaIcons.Equalizer,
                                     title = SettingsCategory.PLAYBACK.title,
-                                    onClick = { selectedCategory = SettingsCategory.PLAYBACK },
+                                    subtitle = SettingsCategory.PLAYBACK.subtitle,
+                                    onClick = { openCategory(SettingsCategory.PLAYBACK, null) },
                                     testTag = "settings_cat_playback"
                                 )
                             }
@@ -630,7 +768,8 @@ fun SettingsScreen(
                                 SettingsHubRow(
                                     icon = MikaIcons.Folder,
                                     title = SettingsCategory.LIBRARY.title,
-                                    onClick = { selectedCategory = SettingsCategory.LIBRARY },
+                                    subtitle = SettingsCategory.LIBRARY.subtitle,
+                                    onClick = { openCategory(SettingsCategory.LIBRARY, null) },
                                     testTag = "settings_cat_library"
                                 )
                             }
@@ -638,7 +777,8 @@ fun SettingsScreen(
                                 SettingsHubRow(
                                     icon = MikaIcons.Cleaning,
                                     title = SettingsCategory.STORAGE.title,
-                                    onClick = { selectedCategory = SettingsCategory.STORAGE },
+                                    subtitle = SettingsCategory.STORAGE.subtitle,
+                                    onClick = { openCategory(SettingsCategory.STORAGE, null) },
                                     testTag = "settings_cat_storage"
                                 )
                             }
@@ -650,6 +790,15 @@ fun SettingsScreen(
                                 )
                             }
 
+                            item {
+                                SettingsHubRow(
+                                    icon = MikaIcons.StyleTune,
+                                    title = "Player Style Studio",
+                                    subtitle = "Mini: ${settings.miniPlayerConfig.style.label} · Full: ${settings.fullPlayerConfig.style.label}",
+                                    onClick = onOpenPlayerStyleStudio,
+                                    testTag = "settings_hub_player_style"
+                                )
+                            }
                             item {
                                 SettingsHubRow(
                                     icon = MikaIcons.HomeLinear,
@@ -676,14 +825,6 @@ fun SettingsScreen(
                             }
                             item {
                                 SettingsHubRow(
-                                    icon = MikaIcons.Trash,
-                                    title = if (trashedCount > 0) "Trash Bin ($trashedCount)" else "Trash Bin",
-                                    onClick = onOpenTrash,
-                                    testTag = "settings_hub_trash"
-                                )
-                            }
-                            item {
-                                SettingsHubRow(
                                     icon = MikaIcons.InfoCircle,
                                     title = "About",
                                     onClick = onOpenAbout,
@@ -695,9 +836,65 @@ fun SettingsScreen(
                 }
             } else {
                 val detailListState = rememberLazyListState()
+                val sectionIndexMap = remember(activeCategory) {
+                    when (activeCategory) {
+                        SettingsCategory.THEME -> mapOf(
+                            "theme_colors" to 0,
+                            "gradients" to 1,
+                            "color_extras" to 2
+                        )
+                        SettingsCategory.CUSTOMIZATION -> mapOf(
+                            "launcher_icon" to 0,
+                            "typography_sizing" to 1,
+                            "library_tab_style" to 2,
+                            "playing_highlight_style" to 3,
+                            "song_tile_style" to 4,
+                            "playback_icons" to 5,
+                            "seek_bar_style" to 6,
+                            "list_swipe" to 7,
+                            "home_customization" to 8,
+                            "statistics_layout" to 9,
+                            "studios" to 10,
+                            "visual_effects" to 11,
+                            "artwork_gestures" to 12
+                        )
+                        SettingsCategory.NAVIGATION -> mapOf(
+                            "bottom_nav" to 0,
+                            "visible_tabs" to 1,
+                            "tab_actions" to 2
+                        )
+                        SettingsCategory.PLAYBACK -> mapOf(
+                            "playback_audio" to 0,
+                            "session_focus" to 1
+                        )
+                        SettingsCategory.LIBRARY -> mapOf(
+                            "auto_scan_folders" to 0,
+                            "indexing_filters" to 1,
+                            "extension_blacklist" to 1,
+                            "duplicate_detector" to 2
+                        )
+                        SettingsCategory.STORAGE -> mapOf(
+                            "cache_history" to 0,
+                            "reset_data" to 1
+                        )
+                    }
+                }
+                LaunchedEffect(activeCategory, pendingHighlightKey) {
+                    val targetKey = pendingHighlightKey
+                    if (!targetKey.isNullOrBlank()) {
+                        val targetIndex = sectionIndexMap[targetKey]
+                        if (targetIndex != null) {
+                            detailListState.animateScrollToItem(targetIndex)
+                            activeHighlightKey = targetKey
+                            delay(2200L)
+                            activeHighlightKey = null
+                        }
+                        pendingHighlightKey = null
+                    }
+                }
                 MikaVerticalFastScroller(
                     listState = detailListState,
-                    totalItems = 4,
+                    totalItems = sectionIndexMap.values.distinct().size.coerceAtLeast(2),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     LazyColumn(
@@ -705,13 +902,16 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("settings_category_detail"),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 120.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         when (activeCategory) {
-                            SettingsCategory.APPEARANCE -> {
+                            SettingsCategory.THEME -> {
                                 item {
-                                    SettingsSectionCard(title = "Theme & Colors") {
+                                    SettingsSectionCard(
+                                        title = "Theme & Colors",
+                                        highlighted = activeHighlightKey == "theme_colors"
+                                    ) {
                                         Text("Theme Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -940,73 +1140,10 @@ fun SettingsScreen(
                                 }
 
                                 item {
-                                    SettingsSectionCard(title = "Typography & Sizing") {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Icon(MikaIcons.Lyrics, null, tint = accent, modifier = Modifier.size(22.dp))
-                                                Text("Font Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                            }
-                                            Text(
-                                                text = "${(settings.fontScale * 100).toInt()}%",
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = accent
-                                            )
-                                        }
-                                        LazyRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            items(fontScalePresets, key = { it.label }) { preset ->
-                                                val selected = abs(settings.fontScale - preset.scale) < 0.03f
-                                                FilterChip(
-                                                    selected = selected,
-                                                    onClick = { onSetFontScale(preset.scale) },
-                                                    label = { Text(preset.label, fontWeight = FontWeight.Bold) },
-                                                    modifier = Modifier.testTag("font_scale_${preset.label.lowercase().replace(" ", "_")}")
-                                                )
-                                            }
-                                        }
-                                        CompactSlimSlider(
-                                            value = settings.fontScale,
-                                            onValueChange = { raw ->
-                                                val snapped = kotlin.math.round(raw * 20f) / 20f
-                                                onSetFontScale(snapped.coerceIn(0.85f, 1.30f))
-                                            },
-                                            valueRange = 0.85f..1.30f,
-                                            accentColor = accent,
-                                            modifier = Modifier.testTag("font_scale_slider")
-                                        )
-                                    }
-                                }
-
-                                item {
-                                    SettingsSectionCard(title = "Player Style Studio") {
-                                        SettingsActionRow(
-                                            icon = MikaIcons.StyleTune,
-                                            title = "Mini Player & Full Player Styles",
-                                            subtitle = "Mini: ${settings.miniPlayerConfig.style.label} · Full: ${settings.fullPlayerConfig.style.label}",
-                                            trailing = {
-                                                Icon(
-                                                    imageVector = MikaIcons.ArrowRight,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            },
-                                            onClick = onOpenPlayerStyleStudio
-                                        )
-                                    }
-                                }
-
-                                item {
-                                    SettingsSectionCard(title = "Gradients") {
+                                    SettingsSectionCard(
+                                        title = "Gradients",
+                                        highlighted = activeHighlightKey == "gradients"
+                                    ) {
                                         Text("Gradient Style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             items(GradientStyle.entries) { style ->
@@ -1021,7 +1158,6 @@ fun SettingsScreen(
                                             text = when (settings.gradientStyle) {
                                                 GradientStyle.NONE -> "Flat crisp M3 surfaces without gradient overlays."
                                                 GradientStyle.SUBTLE_LINEAR -> "Smooth diagonal sheen tuned from your accent hue."
-                                                GradientStyle.RADIAL_GLOW -> "Soft radial halo blooming behind player controls and art."
                                                 GradientStyle.AURORA_DUAL -> "Rich multi-point ambient blend reacting to artwork & theme."
                                             },
                                             style = MaterialTheme.typography.bodySmall,
@@ -1065,45 +1201,28 @@ fun SettingsScreen(
                                 }
 
                                 item {
-                                    ColorAndThemeExtrasCard(
-                                        settings = settings,
-                                        onToggleAutoColoring = onSetAutoColoring,
-                                        onTogglePickColorsFromWallpaper = onSetPickColorsFromWallpaper,
-                                        onToggleForceMiniPlayerTrackColors = onSetForceMiniPlayerTrackColors,
-                                        onToggleUsePitchBlack = onSetUsePitchBlack,
-                                        onOpenLightColorPicker = { activeDefaultColorTarget = 1 },
-                                        onOpenDarkColorPicker = { activeDefaultColorTarget = 2 },
-                                        onToggleApplyColorOnApp = onSetApplyColorOnApp,
-                                        onToggleApplyColorOnPlayer = onSetApplyColorOnPlayer
-                                    )
-                                }
-
-                                item {
-                                    VisualAndBackgroundEffectsCard(
-                                        settings = settings,
-                                        onToggleBlur = { onSetVisualEffects(it, null, null, null) },
-                                        onToggleGlow = { onSetVisualEffects(null, it, null, null) },
-                                        onToggleParallax = { onSetVisualEffects(null, null, it, null) },
-                                        onSelectBackgroundEffect = { onSetVisualEffects(null, null, null, it) },
-                                        onOpenPlayerBackground = onOpenPlayerBackground,
-                                        onOpenWidgetSettings = onOpenWidgetSettings
-                                    )
-                                }
-
-                                item {
-                                    ArtworkGesturesCollapsibleCard(
-                                        settings = settings,
-                                        onToggleDoubleTapLyrics = { onSetArtworkGestures(it, null, null) },
-                                        onSelectTapAction = { onSetArtworkGestures(null, it, null) },
-                                        onSelectLongPressAction = { onSetArtworkGestures(null, null, it) },
-                                        onReset = onResetArtworkGestures
-                                    )
+                                    HighlightableSectionWrapper(highlighted = activeHighlightKey == "color_extras") {
+                                        ColorAndThemeExtrasCard(
+                                            settings = settings,
+                                            onToggleAutoColoring = onSetAutoColoring,
+                                            onTogglePickColorsFromWallpaper = onSetPickColorsFromWallpaper,
+                                            onToggleForceMiniPlayerTrackColors = onSetForceMiniPlayerTrackColors,
+                                            onToggleUsePitchBlack = onSetUsePitchBlack,
+                                            onOpenLightColorPicker = { activeDefaultColorTarget = 1 },
+                                            onOpenDarkColorPicker = { activeDefaultColorTarget = 2 },
+                                            onToggleApplyColorOnApp = onSetApplyColorOnApp,
+                                            onToggleApplyColorOnPlayer = onSetApplyColorOnPlayer
+                                        )
+                                    }
                                 }
                             }
 
                             SettingsCategory.CUSTOMIZATION -> {
                                 item {
-                                    SettingsSectionCard(title = "Launcher App Icon") {
+                                    SettingsSectionCard(
+                                        title = "Launcher App Icon",
+                                        highlighted = activeHighlightKey == "launcher_icon"
+                                    ) {
                                         Text(
                                             text = "Choose an app icon preset or import a custom image from storage.",
                                             style = MaterialTheme.typography.bodySmall,
@@ -1119,9 +1238,8 @@ fun SettingsScreen(
                                                     AppIconPreset.AURORA_GLASS -> R.drawable.ic_app_preset_aurora
                                                     AppIconPreset.MONO_OUTLINE -> R.drawable.ic_app_preset_mono
                                                     AppIconPreset.VIOLET_LINE -> R.drawable.ic_app_preset_violet
-                                                    AppIconPreset.NEON_WAVE -> R.drawable.ic_app_preset_neon
-                                                    AppIconPreset.CLASSIC -> R.drawable.mika_icon_fg
-                                                    AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_aurora
+                                                    AppIconPreset.MIKA_GIRL -> R.drawable.ic_app_preset_mika_girl
+                                                    AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_violet
                                                 }
                                                 Surface(
                                                     onClick = {
@@ -1153,12 +1271,26 @@ fun SettingsScreen(
                                                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                                             contentAlignment = Alignment.Center
                                                         ) {
-                                                            if (preset == AppIconPreset.CUSTOM && settings.customAppIconPath.isBlank()) {
+                                                            val customBitmap = remember(preset, settings.customAppIconPath) {
+                                                                if (preset == AppIconPreset.CUSTOM && settings.customAppIconPath.isNotBlank()) {
+                                                                    runCatching {
+                                                                        BitmapFactory.decodeFile(settings.customAppIconPath)?.asImageBitmap()
+                                                                    }.getOrNull()
+                                                                } else null
+                                                            }
+                                                            if (preset == AppIconPreset.CUSTOM && customBitmap == null) {
                                                                 Icon(
                                                                     imageVector = MikaIcons.AddCircle,
                                                                     contentDescription = "Pick custom app icon",
                                                                     tint = accent,
                                                                     modifier = Modifier.size(24.dp)
+                                                                )
+                                                            } else if (customBitmap != null) {
+                                                                Image(
+                                                                    bitmap = customBitmap,
+                                                                    contentDescription = preset.label,
+                                                                    contentScale = ContentScale.Crop,
+                                                                    modifier = Modifier.fillMaxSize()
                                                                 )
                                                             } else {
                                                                 Image(
@@ -1191,139 +1323,182 @@ fun SettingsScreen(
                                 }
 
                                 item {
-                                    SettingsSectionCard(title = "Corner Border Radius") {
+                                    SettingsSectionCard(
+                                        title = "Typography, Sizing & Corners",
+                                        highlighted = activeHighlightKey == "typography_sizing"
+                                    ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("Global Card & Art Rounding", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                             Text(
-                                                text = "${settings.cornerRadiusDp}dp",
-                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                                color = accent
+                                                text = "General App Font",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = settings.generalFont.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = accent,
+                                                fontWeight = FontWeight.Bold
                                             )
                                         }
-                                        val radiusPresets = listOf("Sharp" to 6, "Soft" to 12, "Rounded" to 16, "Pill" to 24)
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            items(radiusPresets, key = { it.first }) { (label, dpVal) ->
-                                                FilterChip(
-                                                    selected = abs(settings.cornerRadiusDp - dpVal) <= 1,
-                                                    onClick = { onSetCornerRadiusDp(dpVal) },
-                                                    label = { Text("$label (${dpVal}dp)", fontWeight = FontWeight.Bold) },
-                                                    modifier = Modifier.testTag("corner_radius_${label.lowercase()}")
-                                                )
-                                            }
-                                        }
-                                        CompactSlimSlider(
-                                            value = settings.cornerRadiusDp.toFloat(),
-                                            onValueChange = { onSetCornerRadiusDp(it.toInt().coerceIn(4, 28)) },
-                                            valueRange = 4f..28f,
-                                            accentColor = accent,
-                                            modifier = Modifier.testTag("corner_radius_slider")
-                                        )
-                                    }
-                                }
-
-                                item {
-                                    SettingsSectionCard(title = "Playback Control Icons") {
-                                        Text(
-                                            text = "Pick the play, pause, next & previous button style used across the player.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            PlaybackIconStyle.entries.forEach { style ->
-                                                val selected = settings.playbackIconStyle == style
-                                                val preview = MikaIcons.transportIcons(style)
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            items(MikaFontOption.entries, key = { "gen_${it.name}" }) { fontOpt ->
+                                                val selected = settings.generalFont == fontOpt
+                                                val fontFam = remember(fontOpt) { resolveMikaFontFamily(fontOpt) }
                                                 Surface(
-                                                    onClick = { onSetPlaybackIconStyle(style) },
-                                                    shape = RoundedCornerShape(16.dp),
+                                                    onClick = { onSetGeneralFont(fontOpt) },
+                                                    shape = RoundedCornerShape(14.dp),
                                                     color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
                                                     border = BorderStroke(
                                                         width = if (selected) 1.5.dp else 1.dp,
                                                         color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                                                     ),
                                                     modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .testTag("playback_icon_style_${style.name.lowercase()}")
+                                                        .width(126.dp)
+                                                        .testTag("general_font_${fontOpt.name.lowercase()}")
                                                 ) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    Column(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                                     ) {
                                                         Text(
-                                                            text = style.label,
-                                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                            text = "Aa Bb · Mika",
+                                                            fontFamily = fontFam,
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 15.sp,
                                                             color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                                            modifier = Modifier.weight(1f)
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
                                                         )
-                                                        Icon(preview.previous, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
-                                                        Icon(preview.play, null, tint = if (selected) accent else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
-                                                        Icon(preview.pause, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                                                        Icon(preview.next, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                                                        Text(
+                                                            text = fontOpt.label,
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
                                                     }
                                                 }
                                             }
                                         }
-                                    }
-                                }
 
-                                item {
-                                    SettingsSectionCard(title = "Track List & Swipe Gestures") {
-                                        SettingsSwitchRowWithSubtitle(
-                                            title = "Show Like Button in Music Lists",
-                                            subtitle = "Quickly favorite tracks directly from song rows",
-                                            checked = settings.showLikeButtonInList,
-                                            onCheckedChange = onSetShowLikeButtonInList,
-                                            modifier = Modifier.testTag("show_like_button_switch")
-                                        )
-                                        SettingsSwitchRowWithSubtitle(
-                                            title = "Show Actual Artwork Proportions",
-                                            subtitle = "Display natural cover aspect ratio instead of forcing square",
-                                            checked = settings.showActualArtworkRatio,
-                                            onCheckedChange = onSetShowActualArtworkRatio,
-                                            modifier = Modifier.testTag("actual_artwork_ratio_switch")
-                                        )
-                                        SettingsSwitchRowWithSubtitle(
-                                            title = "Swipe Screen Edge to Open Drawer",
-                                            subtitle = "Disable if edge swipes conflict with song row swipe gestures",
-                                            checked = settings.swipeToOpenDrawer,
-                                            onCheckedChange = onSetSwipeToOpenDrawer,
-                                            modifier = Modifier.testTag("swipe_open_drawer_switch")
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "App Heading Font",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = settings.headingFont.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = accent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            items(MikaFontOption.entries, key = { "head_${it.name}" }) { fontOpt ->
+                                                val selected = settings.headingFont == fontOpt
+                                                val fontFam = remember(fontOpt) { resolveMikaFontFamily(fontOpt) }
+                                                Surface(
+                                                    onClick = { onSetHeadingFont(fontOpt) },
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                                    border = BorderStroke(
+                                                        width = if (selected) 1.5.dp else 1.dp,
+                                                        color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                                    ),
+                                                    modifier = Modifier
+                                                        .width(126.dp)
+                                                        .testTag("heading_font_${fontOpt.name.lowercase()}")
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "Mika Player",
+                                                            fontFamily = fontFam,
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 16.sp,
+                                                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = fontOpt.label,
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(MikaIcons.Lyrics, null, tint = accent, modifier = Modifier.size(mikaScaledIcon(20.dp)))
+                                                Text("Font Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            }
+                                            Text(
+                                                text = "${(settings.fontScale * 100).toInt()}%",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = accent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            items(fontScalePresets, key = { it.label }) { preset ->
+                                                val selected = abs(settings.fontScale - preset.scale) < 0.03f
+                                                FilterChip(
+                                                    selected = selected,
+                                                    onClick = { onSetFontScale(preset.scale) },
+                                                    label = { Text(preset.label, fontWeight = FontWeight.Bold) },
+                                                    modifier = Modifier.testTag("font_scale_${preset.label.lowercase().replace(" ", "_")}")
+                                                )
+                                            }
+                                        }
+                                        CompactSlimSlider(
+                                            value = settings.fontScale,
+                                            onValueChange = { raw ->
+                                                val snapped = kotlin.math.round(raw * 20f) / 20f
+                                                onSetFontScale(snapped.coerceIn(0.85f, 1.30f))
+                                            },
+                                            valueRange = 0.85f..1.30f,
+                                            accentColor = accent,
+                                            modifier = Modifier.testTag("font_scale_slider")
                                         )
 
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-                                        Text("Swipe Track Right Action", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            items(TrackSwipeAction.entries, key = { "right_${it.name}" }) { action ->
-                                                FilterChip(
-                                                    selected = settings.swipeRightAction == action,
-                                                    onClick = { onSetTrackSwipeActions(null, action) },
-                                                    label = { Text(action.label, fontWeight = FontWeight.Bold) }
-                                                )
-                                            }
-                                        }
-
-                                        Text("Swipe Track Left Action", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            items(TrackSwipeAction.entries, key = { "left_${it.name}" }) { action ->
-                                                FilterChip(
-                                                    selected = settings.swipeLeftAction == action,
-                                                    onClick = { onSetTrackSwipeActions(action, null) },
-                                                    label = { Text(action.label, fontWeight = FontWeight.Bold) }
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                item {
-                                    SettingsSectionCard(title = "App Icon Size") {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1338,10 +1513,10 @@ fun SettingsScreen(
                                                     MikaIcons.MagicPen,
                                                     null,
                                                     tint = accent,
-                                                    modifier = Modifier.size(mikaScaledIcon(22.dp))
+                                                    modifier = Modifier.size(mikaScaledIcon(20.dp))
                                                 )
                                                 Text(
-                                                    text = "Global Icon Scale",
+                                                    text = "App Icon Size",
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     maxLines = 1,
@@ -1382,30 +1557,258 @@ fun SettingsScreen(
                                             accentColor = accent,
                                             modifier = Modifier.testTag("app_icon_scale_slider")
                                         )
-                                        Surface(
-                                            shape = RoundedCornerShape(14.dp),
-                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                            modifier = Modifier.fillMaxWidth()
+
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Icon(MikaIcons.HomeBold, "Preview home icon", tint = accent, modifier = Modifier.size(mikaScaledIcon(22.dp)))
-                                                Icon(MikaIcons.MusicNote, "Preview music icon", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(mikaScaledIcon(22.dp)))
-                                                Icon(MikaIcons.VideoBold, "Preview video icon", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(mikaScaledIcon(22.dp)))
-                                                Icon(MikaIcons.HeartBold, "Preview heart icon", tint = accent, modifier = Modifier.size(mikaScaledIcon(22.dp)))
-                                                Icon(MikaIcons.Settings, "Preview settings icon", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(mikaScaledIcon(22.dp)))
+                                            Text("Corner Border Radius", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = "${settings.cornerRadiusDp}dp",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = accent
+                                            )
+                                        }
+                                        val radiusPresets = listOf("Sharp" to 6, "Soft" to 12, "Rounded" to 16, "Pill" to 24)
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            items(radiusPresets, key = { it.first }) { (label, dpVal) ->
+                                                FilterChip(
+                                                    selected = abs(settings.cornerRadiusDp - dpVal) <= 1,
+                                                    onClick = { onSetCornerRadiusDp(dpVal) },
+                                                    label = { Text("$label (${dpVal}dp)", fontWeight = FontWeight.Bold) },
+                                                    modifier = Modifier.testTag("corner_radius_${label.lowercase()}")
+                                                )
+                                            }
+                                        }
+                                        CompactSlimSlider(
+                                            value = settings.cornerRadiusDp.toFloat(),
+                                            onValueChange = { onSetCornerRadiusDp(it.toInt().coerceIn(4, 28)) },
+                                            valueRange = 4f..28f,
+                                            accentColor = accent,
+                                            modifier = Modifier.testTag("corner_radius_slider")
+                                        )
+                                    }
+                                }
+
+                                item {
+                                    SettingsSectionCard(
+                                        title = "Library Tab Style",
+                                        highlighted = activeHighlightKey == "library_tab_style"
+                                    ) {
+                                        Text(
+                                            text = "Pick how top Library tabs look and feel across the main screen.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            LibraryTabStyle.entries.forEach { style ->
+                                                val selected = settings.libraryTabStyle == style
+                                                Surface(
+                                                    onClick = { onSetLibraryTabStyle(style) },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                                    border = BorderStroke(
+                                                        width = if (selected) 1.5.dp else 1.dp,
+                                                        color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                                    ),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("library_tab_style_${style.name.lowercase()}")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = style.label,
+                                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                            Text(
+                                                                text = style.description,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                        LibraryTabStyleMiniPreview(style = style, accent = accent)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
 
                                 item {
-                                    SettingsSectionCard(title = "Seek Bar Styles") {
+                                    SettingsSectionCard(
+                                        title = "Now Playing Highlight Style",
+                                        highlighted = activeHighlightKey == "playing_highlight_style"
+                                    ) {
+                                        Text(
+                                            text = "Customize how the active song stands out in song lists and queue.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            PlayingTrackHighlightStyle.entries.forEach { style ->
+                                                val selected = settings.playingTrackHighlightStyle == style
+                                                Surface(
+                                                    onClick = { onSetPlayingTrackHighlightStyle(style) },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                                    border = BorderStroke(
+                                                        width = if (selected) 1.5.dp else 1.dp,
+                                                        color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                                    ),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("playing_highlight_style_${style.name.lowercase()}")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = style.label,
+                                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                            Text(
+                                                                text = style.description,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                        PlayingHighlightMiniPreview(style = style, accent = accent)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    SettingsSectionCard(
+                                        title = "Song Tile Style",
+                                        highlighted = activeHighlightKey == "song_tile_style"
+                                    ) {
+                                        Text(
+                                            text = "Choose how track tiles look across Library, Albums, Artists, Playlists & Folders.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            SongTileStyle.entries.forEach { style ->
+                                                val selected = settings.songTileStyle == style
+                                                Surface(
+                                                    onClick = { onSetSongTileStyle(style) },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                                    border = BorderStroke(
+                                                        width = if (selected) 1.5.dp else 1.dp,
+                                                        color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                                    ),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("song_tile_style_${style.name.lowercase()}")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = style.label,
+                                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                            Text(
+                                                                text = style.description,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                        SongTileMiniPreview(style = style, accent = accent)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    SettingsSectionCard(
+                                        title = "Playback Control Icons",
+                                        highlighted = activeHighlightKey == "playback_icons"
+                                    ) {
+                                        Text(
+                                            text = "Pick the previous, play & next button icon style used across the player.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            PlaybackIconStyle.entries.forEach { style ->
+                                                val selected = settings.playbackIconStyle == style
+                                                val preview = MikaIcons.transportIcons(style)
+                                                Surface(
+                                                    onClick = { onSetPlaybackIconStyle(style) },
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                                    border = BorderStroke(
+                                                        width = if (selected) 1.5.dp else 1.dp,
+                                                        color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                                    ),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("playback_icon_style_${style.name.lowercase()}")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = style.label,
+                                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        Icon(preview.previous, "Previous icon", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                                                        Icon(preview.play, "Play icon", tint = if (selected) accent else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
+                                                        Icon(preview.next, "Next icon", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    SettingsSectionCard(
+                                        title = "Seek Bar Styles",
+                                        highlighted = activeHighlightKey == "seek_bar_style"
+                                    ) {
                                         Text(
                                             text = "Choose how the playback progress seek bar looks and animates in Full Player.",
                                             style = MaterialTheme.typography.bodySmall,
@@ -1495,21 +1898,284 @@ fun SettingsScreen(
                                 }
 
                                 item {
-                                    SettingsSectionCard(title = "Studios & Visual Polish") {
-                                        SettingsActionRow(
-                                            icon = MikaIcons.StyleTune,
-                                            title = "Player Style Studio",
-                                            subtitle = "Mini: ${settings.miniPlayerConfig.style.label} · Full: ${settings.fullPlayerConfig.style.label}",
-                                            trailing = {
-                                                Icon(
-                                                    imageVector = MikaIcons.ArrowRight,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(mikaScaledIcon(18.dp))
-                                                )
-                                            },
-                                            onClick = onOpenPlayerStyleStudio
+                                    SettingsSectionCard(
+                                        title = "Track List & Swipe Gestures",
+                                        highlighted = activeHighlightKey == "list_swipe"
+                                    ) {
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Display Actual Artwork in Lists",
+                                            subtitle = "Show embedded track covers instead of album-grouped artwork",
+                                            checked = settings.showActualArtworkInLists,
+                                            onCheckedChange = onSetShowActualArtworkInLists,
+                                            modifier = Modifier.testTag("show_actual_artwork_lists_switch")
                                         )
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Show Like Button in Music Lists",
+                                            subtitle = "Quickly favorite tracks directly from song rows",
+                                            checked = settings.showLikeButtonInList,
+                                            onCheckedChange = onSetShowLikeButtonInList,
+                                            modifier = Modifier.testTag("show_like_button_switch")
+                                        )
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Show Actual Artwork Proportions",
+                                            subtitle = "Preserve natural cover aspect ratio instead of forcing square",
+                                            checked = settings.showActualArtworkRatio,
+                                            onCheckedChange = onSetShowActualArtworkRatio,
+                                            modifier = Modifier.testTag("actual_artwork_ratio_switch")
+                                        )
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Swipe Screen Edge to Open Drawer",
+                                            subtitle = "Disable if edge swipes conflict with song row swipe gestures",
+                                            checked = settings.swipeToOpenDrawer,
+                                            onCheckedChange = onSetSwipeToOpenDrawer,
+                                            modifier = Modifier.testTag("swipe_open_drawer_switch")
+                                        )
+
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Enable Track Swipe Gestures",
+                                            subtitle = "Swipe song rows left or right to queue, favorite, or manage tracks",
+                                            checked = settings.trackSwipeEnabled,
+                                            onCheckedChange = onSetTrackSwipeEnabled,
+                                            modifier = Modifier.testTag("track_swipe_enabled_switch")
+                                        )
+
+                                        AnimatedVisibility(visible = settings.trackSwipeEnabled) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Text("Swipe Track Right Action", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    items(TrackSwipeAction.entries, key = { "right_${it.name}" }) { action ->
+                                                        FilterChip(
+                                                            selected = settings.swipeRightAction == action,
+                                                            onClick = { onSetTrackSwipeActions(null, action) },
+                                                            label = { Text(action.label, fontWeight = FontWeight.Bold) }
+                                                        )
+                                                    }
+                                                }
+
+                                                Text("Swipe Track Left Action", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    items(TrackSwipeAction.entries, key = { "left_${it.name}" }) { action ->
+                                                        FilterChip(
+                                                            selected = settings.swipeLeftAction == action,
+                                                            onClick = { onSetTrackSwipeActions(action, null) },
+                                                            label = { Text(action.label, fontWeight = FontWeight.Bold) }
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    val orderedHome = remember(settings.homeSectionOrder) {
+                                        (settings.homeSectionOrder + HomeSectionId.entries).distinct()
+                                    }
+                                    val visibleHomeCount = orderedHome.count { it !in settings.hiddenHomeSections }
+                                    SettingsSectionCard(
+                                        title = "Home Screen Layout",
+                                        highlighted = activeHighlightKey == "home_customization"
+                                    ) {
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Show Time-Based Greeting",
+                                            subtitle = "Display Morning, Afternoon, Evening & Night greeting on Home",
+                                            checked = settings.showHomeGreeting,
+                                            onCheckedChange = onSetShowHomeGreeting,
+                                            modifier = Modifier.testTag("setting_home_greeting_switch")
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Show, hide, or reorder Home sections",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(
+                                                onClick = onResetHomeSectionLayout,
+                                                modifier = Modifier.testTag("reset_home_layout_button")
+                                            ) {
+                                                Text("Reset", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            orderedHome.forEachIndexed { idx, section ->
+                                                val isVisible = section !in settings.hiddenHomeSections
+                                                val isLastVisible = isVisible && visibleHomeCount <= 1
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                                        alpha = if (isVisible) 0.50f else 0.24f
+                                                    ),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("setting_home_section_${section.name.lowercase()}")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable(enabled = !isLastVisible) {
+                                                                onToggleHomeSectionHidden(section)
+                                                            }
+                                                            .padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Checkbox(
+                                                            checked = isVisible,
+                                                            enabled = !isLastVisible,
+                                                            onCheckedChange = {
+                                                                if (!isLastVisible) onToggleHomeSectionHidden(section)
+                                                            }
+                                                        )
+                                                        Text(
+                                                            text = section.label,
+                                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                            color = if (isVisible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        MikaTooltipIconButton(
+                                                            description = "Move ${section.label} up",
+                                                            onClick = { onMoveHomeSection(section, -1) },
+                                                            enabled = idx > 0,
+                                                            modifier = Modifier.size(44.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = MikaIcons.ArrowUp,
+                                                                contentDescription = "Move ${section.label} up",
+                                                                tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                        MikaTooltipIconButton(
+                                                            description = "Move ${section.label} down",
+                                                            onClick = { onMoveHomeSection(section, 1) },
+                                                            enabled = idx < orderedHome.lastIndex,
+                                                            modifier = Modifier.size(44.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = MikaIcons.ArrowDown,
+                                                                contentDescription = "Move ${section.label} down",
+                                                                tint = if (idx < orderedHome.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    val orderedStats = remember(settings.statsSectionOrder) {
+                                        (settings.statsSectionOrder + StatsSectionId.entries).distinct()
+                                    }
+                                    val visibleStatsCount = orderedStats.count { it !in settings.hiddenStatsSections }
+                                    SettingsSectionCard(
+                                        title = "Statistics Layout",
+                                        highlighted = activeHighlightKey == "statistics_layout"
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Show, hide, or reorder Statistics cards",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(
+                                                onClick = onResetStatsSectionLayout,
+                                                modifier = Modifier.testTag("reset_stats_layout_button")
+                                            ) {
+                                                Text("Reset", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            orderedStats.forEachIndexed { idx, section ->
+                                                val isVisible = section !in settings.hiddenStatsSections
+                                                val isLastVisible = isVisible && visibleStatsCount <= 1
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                                        alpha = if (isVisible) 0.50f else 0.24f
+                                                    ),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("setting_stats_section_${section.name.lowercase()}")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable(enabled = !isLastVisible) {
+                                                                onToggleStatsSectionHidden(section)
+                                                            }
+                                                            .padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Checkbox(
+                                                            checked = isVisible,
+                                                            enabled = !isLastVisible,
+                                                            onCheckedChange = {
+                                                                if (!isLastVisible) onToggleStatsSectionHidden(section)
+                                                            }
+                                                        )
+                                                        Text(
+                                                            text = section.label,
+                                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                            color = if (isVisible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        MikaTooltipIconButton(
+                                                            description = "Move ${section.label} up",
+                                                            onClick = { onMoveStatsSection(section, -1) },
+                                                            enabled = idx > 0,
+                                                            modifier = Modifier.size(44.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = MikaIcons.ArrowUp,
+                                                                contentDescription = "Move ${section.label} up",
+                                                                tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                        MikaTooltipIconButton(
+                                                            description = "Move ${section.label} down",
+                                                            onClick = { onMoveStatsSection(section, 1) },
+                                                            enabled = idx < orderedStats.lastIndex,
+                                                            modifier = Modifier.size(44.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = MikaIcons.ArrowDown,
+                                                                contentDescription = "Move ${section.label} down",
+                                                                tint = if (idx < orderedStats.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    SettingsSectionCard(
+                                        title = "Studios & Visual Polish",
+                                        highlighted = activeHighlightKey == "studios"
+                                    ) {
                                         SettingsActionRow(
                                             icon = MikaIcons.Palette,
                                             title = "Player Background",
@@ -1542,99 +2208,186 @@ fun SettingsScreen(
                                 }
 
                                 item {
-                                    VisualAndBackgroundEffectsCard(
-                                        settings = settings,
-                                        onToggleBlur = { onSetVisualEffects(it, null, null, null) },
-                                        onToggleGlow = { onSetVisualEffects(null, it, null, null) },
-                                        onToggleParallax = { onSetVisualEffects(null, null, it, null) },
-                                        onSelectBackgroundEffect = { onSetVisualEffects(null, null, null, it) },
-                                        onOpenPlayerBackground = onOpenPlayerBackground,
-                                        onOpenWidgetSettings = onOpenWidgetSettings
-                                    )
+                                    HighlightableSectionWrapper(highlighted = activeHighlightKey == "visual_effects") {
+                                        VisualAndBackgroundEffectsCard(
+                                            settings = settings,
+                                            onToggleBlur = { onSetVisualEffects(it, null, null, null) },
+                                            onToggleGlow = { onSetVisualEffects(null, it, null, null) },
+                                            onToggleParallax = { onSetVisualEffects(null, null, it, null) },
+                                            onSelectBackgroundEffect = { onSetVisualEffects(null, null, null, it) },
+                                            onOpenPlayerBackground = onOpenPlayerBackground,
+                                            onOpenWidgetSettings = onOpenWidgetSettings,
+                                            showStudioLinks = false
+                                        )
+                                    }
+                                }
+
+                                item {
+                                    HighlightableSectionWrapper(highlighted = activeHighlightKey == "artwork_gestures") {
+                                        ArtworkGesturesCollapsibleCard(
+                                            settings = settings,
+                                            onToggleDoubleTapLyrics = { onSetArtworkGestures(it, null, null) },
+                                            onSelectTapAction = { onSetArtworkGestures(null, it, null) },
+                                            onSelectLongPressAction = { onSetArtworkGestures(null, null, it) },
+                                            onReset = onResetArtworkGestures
+                                        )
+                                    }
                                 }
                             }
 
                             SettingsCategory.NAVIGATION -> {
                                 item {
-                                    SettingsSectionCard(title = "Bottom Navigation") {
+                                    SettingsSectionCard(
+                                        title = "Bottom Navigation",
+                                        highlighted = activeHighlightKey == "bottom_nav"
+                                    ) {
                                         SettingsSwitchRowWithSubtitle(
                                             title = "Bottom Navigation Bar",
-                                            subtitle = "Home, Folders, Library & Videos bar",
+                                            subtitle = settings.bottomNavMode.description,
                                             checked = settings.showBottomNavBar,
                                             onCheckedChange = onSetShowBottomNavBar,
                                             modifier = Modifier.testTag("bottom_nav_bar_switch")
                                         )
 
-                                        val orderedBottomDests = remember(settings.bottomNavOrder) {
-                                            (settings.bottomNavOrder + BottomNavDest.entries).distinct()
-                                        }
-                                        val visibleBottomCount = orderedBottomDests.count { it !in settings.hiddenBottomNavItems }
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                        Text(
-                                            text = "Bottom Destinations",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "Show, hide, or reorder items in the bottom navigation bar.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            orderedBottomDests.forEachIndexed { idx, dest ->
-                                                val isVisible = dest !in settings.hiddenBottomNavItems
-                                                val isLastVisible = isVisible && visibleBottomCount <= 1
-                                                Surface(
-                                                    shape = RoundedCornerShape(14.dp),
-                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(
-                                                        alpha = if (isVisible) 0.55f else 0.25f
-                                                    ),
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .testTag("setting_bottom_dest_${dest.name.lowercase()}")
+                                        AnimatedVisibility(visible = settings.showBottomNavBar) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                                Text(
+                                                    text = "Bottom Bar Items",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clickable(enabled = !isLastVisible) { onToggleBottomNavDestHidden(dest) }
-                                                            .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Checkbox(
-                                                            checked = isVisible,
-                                                            enabled = !isLastVisible,
-                                                            onCheckedChange = { if (!isLastVisible) onToggleBottomNavDestHidden(dest) }
+                                                    BottomNavMode.entries.forEach { mode ->
+                                                        FilterChip(
+                                                            selected = settings.bottomNavMode == mode,
+                                                            onClick = { onSetBottomNavMode(mode) },
+                                                            label = { Text(mode.label, fontWeight = FontWeight.Bold) },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("bottom_nav_mode_${mode.name.lowercase()}")
                                                         )
-                                                        Text(
-                                                            text = dest.label,
-                                                            style = MaterialTheme.typography.titleSmall,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = if (isVisible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            modifier = Modifier.weight(1f)
+                                                    }
+                                                }
+                                                Text(
+                                                    text = if (settings.bottomNavMode == BottomNavMode.LIBRARY_TABS) {
+                                                        "Shows your visible Library tabs directly in the bottom navigation bar."
+                                                    } else {
+                                                        "Shows app sections (Home, Folders, Library & Videos) in the bottom navigation bar."
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                                Text(
+                                                    text = "Navigation Bar Style",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                LazyRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    items(BottomNavStyle.entries, key = { it.name }) { style ->
+                                                        FilterChip(
+                                                            selected = settings.bottomNavStyle == style,
+                                                            onClick = { onSetBottomNavStyle(style) },
+                                                            label = { Text(style.label, fontWeight = FontWeight.Bold) },
+                                                            modifier = Modifier.testTag("bottom_nav_style_${style.name.lowercase()}")
                                                         )
-                                                        IconButton(
-                                                            onClick = { onMoveBottomNavDest(dest, -1) },
-                                                            enabled = idx > 0,
-                                                            modifier = Modifier.size(36.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = MikaIcons.ArrowUp,
-                                                                contentDescription = "Move ${dest.label} up",
-                                                                tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
-                                                        }
-                                                        IconButton(
-                                                            onClick = { onMoveBottomNavDest(dest, 1) },
-                                                            enabled = idx < orderedBottomDests.lastIndex,
-                                                            modifier = Modifier.size(36.dp)
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = MikaIcons.ArrowDown,
-                                                                contentDescription = "Move ${dest.label} down",
-                                                                tint = if (idx < orderedBottomDests.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                                                modifier = Modifier.size(18.dp)
-                                                            )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = when (settings.bottomNavStyle) {
+                                                        BottomNavStyle.CAPSULE_DOCK -> "Docked frosted pill bar anchored above the navigation bar."
+                                                        BottomNavStyle.FLOATING_PILL -> "Compact floating glass capsule hovering over content."
+                                                        BottomNavStyle.CLASSIC_BAR -> "Full-width classic Material navigation bar."
+                                                        BottomNavStyle.MINIMAL_LINE -> "Sleek borderless icon dock with crisp active indicators."
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+
+                                                if (settings.bottomNavMode == BottomNavMode.DESTINATIONS) {
+                                                    val orderedBottomDests = remember(settings.bottomNavOrder) {
+                                                        (settings.bottomNavOrder + BottomNavDest.entries).distinct()
+                                                    }
+                                                    val visibleBottomCount = orderedBottomDests.count { it !in settings.hiddenBottomNavItems }
+                                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                                    Text(
+                                                        text = "Bottom Destinations",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        text = "Show, hide, or reorder items in the bottom navigation bar.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        orderedBottomDests.forEachIndexed { idx, dest ->
+                                                            val isVisible = dest !in settings.hiddenBottomNavItems
+                                                            val isLastVisible = isVisible && visibleBottomCount <= 1
+                                                            Surface(
+                                                                shape = RoundedCornerShape(14.dp),
+                                                                color = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                                                    alpha = if (isVisible) 0.55f else 0.25f
+                                                                ),
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .testTag("setting_bottom_dest_${dest.name.lowercase()}")
+                                                            ) {
+                                                                Row(
+                                                                    modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .clickable(enabled = !isLastVisible) { onToggleBottomNavDestHidden(dest) }
+                                                                        .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    Checkbox(
+                                                                        checked = isVisible,
+                                                                        enabled = !isLastVisible,
+                                                                        onCheckedChange = { if (!isLastVisible) onToggleBottomNavDestHidden(dest) }
+                                                                    )
+                                                                    Text(
+                                                                        text = dest.label,
+                                                                        style = MaterialTheme.typography.titleSmall,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = if (isVisible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        modifier = Modifier.weight(1f)
+                                                                    )
+                                                                    MikaTooltipIconButton(
+                                                                        description = "Move ${dest.label} up",
+                                                                        onClick = { onMoveBottomNavDest(dest, -1) },
+                                                                        enabled = idx > 0,
+                                                                        modifier = Modifier.size(48.dp)
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = MikaIcons.ArrowUp,
+                                                                            contentDescription = "Move ${dest.label} up",
+                                                                            tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                                                            modifier = Modifier.size(18.dp)
+                                                                        )
+                                                                    }
+                                                                    MikaTooltipIconButton(
+                                                                        description = "Move ${dest.label} down",
+                                                                        onClick = { onMoveBottomNavDest(dest, 1) },
+                                                                        enabled = idx < orderedBottomDests.lastIndex,
+                                                                        modifier = Modifier.size(48.dp)
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = MikaIcons.ArrowDown,
+                                                                            contentDescription = "Move ${dest.label} down",
+                                                                            tint = if (idx < orderedBottomDests.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                                                            modifier = Modifier.size(18.dp)
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -1646,9 +2399,20 @@ fun SettingsScreen(
                                     val orderedTabs = remember(settings.enabledTabs) {
                                         settings.enabledTabs + MainTab.entries.filter { it !in settings.enabledTabs }
                                     }
-                                    SettingsSectionCard(title = "Visible Tabs & Order") {
+                                    SettingsSectionCard(
+                                        title = "Visible Tabs & Order",
+                                        highlighted = activeHighlightKey == "visible_tabs"
+                                    ) {
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Hide Top Library Tabs",
+                                            subtitle = "Hide Library tabs from the top navigation bar",
+                                            checked = settings.hideTopLibraryTabs,
+                                            onCheckedChange = onSetHideTopLibraryTabs,
+                                            modifier = Modifier.testTag("hide_top_library_tabs_switch")
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                         Text(
-                                            text = "Show, hide, or reorder top tabs.",
+                                            text = "Show, hide, or reorder Library tabs (used by top bar and Library-tab bottom navigation).",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1705,11 +2469,12 @@ fun SettingsScreen(
                                                         }
 
                                                         if (isEnabled) {
-                                                            IconButton(
+                                                            MikaTooltipIconButton(
+                                                                description = "Move ${tab.label} up",
                                                                 onClick = { onMoveTab(tab, -1) },
                                                                 enabled = enabledIdx > 0,
                                                                 modifier = Modifier
-                                                                    .size(38.dp)
+                                                                    .size(48.dp)
                                                                     .testTag("move_tab_up_${tab.name.lowercase()}")
                                                             ) {
                                                                 Icon(
@@ -1719,11 +2484,12 @@ fun SettingsScreen(
                                                                     modifier = Modifier.size(18.dp)
                                                                 )
                                                             }
-                                                            IconButton(
+                                                            MikaTooltipIconButton(
+                                                                description = "Move ${tab.label} down",
                                                                 onClick = { onMoveTab(tab, 1) },
                                                                 enabled = enabledIdx in 0 until settings.enabledTabs.lastIndex,
                                                                 modifier = Modifier
-                                                                    .size(38.dp)
+                                                                    .size(48.dp)
                                                                     .testTag("move_tab_down_${tab.name.lowercase()}")
                                                             ) {
                                                                 Icon(
@@ -1758,7 +2524,10 @@ fun SettingsScreen(
                                     }
                                 }
                                 item {
-                                    SettingsSectionCard(title = "Tab Interaction Actions") {
+                                    SettingsSectionCard(
+                                        title = "Tab Interaction Actions",
+                                        highlighted = activeHighlightKey == "tab_actions"
+                                    ) {
                                         Text("Tab Tap Action", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             items(TabTapAction.entries, key = { it.name }) { action ->
@@ -1786,26 +2555,31 @@ fun SettingsScreen(
 
                             SettingsCategory.PLAYBACK -> {
                                 item {
-                                    PlaybackAudioAndQueueExtras(
-                                        settings = settings,
-                                        onToggleSkipSilence = onSetSkipSilence,
-                                        onToggleGapless = onSetGapless,
-                                        onToggleCrossfadeEnabled = onSetCrossfadeEnabled,
-                                        onCrossfadeDurationMs = onSetCrossfadeDurationMs,
-                                        onCrossfadeTriggerSec = onSetCrossfadeTriggerLastSec,
-                                        onCrossfadeStyle = onSetCrossfadeStyle,
-                                        onTogglePlayPauseFade = onSetPlayPauseFadeEnabled,
-                                        onPlayFadeDurationMs = onSetPlayFadeDurationMs,
-                                        onPauseFadeDurationMs = onSetPauseFadeDurationMs,
-                                        onToggleJumpToFirst = onSetJumpToFirstAfterQueue,
-                                        onTogglePreviousReplays = onSetPreviousButtonReplays,
-                                        onSkipIntervalSec = onSetSkipInterval,
-                                        onRestoreMinDurationMin = onSetRestorePositionMinDurationMin
-                                    )
+                                    HighlightableSectionWrapper(highlighted = activeHighlightKey == "playback_audio") {
+                                        PlaybackAudioAndQueueExtras(
+                                            settings = settings,
+                                            onToggleSkipSilence = onSetSkipSilence,
+                                            onToggleGapless = onSetGapless,
+                                            onToggleCrossfadeEnabled = onSetCrossfadeEnabled,
+                                            onCrossfadeDurationMs = onSetCrossfadeDurationMs,
+                                            onCrossfadeTriggerSec = onSetCrossfadeTriggerLastSec,
+                                            onCrossfadeStyle = onSetCrossfadeStyle,
+                                            onTogglePlayPauseFade = onSetPlayPauseFadeEnabled,
+                                            onPlayFadeDurationMs = onSetPlayFadeDurationMs,
+                                            onPauseFadeDurationMs = onSetPauseFadeDurationMs,
+                                            onToggleJumpToFirst = onSetJumpToFirstAfterQueue,
+                                            onTogglePreviousReplays = onSetPreviousButtonReplays,
+                                            onSkipIntervalSec = onSetSkipInterval,
+                                            onRestoreMinDurationMin = onSetRestorePositionMinDurationMin
+                                        )
+                                    }
                                 }
 
                                 item {
-                                    SettingsSectionCard(title = "Session & Audio Focus") {
+                                    SettingsSectionCard(
+                                        title = "Session & Audio Focus",
+                                        highlighted = activeHighlightKey == "session_focus"
+                                    ) {
                                         SettingsSwitchRow(
                                             title = "Remember Last Position",
                                             checked = settings.rememberLastPosition,
@@ -1825,7 +2599,10 @@ fun SettingsScreen(
 
                             SettingsCategory.LIBRARY -> {
                                 item {
-                                    SettingsSectionCard(title = "Auto-Scan & Folders") {
+                                    SettingsSectionCard(
+                                        title = "Auto-Scan & Folders",
+                                        highlighted = activeHighlightKey == "auto_scan_folders"
+                                    ) {
                                         SettingsSwitchRowWithSubtitle(
                                             title = "Auto-Scan on Startup",
                                             subtitle = "Automatically refresh library when app launches",
@@ -1861,6 +2638,27 @@ fun SettingsScreen(
                                             onCheckedChange = onSetGroupArtworkByAlbum,
                                             modifier = Modifier.testTag("group_artwork_album_switch")
                                         )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Enable Folders Hierarchy",
+                                            subtitle = "Browse audio folders nested by directory tree instead of flat folders",
+                                            checked = settings.enableFoldersHierarchy,
+                                            onCheckedChange = { enabled ->
+                                                onSetFoldersHierarchy(enabled, settings.skipSingleSubfolder)
+                                            },
+                                            modifier = Modifier.testTag("enable_folders_hierarchy_switch")
+                                        )
+                                        AnimatedVisibility(visible = settings.enableFoldersHierarchy) {
+                                            SettingsSwitchRowWithSubtitle(
+                                                title = "Skip folders with a single subfolder",
+                                                subtitle = "Automatically flatten intermediate folders containing only one subfolder",
+                                                checked = settings.skipSingleSubfolder,
+                                                onCheckedChange = { skip ->
+                                                    onSetFoldersHierarchy(settings.enableFoldersHierarchy, skip)
+                                                },
+                                                modifier = Modifier.testTag("skip_single_subfolder_switch")
+                                            )
+                                        }
                                         SettingsActionRow(
                                             icon = MikaIcons.FolderAdd,
                                             title = "Add Local Folder",
@@ -1870,7 +2668,10 @@ fun SettingsScreen(
                                     }
                                 }
                                 item {
-                                    SettingsSectionCard(title = "Library Indexing & Filters") {
+                                    SettingsSectionCard(
+                                        title = "Library Indexing & Filters",
+                                        highlighted = activeHighlightKey == "indexing_filters"
+                                    ) {
                                         SettingsActionRow(
                                             icon = MikaIcons.Refresh,
                                             title = "Rescan Local Music",
@@ -1903,59 +2704,132 @@ fun SettingsScreen(
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
                                         var blacklistInput by remember { mutableStateOf("") }
-                                        Text("Extension Blacklist", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                        val isBlacklistHighlighted = activeHighlightKey == "extension_blacklist"
+                                        val suggestedExts = remember { listOf("amr", "3gp", "mid", "wma", "ogg") }
+                                        Surface(
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (isBlacklistHighlighted) accent.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                                            border = BorderStroke(
+                                                width = if (isBlacklistHighlighted) 1.5.dp else 1.dp,
+                                                color = if (isBlacklistHighlighted) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                            ),
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            OutlinedTextField(
-                                                value = blacklistInput,
-                                                onValueChange = { blacklistInput = it },
-                                                placeholder = { Text("e.g. amr, 3gp, mid") },
-                                                singleLine = true,
-                                                shape = RoundedCornerShape(14.dp),
+                                            Column(
                                                 modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("extension_blacklist_input")
-                                            )
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    val clean = blacklistInput.trim().lowercase().removePrefix(".")
-                                                    if (clean.isNotEmpty()) {
-                                                        onUpdateExtensionBlacklist(settings.extensionBlacklist + clean)
-                                                        blacklistInput = ""
-                                                    }
-                                                },
-                                                modifier = Modifier.height(48.dp)
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                Text("Add", fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                        val suggestedExts = listOf("amr", "3gp", "mid", "wma", "ogg")
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            (settings.extensionBlacklist + suggestedExts).distinct().forEach { ext ->
-                                                val isBlocked = ext in settings.extensionBlacklist
-                                                FilterChip(
-                                                    selected = isBlocked,
-                                                    onClick = {
-                                                        val updated = if (isBlocked) {
-                                                            settings.extensionBlacklist - ext
-                                                        } else {
-                                                            settings.extensionBlacklist + ext
-                                                        }
-                                                        onUpdateExtensionBlacklist(updated)
-                                                    },
-                                                    label = {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = "Extension Blacklist",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Surface(
+                                                        shape = RoundedCornerShape(50),
+                                                        color = accent.copy(alpha = 0.14f)
+                                                    ) {
                                                         Text(
-                                                            text = if (isBlocked) ".$ext ×" else "+ .$ext",
-                                                            fontWeight = FontWeight.Bold
+                                                            text = if (settings.extensionBlacklist.isEmpty()) "None" else "${settings.extensionBlacklist.size} blocked",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                            color = accent,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                                         )
                                                     }
-                                                )
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(40.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxSize()
+                                                                .padding(horizontal = 10.dp),
+                                                            contentAlignment = Alignment.CenterStart
+                                                        ) {
+                                                            if (blacklistInput.isEmpty()) {
+                                                                Text(
+                                                                    text = "Add ext (e.g. amr, 3gp, mid)",
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                            BasicTextField(
+                                                                value = blacklistInput,
+                                                                onValueChange = { blacklistInput = it },
+                                                                singleLine = true,
+                                                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                                                    color = MaterialTheme.colorScheme.onSurface
+                                                                ),
+                                                                cursorBrush = SolidColor(accent),
+                                                                modifier = Modifier
+                                                                    .fillMaxWidth()
+                                                                    .testTag("extension_blacklist_input")
+                                                            )
+                                                        }
+                                                    }
+                                                    FilledTonalButton(
+                                                        onClick = {
+                                                            val clean = blacklistInput.trim().lowercase().removePrefix(".")
+                                                            if (clean.isNotEmpty()) {
+                                                                onUpdateExtensionBlacklist(settings.extensionBlacklist + clean)
+                                                                blacklistInput = ""
+                                                            }
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                                        modifier = Modifier.height(40.dp)
+                                                    ) {
+                                                        Text("Add", fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    (settings.extensionBlacklist + suggestedExts).distinct().forEach { ext ->
+                                                        val isBlocked = ext in settings.extensionBlacklist
+                                                        Surface(
+                                                            onClick = {
+                                                                val updated = if (isBlocked) {
+                                                                    settings.extensionBlacklist - ext
+                                                                } else {
+                                                                    settings.extensionBlacklist + ext
+                                                                }
+                                                                onUpdateExtensionBlacklist(updated)
+                                                            },
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            color = if (isBlocked) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+                                                            border = BorderStroke(
+                                                                width = 1.dp,
+                                                                color = if (isBlocked) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                                            )
+                                                        ) {
+                                                            Text(
+                                                                text = if (isBlocked) ".$ext ×" else "+ .$ext",
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                                color = if (isBlocked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
 
@@ -2056,7 +2930,10 @@ fun SettingsScreen(
                                 }
 
                                 item {
-                                    SettingsSectionCard(title = "Duplicate File Detector") {
+                                    SettingsSectionCard(
+                                        title = "Duplicate File Detector",
+                                        highlighted = activeHighlightKey == "duplicate_detector"
+                                    ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2146,7 +3023,10 @@ fun SettingsScreen(
 
                             SettingsCategory.STORAGE -> {
                                 item {
-                                    SettingsSectionCard(title = "Cache & History") {
+                                    SettingsSectionCard(
+                                        title = "Cache & History",
+                                        highlighted = activeHighlightKey == "cache_history"
+                                    ) {
                                         SettingsActionRow(
                                             icon = MikaIcons.BroomBold,
                                             title = "Clear All App Cache",
@@ -2174,7 +3054,10 @@ fun SettingsScreen(
                                     }
                                 }
                                 item {
-                                    SettingsSectionCard(title = "Reset & Data Management") {
+                                    SettingsSectionCard(
+                                        title = "Reset & Data Management",
+                                        highlighted = activeHighlightKey == "reset_data"
+                                    ) {
                                         SettingsActionRow(
                                             icon = MikaIcons.Refresh,
                                             title = "Reset All Settings",
@@ -2203,6 +3086,7 @@ private fun SettingsHubRow(
     icon: ImageVector,
     title: String,
     subtitle: String? = null,
+    categoryBadge: String? = null,
     onClick: () -> Unit,
     testTag: String
 ) {
@@ -2240,6 +3124,20 @@ private fun SettingsHubRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (!categoryBadge.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            ) {
+                Text(
+                    text = categoryBadge,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
         }
@@ -2400,14 +3298,264 @@ private fun formatSizeFilterLabel(kb: Int): String {
 }
 
 @Composable
-private fun SettingsSectionCard(
-    title: String,
+private fun LibraryTabStyleMiniPreview(
+    style: LibraryTabStyle,
+    accent: Color
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        when (style) {
+            LibraryTabStyle.PILLS -> {
+                Box(
+                    modifier = Modifier
+                        .size(width = 24.dp, height = 14.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(accent)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(width = 18.dp, height = 14.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surface)
+                )
+            }
+            LibraryTabStyle.UNDERLINE -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Abc", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), color = accent)
+                    Box(modifier = Modifier.width(18.dp).height(2.5.dp).clip(RoundedCornerShape(50)).background(accent))
+                }
+                Text("Def", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            LibraryTabStyle.GLASS_CHIPS -> {
+                Box(
+                    modifier = Modifier
+                        .size(width = 24.dp, height = 14.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(accent.copy(alpha = 0.22f))
+                        .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(width = 18.dp, height = 14.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                )
+            }
+            LibraryTabStyle.SEGMENTED -> {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 20.dp, height = 12.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 16.dp, height = 12.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                    )
+                }
+            }
+            LibraryTabStyle.OUTLINE_CHIPS -> {
+                Box(
+                    modifier = Modifier
+                        .size(width = 24.dp, height = 14.dp)
+                        .clip(RoundedCornerShape(50))
+                        .border(1.5.dp, accent, RoundedCornerShape(50))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(width = 18.dp, height = 14.dp)
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayingHighlightMiniPreview(
+    style: PlayingTrackHighlightStyle,
+    accent: Color
+) {
+    val borderColor = when (style) {
+        PlayingTrackHighlightStyle.AURORA_GLOW -> accent.copy(alpha = 0.55f)
+        PlayingTrackHighlightStyle.GLASS_PILL -> accent.copy(alpha = 0.45f)
+        PlayingTrackHighlightStyle.NEON_BORDER -> accent
+        else -> Color.Transparent
+    }
+    val bgColor = when (style) {
+        PlayingTrackHighlightStyle.AURORA_GLOW -> accent.copy(alpha = 0.22f)
+        PlayingTrackHighlightStyle.LEFT_ACCENT_BAR -> accent.copy(alpha = 0.14f)
+        PlayingTrackHighlightStyle.GLASS_PILL -> MaterialTheme.colorScheme.surfaceContainerHigh
+        PlayingTrackHighlightStyle.NEON_BORDER -> accent.copy(alpha = 0.10f)
+        PlayingTrackHighlightStyle.SUBTLE_TINT -> accent.copy(alpha = 0.12f)
+    }
+    Box(
+        modifier = Modifier
+            .size(width = 46.dp, height = 20.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(bgColor)
+            .then(
+                if (borderColor != Color.Transparent) {
+                    Modifier.border(1.2.dp, borderColor, RoundedCornerShape(7.dp))
+                } else Modifier
+            ),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (style == PlayingTrackHighlightStyle.LEFT_ACCENT_BAR) {
+            Box(
+                modifier = Modifier
+                    .padding(start = 3.dp)
+                    .size(width = 3.dp, height = 12.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(accent)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .padding(start = if (style == PlayingTrackHighlightStyle.LEFT_ACCENT_BAR) 10.dp else 7.dp, end = 7.dp)
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(50))
+                .background(accent.copy(alpha = 0.85f))
+        )
+    }
+}
+
+@Composable
+private fun SongTileMiniPreview(
+    style: SongTileStyle,
+    accent: Color
+) {
+    val bgColor = when (style) {
+        SongTileStyle.CLASSIC_ROW,
+        SongTileStyle.COMPACT_DENSE -> Color.Transparent
+        SongTileStyle.ELEVATED_CARD -> MaterialTheme.colorScheme.surfaceContainerHigh
+        SongTileStyle.GLASS_TILE -> accent.copy(alpha = 0.14f)
+        SongTileStyle.SHOWCASE_META -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val borderColor = when (style) {
+        SongTileStyle.ELEVATED_CARD -> MaterialTheme.colorScheme.outlineVariant
+        SongTileStyle.GLASS_TILE -> accent.copy(alpha = 0.45f)
+        SongTileStyle.SHOWCASE_META -> accent.copy(alpha = 0.30f)
+        else -> Color.Transparent
+    }
+    val heightDp = when (style) {
+        SongTileStyle.COMPACT_DENSE -> 20.dp
+        SongTileStyle.SHOWCASE_META -> 28.dp
+        else -> 24.dp
+    }
+    val thumbDp = when (style) {
+        SongTileStyle.COMPACT_DENSE -> 12.dp
+        SongTileStyle.SHOWCASE_META -> 18.dp
+        else -> 14.dp
+    }
+    Row(
+        modifier = Modifier
+            .size(width = 50.dp, height = heightDp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor)
+            .then(
+                if (borderColor != Color.Transparent) {
+                    Modifier.border(1.dp, borderColor, RoundedCornerShape(8.dp))
+                } else Modifier
+            )
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(thumbDp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(accent.copy(alpha = 0.72f))
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(if (style == SongTileStyle.SHOWCASE_META) 0.85f else 0.65f)
+                    .height(2.5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (style == SongTileStyle.SHOWCASE_META) accent.copy(alpha = 0.65f)
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                    )
+            )
+        }
+    }
+}
+
+@Composable
+private fun HighlightableSectionWrapper(
+    highlighted: Boolean,
     content: @Composable () -> Unit
 ) {
+    val borderColor by animateColorAsState(
+        targetValue = if (highlighted) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(durationMillis = 260),
+        label = "section_highlight_border"
+    )
+    val glowColor by animateColorAsState(
+        targetValue = if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 260),
+        label = "section_highlight_bg"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(glowColor)
+            .then(
+                if (highlighted) {
+                    Modifier.border(2.dp, borderColor, RoundedCornerShape(20.dp))
+                } else Modifier
+            )
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    highlighted: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val borderColor by animateColorAsState(
+        targetValue = if (highlighted) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(durationMillis = 260),
+        label = "card_highlight_border"
+    )
     MikaGlassSurface(
         shape = RoundedCornerShape(20.dp),
-        tintStrength = 0.08f,
-        modifier = Modifier.fillMaxWidth()
+        tintStrength = if (highlighted) 0.16f else 0.08f,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (highlighted) {
+                    Modifier.border(2.dp, borderColor, RoundedCornerShape(20.dp))
+                } else Modifier
+            )
     ) {
         Column(
             modifier = Modifier

@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -19,12 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -32,8 +34,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -63,11 +63,17 @@ import com.example.model.WidgetConfig
 import com.example.model.WidgetPreviewSize
 import com.example.model.WidgetTapAction
 import com.example.model.WidgetThemeMode
+import com.example.ui.components.MikaScreenHeader
 import com.example.ui.components.TrackArtwork
 import com.example.ui.icons.MikaIcons
-import com.example.ui.theme.BrandDisplayFontFamily
-import com.example.ui.theme.mikaScaledIcon
 import kotlin.math.roundToInt
+
+private data class WidgetQuickPreset(
+    val name: String,
+    val subtitle: String,
+    val previewBrushColors: List<Color>,
+    val apply: (WidgetConfig) -> WidgetConfig
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,34 +88,88 @@ fun WidgetSettingsScreen(
 ) {
     var draft by remember(initialConfig) { mutableStateOf(initialConfig) }
     val accent = MaterialTheme.colorScheme.primary
+    val quickPresets = remember {
+        listOf(
+            WidgetQuickPreset(
+                name = "Aurora Glass",
+                subtitle = "Vibrant art blend",
+                previewBrushColors = listOf(Color(0xFF152542), Color(0xFF1D4E7A))
+            ) { c ->
+                c.copy(
+                    theme = WidgetThemeMode.DARK,
+                    backgroundStyle = WidgetBackgroundStyle.GRADIENT,
+                    colorsFromArtwork = true,
+                    backgroundOpacity = 0.88f,
+                    cornerRadiusDp = 24,
+                    artworkEffect = WidgetArtworkEffect.GLOW,
+                    showBorder = false,
+                    pillButtons = true
+                )
+            },
+            WidgetQuickPreset(
+                name = "Midnight Minimal",
+                subtitle = "Crisp dark & ring",
+                previewBrushColors = listOf(Color(0xFF0F1420), Color(0xFF192234))
+            ) { c ->
+                c.copy(
+                    theme = WidgetThemeMode.DARK,
+                    backgroundStyle = WidgetBackgroundStyle.SOLID,
+                    colorsFromArtwork = false,
+                    backgroundOpacity = 0.96f,
+                    cornerRadiusDp = 20,
+                    artworkEffect = WidgetArtworkEffect.SHADOW,
+                    showBorder = true,
+                    pillButtons = true
+                )
+            },
+            WidgetQuickPreset(
+                name = "Soft Light",
+                subtitle = "Clean frost card",
+                previewBrushColors = listOf(Color(0xFFF3F6FB), Color(0xFFE3EAF6))
+            ) { c ->
+                c.copy(
+                    theme = WidgetThemeMode.LIGHT,
+                    backgroundStyle = WidgetBackgroundStyle.GRADIENT,
+                    colorsFromArtwork = false,
+                    backgroundOpacity = 0.94f,
+                    cornerRadiusDp = 24,
+                    artworkEffect = WidgetArtworkEffect.SHADOW,
+                    showBorder = true,
+                    pillButtons = true
+                )
+            },
+            WidgetQuickPreset(
+                name = "Album Bloom",
+                subtitle = "Blurred cover",
+                previewBrushColors = listOf(Color(0xFF3E2A5C), Color(0xFF1F385C))
+            ) { c ->
+                c.copy(
+                    theme = WidgetThemeMode.SYSTEM,
+                    backgroundStyle = WidgetBackgroundStyle.BLURRED_ART,
+                    colorsFromArtwork = true,
+                    backgroundOpacity = 0.86f,
+                    cornerRadiusDp = 26,
+                    artworkEffect = WidgetArtworkEffect.GLOW,
+                    showBorder = false,
+                    pillButtons = true
+                )
+            }
+        )
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Widget Settings",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = BrandDisplayFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
-                        ),
-                        maxLines = 1
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(MikaIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(mikaScaledIcon(24.dp)))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            MikaScreenHeader(
+                title = "Widget Settings",
+                onNavigationClick = onBack
             )
         },
         bottomBar = {
             Surface(
                 tonalElevation = 6.dp,
-                color = MaterialTheme.colorScheme.surface
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             ) {
                 Row(
                     modifier = Modifier
@@ -173,7 +233,8 @@ fun WidgetSettingsScreen(
 
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                     ) {
                         Row(
                             modifier = Modifier.padding(4.dp),
@@ -207,6 +268,53 @@ fun WidgetSettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
+                    WidgetSectionHeader("QUICK PRESETS", accent)
+                }
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(quickPresets, key = { it.name }) { preset ->
+                            Surface(
+                                onClick = { draft = preset.apply(draft) },
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                                modifier = Modifier.width(136.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(26.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(Brush.linearGradient(preset.previewBrushColors))
+                                    )
+                                    Text(
+                                        text = preset.name,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = preset.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(Modifier.height(2.dp))
                     WidgetSectionHeader("APPEARANCE", accent)
                 }
                 item {
@@ -219,10 +327,12 @@ fun WidgetSettingsScreen(
                     )
                 }
                 item {
-                    WidgetSwitchCard(
-                        title = "Colors from artwork",
-                        checked = draft.colorsFromArtwork,
-                        onCheckedChange = { draft = draft.copy(colorsFromArtwork = it) }
+                    WidgetSwitchGroupCard(
+                        items = listOf(
+                            Triple("Colors from artwork", draft.colorsFromArtwork) { v: Boolean -> draft = draft.copy(colorsFromArtwork = v) },
+                            Triple("Subtle border ring", draft.showBorder) { v: Boolean -> draft = draft.copy(showBorder = v) },
+                            Triple("Pill play button", draft.pillButtons) { v: Boolean -> draft = draft.copy(pillButtons = v) }
+                        )
                     )
                 }
                 item {
@@ -395,6 +505,15 @@ private fun LiveWidgetPreviewCard(
         (config.arrangement == WidgetArrangement.AUTO && config.previewSize == WidgetPreviewSize.LARGE)
     val artSize = (58f * (config.artworkSizePct / 100f)).dp
     val artCorner = artSize * (config.artworkRoundingPct / 100f)
+    val borderMod = if (config.showBorder) {
+        Modifier.border(
+            1.2.dp,
+            if (isDark) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.16f),
+            RoundedCornerShape(config.cornerRadiusDp.dp)
+        )
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = widthMod
@@ -405,6 +524,7 @@ private fun LiveWidgetPreviewCard(
                     else -> Brush.linearGradient(listOf(startCol, endCol))
                 }
             )
+            .then(borderMod)
     ) {
         if (config.backgroundStyle == WidgetBackgroundStyle.BLURRED_ART && song != null) {
             TrackArtwork(
@@ -428,7 +548,7 @@ private fun LiveWidgetPreviewCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (config.showArtwork) {
-                    PreviewArtworkBox(song, artSize, artCorner, config.artworkEffect, endCol, fgColor)
+                    PreviewArtworkBox(song, artSize, artCorner, config.artworkEffect, config.showBorder, endCol, fgColor)
                 }
                 if (config.showTitle) {
                     Text(
@@ -459,7 +579,7 @@ private fun LiveWidgetPreviewCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (config.showArtwork) {
-                    PreviewArtworkBox(song, artSize, artCorner, config.artworkEffect, endCol, fgColor)
+                    PreviewArtworkBox(song, artSize, artCorner, config.artworkEffect, config.showBorder, endCol, fgColor)
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -495,6 +615,7 @@ private fun PreviewArtworkBox(
     size: androidx.compose.ui.unit.Dp,
     cornerRadius: androidx.compose.ui.unit.Dp,
     effect: WidgetArtworkEffect,
+    showBorder: Boolean,
     glowColor: Color,
     fgColor: Color
 ) {
@@ -502,6 +623,11 @@ private fun PreviewArtworkBox(
         WidgetArtworkEffect.NONE -> Modifier
         WidgetArtworkEffect.GLOW -> Modifier.shadow(10.dp, RoundedCornerShape(cornerRadius), ambientColor = glowColor, spotColor = glowColor)
         WidgetArtworkEffect.SHADOW -> Modifier.shadow(10.dp, RoundedCornerShape(cornerRadius))
+    }
+    val ringMod = if (showBorder) {
+        Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(cornerRadius))
+    } else {
+        Modifier
     }
     if (song != null) {
         TrackArtwork(
@@ -511,6 +637,7 @@ private fun PreviewArtworkBox(
             modifier = Modifier
                 .size(size)
                 .then(effectMod)
+                .then(ringMod)
         )
     } else {
         Box(
@@ -518,7 +645,8 @@ private fun PreviewArtworkBox(
                 .size(size)
                 .then(effectMod)
                 .clip(RoundedCornerShape(cornerRadius))
-                .background(fgColor.copy(alpha = 0.14f)),
+                .background(fgColor.copy(alpha = 0.14f))
+                .then(ringMod),
             contentAlignment = Alignment.Center
         ) {
             Icon(MikaIcons.MusicNote, null, tint = fgColor, modifier = Modifier.size(24.dp))
@@ -534,7 +662,8 @@ private fun PreviewControlsRow(
     fgColor: Color
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (config.showFavourite) {
@@ -552,12 +681,30 @@ private fun PreviewControlsRow(
             Icon(MikaIcons.PreviousBold, null, tint = fgColor, modifier = Modifier.size(20.dp))
         }
         if (config.showPlayPause) {
-            Icon(
-                imageVector = if (isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
-                contentDescription = null,
-                tint = fgColor,
-                modifier = Modifier.size(24.dp)
-            )
+            if (config.pillButtons) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(fgColor.copy(alpha = 0.18f))
+                        .border(0.75.dp, fgColor.copy(alpha = 0.25f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
+                        contentDescription = null,
+                        tint = fgColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = if (isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
+                    contentDescription = null,
+                    tint = fgColor,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
         }
         if (config.showNext) {
             Icon(MikaIcons.NextBold, null, tint = fgColor, modifier = Modifier.size(20.dp))
@@ -566,10 +713,11 @@ private fun PreviewControlsRow(
             Icon(MikaIcons.Repeat, null, tint = fgColor, modifier = Modifier.size(18.dp))
         }
         if (config.showStop) {
-            Box(
-                modifier = Modifier
-                    .size(14.dp)
-                    .background(fgColor, RoundedCornerShape(3.dp))
+            Icon(
+                imageVector = MikaIcons.Stop,
+                contentDescription = "Stop",
+                tint = fgColor,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -593,7 +741,8 @@ private fun WidgetSwitchCard(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier.clickable { onCheckedChange(!checked) }
     ) {
         Row(
@@ -614,7 +763,8 @@ private fun WidgetSwitchGroupCard(
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             items.forEach { (title, checked, onChange) ->
@@ -643,7 +793,8 @@ private fun WidgetSliderCard(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(
             modifier = Modifier
@@ -672,7 +823,8 @@ private fun <T> WidgetEnumSelectorCard(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(
             modifier = Modifier

@@ -109,19 +109,32 @@ object AccentPalette {
 enum class GradientStyle(val label: String) {
     NONE("Solid Surface"),
     SUBTLE_LINEAR("Subtle Linear"),
-    RADIAL_GLOW("Radial Glow"),
     AURORA_DUAL("Aurora Blend")
+}
+
+enum class MikaFontOption(val label: String, val description: String) {
+    LEXEND_DECA("Lexend Deca", "Balanced geometric sans"),
+    JOURNAL("Journal Display", "Editorial signature display"),
+    QUICKSAND("Quicksand", "Smooth rounded sans"),
+    NUNITO("Nunito ExtraBold", "Bold warm rounded sans"),
+    MERIENDA("Merienda", "Expressive brush handwriting"),
+    ARCHIVO_BLACK("Archivo Black", "Heavy impact display"),
+    RUBIK_VINYL("Rubik Vinyl", "Outlined vinyl stencil"),
+    WALLPOET("Wallpoet", "Geometric tech display"),
+    MISS_YOU_BABY("Miss You Baby", "Playful hand script"),
+    LOVELY_MAMMA("Lovely Mamma", "Soft romantic lettering"),
+    SYSTEM_DEFAULT("System Default", "Device default font")
 }
 
 @Immutable
 data class AppSettings(
-    val themeMode: ThemeMode = ThemeMode.DARK,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentColorId: String = "electric_blue",
     val customAccentArgb: Long = 0L,
     val autoColoring: Boolean = false,
     val applyColorOnApp: Boolean = true,
     val applyColorOnPlayer: Boolean = true,
-    val gradientStyle: GradientStyle = GradientStyle.SUBTLE_LINEAR,
+    val gradientStyle: GradientStyle = GradientStyle.AURORA_DUAL,
     val applyGradientToMiniPlayer: Boolean = true,
     val applyGradientToFullPlayer: Boolean = true,
     val applyGradientToSurfaces: Boolean = true,
@@ -135,12 +148,14 @@ data class AppSettings(
     val rememberLastPosition: Boolean = true,
     val showLyricsBadges: Boolean = true,
     val fontScale: Float = 1.0f,
+    val generalFont: MikaFontOption = MikaFontOption.LEXEND_DECA,
+    val headingFont: MikaFontOption = MikaFontOption.LEXEND_DECA,
     val appIconScale: Float = 1.0f,
     val cornerRadiusDp: Int = 16,
     val seekBarStyle: SeekBarStyle = SeekBarStyle.SLEEK_CAPSULE,
     val showActualWaveformSeekbar: Boolean = false,
     val showLiveWaveformSeekbar: Boolean = false,
-    val playbackIconStyle: PlaybackIconStyle = PlaybackIconStyle.NORMAL,
+    val playbackIconStyle: PlaybackIconStyle = PlaybackIconStyle.BROKEN,
     val enabledTabs: List<MainTab> = listOf(
         MainTab.SONGS,
         MainTab.PLAYLISTS,
@@ -148,7 +163,7 @@ data class AppSettings(
         MainTab.ARTISTS
     ),
     val defaultTab: MainTab = MainTab.SONGS,
-    val tabTapAction: TabTapAction = TabTapAction.OPEN_TAB,
+    val tabTapAction: TabTapAction = TabTapAction.SCROLL_TOP,
     val tabLongPressAction: TabLongPressAction = TabLongPressAction.CUSTOMIZE_TABS,
     val excludedFolders: Set<String> = emptySet(),
     val minDurationSec: Int = 0,
@@ -158,9 +173,16 @@ data class AppSettings(
     val extensionBlacklist: Set<String> = emptySet(),
     val groupArtworkByAlbum: Boolean = false,
     val showActualArtworkRatio: Boolean = false,
+    val showActualArtworkInLists: Boolean = false,
     val showLikeButtonInList: Boolean = false,
+    val trackSwipeEnabled: Boolean = false,
     val swipeLeftAction: TrackSwipeAction = TrackSwipeAction.ADD_TO_QUEUE,
     val swipeRightAction: TrackSwipeAction = TrackSwipeAction.FAVORITE,
+    val libraryTabStyle: LibraryTabStyle = LibraryTabStyle.PILLS,
+    val playingTrackHighlightStyle: PlayingTrackHighlightStyle = PlayingTrackHighlightStyle.AURORA_GLOW,
+    val songTileStyle: SongTileStyle = SongTileStyle.CLASSIC_ROW,
+    val statsSectionOrder: List<StatsSectionId> = StatsSectionId.entries,
+    val hiddenStatsSections: Set<StatsSectionId> = emptySet(),
     val swipeToOpenDrawer: Boolean = true,
     // Independent per-tab sorting
     val playlistSortField: PlaylistSortField = PlaylistSortField.CREATED_AT,
@@ -172,7 +194,10 @@ data class AppSettings(
     val artistSortField: ArtistSortField = ArtistSortField.NAME,
     val artistSortDirection: SortDirection = SortDirection.ASCENDING,
     // Customizable bottom navigation bar
-    val showBottomNavBar: Boolean = true,
+    val showBottomNavBar: Boolean = false,
+    val bottomNavMode: BottomNavMode = BottomNavMode.DESTINATIONS,
+    val hideTopLibraryTabs: Boolean = false,
+    val bottomNavStyle: BottomNavStyle = BottomNavStyle.CAPSULE_DOCK,
     val bottomNavOrder: List<BottomNavDest> = BottomNavDest.entries,
     val hiddenBottomNavItems: Set<BottomNavDest> = emptySet(),
     // Simultaneous / mixed playback with other player apps
@@ -185,9 +210,9 @@ data class AppSettings(
     val autoBackupIntervalDays: Int = 0,
     val lastAutoBackupAtMs: Long = 0L,
     val backupLocationUri: String = "",
-    val backupLocationLabel: String = "/mika/backup",
+    val backupLocationLabel: String = "Internal Storage/Mika/Backups",
     // App Icon Customization
-    val appIconPreset: AppIconPreset = AppIconPreset.AURORA_GLASS,
+    val appIconPreset: AppIconPreset = AppIconPreset.VIOLET_LINE,
     val customAppIconPath: String = "",
     // Included SAF audio & video folder URIs
     val includedFolderUris: Set<String> = emptySet(),
@@ -207,18 +232,26 @@ data class AppSettings(
     val soundControl: SoundControlSettings = SoundControlSettings(),
     // Queue & Seek Behavior
     val jumpToFirstAfterQueue: Boolean = true,
-    val previousButtonReplays: Boolean = true,
+    val previousButtonReplays: Boolean = false,
     val restorePositionMinDurationMin: Int = 10,
     // Visual Effects & Player Background
     val enableBlurEffect: Boolean = false,
     val enableGlowEffect: Boolean = true,
     val enableParallaxEffect: Boolean = false,
     val backgroundEffect: BackgroundEffect = BackgroundEffect.NONE,
-    val playerBackgroundMode: PlayerBackgroundMode = PlayerBackgroundMode.MESH_GRADIENT,
+    val playerBackgroundMode: PlayerBackgroundMode = PlayerBackgroundMode.NONE,
     val playerBackgroundCustomUri: String = "",
     val playerBackgroundVignette: Boolean = true,
     val playerBackgroundAnimated: Boolean = true,
     val playerBackgroundColorWhenExpanded: Boolean = true,
+    val playerBackgroundBlurDp: Int = 20,
+    val playerBackgroundDimAlpha: Float = 0.40f,
+    val playerBackgroundIntensity: Float = 1.0f,
+    // Home Screen & Optional Statistics
+    val showHomeGreeting: Boolean = true,
+    val homeSectionOrder: List<HomeSectionId> = HomeSectionId.entries,
+    val hiddenHomeSections: Set<HomeSectionId> = emptySet(),
+    val showStatisticsFeature: Boolean = false,
     // Color & Theme Extras
     val pickColorsFromWallpaper: Boolean = false,
     val forceMiniPlayerTrackColors: Boolean = false,

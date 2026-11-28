@@ -13,7 +13,9 @@ enum class VideoSortField(val label: String) {
     TITLE("Name"),
     DURATION("Duration"),
     DATE_ADDED("Recent"),
-    SIZE("Size")
+    SIZE("Size"),
+    FOLDER("Folder"),
+    RESOLUTION("Resolution")
 }
 
 enum class VideoResizeMode(val label: String) {

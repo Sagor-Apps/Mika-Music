@@ -50,7 +50,8 @@ data class SongEntity(
     val trashedAt: Long = 0L,
     val isHidden: Boolean = false,
     val mood: String = "",
-    val rating: Int = 0
+    val rating: Int = 0,
+    val lastPlaybackPositionMs: Long = 0L
 ) {
     fun toDomain(): Song = Song(
         id = id,
@@ -79,7 +80,8 @@ data class SongEntity(
         trashedAt = trashedAt,
         isHidden = isHidden,
         mood = mood,
-        rating = rating
+        rating = rating,
+        lastPlaybackPositionMs = lastPlaybackPositionMs
     )
 }
 

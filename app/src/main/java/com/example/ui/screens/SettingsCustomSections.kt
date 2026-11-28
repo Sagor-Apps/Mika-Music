@@ -66,6 +66,7 @@ import com.example.model.AppSettings
 import com.example.model.ArtworkGestureAction
 import com.example.model.BackgroundEffect
 import com.example.model.CrossfadeStyle
+import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.components.WaveformRulerDial
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.LocalMikaColors
@@ -168,7 +169,8 @@ fun VisualAndBackgroundEffectsCard(
     onToggleParallax: (Boolean) -> Unit,
     onSelectBackgroundEffect: (BackgroundEffect) -> Unit,
     onOpenPlayerBackground: () -> Unit,
-    onOpenWidgetSettings: () -> Unit
+    onOpenWidgetSettings: () -> Unit,
+    showStudioLinks: Boolean = false
 ) {
     var showEffectMenu by remember { mutableStateOf(false) }
 
@@ -242,46 +244,48 @@ fun VisualAndBackgroundEffectsCard(
                     }
                 }
             }
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenPlayerBackground)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("settings_player_bg_row"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(MikaIcons.Palette, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Player background", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "${settings.playerBackgroundMode.label} · ${if (settings.playerBackgroundAnimated) "Animated" else "Static"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            if (showStudioLinks) {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenPlayerBackground)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("settings_player_bg_row"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(MikaIcons.Palette, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Player background", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${settings.playerBackgroundMode.label} · ${if (settings.playerBackgroundAnimated) "Animated" else "Static"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(MikaIcons.ArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
-                Icon(MikaIcons.ArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenWidgetSettings)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("settings_widget_row"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(MikaIcons.HomeLinear, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Home Screen Widget", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "Customize theme, layout, buttons & live preview",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenWidgetSettings)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("settings_widget_row"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(MikaIcons.HomeLinear, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Home Screen Widget", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Customize theme, layout, buttons & live preview",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(MikaIcons.ArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
-                Icon(MikaIcons.ArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -319,7 +323,7 @@ fun ArtworkGesturesCollapsibleCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onReset, modifier = Modifier.size(36.dp)) {
+                MikaTooltipIconButton(description = "Reset artwork gestures", onClick = onReset, modifier = Modifier.size(36.dp)) {
                     Icon(MikaIcons.Restore, contentDescription = "Reset artwork gestures", modifier = Modifier.size(19.dp))
                 }
                 Icon(
@@ -469,6 +473,7 @@ fun PlaybackAudioAndQueueExtras(
                     testTag = "crossfade_enabled_switch"
                 )
 
+                AnimatedVisibility(visible = settings.crossfadeEnabled) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -581,6 +586,7 @@ fun PlaybackAudioAndQueueExtras(
                         }
                     }
                 }
+                }
             }
         }
 
@@ -598,6 +604,7 @@ fun PlaybackAudioAndQueueExtras(
                     onCheckedChange = onTogglePlayPauseFade,
                     testTag = "play_pause_fade_switch"
                 )
+                AnimatedVisibility(visible = settings.playPauseFadeEnabled) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -678,6 +685,7 @@ fun PlaybackAudioAndQueueExtras(
                             }
                         }
                     }
+                }
                 }
             }
         }

@@ -37,6 +37,11 @@ object AudioSpectrumAnalyzer {
     private var smoothedBeat = 0f
     private var runningPeak = 0.25f
 
+    internal fun hasActiveSubscribers(): Boolean =
+        _bandsFlow.subscriptionCount.value > 0 ||
+            _beatEnergyFlow.subscriptionCount.value > 0 ||
+            _waveformHistoryFlow.subscriptionCount.value > 0
+
     internal fun publishSpectrum(rawBands: FloatArray, rawBeat: Float) {
         val next = FloatArray(BAND_COUNT)
         val historyOut = FloatArray(HISTORY_BARS)
@@ -150,10 +155,12 @@ class AudioSpectrumProcessor : BaseAudioProcessor() {
         val remaining = inputBuffer.remaining()
         if (remaining <= 0) return
 
-        if (encoding == C.ENCODING_PCM_16BIT || encoding == C.ENCODING_PCM_FLOAT) {
+        if ((encoding == C.ENCODING_PCM_16BIT || encoding == C.ENCODING_PCM_FLOAT) &&
+            AudioSpectrumAnalyzer.hasActiveSubscribers()
+        ) {
             ingestIntoRing(inputBuffer.duplicate())
             val now = SystemClock.elapsedRealtime()
-            if (now - lastPublishMs >= 6L && ringFilled >= 64) {
+            if (now - lastPublishMs >= 32L && ringFilled >= 64) {
                 lastPublishMs = now
                 analyzeRing()
             }

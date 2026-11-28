@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,6 +36,8 @@ import androidx.compose.ui.unit.sp
 import com.example.model.CollectionType
 import com.example.model.Song
 import com.example.model.TrackSwipeAction
+import com.example.ui.components.MikaScreenHeader
+import com.example.ui.components.MikaSelectionTopBar
 import com.example.ui.components.MikaVerticalFastScroller
 import com.example.ui.components.SongRow
 import com.example.ui.icons.MikaIcons
@@ -58,8 +61,21 @@ fun CollectionScreen(
     swipeRightAction: TrackSwipeAction = TrackSwipeAction.NONE,
     onToggleFavorite: (Song) -> Unit = {},
     onExecuteSwipeAction: (Song, TrackSwipeAction) -> Unit = { _, _ -> },
-    onRateAndMood: (Song) -> Unit = {}
+    onRateAndMood: (Song) -> Unit = {},
+    selectedSongIds: Set<Long> = emptySet(),
+    onToggleSongSelection: (Long) -> Unit = {},
+    onSelectAllVisible: (List<Song>) -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    onBulkFavorite: () -> Unit = {},
+    onBulkEditTags: () -> Unit = {},
+    onBulkAddToQueue: () -> Unit = {},
+    onBulkAddToPlaylist: () -> Unit = {},
+    onBulkHide: () -> Unit = {},
+    onBulkMoveToTrash: () -> Unit = {}
 ) {
+    val isSelectionMode = selectedSongIds.isNotEmpty()
+    BackHandler(enabled = isSelectionMode) { onClearSelection() }
+
     val icon = when (collectionType) {
         CollectionType.FAVORITES -> MikaIcons.HeartBold
         CollectionType.LYRICS -> MikaIcons.Lyrics
@@ -71,27 +87,25 @@ fun CollectionScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = collectionType.title,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = BrandDisplayFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
-                        ),
-                        maxLines = 1
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(MikaIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(24.dp))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+            if (isSelectionMode) {
+                MikaSelectionTopBar(
+                    selectedCount = selectedSongIds.size,
+                    onClearSelection = onClearSelection,
+                    onSelectAllVisible = { onSelectAllVisible(songs) },
+                    onBulkFavorite = onBulkFavorite,
+                    onBulkEditTags = onBulkEditTags,
+                    onBulkAddToQueue = onBulkAddToQueue,
+                    onBulkAddToPlaylist = onBulkAddToPlaylist,
+                    onBulkHide = onBulkHide,
+                    onBulkMoveToTrash = onBulkMoveToTrash,
+                    applyStatusBarsPadding = true
                 )
-            )
+            } else {
+                MikaScreenHeader(
+                    title = collectionType.title,
+                    onNavigationClick = onBack
+                )
+            }
         }
     ) { padding ->
         if (songs.isEmpty()) {
@@ -175,11 +189,14 @@ fun CollectionScreen(
                         song = song,
                         isCurrentTrack = song.id == currentSongId,
                         isPlaying = isPlaying,
-                        isSelectionMode = false,
-                        isSelected = false,
+                        isSelectionMode = isSelectionMode,
+                        isSelected = song.id in selectedSongIds,
                         showLyricsBadge = showLyricsBadges,
-                        onClick = { onPlaySong(song, songs) },
-                        onLongClick = { onSongMoreClick(song) },
+                        onClick = {
+                            if (isSelectionMode) onToggleSongSelection(song.id)
+                            else onPlaySong(song, songs)
+                        },
+                        onLongClick = { onToggleSongSelection(song.id) },
                         onMoreClick = { onSongMoreClick(song) },
                         onLyricsBadgeLongClick = onLyricsBadgeLongClick?.let { cb -> { cb(song) } },
                         showLikeButton = showLikeButton,

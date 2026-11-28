@@ -40,6 +40,13 @@ class VideoPlaybackController(
 
     var onBeforeVideoPlay: (() -> Unit)? = null
 
+    companion object {
+        internal fun clampSeekTarget(currentPosMs: Long, deltaMs: Long, durationMs: Long): Long {
+            val raw = currentPosMs + deltaMs
+            return if (durationMs > 0L) raw.coerceIn(0L, durationMs) else raw.coerceAtLeast(0L)
+        }
+    }
+
     private fun ensurePlayer(): ExoPlayer {
         exoPlayer?.let { return it }
         val attrs = AudioAttributes.Builder()
@@ -131,6 +138,8 @@ class VideoPlaybackController(
         )
         player.setMediaItems(mediaItems, startIndex, 0L)
         player.playbackParameters = PlaybackParameters(_state.value.playbackSpeed)
+        player.volume = if (_state.value.isMuted) 0f else 1f
+        player.repeatMode = if (_state.value.isLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         player.prepare()
         player.play()
     }
@@ -162,7 +171,7 @@ class VideoPlaybackController(
     fun seekRelative(deltaMs: Long) {
         val player = exoPlayer ?: return
         val duration = player.duration.coerceAtLeast(_state.value.durationMs).coerceAtLeast(0L)
-        val target = (player.currentPosition + deltaMs).coerceIn(0L, duration.coerceAtLeast(Long.MAX_VALUE))
+        val target = clampSeekTarget(player.currentPosition, deltaMs, duration)
         seekTo(target)
     }
 
@@ -183,7 +192,7 @@ class VideoPlaybackController(
     }
 
     fun setPlaybackSpeed(speed: Float) {
-        val safe = speed.coerceIn(0.25f, 3.0f)
+        val safe = speed.coerceIn(0.25f, 2.5f)
         exoPlayer?.playbackParameters = PlaybackParameters(safe)
         _state.value = _state.value.copy(playbackSpeed = safe)
     }
@@ -204,6 +213,10 @@ class VideoPlaybackController(
         val player = exoPlayer ?: return
         val list = _state.value.queue
         if (index in list.indices) {
+            onBeforeVideoPlay?.invoke()
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
             player.seekToDefaultPosition(index)
             player.play()
         }

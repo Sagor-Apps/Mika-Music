@@ -18,6 +18,17 @@ object Formatters {
         }
     }
 
+    fun formatDurationNoSeconds(ms: Long): String {
+        val totalMinutes = (ms.coerceAtLeast(0L) / 60_000L)
+        val hours = totalMinutes / 60L
+        val minutes = totalMinutes % 60L
+        return if (hours > 0L) {
+            "${hours}h ${minutes}m"
+        } else {
+            "${minutes}m"
+        }
+    }
+
     fun formatFileSize(bytes: Long): String {
         if (bytes <= 0L) return "Unknown"
         val kb = bytes / 1024.0

@@ -99,6 +99,12 @@ interface MikaDao {
     @Query("UPDATE songs SET hasLyrics = :hasLyrics WHERE id = :songId")
     suspend fun setHasLyrics(songId: Long, hasLyrics: Boolean)
 
+    @Query("UPDATE songs SET lastPlaybackPositionMs = :positionMs WHERE id = :songId")
+    suspend fun updatePlaybackPosition(songId: Long, positionMs: Long)
+
+    @Query("SELECT lastPlaybackPositionMs FROM songs WHERE id = :songId LIMIT 1")
+    suspend fun getPlaybackPosition(songId: Long): Long?
+
     @Query("UPDATE songs SET playCount = 0, lastPlayedAt = 0")
     suspend fun clearAllSongPlayStats()
 
@@ -151,7 +157,7 @@ interface MikaDao {
         rating: Int = 0
     )
 
-    @Query("UPDATE songs SET playCount = 0, lastPlayedAt = 0, isFavorite = 0, isHidden = 0, mood = '', rating = 0")
+    @Query("UPDATE songs SET playCount = 0, lastPlayedAt = 0, isFavorite = 0, isHidden = 0, mood = '', rating = 0, lastPlaybackPositionMs = 0")
     suspend fun resetAllSongStates()
 
     @Query("DELETE FROM playlists")
@@ -283,5 +289,33 @@ interface MikaDao {
 
     @Query("DELETE FROM track_tag_overrides WHERE songId IN (:songIds)")
     suspend fun deleteTagOverrides(songIds: List<Long>)
+
+    @Query(
+        "UPDATE songs SET title = :title, artist = :artist, album = :album, genre = :genre, " +
+            "year = :year, trackNumber = :trackNumber, dateModifiedSec = :dateModifiedSec WHERE id = :songId"
+    )
+    suspend fun updateSongTags(
+        songId: Long,
+        title: String,
+        artist: String,
+        album: String,
+        genre: String,
+        year: Int,
+        trackNumber: Int,
+        dateModifiedSec: Long
+    )
+
+    @Query(
+        "UPDATE songs SET filePath = :filePath, contentUri = :contentUri, " +
+            "folderPath = :folderPath, folderName = :folderName, dateModifiedSec = :dateModifiedSec WHERE id = :songId"
+    )
+    suspend fun updateSongFileLocation(
+        songId: Long,
+        filePath: String,
+        contentUri: String,
+        folderPath: String,
+        folderName: String,
+        dateModifiedSec: Long
+    )
 }
 

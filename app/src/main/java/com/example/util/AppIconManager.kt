@@ -27,14 +27,13 @@ object AppIconManager {
         AppIconPreset.AURORA_GLASS to "com.example.MainLauncherAurora",
         AppIconPreset.MONO_OUTLINE to "com.example.MainLauncherMono",
         AppIconPreset.VIOLET_LINE to "com.example.MainLauncherViolet",
-        AppIconPreset.NEON_WAVE to "com.example.MainLauncherNeon",
-        AppIconPreset.CLASSIC to "com.example.MainLauncherClassic"
+        AppIconPreset.MIKA_GIRL to "com.example.MainLauncherMikaGirl"
     )
 
     fun customIconFile(context: Context): File = File(context.filesDir, CUSTOM_ICON_FILE)
 
     fun applyLauncherPreset(context: Context, preset: AppIconPreset): Boolean {
-        val targetPreset = if (preset == AppIconPreset.CUSTOM) AppIconPreset.AURORA_GLASS else preset
+        val targetPreset = if (preset == AppIconPreset.CUSTOM) AppIconPreset.VIOLET_LINE else preset
         val targetAlias = presetAliases[targetPreset] ?: return false
         return runCatching {
             val pm = context.packageManager

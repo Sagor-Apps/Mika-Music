@@ -46,6 +46,7 @@ class MikaDspAudioProcessor : BaseAudioProcessor() {
 
     // Compressor envelope
     private var compEnvelope: Float = 0f
+    private var wasDspActive: Boolean = false
 
     fun updateSettings(newSettings: SoundControlSettings) {
         settings = newSettings
@@ -75,19 +76,26 @@ class MikaDspAudioProcessor : BaseAudioProcessor() {
 
         val isSupportedPcm = (encoding == C.ENCODING_PCM_16BIT || encoding == C.ENCODING_PCM_FLOAT) && channelCount >= 1
         if (!anyDspActive || !isSupportedPcm) {
+            if (wasDspActive) {
+                resetBuffers()
+                wasDspActive = false
+            }
             val out = replaceOutputBuffer(remaining)
             out.put(inputBuffer)
             out.flip()
             return
         }
 
-        val out = replaceOutputBuffer(remaining)
-        out.order(ByteOrder.LITTLE_ENDIAN)
-        val dup = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-
         val bytesPerSample = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
         val bytesPerFrame = bytesPerSample * channelCount
         val frameCount = remaining / bytesPerFrame
+        if (frameCount <= 0) return
+
+        wasDspActive = true
+        val bytesToProcess = frameCount * bytesPerFrame
+        val out = replaceOutputBuffer(bytesToProcess)
+        out.order(ByteOrder.LITTLE_ENDIAN)
+        val dup = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
 
         val echoDelaySamples = (sampleRateHz * 0.22f).toInt().coerceIn(512, maxDelaySamples - 1)
         val chorusBaseDelay = (sampleRateHz * 0.018f).toInt().coerceIn(64, maxDelaySamples - 256)
@@ -189,8 +197,8 @@ class MikaDspAudioProcessor : BaseAudioProcessor() {
             }
         }
 
-        // Consume input buffer completely
-        inputBuffer.position(inputBuffer.limit())
+        // Advance input buffer by exact processed frame bytes
+        inputBuffer.position(inputBuffer.position() + bytesToProcess)
         out.flip()
     }
 

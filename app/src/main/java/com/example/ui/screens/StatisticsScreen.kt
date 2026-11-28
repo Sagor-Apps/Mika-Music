@@ -32,10 +32,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,18 +55,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.db.PlayHistoryEntity
 import com.example.model.Album
+import com.example.model.AppSettings
 import com.example.model.LibraryStats
 import com.example.model.Song
+import com.example.model.StatsSectionId
 import com.example.model.VideoItem
 import com.example.ui.components.DayHourMatrixHeatmap
 import com.example.ui.components.DaysHeatmapGrid
 import com.example.ui.components.DonutSegmentItem
 import com.example.ui.components.ListenTimeGaugeCard
 import com.example.ui.components.ListeningClockRadialChart
+import com.example.ui.components.MikaScreenHeader
+import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.components.MonthsBarChart
 import com.example.ui.components.MultiSegmentDonutCard
+import com.example.ui.components.StatsCuteMetricCard
 import com.example.ui.components.StatsGlassCard
-import com.example.ui.components.StatsMetricPill
 import com.example.ui.components.StatsSongRankRow
 import com.example.ui.components.StatsSummaryTile
 import com.example.ui.components.TotalListensAreaChart
@@ -135,13 +141,17 @@ fun StatisticsScreen(
     albums: List<Album> = emptyList(),
     playHistory: List<PlayHistoryEntity> = emptyList(),
     videos: List<VideoItem> = emptyList(),
+    settings: AppSettings = AppSettings(),
     onBack: () -> Unit,
     onPlaySong: (Song, List<Song>) -> Unit,
     onPlayTopMix: () -> Unit,
     onOpenGenres: () -> Unit,
     onOpenGenre: (String) -> Unit,
     onOpenBackup: () -> Unit,
-    onOpenTrash: () -> Unit
+    onOpenTrash: () -> Unit,
+    onToggleSectionHidden: (StatsSectionId) -> Unit = {},
+    onMoveSection: (StatsSectionId, Int) -> Unit = { _, _ -> },
+    onResetSectionLayout: () -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val secondaryAccent = LocalMikaColors.current.accentSecondary
@@ -150,6 +160,7 @@ fun StatisticsScreen(
     var showAllTopTracks by remember { mutableStateOf(false) }
     var showAllArtists by remember { mutableStateOf(false) }
     var showAllAlbums by remember { mutableStateOf(false) }
+    var showReorderSheet by remember { mutableStateOf(false) }
 
     var chartReveal by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { chartReveal = true }
@@ -188,37 +199,154 @@ fun StatisticsScreen(
         buckets.entries.map { it.key to it.value }
     }
 
+    val fullSectionOrder = remember(settings.statsSectionOrder) {
+        (settings.statsSectionOrder + StatsSectionId.entries).distinct()
+    }
+    val orderedSections = remember(fullSectionOrder, settings.hiddenStatsSections) {
+        fullSectionOrder.filter { it !in settings.hiddenStatsSections }
+    }
+
+    if (showReorderSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showReorderSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 22.dp)
+                    .testTag("stats_reorder_sheet"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Reorder Statistics Cards",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Move sections up or down, or toggle visibility",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(
+                        onClick = onResetSectionLayout,
+                        modifier = Modifier.testTag("stats_reorder_reset")
+                    ) {
+                        Text("Reset", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp)
+                ) {
+                    items(fullSectionOrder, key = { it.name }) { sectionId ->
+                        val index = fullSectionOrder.indexOf(sectionId)
+                        val isHidden = sectionId in settings.hiddenStatsSections
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isHidden) {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isHidden) 0.25f else 0.5f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = sectionId.label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = if (isHidden) FontWeight.Normal else FontWeight.SemiBold,
+                                    color = if (isHidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { onMoveSection(sectionId, -1) },
+                                    enabled = index > 0,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.ArrowUp,
+                                        contentDescription = "Move ${sectionId.label} up",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onMoveSection(sectionId, 1) },
+                                    enabled = index < fullSectionOrder.lastIndex,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.ArrowDown,
+                                        contentDescription = "Move ${sectionId.label} down",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onToggleSectionHidden(sectionId) },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isHidden) MikaIcons.EyeSlash else MikaIcons.Eye,
+                                        contentDescription = if (isHidden) "Show ${sectionId.label}" else "Hide ${sectionId.label}",
+                                        tint = if (isHidden) MaterialTheme.colorScheme.onSurfaceVariant else accent,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = MikaIcons.ArrowLeft,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(mikaScaledIcon(24.dp))
-                    )
+            MikaScreenHeader(
+                title = "Statistics",
+                onNavigationClick = onBack,
+                actions = {
+                    MikaTooltipIconButton(
+                        description = "Statistics reordering",
+                        onClick = { showReorderSheet = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("stats_reorder_shortcut")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.DragHandle,
+                            contentDescription = "Statistics reordering",
+                            tint = accent,
+                            modifier = Modifier.size(mikaScaledIcon(22.dp))
+                        )
+                    }
                 }
-                Text(
-                    text = "Statistics",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = BrandDisplayFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 6.dp)
-                )
-            }
+            )
         }
     ) { padding ->
         LazyColumn(
@@ -226,673 +354,664 @@ fun StatisticsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .testTag("statistics_screen"),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // 1. Audio Formats Donut + Per-Format Bar Breakdown
-            if (stats.formatBreakdown.isNotEmpty()) {
-                val formatPalette = listOf(
-                    accent,
-                    secondaryAccent,
-                    Color(0xFF10B981),
-                    Color(0xFFF59E0B),
-                    Color(0xFF8B5CF6)
-                )
-                val totalTracksForPct = stats.formatBreakdown.sumOf { it.trackCount }.coerceAtLeast(1)
-                val segments = stats.formatBreakdown.take(5).mapIndexed { i, f ->
-                    val pct = ((f.trackCount * 100f) / totalTracksForPct).toInt()
-                    DonutSegmentItem(
-                        label = f.format,
-                        count = f.trackCount,
-                        color = formatPalette[i % formatPalette.size],
-                        detail = "$pct% (${f.trackCount})"
-                    )
-                }
-                item {
-                    MultiSegmentDonutCard(
-                        title = "Audio Formats Donut Chart",
-                        subtitle = "",
-                        centerValue = "${stats.totalSongs}",
-                        centerLabel = "tracks",
-                        segments = segments,
-                        icon = MikaIcons.AudioFile,
-                        progress = chartProgress,
-                        footerContent = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                stats.formatBreakdown.take(5).forEachIndexed { idx, fmt ->
-                                    val barColor = formatPalette[idx % formatPalette.size]
-                                    val ratio = (fmt.trackCount.toFloat() / totalTracksForPct.toFloat()).coerceIn(0.03f, 1f) * chartProgress
-                                    val sizeMb = String.format(Locale.US, "%.1f MB", fmt.sizeBytes / (1024f * 1024f))
+            orderedSections.forEach { sectionId ->
+                when (sectionId) {
+                    StatsSectionId.OVERVIEW -> {
+                        item(key = sectionId.name) {
+                            StatsGlassCard(
+                                title = "Library Overview",
+                                icon = MikaIcons.Chart,
+                                accent = accent
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    StatsSummaryTile(
+                                        value = "${stats.totalSongs}",
+                                        label = "Tracks",
+                                        icon = MikaIcons.MusicNote,
+                                        tint = accent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatsSummaryTile(
+                                        value = "${stats.albumsCount}",
+                                        label = "Albums",
+                                        icon = MikaIcons.Disc,
+                                        tint = secondaryAccent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatsSummaryTile(
+                                        value = "${stats.artistsCount}",
+                                        label = "Artists",
+                                        icon = MikaIcons.User,
+                                        tint = Color(0xFF8B5CF6),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    StatsCuteMetricCard(
+                                        value = "${stats.genresCount}",
+                                        label = "Genres",
+                                        icon = MikaIcons.Category,
+                                        tint = Color(0xFF14B8A6),
+                                        onClick = onOpenGenres,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatsCuteMetricCard(
+                                        value = formatHoursMinutes(stats.totalDurationMs),
+                                        label = "Audio Length",
+                                        icon = MikaIcons.Clock,
+                                        tint = accent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatsCuteMetricCard(
+                                        value = formatHoursMinutes(overallListenMs),
+                                        label = "Listened",
+                                        icon = MikaIcons.PlayBold,
+                                        tint = Color(0xFF10B981),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    StatsCuteMetricCard(
+                                        value = "${videos.size}",
+                                        label = "Videos",
+                                        icon = MikaIcons.VideoBold,
+                                        tint = accent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatsCuteMetricCard(
+                                        value = formatHoursMinutes(totalVideoDurationMs),
+                                        label = "Video Length",
+                                        icon = MikaIcons.Clock,
+                                        tint = secondaryAccent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatsCuteMetricCard(
+                                        value = Formatters.formatFileSize(totalVideoSizeBytes),
+                                        label = "Video Size",
+                                        icon = MikaIcons.Disc,
+                                        tint = Color(0xFF10B981),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    StatsSummaryTile(
+                                        value = "${stats.hiddenCount}",
+                                        label = "Hidden",
+                                        icon = MikaIcons.EyeSlash,
+                                        tint = Color(0xFF8B5CF6),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatsSummaryTile(
+                                        value = "${snapshot.unplayedCount}",
+                                        label = "Unplayed",
+                                        icon = MikaIcons.MusicNote,
+                                        tint = accent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatsSummaryTile(
+                                        value = "${stats.trashedCount}",
+                                        label = "Trashed",
+                                        icon = MikaIcons.Trash,
+                                        tint = Color(0xFFEF4444),
+                                        onClick = onOpenTrash,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (stats.topPlayedSongs.isNotEmpty() || rawSongs.isNotEmpty()) {
+                                        Button(
+                                            onClick = onPlayTopMix,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(mikaScaledIcon(16.dp)))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Top Mix", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    FilledTonalButton(
+                                        onClick = onOpenBackup,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(MikaIcons.BackupUpload, null, modifier = Modifier.size(mikaScaledIcon(16.dp)))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Backup", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    StatsSectionId.FORMATS -> if (stats.formatBreakdown.isNotEmpty()) {
+                        val formatPalette = listOf(
+                            accent,
+                            secondaryAccent,
+                            Color(0xFF10B981),
+                            Color(0xFFF59E0B),
+                            Color(0xFF8B5CF6)
+                        )
+                        val totalTracksForPct = stats.formatBreakdown.sumOf { it.trackCount }.coerceAtLeast(1)
+                        val segments = stats.formatBreakdown.take(5).mapIndexed { i, f ->
+                            val pct = ((f.trackCount * 100f) / totalTracksForPct).toInt()
+                            DonutSegmentItem(
+                                label = f.format,
+                                count = f.trackCount,
+                                color = formatPalette[i % formatPalette.size],
+                                detail = "$pct% (${f.trackCount})"
+                            )
+                        }
+                        item(key = sectionId.name) {
+                            MultiSegmentDonutCard(
+                                title = "Formats",
+                                subtitle = "",
+                                centerValue = "${stats.totalSongs}",
+                                centerLabel = "tracks",
+                                segments = segments,
+                                icon = MikaIcons.AudioFile,
+                                progress = chartProgress,
+                                footerContent = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        stats.formatBreakdown.take(5).forEachIndexed { idx, fmt ->
+                                            val barColor = formatPalette[idx % formatPalette.size]
+                                            val ratio = (fmt.trackCount.toFloat() / totalTracksForPct.toFloat()).coerceIn(0.03f, 1f) * chartProgress
+                                            val sizeMb = String.format(Locale.US, "%.1f MB", fmt.sizeBytes / (1024f * 1024f))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(barColor.copy(alpha = 0.14f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.AudioFile,
+                                                        contentDescription = fmt.format,
+                                                        tint = barColor,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = fmt.format,
+                                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = "${fmt.trackCount} files · $sizeMb",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    LinearProgressIndicator(
+                                                        progress = { ratio },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(5.dp)
+                                                            .clip(RoundedCornerShape(50)),
+                                                        color = barColor,
+                                                        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    StatsSectionId.CHARTS -> item(key = sectionId.name) {
+                        StatsGlassCard(
+                            title = "Charts",
+                            subtitle = "${selectedPeriod.label} activity insights",
+                            icon = MikaIcons.StatusUp,
+                            accent = accent
+                        ) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(StatsPeriodFilter.entries) { period ->
+                                    val selected = selectedPeriod == period
+                                    Surface(
+                                        onClick = { selectedPeriod = period },
+                                        shape = RoundedCornerShape(50),
+                                        color = if (selected) accent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                        )
+                                    ) {
+                                        Text(
+                                            text = period.label,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                StatsCuteMetricCard("${snapshot.totalListens}", "Total Listens", MikaIcons.PlayLinear, accent, modifier = Modifier.weight(1f))
+                                StatsCuteMetricCard(formatHoursMinutes(snapshot.totalListenMs), "Listen Time", MikaIcons.Clock, secondaryAccent, modifier = Modifier.weight(1f))
+                                StatsCuteMetricCard("${snapshot.uniqueTrackCount}", "Tracks", MikaIcons.MusicNote, Color(0xFF10B981), modifier = Modifier.weight(1f))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                StatsCuteMetricCard("${snapshot.uniqueArtistCount}", "Artists", MikaIcons.User, Color(0xFF8B5CF6), modifier = Modifier.weight(1f))
+                                StatsCuteMetricCard("${snapshot.activeDaysCount}/${snapshot.totalSpanDays}", "Days Active", MikaIcons.Changelog, Color(0xFFF59E0B), modifier = Modifier.weight(1f))
+                                StatsCuteMetricCard("${snapshot.currentStreakDays} Days", "Streak", MikaIcons.HeartBold, Color(0xFFF43F5E), modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    StatsSectionId.MONTHS -> item(key = sectionId.name) {
+                        StatsGlassCard(
+                            title = "Months",
+                            subtitle = "${Calendar.getInstance().get(Calendar.YEAR)} monthly listening breakdown",
+                            icon = MikaIcons.Chart,
+                            accent = accent
+                        ) {
+                            MonthsBarChart(
+                                monthlyCounts = snapshot.monthlyCounts,
+                                accent = accent,
+                                secondaryAccent = secondaryAccent,
+                                progress = chartProgress
+                            )
+                        }
+                    }
+
+                    StatsSectionId.TOTAL_LISTENS -> item(key = sectionId.name) {
+                        StatsGlassCard(
+                            title = "Total Listens",
+                            subtitle = "${snapshot.rangeStartLabel} → ${snapshot.rangeEndLabel}",
+                            icon = MikaIcons.Chart,
+                            accent = accent
+                        ) {
+                            TotalListensAreaChart(
+                                points = snapshot.cumulativeCurve,
+                                startLabel = snapshot.rangeStartLabel,
+                                midLabel = snapshot.rangeMidLabel,
+                                endLabel = snapshot.rangeEndLabel,
+                                accent = accent,
+                                secondaryAccent = secondaryAccent,
+                                progress = chartProgress
+                            )
+                        }
+                    }
+
+                    StatsSectionId.DAYS -> item(key = sectionId.name) {
+                        StatsGlassCard(
+                            title = "Days",
+                            subtitle = "Longest Streak: ${snapshot.longestStreakDays}d · Busiest: ${snapshot.busiestDayText}",
+                            icon = MikaIcons.Changelog,
+                            accent = accent
+                        ) {
+                            DaysHeatmapGrid(
+                                weeks = snapshot.heatmapWeeks,
+                                monthHeaders = snapshot.heatmapMonthHeaders,
+                                accent = accent
+                            )
+                        }
+                    }
+
+                    StatsSectionId.LISTENING_CLOCK -> item(key = sectionId.name) {
+                        StatsGlassCard(
+                            title = "Listening Clock",
+                            subtitle = "Peak at ${snapshot.peakHourLabel} on ${snapshot.peakDayLabel}",
+                            icon = MikaIcons.Clock,
+                            accent = accent
+                        ) {
+                            ListeningClockRadialChart(
+                                hourCounts = snapshot.hourCounts,
+                                peakHourLabel = snapshot.peakHourLabel,
+                                peakDayLabel = snapshot.peakDayLabel,
+                                accent = accent,
+                                secondaryAccent = secondaryAccent,
+                                progress = chartProgress
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            WeekdayBarChart(
+                                weekdayCounts = snapshot.weekdayCounts,
+                                accent = accent,
+                                secondaryAccent = secondaryAccent,
+                                progress = chartProgress
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            DayHourMatrixHeatmap(
+                                matrix = snapshot.dayHourMatrix,
+                                accent = accent
+                            )
+                        }
+                    }
+
+                    StatsSectionId.HABITS -> item(key = sectionId.name) {
+                        StatsGlassCard(
+                            title = "Habits",
+                            subtitle = "Replay & exploration depth",
+                            icon = MikaIcons.Repeat,
+                            accent = accent
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                StatsCuteMetricCard("${snapshot.repeatRatePct}%", "Repeat Rate", MikaIcons.Repeat, accent, modifier = Modifier.weight(1f))
+                                StatsCuteMetricCard("${snapshot.tracksOver1}", "Listens > 1", MikaIcons.MusicNote, secondaryAccent, modifier = Modifier.weight(1f))
+                                StatsCuteMetricCard("${snapshot.tracksOver10}", "Listens ≥ 10", MikaIcons.Star, Color(0xFFF59E0B), modifier = Modifier.weight(1f))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                StatsCuteMetricCard("${snapshot.libraryReachPct}%", "Library Reach", MikaIcons.Chart, Color(0xFF10B981), modifier = Modifier.weight(1f))
+                                StatsCuteMetricCard(snapshot.firstListenTimeLabel, "First Listen", MikaIcons.Clock, accent, modifier = Modifier.weight(1f))
+                                StatsCuteMetricCard(snapshot.lastListenTimeLabel, "Last Listen", MikaIcons.Clock, secondaryAccent, modifier = Modifier.weight(1f))
+                            }
+                            snapshot.streakSong?.let { (song, plays) ->
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                Text(
+                                    text = "Streak Favorite · ${snapshot.longestStreakDays} Days",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                StatsSongRankRow(
+                                    rank = null,
+                                    song = song,
+                                    trailingText = "$plays plays",
+                                    accent = accent,
+                                    onClick = { onPlaySong(song, rawSongs) }
+                                )
+                            }
+                        }
+                    }
+
+                    StatsSectionId.OBSESSION -> if (snapshot.obsessionEntries.isNotEmpty()) {
+                        val visibleObsessions = if (showAllObsessions) snapshot.obsessionEntries else snapshot.obsessionEntries.take(5)
+                        item(key = sectionId.name) {
+                            StatsGlassCard(
+                                title = "Obsession",
+                                subtitle = "Top repeated tracks",
+                                icon = MikaIcons.HeartBold,
+                                accent = Color(0xFFF43F5E)
+                            ) {
+                                visibleObsessions.forEachIndexed { idx, (song, meta) ->
+                                    StatsSongRankRow(
+                                        rank = null,
+                                        song = song,
+                                        trailingText = "${meta.first} · ${meta.second}",
+                                        accent = accent,
+                                        onClick = { onPlaySong(song, snapshot.obsessionEntries.map { it.first }) }
+                                    )
+                                    if (idx < visibleObsessions.lastIndex) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                    }
+                                }
+                                if (snapshot.obsessionEntries.size > 5) {
+                                    TextButton(
+                                        onClick = { showAllObsessions = !showAllObsessions },
+                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                                    ) {
+                                        Text(if (showAllObsessions) "Show less" else "Show more", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    StatsSectionId.DISCOVERIES -> if (snapshot.discoveryEntries.isNotEmpty()) {
+                        item(key = sectionId.name) {
+                            StatsGlassCard(
+                                title = "Discoveries",
+                                subtitle = "Recent additions & newly spun tracks",
+                                icon = MikaIcons.Star,
+                                accent = secondaryAccent
+                            ) {
+                                snapshot.discoveryEntries.take(5).forEachIndexed { idx, (song, meta) ->
+                                    StatsSongRankRow(
+                                        rank = null,
+                                        song = song,
+                                        trailingText = "${meta.first} · ${meta.second}",
+                                        accent = secondaryAccent,
+                                        onClick = { onPlaySong(song, snapshot.discoveryEntries.map { it.first }) }
+                                    )
+                                    if (idx < 4 && idx < snapshot.discoveryEntries.lastIndex) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    StatsSectionId.TOP_TRACKS -> if (snapshot.topTracks.isNotEmpty()) {
+                        val visibleTop = if (showAllTopTracks) snapshot.topTracks else snapshot.topTracks.take(10)
+                        item(key = sectionId.name) {
+                            StatsGlassCard(
+                                title = "Top Tracks",
+                                subtitle = "Most played in library",
+                                icon = MikaIcons.MusicNote,
+                                accent = accent
+                            ) {
+                                visibleTop.forEachIndexed { idx, (song, count) ->
+                                    StatsSongRankRow(
+                                        rank = idx + 1,
+                                        song = song,
+                                        trailingText = "$count",
+                                        accent = accent,
+                                        onClick = { onPlaySong(song, snapshot.topTracks.map { it.first }) }
+                                    )
+                                    if (idx < visibleTop.lastIndex) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                    }
+                                }
+                                if (snapshot.topTracks.size > 10) {
+                                    TextButton(
+                                        onClick = { showAllTopTracks = !showAllTopTracks },
+                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                                    ) {
+                                        Text(if (showAllTopTracks) "Show less" else "Show more", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    StatsSectionId.MOST_PLAYED -> item(key = sectionId.name) {
+                        val topArtist = snapshot.topArtists.firstOrNull()
+                        val topAlbum = snapshot.completedAlbums.firstOrNull()
+                        val topGenre = stats.topGenres.firstOrNull()
+                        StatsGlassCard(
+                            title = "Most Played",
+                            subtitle = "Top champions across your library",
+                            icon = MikaIcons.Star,
+                            accent = Color(0xFFF59E0B)
+                        ) {
+                            SpotlightRow("Artist", topArtist?.first ?: "—", topArtist?.third ?: 0, MikaIcons.User, accent)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            SpotlightRow("Album", topAlbum?.first ?: "—", topAlbum?.third ?: 0, MikaIcons.Disc, secondaryAccent)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            SpotlightRow(
+                                label = "Genre",
+                                name = topGenre?.name ?: "—",
+                                count = topGenre?.songCount ?: 0,
+                                icon = MikaIcons.Category,
+                                tint = Color(0xFF14B8A6),
+                                onClick = topGenre?.let { { onOpenGenre(it.name) } }
+                            )
+                        }
+                    }
+
+                    StatsSectionId.TOP_ARTISTS -> if (snapshot.topArtists.isNotEmpty()) {
+                        val visibleArtists = if (showAllArtists) snapshot.topArtists else snapshot.topArtists.take(10)
+                        val maxArtistScore = snapshot.topArtists.maxOfOrNull { maxOf(it.third, it.second) }?.coerceAtLeast(1) ?: 1
+                        item(key = sectionId.name) {
+                            StatsGlassCard(
+                                title = "Top Artists",
+                                subtitle = "${snapshot.topArtists.size} artists ranked",
+                                icon = MikaIcons.User,
+                                accent = accent
+                            ) {
+                                visibleArtists.forEachIndexed { idx, (name, trackCount, plays) ->
+                                    val score = if (plays > 0) plays else trackCount
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = if (idx < 3) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.width(22.dp)
+                                        )
+                                        Text(
+                                            text = name,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        LinearProgressIndicator(
+                                            progress = { (score.toFloat() / maxArtistScore.toFloat()).coerceIn(0.06f, 1f) * chartProgress },
+                                            modifier = Modifier
+                                                .width(86.dp)
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(50)),
+                                            color = accent,
+                                            trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                                        )
+                                        Text(
+                                            text = if (plays > 0) "$plays" else "$trackCount trk",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (snapshot.topArtists.size > 10) {
+                                    TextButton(
+                                        onClick = { showAllArtists = !showAllArtists },
+                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                                    ) {
+                                        Text(if (showAllArtists) "Show less" else "Show more", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    StatsSectionId.COMPLETED_ALBUMS -> if (snapshot.completedAlbums.isNotEmpty()) {
+                        val visibleAlbums = if (showAllAlbums) snapshot.completedAlbums else snapshot.completedAlbums.take(8)
+                        item(key = sectionId.name) {
+                            StatsGlassCard(
+                                title = "Completed Albums",
+                                subtitle = "${snapshot.completedAlbums.size} Albums",
+                                icon = MikaIcons.Disc,
+                                accent = secondaryAccent
+                            ) {
+                                visibleAlbums.forEachIndexed { idx, (albumName, tracks, plays) ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(barColor.copy(alpha = 0.14f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = MikaIcons.AudioFile,
-                                                contentDescription = fmt.format,
-                                                tint = barColor,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = fmt.format,
-                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                Text(
-                                                    text = "${fmt.trackCount} files · $sizeMb",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            LinearProgressIndicator(
-                                                progress = { ratio },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(5.dp)
-                                                    .clip(RoundedCornerShape(50)),
-                                                color = barColor,
-                                                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-                                            )
-                                        }
+                                        Icon(MikaIcons.Disc, null, tint = secondaryAccent, modifier = Modifier.size(mikaScaledIcon(18.dp)))
+                                        Text(
+                                            text = albumName,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "$tracks Tracks · $plays",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    if (idx < visibleAlbums.lastIndex) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                                    }
+                                }
+                                if (snapshot.completedAlbums.size > 8) {
+                                    TextButton(
+                                        onClick = { showAllAlbums = !showAllAlbums },
+                                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                                    ) {
+                                        Text(if (showAllAlbums) "Show less" else "Show more", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
                         }
-                    )
-                }
-            }
-
-            // 2. Library Health & Vault (3 compact tiles matching screenshot)
-            item {
-                StatsGlassCard(
-                    title = "Library Health & Vault",
-                    icon = MikaIcons.Shield,
-                    accent = accent
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StatsSummaryTile(
-                            value = "${stats.hiddenCount}",
-                            label = "Hidden",
-                            icon = MikaIcons.EyeSlash,
-                            tint = Color(0xFF8B5CF6),
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatsSummaryTile(
-                            value = "${snapshot.unplayedCount}",
-                            label = "Unplayed",
-                            icon = MikaIcons.MusicNote,
-                            tint = accent,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatsSummaryTile(
-                            value = "${stats.trashedCount}",
-                            label = "Trashed",
-                            icon = MikaIcons.Trash,
-                            tint = Color(0xFFEF4444),
-                            onClick = onOpenTrash,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            // 3. Video Library Overview (3 compact tiles matching screenshot)
-            item {
-                StatsGlassCard(
-                    title = "Video Library Overview",
-                    icon = MikaIcons.VideoBold,
-                    accent = accent
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StatsSummaryTile(
-                            value = "${videos.size}",
-                            label = "Videos",
-                            icon = MikaIcons.VideoBold,
-                            tint = accent,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatsSummaryTile(
-                            value = formatHoursMinutes(totalVideoDurationMs),
-                            label = "Duration",
-                            icon = MikaIcons.Clock,
-                            tint = secondaryAccent,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatsSummaryTile(
-                            value = Formatters.formatFileSize(totalVideoSizeBytes),
-                            label = "Video Size",
-                            icon = MikaIcons.Disc,
-                            tint = Color(0xFF10B981),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            // 4. Compact Library Overview Card
-            item {
-                StatsGlassCard(
-                    title = "Library Overview",
-                    icon = MikaIcons.Chart,
-                    accent = accent
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StatsSummaryTile(
-                            value = "${stats.totalSongs}",
-                            label = "Tracks",
-                            icon = MikaIcons.MusicNote,
-                            tint = accent,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatsSummaryTile(
-                            value = "${stats.albumsCount}",
-                            label = "Albums",
-                            icon = MikaIcons.Disc,
-                            tint = secondaryAccent,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatsSummaryTile(
-                            value = "${stats.artistsCount}",
-                            label = "Artists",
-                            icon = MikaIcons.User,
-                            tint = Color(0xFF8B5CF6),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StatsMetricPill(
-                            value = "${stats.genresCount}",
-                            label = "Genres",
-                            icon = MikaIcons.Category,
-                            tint = Color(0xFF14B8A6),
-                            onClick = onOpenGenres
-                        )
-                        StatsMetricPill(formatHoursMinutes(stats.totalDurationMs), "Audio Length", MikaIcons.Clock, accent)
-                        StatsMetricPill(formatHoursMinutes(overallListenMs), "Listened", MikaIcons.PlayBold, Color(0xFF10B981))
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (stats.topPlayedSongs.isNotEmpty() || rawSongs.isNotEmpty()) {
-                            Button(
-                                onClick = onPlayTopMix,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(mikaScaledIcon(16.dp)))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Top Mix", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                    StatsSectionId.GENRE_BREAKDOWN -> if (stats.topGenres.isNotEmpty()) {
+                        val palette = listOf(accent, secondaryAccent, Color(0xFF10B981), Color(0xFFF59E0B), Color(0xFF8B5CF6), Color(0xFFF43F5E))
+                        val segments = stats.topGenres.take(6).mapIndexed { i, g ->
+                            DonutSegmentItem(g.name, g.songCount, palette[i % palette.size])
                         }
-                        FilledTonalButton(
-                            onClick = onOpenBackup,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(MikaIcons.BackupUpload, null, modifier = Modifier.size(mikaScaledIcon(16.dp)))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Backup", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-
-            // 2. Charts Period Filter & Activity KPI Pills
-            item {
-                StatsGlassCard(
-                    title = "Charts",
-                    subtitle = "${selectedPeriod.label} activity insights",
-                    icon = MikaIcons.StatusUp,
-                    accent = accent
-                ) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(StatsPeriodFilter.entries) { period ->
-                            val selected = selectedPeriod == period
-                            Surface(
-                                onClick = { selectedPeriod = period },
-                                shape = RoundedCornerShape(50),
-                                color = if (selected) accent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                                )
-                            ) {
-                                Text(
-                                    text = period.label,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StatsMetricPill("${snapshot.totalListens}", "Total Listens", MikaIcons.PlayLinear, accent)
-                        StatsMetricPill(formatHoursMinutes(snapshot.totalListenMs), "Listen Time", MikaIcons.Clock, secondaryAccent)
-                        StatsMetricPill("${snapshot.uniqueTrackCount}", "Tracks", MikaIcons.MusicNote, Color(0xFF10B981))
-                        StatsMetricPill("${snapshot.uniqueArtistCount}", "Artists", MikaIcons.User, Color(0xFF8B5CF6))
-                        StatsMetricPill("${snapshot.activeDaysCount}/${snapshot.totalSpanDays}", "Days Active", MikaIcons.Changelog, Color(0xFFF59E0B))
-                        StatsMetricPill("${snapshot.currentStreakDays} Days", "Streak", MikaIcons.HeartBold, Color(0xFFF43F5E))
-                    }
-                }
-            }
-
-            // 3. Months Bar Chart
-            item {
-                StatsGlassCard(
-                    title = "Months",
-                    subtitle = "${Calendar.getInstance().get(Calendar.YEAR)} monthly listening breakdown",
-                    icon = MikaIcons.Chart,
-                    accent = accent
-                ) {
-                    MonthsBarChart(
-                        monthlyCounts = snapshot.monthlyCounts,
-                        accent = accent,
-                        secondaryAccent = secondaryAccent,
-                        progress = chartProgress
-                    )
-                }
-            }
-
-            // 4. Total Listens Cumulative Curve
-            item {
-                StatsGlassCard(
-                    title = "Total Listens",
-                    subtitle = "${snapshot.rangeStartLabel} → ${snapshot.rangeEndLabel}",
-                    icon = MikaIcons.Chart,
-                    accent = accent
-                ) {
-                    TotalListensAreaChart(
-                        points = snapshot.cumulativeCurve,
-                        startLabel = snapshot.rangeStartLabel,
-                        midLabel = snapshot.rangeMidLabel,
-                        endLabel = snapshot.rangeEndLabel,
-                        accent = accent,
-                        secondaryAccent = secondaryAccent,
-                        progress = chartProgress
-                    )
-                }
-            }
-
-            // 5. Days Activity Heatmap Grid
-            item {
-                StatsGlassCard(
-                    title = "Days",
-                    subtitle = "Longest Streak: ${snapshot.longestStreakDays}d · Busiest: ${snapshot.busiestDayText}",
-                    icon = MikaIcons.Changelog,
-                    accent = accent
-                ) {
-                    DaysHeatmapGrid(
-                        weeks = snapshot.heatmapWeeks,
-                        monthHeaders = snapshot.heatmapMonthHeaders,
-                        accent = accent
-                    )
-                }
-            }
-
-            // 6. Listening Clock + Weekday Bars + 7x24 Activity Matrix
-            item {
-                StatsGlassCard(
-                    title = "Listening Clock",
-                    subtitle = "Peak at ${snapshot.peakHourLabel} on ${snapshot.peakDayLabel}",
-                    icon = MikaIcons.Clock,
-                    accent = accent
-                ) {
-                    ListeningClockRadialChart(
-                        hourCounts = snapshot.hourCounts,
-                        peakHourLabel = snapshot.peakHourLabel,
-                        peakDayLabel = snapshot.peakDayLabel,
-                        accent = accent,
-                        secondaryAccent = secondaryAccent,
-                        progress = chartProgress
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    WeekdayBarChart(
-                        weekdayCounts = snapshot.weekdayCounts,
-                        accent = accent,
-                        secondaryAccent = secondaryAccent,
-                        progress = chartProgress
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    DayHourMatrixHeatmap(
-                        matrix = snapshot.dayHourMatrix,
-                        accent = accent
-                    )
-                }
-            }
-
-            // 7. Listening Habits Card
-            item {
-                StatsGlassCard(
-                    title = "Habits",
-                    subtitle = "Replay & exploration depth",
-                    icon = MikaIcons.Repeat,
-                    accent = accent
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StatsMetricPill("${snapshot.repeatRatePct}%", "Repeat Rate", MikaIcons.Repeat, accent)
-                        StatsMetricPill("${snapshot.tracksOver1}", "Listens > 1", MikaIcons.MusicNote, secondaryAccent)
-                        StatsMetricPill("${snapshot.tracksOver10}", "Listens ≥ 10", MikaIcons.Star, Color(0xFFF59E0B))
-                        StatsMetricPill("${snapshot.libraryReachPct}%", "Library Reach", MikaIcons.Chart, Color(0xFF10B981))
-                        StatsMetricPill("${snapshot.unplayedCount}", "Unplayed Tracks", MikaIcons.EyeSlash, Color(0xFF8B5CF6))
-                        StatsMetricPill(snapshot.firstListenTimeLabel, "First Listen", MikaIcons.Clock, accent)
-                        StatsMetricPill(snapshot.lastListenTimeLabel, "Last Listen", MikaIcons.Clock, secondaryAccent)
-                    }
-                    snapshot.streakSong?.let { (song, plays) ->
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        Text(
-                            text = "Streak Favorite · ${snapshot.longestStreakDays} Days",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        StatsSongRankRow(
-                            rank = null,
-                            song = song,
-                            trailingText = "$plays plays",
-                            accent = accent,
-                            onClick = { onPlaySong(song, rawSongs) }
-                        )
-                    }
-                }
-            }
-
-            // 8. Obsessions (Most Replayed) Card
-            if (snapshot.obsessionEntries.isNotEmpty()) {
-                val visibleObsessions = if (showAllObsessions) snapshot.obsessionEntries else snapshot.obsessionEntries.take(5)
-                item {
-                    StatsGlassCard(
-                        title = "Obsession",
-                        subtitle = "Top repeated tracks",
-                        icon = MikaIcons.HeartBold,
-                        accent = Color(0xFFF43F5E)
-                    ) {
-                        visibleObsessions.forEachIndexed { idx, (song, meta) ->
-                            StatsSongRankRow(
-                                rank = null,
-                                song = song,
-                                trailingText = "${meta.first} · ${meta.second}",
-                                accent = accent,
-                                onClick = { onPlaySong(song, snapshot.obsessionEntries.map { it.first }) }
+                        item(key = sectionId.name) {
+                            MultiSegmentDonutCard(
+                                title = "Total Listens by Genre",
+                                subtitle = "${stats.genresCount} Genres",
+                                centerValue = "${stats.totalSongs}",
+                                centerLabel = "Tracks",
+                                segments = segments,
+                                icon = MikaIcons.Category,
+                                progress = chartProgress
                             )
-                            if (idx < visibleObsessions.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                            }
-                        }
-                        if (snapshot.obsessionEntries.size > 5) {
-                            TextButton(
-                                onClick = { showAllObsessions = !showAllObsessions },
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                            ) {
-                                Text(if (showAllObsessions) "Show less" else "Show more", fontWeight = FontWeight.Bold)
-                            }
                         }
                     }
-                }
-            }
 
-            // 9. Discoveries Card
-            if (snapshot.discoveryEntries.isNotEmpty()) {
-                item {
-                    StatsGlassCard(
-                        title = "Discoveries",
-                        subtitle = "Recent additions & newly spun tracks",
-                        icon = MikaIcons.Star,
-                        accent = secondaryAccent
-                    ) {
-                        snapshot.discoveryEntries.take(5).forEachIndexed { idx, (song, meta) ->
-                            StatsSongRankRow(
-                                rank = null,
-                                song = song,
-                                trailingText = "${meta.first} · ${meta.second}",
-                                accent = secondaryAccent,
-                                onClick = { onPlaySong(song, snapshot.discoveryEntries.map { it.first }) }
-                            )
-                            if (idx < 4 && idx < snapshot.discoveryEntries.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 10. Top Tracks Ranked List (1..10 + Show More)
-            if (snapshot.topTracks.isNotEmpty()) {
-                val visibleTop = if (showAllTopTracks) snapshot.topTracks else snapshot.topTracks.take(10)
-                item {
-                    StatsGlassCard(
-                        title = "Top Tracks",
-                        subtitle = "Most played in library",
-                        icon = MikaIcons.MusicNote,
-                        accent = accent
-                    ) {
-                        visibleTop.forEachIndexed { idx, (song, count) ->
-                            StatsSongRankRow(
-                                rank = idx + 1,
-                                song = song,
-                                trailingText = "$count",
-                                accent = accent,
-                                onClick = { onPlaySong(song, snapshot.topTracks.map { it.first }) }
-                            )
-                            if (idx < visibleTop.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                            }
-                        }
-                        if (snapshot.topTracks.size > 10) {
-                            TextButton(
-                                onClick = { showAllTopTracks = !showAllTopTracks },
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                    StatsSectionId.YEAR_DISTRIBUTION -> if (decadeCounts.any { it.second > 0 }) {
+                        item(key = sectionId.name) {
+                            StatsGlassCard(
+                                title = "Year",
+                                subtitle = "Tracks by release decade",
+                                icon = MikaIcons.Changelog,
+                                accent = accent
                             ) {
-                                Text(if (showAllTopTracks) "Show less" else "Show more", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 11. Most Played Spotlight Card (Top Artist / Top Album / Top Genre)
-            item {
-                val topArtist = snapshot.topArtists.firstOrNull()
-                val topAlbum = snapshot.completedAlbums.firstOrNull()
-                val topGenre = stats.topGenres.firstOrNull()
-                StatsGlassCard(
-                    title = "Most Played",
-                    subtitle = "Top champions across your library",
-                    icon = MikaIcons.Star,
-                    accent = Color(0xFFF59E0B)
-                ) {
-                    SpotlightRow("Artist", topArtist?.first ?: "—", topArtist?.third ?: 0, MikaIcons.User, accent)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                    SpotlightRow("Album", topAlbum?.first ?: "—", topAlbum?.third ?: 0, MikaIcons.Disc, secondaryAccent)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                    SpotlightRow(
-                        label = "Genre",
-                        name = topGenre?.name ?: "—",
-                        count = topGenre?.songCount ?: 0,
-                        icon = MikaIcons.Category,
-                        tint = Color(0xFF14B8A6),
-                        onClick = topGenre?.let { { onOpenGenre(it.name) } }
-                    )
-                }
-            }
-
-            // 12. Top Artists Progress Bars
-            if (snapshot.topArtists.isNotEmpty()) {
-                val visibleArtists = if (showAllArtists) snapshot.topArtists else snapshot.topArtists.take(10)
-                val maxArtistScore = snapshot.topArtists.maxOfOrNull { maxOf(it.third, it.second) }?.coerceAtLeast(1) ?: 1
-                item {
-                    StatsGlassCard(
-                        title = "Top Artists",
-                        subtitle = "${snapshot.topArtists.size} artists ranked",
-                        icon = MikaIcons.User,
-                        accent = accent
-                    ) {
-                        visibleArtists.forEachIndexed { idx, (name, trackCount, plays) ->
-                            val score = if (plays > 0) plays else trackCount
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = if (idx < 3) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.width(22.dp)
-                                )
-                                Text(
-                                    text = name,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                LinearProgressIndicator(
-                                    progress = { (score.toFloat() / maxArtistScore.toFloat()).coerceIn(0.06f, 1f) * chartProgress },
-                                    modifier = Modifier
-                                        .width(86.dp)
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(50)),
-                                    color = accent,
-                                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-                                )
-                                Text(
-                                    text = if (plays > 0) "$plays" else "$trackCount trk",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                YearDistributionChart(
+                                    decadeCounts = decadeCounts,
+                                    accent = accent,
+                                    secondaryAccent = secondaryAccent,
+                                    progress = chartProgress
                                 )
                             }
                         }
-                        if (snapshot.topArtists.size > 10) {
-                            TextButton(
-                                onClick = { showAllArtists = !showAllArtists },
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                            ) {
-                                Text(if (showAllArtists) "Show less" else "Show more", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 13. Completed Albums Card
-            if (snapshot.completedAlbums.isNotEmpty()) {
-                val visibleAlbums = if (showAllAlbums) snapshot.completedAlbums else snapshot.completedAlbums.take(8)
-                item {
-                    StatsGlassCard(
-                        title = "Completed Albums",
-                        subtitle = "${snapshot.completedAlbums.size} Albums",
-                        icon = MikaIcons.Disc,
-                        accent = secondaryAccent
-                    ) {
-                        visibleAlbums.forEachIndexed { idx, (albumName, tracks, plays) ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(MikaIcons.Disc, null, tint = secondaryAccent, modifier = Modifier.size(mikaScaledIcon(18.dp)))
-                                Text(
-                                    text = albumName,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "$tracks Tracks · $plays",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                            }
-                            if (idx < visibleAlbums.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                            }
-                        }
-                        if (snapshot.completedAlbums.size > 8) {
-                            TextButton(
-                                onClick = { showAllAlbums = !showAllAlbums },
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                            ) {
-                                Text(if (showAllAlbums) "Show less" else "Show more", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 14. Genres Breakdown Donut Card
-            if (stats.topGenres.isNotEmpty()) {
-                val palette = listOf(accent, secondaryAccent, Color(0xFF10B981), Color(0xFFF59E0B), Color(0xFF8B5CF6), Color(0xFFF43F5E))
-                val segments = stats.topGenres.take(6).mapIndexed { i, g ->
-                    DonutSegmentItem(g.name, g.songCount, palette[i % palette.size])
-                }
-                item {
-                    MultiSegmentDonutCard(
-                        title = "Total Listens by Genre",
-                        subtitle = "${stats.genresCount} Genres",
-                        centerValue = "${stats.totalSongs}",
-                        centerLabel = "Tracks",
-                        segments = segments,
-                        icon = MikaIcons.Category,
-                        progress = chartProgress
-                    )
-                }
-            }
-
-            if (decadeCounts.any { it.second > 0 }) {
-                item {
-                    StatsGlassCard(
-                        title = "Year",
-                        subtitle = "Tracks by release decade",
-                        icon = MikaIcons.Changelog,
-                        accent = accent
-                    ) {
-                        YearDistributionChart(
-                            decadeCounts = decadeCounts,
-                            accent = accent,
-                            secondaryAccent = secondaryAccent,
-                            progress = chartProgress
-                        )
                     }
                 }
             }

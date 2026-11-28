@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.backup.LocalBackupFileInfo
 import com.example.model.AppSettings
 import com.example.model.LibraryStats
+import com.example.ui.components.MikaScreenHeader
+import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.BrandDisplayFontFamily
 import com.example.ui.theme.mikaScaledIcon
@@ -166,26 +168,9 @@ fun BackupScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Backup & Restore",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = BrandDisplayFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
-                        ),
-                        maxLines = 1
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(MikaIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(mikaScaledIcon(24.dp)))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+            MikaScreenHeader(
+                title = "Backup & Restore",
+                onNavigationClick = onBack
             )
         }
     ) { padding ->
@@ -502,10 +487,11 @@ fun BackupScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Restore backup",
                                 onClick = { onInspectLocalBackup(info) },
                                 enabled = !isBusy,
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = MikaIcons.Restore,
@@ -514,10 +500,11 @@ fun BackupScreen(
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Delete backup",
                                 onClick = { pendingDeleteSnapshot = info },
                                 enabled = !isBusy,
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = MikaIcons.Trash,

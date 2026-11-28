@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -96,12 +97,14 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.model.Album
+import com.example.model.AppIconPreset
 import com.example.model.AppSettings
 import com.example.model.Artist
 import com.example.model.CollectionType
 import com.example.model.FolderItem
 import com.example.model.GenreItem
 import com.example.model.GenreSortField
+import com.example.model.LibraryTabStyle
 import com.example.model.MainTab
 import com.example.model.PlaybackUiState
 import com.example.model.Playlist
@@ -116,11 +119,13 @@ import com.example.model.TrackSwipeAction
 import com.example.model.VideoItem
 import com.example.ui.components.LibraryTabsCustomizationSheet
 import com.example.ui.components.MikaGlassSurface
+import com.example.ui.components.MikaScreenHeader
+import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.components.MikaVerticalFastScroller
 import com.example.ui.components.SongRow
 import com.example.ui.components.TrackArtwork
 import com.example.ui.icons.MikaIcons
-import com.example.ui.theme.BrandDisplayFontFamily
+import com.example.ui.theme.LocalMikaHeadingFontFamily
 import com.example.ui.theme.LocalMikaColors
 import com.example.ui.theme.mikaScaledIcon
 import com.example.ui.viewmodel.FolderBrowserState
@@ -137,6 +142,7 @@ fun MikaNavigationDrawerContent(
     tabs: List<MainTab>,
     selectedTab: MainTab,
     settings: AppSettings,
+    isDrawerOpen: Boolean = false,
     allSongsCount: Int,
     playlistsCount: Int,
     foldersCount: Int,
@@ -172,8 +178,10 @@ fun MikaNavigationDrawerContent(
     val accent = MaterialTheme.colorScheme.primary
     val mikaColors = LocalMikaColors.current
     val drawerScrollState = rememberScrollState()
-    LaunchedEffect(Unit) {
-        drawerScrollState.scrollTo(0)
+    LaunchedEffect(isDrawerOpen) {
+        if (isDrawerOpen) {
+            drawerScrollState.scrollTo(0)
+        }
     }
 
     ModalDrawerSheet(
@@ -219,8 +227,15 @@ fun MikaNavigationDrawerContent(
                             color = Color(0xFF0B1431),
                             modifier = Modifier.size(42.dp)
                         ) {
+                            val drawerIconRes = when (settings.appIconPreset) {
+                                AppIconPreset.AURORA_GLASS -> R.drawable.ic_launcher_fg_aurora
+                                AppIconPreset.MONO_OUTLINE -> R.drawable.ic_launcher_fg_mono
+                                AppIconPreset.MIKA_GIRL -> R.drawable.ic_launcher_fg_mika_girl
+                                AppIconPreset.VIOLET_LINE,
+                                AppIconPreset.CUSTOM -> R.drawable.ic_launcher_fg_violet
+                            }
                             Image(
-                                painter = painterResource(id = R.drawable.mika_icon_fg),
+                                painter = painterResource(id = drawerIconRes),
                                 contentDescription = "Mika Player Icon",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
@@ -233,7 +248,7 @@ fun MikaNavigationDrawerContent(
                             Text(
                                 text = "Mika Player",
                                 style = MaterialTheme.typography.headlineSmall.copy(
-                                    fontFamily = BrandDisplayFontFamily,
+                                    fontFamily = LocalMikaHeadingFontFamily.current,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 20.sp
                                 ),
@@ -712,7 +727,8 @@ fun MainLibraryScreen(
     onSetTabActions: (TabTapAction?, TabLongPressAction?) -> Unit = { _, _ -> },
     onToggleFavorite: (Song) -> Unit = {},
     onExecuteSwipeAction: (Song, TrackSwipeAction) -> Unit = { _, _ -> },
-    onRateAndMood: (Song) -> Unit = {}
+    onRateAndMood: (Song) -> Unit = {},
+    externalTabRetapTrigger: Int = 0
 ) {
     val tabs = if (visibleTabs.isEmpty()) MainTab.entries else visibleTabs
     val resolvedDefaultTab = if (settings.defaultTab in tabs) settings.defaultTab else tabs.first()
@@ -733,6 +749,7 @@ fun MainLibraryScreen(
     )
     val tabRowState = rememberLazyListState()
     var programmaticTargetIndex by remember { mutableStateOf<Int?>(null) }
+    var scrollToTopCounts by remember { mutableStateOf<Map<MainTab, Int>>(emptyMap()) }
 
     var headerHeightPx by remember { mutableFloatStateOf(0f) }
     var headerOffsetPx by remember { mutableFloatStateOf(0f) }
@@ -800,7 +817,7 @@ fun MainLibraryScreen(
                 if (abs(pagerState.currentPage - targetIndex) <= 1) {
                     pagerState.animateScrollToPage(
                         page = targetIndex,
-                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = 145, easing = FastOutSlowInEasing)
                     )
                 } else {
                     pagerState.scrollToPage(targetIndex)
@@ -823,6 +840,39 @@ fun MainLibraryScreen(
                     }
                 }
             }
+    }
+
+    LaunchedEffect(externalTabRetapTrigger) {
+        if (externalTabRetapTrigger > 0) {
+            when (settings.tabTapAction) {
+                TabTapAction.SHUFFLE_PLAY -> {
+                    val listForTab = when (selectedTab) {
+                        MainTab.FAVORITES -> favorites
+                        MainTab.MOST_PLAYED -> mostPlayed
+                        MainTab.RECENTLY_PLAYED -> recentlyPlayed
+                        MainTab.RECENTLY_ADDED -> recentlyAdded
+                        MainTab.HISTORY -> playHistorySongs
+                        MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
+                        else -> allSongs
+                    }
+                    if (listForTab.isNotEmpty()) onPlayAll(listForTab, true)
+                }
+                TabTapAction.SCROLL_TOP -> {
+                    scrollToTopCounts = scrollToTopCounts + (selectedTab to ((scrollToTopCounts[selectedTab] ?: 0) + 1))
+                    headerSnapJob?.cancel()
+                    headerSnapJob = coroutineScope.launch {
+                        animate(
+                            initialValue = headerOffsetPx,
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                        ) { value, _ ->
+                            headerOffsetPx = value
+                        }
+                    }
+                }
+                TabTapAction.OPEN_TAB -> Unit
+            }
+        }
     }
 
     Column(
@@ -866,72 +916,17 @@ fun MainLibraryScreen(
                         }
                 ) {
                     if (selectedSongIds.isNotEmpty()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 4.dp
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                IconButton(onClick = onClearSelection, modifier = Modifier.size(48.dp)) {
-                                    Icon(MikaIcons.Close, contentDescription = "Cancel selection", modifier = Modifier.size(22.dp))
-                                }
-                                Text(
-                                    text = "${selectedSongIds.size} selected",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(end = 6.dp)
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.End,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    IconButton(onClick = onSelectAllVisible, modifier = Modifier.size(48.dp)) {
-                                        Icon(MikaIcons.SelectAll, contentDescription = "Select all", modifier = Modifier.size(22.dp))
-                                    }
-                                    IconButton(onClick = onBulkFavorite, modifier = Modifier.size(48.dp)) {
-                                        Icon(MikaIcons.HeartBold, contentDescription = "Favorite selected", modifier = Modifier.size(22.dp))
-                                    }
-                                    IconButton(
-                                        onClick = onBulkEditTags,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("bulk_edit_tags_button")
-                                    ) {
-                                        Icon(MikaIcons.TagEdit, contentDescription = "Edit tags for selected", modifier = Modifier.size(22.dp))
-                                    }
-                                    IconButton(onClick = onBulkAddToQueue, modifier = Modifier.size(48.dp)) {
-                                        Icon(MikaIcons.Queue, contentDescription = "Add selected to queue", modifier = Modifier.size(22.dp))
-                                    }
-                                    IconButton(onClick = onBulkAddToPlaylist, modifier = Modifier.size(48.dp)) {
-                                        Icon(MikaIcons.PlaylistAdd, contentDescription = "Add selected to playlist", modifier = Modifier.size(22.dp))
-                                    }
-                                    IconButton(
-                                        onClick = onBulkHide,
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("bulk_hide_button")
-                                    ) {
-                                        Icon(MikaIcons.EyeSlash, contentDescription = "Hide selected", modifier = Modifier.size(22.dp))
-                                    }
-                                    IconButton(onClick = onBulkMoveToTrash, modifier = Modifier.size(48.dp)) {
-                                        Icon(
-                                            MikaIcons.Trash,
-                                            contentDescription = "Move selected to trash",
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        com.example.ui.components.MikaSelectionTopBar(
+                            selectedCount = selectedSongIds.size,
+                            onClearSelection = onClearSelection,
+                            onSelectAllVisible = onSelectAllVisible,
+                            onBulkFavorite = onBulkFavorite,
+                            onBulkEditTags = onBulkEditTags,
+                            onBulkAddToQueue = onBulkAddToQueue,
+                            onBulkAddToPlaylist = onBulkAddToPlaylist,
+                            onBulkHide = onBulkHide,
+                            onBulkMoveToTrash = onBulkMoveToTrash
+                        )
                     } else {
                         Row(
                             modifier = Modifier
@@ -939,7 +934,8 @@ fun MainLibraryScreen(
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Open navigation menu",
                                 onClick = onOpenDrawer,
                                 modifier = Modifier
                                     .size(48.dp)
@@ -963,7 +959,7 @@ fun MainLibraryScreen(
                                 Text(
                                     text = "Mika Player",
                                     style = MaterialTheme.typography.headlineMedium.copy(
-                                        fontFamily = BrandDisplayFontFamily,
+                                        fontFamily = LocalMikaHeadingFontFamily.current,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 22.sp
                                     ),
@@ -972,7 +968,8 @@ fun MainLibraryScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Search music",
                                 onClick = onOpenSearch,
                                 modifier = Modifier
                                     .size(48.dp)
@@ -985,7 +982,8 @@ fun MainLibraryScreen(
                                     modifier = Modifier.size(mikaScaledIcon(24.dp))
                                 )
                             }
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Library statistics",
                                 onClick = onOpenStatistics,
                                 modifier = Modifier
                                     .size(48.dp)
@@ -998,7 +996,8 @@ fun MainLibraryScreen(
                                     modifier = Modifier.size(mikaScaledIcon(24.dp))
                                 )
                             }
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Settings",
                                 onClick = onOpenSettings,
                                 modifier = Modifier
                                     .size(48.dp)
@@ -1015,104 +1014,184 @@ fun MainLibraryScreen(
                     }
                 }
 
-                // Horizontally Scrollable Rounded Navigation Tabs (always pinned visibly when header collapses)
-                LazyRow(
-                    state = tabRowState,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("main_nav_tabs")
-                ) {
-                    itemsIndexed(tabs, key = { _, tab -> tab.name }) { index, tab ->
-                        val isSelected = selectedTab == tab
-                        val pillColor by animateColorAsState(
-                            targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
-                            label = "tab_pill_color"
-                        )
-                        val textColor by animateColorAsState(
-                            targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
-                            label = "tab_text_color"
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = pillColor,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .combinedClickable(
-                                    onClick = {
-                                        if (isSelected && settings.tabTapAction == TabTapAction.SHUFFLE_PLAY) {
-                                            val listForTab = when (tab) {
-                                                MainTab.FAVORITES -> favorites
-                                                MainTab.MOST_PLAYED -> mostPlayed
-                                                MainTab.RECENTLY_PLAYED -> recentlyPlayed
-                                                MainTab.RECENTLY_ADDED -> recentlyAdded
-                                                MainTab.HISTORY -> playHistorySongs
-                                                MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
-                                                else -> allSongs
-                                            }
-                                            if (listForTab.isNotEmpty()) onPlayAll(listForTab, true)
-                                        }
-                                        onSelectTab(tab)
-                                        coroutineScope.launch {
-                                            programmaticTargetIndex = index
-                                            try {
-                                                if (abs(pagerState.currentPage - index) <= 1) {
-                                                    pagerState.animateScrollToPage(
-                                                        page = index,
-                                                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                                                    )
-                                                } else {
-                                                    pagerState.scrollToPage(index)
-                                                }
-                                            } finally {
-                                                programmaticTargetIndex = null
-                                            }
-                                        }
-                                    },
-                                    onLongClick = {
-                                        when (settings.tabLongPressAction) {
-                                            TabLongPressAction.CUSTOMIZE_TABS -> showLibraryTabCustomizer = true
-                                            TabLongPressAction.SORT_MENU -> {
-                                                onSelectTab(tab)
-                                                when (tab) {
-                                                    MainTab.SONGS -> onOpenSort()
-                                                    MainTab.PLAYLISTS -> onOpenPlaylistSort()
-                                                    MainTab.ALBUMS -> onOpenAlbumSort()
-                                                    MainTab.ARTISTS -> onOpenArtistSort()
-                                                    MainTab.GENRES -> onOpenGenreSort()
-                                                    else -> showLibraryTabCustomizer = true
-                                                }
-                                            }
-                                            TabLongPressAction.SHUFFLE_PLAY -> {
-                                                val listForTab = when (tab) {
-                                                    MainTab.FAVORITES -> favorites
-                                                    MainTab.MOST_PLAYED -> mostPlayed
-                                                    MainTab.RECENTLY_PLAYED -> recentlyPlayed
-                                                    MainTab.RECENTLY_ADDED -> recentlyAdded
-                                                    MainTab.HISTORY -> playHistorySongs
-                                                    MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
-                                                    else -> allSongs
-                                                }
-                                                if (listForTab.isNotEmpty()) onPlayAll(listForTab, true)
-                                            }
-                                            TabLongPressAction.FILTER_INFO -> showLibraryTabCustomizer = true
-                                        }
-                                    }
-                                )
-                                .testTag("nav_tab_${tab.name.lowercase()}")
-                        ) {
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = textColor,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+                // Horizontally Scrollable Navigation Tabs with 5 selectable styles (can be hidden when using Bottom Library Tabs)
+                if (!settings.hideTopLibraryTabs) {
+                    val tabStyle = settings.libraryTabStyle
+                    val accent = MaterialTheme.colorScheme.primary
+                    val secondaryAccent = com.example.ui.theme.LocalMikaColors.current.accentSecondary
+                    LazyRow(
+                        state = tabRowState,
+                        contentPadding = PaddingValues(
+                            horizontal = 16.dp,
+                            vertical = if (tabStyle == LibraryTabStyle.UNDERLINE) 4.dp else 6.dp
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            when (tabStyle) {
+                                LibraryTabStyle.SEGMENTED -> 4.dp
+                                LibraryTabStyle.UNDERLINE -> 6.dp
+                                else -> 8.dp
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("main_nav_tabs")
+                    ) {
+                        itemsIndexed(tabs, key = { _, tab -> tab.name }) { _, tab ->
+                            val isSelected = selectedTab == tab
+                            val containerColor by animateColorAsState(
+                                targetValue = when (tabStyle) {
+                                    LibraryTabStyle.PILLS -> if (isSelected) accent else MaterialTheme.colorScheme.surface
+                                    LibraryTabStyle.UNDERLINE -> Color.Transparent
+                                    LibraryTabStyle.GLASS_CHIPS -> if (isSelected) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
+                                    LibraryTabStyle.SEGMENTED -> if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+                                    LibraryTabStyle.OUTLINE_CHIPS -> if (isSelected) accent.copy(alpha = 0.10f) else Color.Transparent
+                                },
+                                animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                                label = "tab_pill_color"
                             )
+                            val textColor by animateColorAsState(
+                                targetValue = when (tabStyle) {
+                                    LibraryTabStyle.PILLS -> if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    LibraryTabStyle.UNDERLINE -> if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                    LibraryTabStyle.GLASS_CHIPS -> if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                    LibraryTabStyle.SEGMENTED -> if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                    LibraryTabStyle.OUTLINE_CHIPS -> if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                                label = "tab_text_color"
+                            )
+                            val itemShape = when (tabStyle) {
+                                LibraryTabStyle.PILLS,
+                                LibraryTabStyle.OUTLINE_CHIPS -> RoundedCornerShape(50)
+                                LibraryTabStyle.GLASS_CHIPS -> RoundedCornerShape(14.dp)
+                                LibraryTabStyle.SEGMENTED -> RoundedCornerShape(12.dp)
+                                LibraryTabStyle.UNDERLINE -> RoundedCornerShape(10.dp)
+                            }
+                            val borderStroke = when (tabStyle) {
+                                LibraryTabStyle.GLASS_CHIPS -> BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isSelected) accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                                )
+                                LibraryTabStyle.SEGMENTED -> BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isSelected) accent.copy(alpha = 0.42f) else Color.Transparent
+                                )
+                                LibraryTabStyle.OUTLINE_CHIPS -> BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                )
+                                else -> null
+                            }
+
+                            Surface(
+                                shape = itemShape,
+                                color = containerColor,
+                                border = borderStroke,
+                                modifier = Modifier
+                                    .clip(itemShape)
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (isSelected) {
+                                                when (settings.tabTapAction) {
+                                                    TabTapAction.SHUFFLE_PLAY -> {
+                                                        val listForTab = when (tab) {
+                                                            MainTab.FAVORITES -> favorites
+                                                            MainTab.MOST_PLAYED -> mostPlayed
+                                                            MainTab.RECENTLY_PLAYED -> recentlyPlayed
+                                                            MainTab.RECENTLY_ADDED -> recentlyAdded
+                                                            MainTab.HISTORY -> playHistorySongs
+                                                            MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
+                                                            else -> allSongs
+                                                        }
+                                                        if (listForTab.isNotEmpty()) onPlayAll(listForTab, true)
+                                                    }
+                                                    TabTapAction.SCROLL_TOP -> {
+                                                        scrollToTopCounts = scrollToTopCounts + (tab to ((scrollToTopCounts[tab] ?: 0) + 1))
+                                                        headerSnapJob?.cancel()
+                                                        headerSnapJob = coroutineScope.launch {
+                                                            animate(
+                                                                initialValue = headerOffsetPx,
+                                                                targetValue = 0f,
+                                                                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                                            ) { value, _ ->
+                                                                headerOffsetPx = value
+                                                            }
+                                                        }
+                                                    }
+                                                    TabTapAction.OPEN_TAB -> Unit
+                                                }
+                                            }
+                                            onSelectTab(tab)
+                                        },
+                                        onLongClick = {
+                                            when (settings.tabLongPressAction) {
+                                                TabLongPressAction.CUSTOMIZE_TABS -> showLibraryTabCustomizer = true
+                                                TabLongPressAction.SORT_MENU -> {
+                                                    onSelectTab(tab)
+                                                    when (tab) {
+                                                        MainTab.SONGS -> onOpenSort()
+                                                        MainTab.PLAYLISTS -> onOpenPlaylistSort()
+                                                        MainTab.ALBUMS -> onOpenAlbumSort()
+                                                        MainTab.ARTISTS -> onOpenArtistSort()
+                                                        MainTab.GENRES -> onOpenGenreSort()
+                                                        else -> showLibraryTabCustomizer = true
+                                                    }
+                                                }
+                                                TabLongPressAction.SHUFFLE_PLAY -> {
+                                                    val listForTab = when (tab) {
+                                                        MainTab.FAVORITES -> favorites
+                                                        MainTab.MOST_PLAYED -> mostPlayed
+                                                        MainTab.RECENTLY_PLAYED -> recentlyPlayed
+                                                        MainTab.RECENTLY_ADDED -> recentlyAdded
+                                                        MainTab.HISTORY -> playHistorySongs
+                                                        MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
+                                                        else -> allSongs
+                                                    }
+                                                    if (listForTab.isNotEmpty()) onPlayAll(listForTab, true)
+                                                }
+                                                TabLongPressAction.FILTER_INFO -> showLibraryTabCustomizer = true
+                                            }
+                                        }
+                                    )
+                                    .testTag("nav_tab_${tab.name.lowercase()}")
+                            ) {
+                                if (tabStyle == LibraryTabStyle.UNDERLINE) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = textColor,
+                                            maxLines = 1
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .width(if (isSelected) 28.dp else 0.dp)
+                                                .height(3.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(Brush.horizontalGradient(listOf(accent, secondaryAccent)))
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = textColor,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(
+                                            horizontal = if (tabStyle == LibraryTabStyle.SEGMENTED) 14.dp else 18.dp,
+                                            vertical = 9.dp
+                                        )
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1220,7 +1299,8 @@ fun MainLibraryScreen(
                                 swipeRightAction = settings.swipeRightAction,
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
-                                onRateAndMood = onRateAndMood
+                                onRateAndMood = onRateAndMood,
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.SONGS] ?: 0
                             )
 
                             MainTab.PLAYLISTS -> PlaylistsScreen(
@@ -1234,22 +1314,26 @@ fun MainLibraryScreen(
                                 onDeletePlaylist = onDeletePlaylist,
                                 onOpenPlaylist = onOpenPlaylist,
                                 onOpenCollection = onOpenCollection,
-                                onPlayCollection = onPlayCollection
+                                onPlayCollection = onPlayCollection,
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.PLAYLISTS] ?: 0
                             )
 
                             MainTab.ALBUMS -> AlbumsScreen(
                                 albums = albums,
-                                onAlbumClick = onOpenAlbum
+                                onAlbumClick = onOpenAlbum,
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.ALBUMS] ?: 0
                             )
 
                             MainTab.ARTISTS -> ArtistsScreen(
                                 artists = artists,
-                                onArtistClick = onOpenArtist
+                                onArtistClick = onOpenArtist,
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.ARTISTS] ?: 0
                             )
 
                             MainTab.GENRES -> EmbeddedGenresTab(
                                 genres = genres,
-                                onOpenGenre = onOpenGenre
+                                onOpenGenre = onOpenGenre,
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.GENRES] ?: 0
                             )
 
                             MainTab.FAVORITES -> EmbeddedCollectionTab(
@@ -1273,7 +1357,8 @@ fun MainLibraryScreen(
                                 onLyricsBadgeLongClick = onOpenFullLyricsForSong,
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
-                                onRateAndMood = onRateAndMood
+                                onRateAndMood = onRateAndMood,
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.FAVORITES] ?: 0
                             )
 
                             MainTab.MOST_PLAYED -> EmbeddedCollectionTab(
@@ -1297,7 +1382,8 @@ fun MainLibraryScreen(
                                 onLyricsBadgeLongClick = onOpenFullLyricsForSong,
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
-                                onRateAndMood = onRateAndMood
+                                onRateAndMood = onRateAndMood,
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.MOST_PLAYED] ?: 0
                             )
 
                             MainTab.RECENTLY_PLAYED -> EmbeddedCollectionTab(
@@ -1321,7 +1407,8 @@ fun MainLibraryScreen(
                                 onLyricsBadgeLongClick = onOpenFullLyricsForSong,
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
-                                onRateAndMood = onRateAndMood
+                                onRateAndMood = onRateAndMood,
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.RECENTLY_PLAYED] ?: 0
                             )
 
                             MainTab.RECENTLY_ADDED -> EmbeddedCollectionTab(
@@ -1345,7 +1432,8 @@ fun MainLibraryScreen(
                                 onLyricsBadgeLongClick = onOpenFullLyricsForSong,
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
-                                onRateAndMood = onRateAndMood
+                                onRateAndMood = onRateAndMood,
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.RECENTLY_ADDED] ?: 0
                             )
 
                             MainTab.HISTORY -> EmbeddedCollectionTab(
@@ -1369,7 +1457,8 @@ fun MainLibraryScreen(
                                 onLyricsBadgeLongClick = onOpenFullLyricsForSong,
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
-                                onRateAndMood = onRateAndMood
+                                onRateAndMood = onRateAndMood,
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.HISTORY] ?: 0
                             )
                         }
                     }
@@ -1481,10 +1570,11 @@ private fun UnifiedSubTabActionBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            IconButton(
+            MikaTooltipIconButton(
+                description = "Shuffle tracks",
                 onClick = onShuffle,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .testTag("unified_shuffle_button")
             ) {
                 Icon(
@@ -1495,10 +1585,11 @@ private fun UnifiedSubTabActionBar(
                 )
             }
 
-            IconButton(
+            MikaTooltipIconButton(
+                description = "Play all",
                 onClick = onPlay,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .testTag("unified_play_button")
             ) {
                 Icon(
@@ -1509,24 +1600,26 @@ private fun UnifiedSubTabActionBar(
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .testTag("unified_count_pill")
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
             ) {
-                Text(
-                    text = countLabel,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                    modifier = Modifier.testTag("unified_count_pill")
+                ) {
+                    Text(
+                        text = countLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
             }
-
-            Spacer(Modifier.weight(1f))
 
             if (sortMeta != null) {
                 val (sortLabel, sortDir) = sortMeta
@@ -1585,7 +1678,8 @@ private fun UnifiedSubTabActionBar(
 @Composable
 private fun EmbeddedGenresTab(
     genres: List<GenreItem>,
-    onOpenGenre: (String) -> Unit
+    onOpenGenre: (String) -> Unit,
+    scrollToTopTrigger: Int = 0
 ) {
     if (genres.isEmpty()) {
         Column(
@@ -1606,6 +1700,11 @@ private fun EmbeddedGenresTab(
         }
     } else {
         val listState = rememberLazyListState()
+        LaunchedEffect(scrollToTopTrigger) {
+            if (scrollToTopTrigger > 0) {
+                listState.animateScrollToItem(0)
+            }
+        }
         MikaVerticalFastScroller(
             listState = listState,
             totalItems = genres.size,
@@ -1685,7 +1784,8 @@ private fun EmbeddedCollectionTab(
     swipeRightAction: TrackSwipeAction = TrackSwipeAction.NONE,
     onToggleFavorite: (Song) -> Unit = {},
     onExecuteSwipeAction: (Song, TrackSwipeAction) -> Unit = { _, _ -> },
-    onRateAndMood: (Song) -> Unit = {}
+    onRateAndMood: (Song) -> Unit = {},
+    scrollToTopTrigger: Int = 0
 ) {
     val isSelectionMode = selectedSongIds.isNotEmpty()
     if (songs.isEmpty()) {
@@ -1716,6 +1816,11 @@ private fun EmbeddedCollectionTab(
         }
     } else {
         val listState = rememberLazyListState()
+        LaunchedEffect(scrollToTopTrigger) {
+            if (scrollToTopTrigger > 0) {
+                listState.animateScrollToItem(0)
+            }
+        }
         MikaVerticalFastScroller(
             listState = listState,
             totalItems = songs.size,
@@ -1906,24 +2011,9 @@ fun HiddenSongsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Hidden Tracks",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = BrandDisplayFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(MikaIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(mikaScaledIcon(24.dp)))
-                    }
-                },
+            MikaScreenHeader(
+                title = "Hidden Tracks",
+                onNavigationClick = onBack,
                 actions = {
                     if (hiddenSongs.isNotEmpty()) {
                         TextButton(onClick = onUnhideAll) {
@@ -1932,10 +2022,7 @@ fun HiddenSongsScreen(
                             Text("Unhide All", fontWeight = FontWeight.Bold)
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                }
             )
         }
     ) { padding ->

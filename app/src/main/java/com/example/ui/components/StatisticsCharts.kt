@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -69,7 +70,7 @@ fun StatsGlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     MikaGlassSurface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         tintColor = accent,
         tintStrength = 0.06f,
         modifier = modifier.fillMaxWidth()
@@ -77,8 +78,8 @@ fun StatsGlassCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -88,13 +89,13 @@ fun StatsGlassCard(
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     if (icon != null) {
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(9.dp))
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(accent.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -102,14 +103,14 @@ fun StatsGlassCard(
                                 imageVector = icon,
                                 contentDescription = null,
                                 tint = accent,
-                                modifier = Modifier.size(mikaScaledIcon(16.dp))
+                                modifier = Modifier.size(mikaScaledIcon(14.dp))
                             )
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -141,29 +142,100 @@ fun StatsSummaryTile(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val container = tint.copy(alpha = 0.09f).compositeOver(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
     Surface(
         onClick = onClick ?: {},
         enabled = onClick != null,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(14.dp),
+        color = container,
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.22f)),
         modifier = modifier
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(horizontal = 9.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(mikaScaledIcon(18.dp))
-            )
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(tint.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = Modifier.size(mikaScaledIcon(14.dp))
+                )
+            }
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun StatsCuteMetricCard(
+    value: String,
+    label: String,
+    icon: ImageVector,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val container = tint.copy(alpha = 0.08f).compositeOver(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+    Surface(
+        onClick = onClick ?: {},
+        enabled = onClick != null,
+        shape = RoundedCornerShape(14.dp),
+        color = container,
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.22f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(tint.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(mikaScaledIcon(13.dp))
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -188,42 +260,14 @@ fun StatsMetricPill(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        onClick = onClick ?: {},
-        enabled = onClick != null,
-        shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, tint.copy(alpha = 0.28f)),
+    StatsCuteMetricCard(
+        value = value,
+        label = label,
+        icon = icon ?: MikaIcons.Chart,
+        tint = tint,
+        onClick = onClick,
         modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(mikaScaledIcon(14.dp))
-                )
-            }
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    )
 }
 
 @Composable
@@ -237,11 +281,11 @@ fun MonthsBarChart(
     val maxVal = (monthlyCounts.maxOrNull() ?: 0).coerceAtLeast(1)
     val trackBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(118.dp)
+                .height(96.dp)
         ) {
             val count = 12
             val slotW = size.width / count
@@ -296,11 +340,11 @@ fun TotalListensAreaChart(
     val maxVal = (safePoints.maxOrNull() ?: 1f).coerceAtLeast(1f)
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(130.dp)
+                .height(104.dp)
         ) {
             val topPad = 10.dp.toPx()
             val bottomPad = 10.dp.toPx()
@@ -460,7 +504,7 @@ fun ListeningClockRadialChart(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 10.dp)
             )
-            Box(modifier = Modifier.size(174.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(148.dp), contentAlignment = Alignment.Center) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val cx = size.width / 2f
                     val cy = size.height / 2f
@@ -524,11 +568,11 @@ fun WeekdayBarChart(
     val maxDay = (weekdayCounts.maxOrNull() ?: 0).coerceAtLeast(1)
     val trackBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(82.dp)
+                .height(68.dp)
         ) {
             val slotW = size.width / 7f
             val barW = (slotW * 0.46f).coerceIn(10.dp.toPx(), 24.dp.toPx())
@@ -633,10 +677,10 @@ fun MultiSegmentDonutCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
-                modifier = Modifier.size(120.dp),
+                modifier = Modifier.size(102.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
@@ -736,10 +780,10 @@ fun ListenTimeGaugeCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(166.dp),
+                .height(138.dp),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.size(148.dp)) {
+            Canvas(modifier = Modifier.size(124.dp)) {
                 val strokeW = 16.dp.toPx()
                 drawArc(
                     color = trackColor,
@@ -783,11 +827,11 @@ fun YearDistributionChart(
     val maxVal = (decadeCounts.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
     val trackBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(96.dp)
+                .height(78.dp)
         ) {
             val count = decadeCounts.size.coerceAtLeast(1)
             val slotW = size.width / count
@@ -837,34 +881,34 @@ fun StatsSongRankRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 5.dp, horizontal = 4.dp),
+            .padding(vertical = 3.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (rank != null) {
             Box(
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(22.dp)
                     .clip(CircleShape)
                     .background(if (rank <= 3) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "$rank",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = if (rank <= 3) accent else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(7.dp))
         }
         TrackArtwork(
             song = song,
-            cornerRadius = 10.dp,
-            bitmapSizePx = 128,
-            modifier = Modifier.size(42.dp)
+            cornerRadius = 8.dp,
+            bitmapSizePx = 112,
+            modifier = Modifier.size(36.dp)
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(9.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = song.title,

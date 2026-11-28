@@ -2,6 +2,17 @@ package com.example
 
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
@@ -29,18 +40,32 @@ import com.example.model.ArtistSortField
 import com.example.model.CollectionType
 import com.example.model.FolderSortField
 import com.example.model.GenreSortField
+import com.example.model.HomeSectionId
 import com.example.model.MainTab
+import com.example.model.MicroMiniPlayerPosition
+import com.example.model.MicroMiniPlayerStyle
+import com.example.model.MiniPlayerConfig
+import com.example.model.MikaFontOption
+import com.example.model.PlaybackProgressState
+import com.example.model.PlaybackUiState
 import com.example.model.PlaylistSortField
 import com.example.model.SleepTimerState
+import com.example.model.SongTileStyle
+import com.example.model.SortDirection
+import com.example.model.SortField
 import com.example.model.ThemeMode
+import com.example.model.VideoItem
+import com.example.model.VideoSortField
 import com.example.playback.AudioSpectrumAnalyzer
 import com.example.ui.theme.mikaTypography
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -54,6 +79,9 @@ import java.nio.charset.StandardCharsets
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
 
     @Test
     fun `app name is Mika Player`() {
@@ -355,10 +383,11 @@ class ExampleRobolectricTest {
         val large = mikaTypography(1.20f)
         assertEquals(FontWeight.Bold, normal.titleMedium.fontWeight)
         assertEquals(FontWeight.Bold, normal.headlineMedium.fontWeight)
-        assertEquals(FontWeight.Bold, normal.bodyLarge.fontWeight)
-        assertEquals(FontWeight.SemiBold, normal.bodyMedium.fontWeight)
-        assertEquals(FontWeight.SemiBold, normal.bodySmall.fontWeight)
-        assertEquals(FontWeight.Bold, normal.labelMedium.fontWeight)
+        assertEquals(FontWeight.Normal, normal.bodyLarge.fontWeight)
+        assertEquals(FontWeight.Normal, normal.bodyMedium.fontWeight)
+        assertEquals(FontWeight.Normal, normal.bodySmall.fontWeight)
+        assertEquals(FontWeight.Normal, normal.labelMedium.fontWeight)
+        assertEquals(FontWeight.Bold, normal.labelLarge.fontWeight)
         assertTrue(large.bodyLarge.fontSize.value > normal.bodyLarge.fontSize.value)
     }
 
@@ -370,12 +399,22 @@ class ExampleRobolectricTest {
             settings.enabledTabs
         )
         assertEquals(MainTab.SONGS, settings.defaultTab)
+        assertEquals(com.example.model.ThemeMode.SYSTEM, settings.themeMode)
+        assertEquals(com.example.model.GradientStyle.AURORA_DUAL, settings.gradientStyle)
         assertEquals(1.0f, settings.fontScale, 0.001f)
         assertEquals(1.0f, settings.appIconScale, 0.001f)
         assertEquals(16, settings.cornerRadiusDp)
         assertEquals(com.example.model.SeekBarStyle.SLEEK_CAPSULE, settings.seekBarStyle)
-        assertEquals(com.example.model.PlaybackIconStyle.NORMAL, settings.playbackIconStyle)
-        assertEquals("/mika/backup", settings.backupLocationLabel)
+        assertEquals(com.example.model.PlaybackIconStyle.BROKEN, settings.playbackIconStyle)
+        assertEquals(com.example.model.TabTapAction.SCROLL_TOP, settings.tabTapAction)
+        assertEquals(com.example.model.TabLongPressAction.CUSTOMIZE_TABS, settings.tabLongPressAction)
+        assertEquals(3, settings.fullPlayerConfig.artworkBorderDp)
+        assertEquals(com.example.model.WidgetThemeMode.SYSTEM, settings.widgetConfig.theme)
+        assertEquals("Internal Storage/Mika/Backups", settings.backupLocationLabel)
+        assertEquals(com.example.model.BottomNavStyle.CAPSULE_DOCK, settings.bottomNavStyle)
+        assertFalse(settings.showBottomNavBar)
+        assertFalse(settings.previousButtonReplays)
+        assertFalse(settings.showActualArtworkInLists)
         assertEquals(0, settings.minDurationSec)
         assertEquals(0, settings.minFileSizeKb)
         assertEquals(0, settings.autoBackupIntervalDays)
@@ -406,11 +445,13 @@ class ExampleRobolectricTest {
 
     @Test
     fun `per-tab sort enums and collection types cover all views`() {
-        assertEquals(5, PlaylistSortField.entries.size)
-        assertEquals(4, FolderSortField.entries.size)
-        assertEquals(4, AlbumSortField.entries.size)
-        assertEquals(3, ArtistSortField.entries.size)
-        assertEquals(3, GenreSortField.entries.size)
+        assertEquals(13, SortField.entries.size)
+        assertEquals(6, PlaylistSortField.entries.size)
+        assertEquals(5, FolderSortField.entries.size)
+        assertEquals(5, AlbumSortField.entries.size)
+        assertEquals(5, ArtistSortField.entries.size)
+        assertEquals(5, GenreSortField.entries.size)
+        assertEquals(6, VideoSortField.entries.size)
         assertEquals(
             setOf("FAVORITES", "LYRICS", "RECENTLY_PLAYED", "MOST_PLAYED", "RECENTLY_ADDED"),
             CollectionType.entries.map { it.name }.toSet()
@@ -580,9 +621,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `application id matches dev sagor hsnmse and version is 1_3`() {
-        assertEquals("dev.sagor.hsnmse", BuildConfig.APPLICATION_ID)
-        assertEquals("1.3", BuildConfig.VERSION_NAME)
+    fun `application id matches dev sagor mika and version is 1_5`() {
+        assertEquals("dev.sagor.mika", BuildConfig.APPLICATION_ID)
+        assertEquals("1.5", BuildConfig.VERSION_NAME)
+        assertEquals(5, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -695,7 +737,12 @@ class ExampleRobolectricTest {
         v4Helper.close()
 
         val roomDb = androidx.room.Room.databaseBuilder(context, MikaDatabase::class.java, dbName)
-            .addMigrations(MikaDatabase.MIGRATION_4_5, MikaDatabase.MIGRATION_5_6)
+            .addMigrations(
+                MikaDatabase.MIGRATION_4_5,
+                MikaDatabase.MIGRATION_5_6,
+                MikaDatabase.MIGRATION_6_7,
+                MikaDatabase.MIGRATION_7_8
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -809,11 +856,11 @@ class ExampleRobolectricTest {
             listOf("HOME", "FOLDERS", "LIBRARY", "VIDEOS"),
             com.example.model.BottomNavDest.entries.map { it.name }
         )
-        assertTrue(AppSettings().showBottomNavBar)
+        assertFalse(AppSettings().showBottomNavBar)
     }
 
     @Test
-    fun `settings datastore persists optional bottom navigation bar toggle`() = runBlocking {
+    fun `settings datastore persists optional bottom navigation bar toggle, style, and list artwork preference`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dataStore = SettingsDataStore(context)
 
@@ -821,7 +868,19 @@ class ExampleRobolectricTest {
         assertFalse(dataStore.settingsFlow.first().showBottomNavBar)
 
         dataStore.updateShowBottomNavBar(true)
-        assertTrue(dataStore.settingsFlow.first().showBottomNavBar)
+        dataStore.updateBottomNavStyle(com.example.model.BottomNavStyle.FLOATING_PILL)
+        dataStore.updateShowActualArtworkInLists(true)
+        val updated = dataStore.settingsFlow.first()
+        assertTrue(updated.showBottomNavBar)
+        assertEquals(com.example.model.BottomNavStyle.FLOATING_PILL, updated.bottomNavStyle)
+        assertTrue(updated.showActualArtworkInLists)
+    }
+
+    @Test
+    fun `removed radial glow gradient and neon wave preset stay absent with safe enum counts`() {
+        assertEquals(4, com.example.model.BottomNavStyle.entries.size)
+        assertFalse(com.example.model.GradientStyle.entries.any { it.name == "RADIAL_GLOW" })
+        assertFalse(com.example.model.AppIconPreset.entries.any { it.name == "NEON_WAVE" })
     }
 
     @Test
@@ -873,10 +932,12 @@ class ExampleRobolectricTest {
         assertFalse(defaults.skipSilence)
         assertEquals(com.example.model.CrossfadeStyle.DEFAULT, defaults.crossfadeStyle)
         assertEquals(com.example.model.BackgroundEffect.NONE, defaults.backgroundEffect)
-        assertEquals(com.example.model.PlayerBackgroundMode.MESH_GRADIENT, defaults.playerBackgroundMode)
+        assertEquals(com.example.model.PlayerBackgroundMode.NONE, defaults.playerBackgroundMode)
         assertEquals(com.example.model.ArtworkGestureAction.ARTWORK_OPEN, defaults.artworkTapAction)
         assertEquals(com.example.model.ArtworkGestureAction.INFO, defaults.artworkLongPressAction)
         assertEquals(com.example.model.WidgetPreviewSize.WIDE, defaults.widgetConfig.previewSize)
+        assertEquals(com.example.model.WidgetThemeMode.SYSTEM, defaults.widgetConfig.theme)
+        assertEquals(3, defaults.fullPlayerConfig.artworkBorderDp)
         assertEquals(9, com.example.model.ArtworkGestureAction.entries.size)
         assertEquals(8, com.example.model.BackgroundEffect.entries.size)
         assertEquals(6, com.example.model.PlayerBackgroundMode.entries.size)
@@ -1037,6 +1098,1136 @@ class ExampleRobolectricTest {
         }
     }
 
+    @Test
+    fun `video seek clamping respects duration bounds and non-negative floor`() {
+        assertEquals(60_000L, com.example.playback.VideoPlaybackController.clampSeekTarget(55_000L, 10_000L, 60_000L))
+        assertEquals(0L, com.example.playback.VideoPlaybackController.clampSeekTarget(3_000L, -10_000L, 60_000L))
+        assertEquals(25_000L, com.example.playback.VideoPlaybackController.clampSeekTarget(15_000L, 10_000L, 60_000L))
+        assertEquals(15_000L, com.example.playback.VideoPlaybackController.clampSeekTarget(5_000L, 10_000L, 0L))
+        assertEquals(0L, com.example.playback.VideoPlaybackController.clampSeekTarget(5_000L, -10_000L, 0L))
+    }
+
+    @Test
+    fun `playback controller volume scaling preserves configured volume cap during fades`() {
+        assertEquals(0.4f, com.example.playback.PlaybackController.computeScaledVolume(40f, 1f), 0.0001f)
+        assertEquals(0.2f, com.example.playback.PlaybackController.computeScaledVolume(40f, 0.5f), 0.0001f)
+        assertEquals(0f, com.example.playback.PlaybackController.computeScaledVolume(0f, 1f), 0.0001f)
+        assertEquals(1f, com.example.playback.PlaybackController.computeScaledVolume(150f, 2f), 0.0001f)
+    }
+
+    @Test
+    fun `waveform csv formatting uses dot decimal separator regardless of device locale`() {
+        val original = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.FRANCE)
+            val csv = com.example.media.WaveformExtractor.formatWaveformCsv(floatArrayOf(0.25f, 0.5f, 0.875f))
+            assertEquals("0.250,0.500,0.875", csv)
+        } finally {
+            java.util.Locale.setDefault(original)
+        }
+    }
+
+    @Test
+    fun `dsp audio processor handles pass-through and frame-aligned dsp buffers safely`() {
+        val processor = com.example.playback.MikaDspAudioProcessor()
+        val format = androidx.media3.common.audio.AudioProcessor.AudioFormat(
+            44100,
+            2,
+            androidx.media3.common.C.ENCODING_PCM_16BIT
+        )
+        processor.configure(format)
+        processor.flush()
+
+        // Frame-aligned 4 stereo 16-bit frames (16 bytes) + 2 trailing unaligned bytes (18 bytes)
+        val input = java.nio.ByteBuffer.allocateDirect(18).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        repeat(8) { input.putShort(8000.toShort()) }
+        input.put(0x01).put(0x02)
+        input.flip()
+
+        processor.updateSettings(com.example.model.SoundControlSettings(tubeWarmthEnabled = true))
+        processor.queueInput(input)
+        val outDsp = processor.output
+        assertEquals(16, outDsp.remaining())
+        assertEquals(2, input.remaining())
+
+        // Disable DSP -> clears ring buffers and passes bytes straight through
+        processor.updateSettings(com.example.model.SoundControlSettings())
+        val passIn = java.nio.ByteBuffer.allocateDirect(8).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        repeat(4) { passIn.putShort(1234.toShort()) }
+        passIn.flip()
+        processor.queueInput(passIn)
+        val outPass = processor.output
+        assertEquals(8, outPass.remaining())
+    }
+
+    @Test
+    fun `database migration 7 to 8 adds lastPlaybackPositionMs and preserves rows`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_7_8_test.db"
+        context.deleteDatabase(dbName)
+
+        val callback = object : SupportSQLiteOpenHelper.Callback(7) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `songs` (
+                        `id` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `album` TEXT NOT NULL,
+                        `albumId` INTEGER NOT NULL,
+                        `artistId` INTEGER NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `contentUri` TEXT NOT NULL,
+                        `filePath` TEXT NOT NULL,
+                        `folderPath` TEXT NOT NULL,
+                        `folderName` TEXT NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `dateAddedSec` INTEGER NOT NULL,
+                        `dateModifiedSec` INTEGER NOT NULL,
+                        `trackNumber` INTEGER NOT NULL,
+                        `year` INTEGER NOT NULL,
+                        `genre` TEXT NOT NULL,
+                        `playCount` INTEGER NOT NULL,
+                        `lastPlayedAt` INTEGER NOT NULL,
+                        `isFavorite` INTEGER NOT NULL,
+                        `hasLyrics` INTEGER NOT NULL,
+                        `isTrashed` INTEGER NOT NULL,
+                        `trashedAt` INTEGER NOT NULL,
+                        `isHidden` INTEGER NOT NULL DEFAULT 0,
+                        `mood` TEXT NOT NULL DEFAULT '',
+                        `rating` INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_songs_contentUri` ON `songs` (`contentUri`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_albumId` ON `songs` (`albumId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_artistId` ON `songs` (`artistId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_folderPath` ON `songs` (`folderPath`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_isTrashed` ON `songs` (`isTrashed`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_isHidden` ON `songs` (`isHidden`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_isFavorite` ON `songs` (`isFavorite`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_lastPlayedAt` ON `songs` (`lastPlayedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_playCount` ON `songs` (`playCount`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_dateAddedSec` ON `songs` (`dateAddedSec`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `playlists` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `lastPlayedAt` INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `playlist_songs` (`playlistId` INTEGER NOT NULL, `songId` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL, PRIMARY KEY(`playlistId`, `songId`))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_songs_playlistId` ON `playlist_songs` (`playlistId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_songs_songId` ON `playlist_songs` (`songId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `play_history` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `songId` INTEGER NOT NULL, `playedAt` INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_history_playedAt` ON `play_history` (`playedAt`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `search_history` (`query` TEXT NOT NULL, `searchedAt` INTEGER NOT NULL, PRIMARY KEY(`query`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `saved_queue` (`positionIndex` INTEGER NOT NULL, `songId` INTEGER NOT NULL, PRIMARY KEY(`positionIndex`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `track_tag_overrides` (`songId` INTEGER NOT NULL, `title` TEXT, `artist` TEXT, `album` TEXT, `genre` TEXT, `year` INTEGER, `trackNumber` INTEGER, `customArtworkPath` TEXT, `artworkCleared` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`songId`))")
+                db.execSQL(
+                    """
+                    INSERT INTO songs (
+                        id, title, artist, album, albumId, artistId, durationMs, contentUri,
+                        filePath, folderPath, folderName, mimeType, sizeBytes, dateAddedSec,
+                        dateModifiedSec, trackNumber, year, genre, playCount, lastPlayedAt,
+                        isFavorite, hasLyrics, isTrashed, trashedAt, isHidden, mood, rating
+                    ) VALUES (
+                        77, 'Long Mix', 'DJ Mika', 'Sessions', 1, 1, 900000,
+                        'content://media/external/audio/media/77', '/music/mix.mp3', '/music',
+                        'music', 'audio/mpeg', 2048, 100, 100, 1, 2025, 'Electronic',
+                        3, 500, 1, 0, 0, 0, 0, 'Focus', 5
+                    )
+                    """.trimIndent()
+                )
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+
+        val v7Helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback)
+                .build()
+        )
+        v7Helper.writableDatabase
+        v7Helper.close()
+
+        val roomDb = androidx.room.Room.databaseBuilder(context, MikaDatabase::class.java, dbName)
+            .addMigrations(MikaDatabase.MIGRATION_7_8)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = roomDb.mikaDao()
+            val preserved = dao.getSongById(77L)
+            assertNotNull(preserved)
+            assertEquals("Long Mix", preserved?.title)
+            assertEquals(0L, preserved?.lastPlaybackPositionMs)
+
+            dao.updatePlaybackPosition(77L, 123_456L)
+            assertEquals(123_456L, dao.getPlaybackPosition(77L))
+        } finally {
+            roomDb.close()
+        }
+    }
+
+    @Test
+    fun `settings store persists artworkScale resume settings and defaults icon preset to VIOLET_LINE`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = SettingsDataStore(context)
+        val initial = store.settingsFlow.first()
+        assertEquals(com.example.model.AppIconPreset.VIOLET_LINE, initial.appIconPreset)
+
+        store.updateRememberLastPosition(true)
+        store.updateRestorePositionMinDurationMin(5)
+        store.updateFullPlayerConfig(initial.fullPlayerConfig.copy(artworkScale = 0.85f))
+
+        val updated = store.settingsFlow.first()
+        assertTrue(updated.rememberLastPosition)
+        assertEquals(5, updated.restorePositionMinDurationMin)
+        assertEquals(0.85f, updated.fullPlayerConfig.artworkScale, 0.001f)
+    }
+
+    @Test
+    fun `repository saves and retrieves per-song playback position`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, MikaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.mikaDao()
+            dao.upsertSongs(
+                listOf(
+                    SongEntity(
+                        id = 101L,
+                        title = "Podcast Episode",
+                        artist = "Host",
+                        album = "Shows",
+                        albumId = 10L,
+                        artistId = 20L,
+                        durationMs = 1_200_000L,
+                        contentUri = "content://media/external/audio/media/101",
+                        filePath = "/music/podcast.mp3",
+                        folderPath = "/music",
+                        folderName = "music",
+                        mimeType = "audio/mpeg",
+                        sizeBytes = 4096L,
+                        dateAddedSec = 100L,
+                        dateModifiedSec = 100L
+                    )
+                )
+            )
+            val repo = MusicRepository(context, dao, SettingsDataStore(context))
+            repo.saveSongPlaybackPosition(101L, 456_789L)
+            assertEquals(456_789L, repo.getSongPlaybackPosition(101L))
+            repo.saveSongPlaybackPosition(101L, 0L)
+            assertEquals(0L, repo.getSongPlaybackPosition(101L))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `playback position threshold and persistence clamp near-start and near-end accurately`() {
+        // Short track (3 min) below 5 min threshold -> ignored (null)
+        assertEquals(
+            null,
+            com.example.playback.PlaybackController.computeTrackPositionToPersist(
+                posMs = 60_000L,
+                durationMs = 180_000L,
+                minDurationMin = 5
+            )
+        )
+        assertEquals(
+            0L,
+            com.example.playback.PlaybackController.resolveEffectiveTrackPosition(
+                savedPosMs = 60_000L,
+                songDurationMs = 180_000L,
+                minDurationMin = 5
+            )
+        )
+
+        // Track exactly meeting 5 min threshold -> persisted & restored
+        assertEquals(
+            125_000L,
+            com.example.playback.PlaybackController.computeTrackPositionToPersist(
+                posMs = 125_000L,
+                durationMs = 300_000L,
+                minDurationMin = 5
+            )
+        )
+        assertEquals(
+            125_000L,
+            com.example.playback.PlaybackController.resolveEffectiveTrackPosition(
+                savedPosMs = 125_000L,
+                songDurationMs = 300_000L,
+                minDurationMin = 5
+            )
+        )
+
+        // Near start (<1500ms) or near end (>=97% / last 3s) -> reset to 0L
+        assertEquals(
+            0L,
+            com.example.playback.PlaybackController.computeTrackPositionToPersist(
+                posMs = 900L,
+                durationMs = 600_000L,
+                minDurationMin = 5
+            )
+        )
+        assertEquals(
+            0L,
+            com.example.playback.PlaybackController.computeTrackPositionToPersist(
+                posMs = 595_000L,
+                durationMs = 600_000L,
+                minDurationMin = 5
+            )
+        )
+        // Minimum duration 0m allows any normal song
+        assertEquals(
+            45_000L,
+            com.example.playback.PlaybackController.computeTrackPositionToPersist(
+                posMs = 45_000L,
+                durationMs = 120_000L,
+                minDurationMin = 0
+            )
+        )
+    }
+
+    @Test
+    fun `startup resume honors rememberLastPosition toggle, matched track, and per-track fallback`() {
+        // Enabled & matched track -> resumes exact snapshot position
+        assertEquals(
+            142_500L,
+            com.example.playback.PlaybackController.resolveStartupResumePosition(
+                rememberLastPosition = true,
+                snapshotSongMatched = true,
+                snapshotPosMs = 142_500L,
+                perTrackSavedPosMs = 90_000L,
+                songDurationMs = 300_000L
+            )
+        )
+
+        // Enabled & mismatched lastSongId -> ignores stale snapshot from deleted track, uses target's per-track saved pos
+        assertEquals(
+            90_000L,
+            com.example.playback.PlaybackController.resolveStartupResumePosition(
+                rememberLastPosition = true,
+                snapshotSongMatched = false,
+                snapshotPosMs = 210_000L,
+                perTrackSavedPosMs = 90_000L,
+                songDurationMs = 300_000L
+            )
+        )
+
+        // Disabled -> starts from 0L on reopen
+        assertEquals(
+            0L,
+            com.example.playback.PlaybackController.resolveStartupResumePosition(
+                rememberLastPosition = false,
+                snapshotSongMatched = true,
+                snapshotPosMs = 142_500L,
+                perTrackSavedPosMs = 90_000L,
+                songDurationMs = 300_000L
+            )
+        )
+    }
+
+    @Test
+    fun `fresh settings datastore matches required default preferences`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = SettingsDataStore(context)
+        store.resetAllSettings()
+        val fresh = store.settingsFlow.first()
+        assertEquals(com.example.model.ThemeMode.SYSTEM, fresh.themeMode)
+        assertEquals(com.example.model.GradientStyle.AURORA_DUAL, fresh.gradientStyle)
+        assertEquals(com.example.model.PlaybackIconStyle.BROKEN, fresh.playbackIconStyle)
+        assertEquals(com.example.model.PlayerBackgroundMode.NONE, fresh.playerBackgroundMode)
+        assertFalse(fresh.showBottomNavBar)
+        assertEquals(com.example.model.TabTapAction.SCROLL_TOP, fresh.tabTapAction)
+        assertEquals(com.example.model.TabLongPressAction.CUSTOMIZE_TABS, fresh.tabLongPressAction)
+        assertFalse(fresh.previousButtonReplays)
+        assertEquals(3, fresh.fullPlayerConfig.artworkBorderDp)
+        assertEquals(com.example.model.WidgetThemeMode.SYSTEM, fresh.widgetConfig.theme)
+    }
+
+    @Test
+    fun `waveform peak normalization handles silence, empty arrays, and single-spike outliers on long tracks`() {
+        val emptyNorm = com.example.media.WaveformExtractor.normalizeWaveformPeaks(floatArrayOf())
+        assertEquals(com.example.media.WaveformExtractor.BAR_COUNT, emptyNorm.size)
+        assertTrue(emptyNorm.all { it in 0.1f..1.0f })
+
+        val silentNorm = com.example.media.WaveformExtractor.normalizeWaveformPeaks(FloatArray(48) { 0f })
+        assertEquals(48, silentNorm.size)
+        assertTrue(silentNorm.all { it >= 0.12f && it <= 0.20f })
+
+        // 47 moderate bars at 0.30f and 1 massive outlier transient at 10.0f
+        val longTrackRaw = FloatArray(48) { idx -> if (idx == 20) 10.0f else 0.30f }
+        val normalized = com.example.media.WaveformExtractor.normalizeWaveformPeaks(longTrackRaw)
+        assertEquals(48, normalized.size)
+        assertTrue(normalized.all { it in 0.12f..1.0f })
+        // Normal body bars must remain prominent rather than crushed near floor
+        assertTrue(normalized[0] >= 0.85f)
+        assertEquals(1.0f, normalized[20], 0.001f)
+    }
+
+    @Test
+    fun `home screen section helpers compute unplayed, random, most played, top artists, top albums, and independent mood vs rated lists`() {
+        val songs = listOf(
+            sampleHomeSong(id = 1L, title = "Unplayed New", artistId = 10L, artist = "Artist A", albumId = 100L, album = "Album X", playCount = 0, lastPlayedAt = 0L, dateAddedSec = 500L, mood = "Chill", rating = 0),
+            sampleHomeSong(id = 2L, title = "Heavy Hit", artistId = 20L, artist = "Artist B", albumId = 200L, album = "Album Y", playCount = 12, lastPlayedAt = 10_000L, dateAddedSec = 300L, mood = "", rating = 5),
+            sampleHomeSong(id = 3L, title = "Warm Vibe", artistId = 20L, artist = "Artist B", albumId = 200L, album = "Album Y", playCount = 4, lastPlayedAt = 9_000L, dateAddedSec = 400L, mood = "Focus", rating = 4),
+            sampleHomeSong(id = 4L, title = "Unplayed Old", artistId = 10L, artist = "Artist A", albumId = 100L, album = "Album X", playCount = 0, lastPlayedAt = 0L, dateAddedSec = 100L, mood = "", rating = 0)
+        )
+        val artists = listOf(
+            com.example.model.Artist(id = 10L, name = "Artist A", songCount = 2, albumCount = 1, representativeSong = songs[0]),
+            com.example.model.Artist(id = 20L, name = "Artist B", songCount = 2, albumCount = 1, representativeSong = songs[1])
+        )
+        val albums = listOf(
+            com.example.model.Album(id = 100L, name = "Album X", artist = "Artist A", trackCount = 2, year = 2024, representativeSong = songs[0]),
+            com.example.model.Album(id = 200L, name = "Album Y", artist = "Artist B", trackCount = 2, year = 2025, representativeSong = songs[1])
+        )
+        val history = listOf(
+            com.example.data.db.PlayHistoryEntity(id = 1L, songId = 3L, playedAt = 9_500L),
+            com.example.data.db.PlayHistoryEntity(id = 2L, songId = 3L, playedAt = 9_600L),
+            com.example.data.db.PlayHistoryEntity(id = 3L, songId = 2L, playedAt = 5_000L)
+        )
+
+        // Unplayed strictly excludes played tracks and orders newest first
+        val unplayed = com.example.ui.screens.computeUnplayedSongs(songs)
+        assertEquals(listOf(1L, 4L), unplayed.map { it.id })
+
+        // Random songs deterministically returns all songs within limit
+        val randomA = com.example.ui.screens.computeRandomSongs(songs, seed = 42L, limit = 10)
+        assertEquals(4, randomA.size)
+        assertEquals(songs.map { it.id }.toSet(), randomA.map { it.id }.toSet())
+
+        // Most played: all-time uses playCount (song 2 first), 1-day window counts recent playHistory (song 3 first)
+        val mostAll = com.example.ui.screens.computeMostPlayedSongs(songs, history, emptyList(), dayWindow = null, nowMs = 86_410_000L)
+        assertEquals(listOf(2L, 3L), mostAll.map { it.id })
+        val mostWindow = com.example.ui.screens.computeMostPlayedSongs(songs, history, emptyList(), dayWindow = 1, nowMs = 10_000L)
+        assertEquals(3L, mostWindow.first().id)
+
+        // Top Artists & Top Albums rank Artist B / Album Y first due to total plays
+        val topArtists = com.example.ui.screens.computeTopArtists(artists, songs, history)
+        assertEquals(20L, topArtists.first().id)
+        val topAlbums = com.example.ui.screens.computeTopAlbums(albums, songs, history)
+        assertEquals(200L, topAlbums.first().id)
+
+        // Moods and Rated Tracks are independent
+        val moodOnly = com.example.ui.screens.computeMoodSongs(songs, selectedMood = "All")
+        assertEquals(setOf(1L, 3L), moodOnly.map { it.id }.toSet()) // excludes id=2 (rated 5★, no mood)
+        assertEquals(listOf(3L), com.example.ui.screens.computeMoodSongs(songs, selectedMood = "Focus").map { it.id })
+
+        val ratedOnly = com.example.ui.screens.computeRatedSongs(songs, minRating = 1)
+        assertEquals(listOf(2L, 3L), ratedOnly.map { it.id }) // excludes id=1 (mood Chill, rating 0)
+        assertEquals(listOf(2L), com.example.ui.screens.computeRatedSongs(songs, minRating = 5).map { it.id })
+    }
+
+    @Test
+    fun `app icon presets include Violet Line and Mika Girl and bottom nav library tabs default cleanly`() = runBlocking {
+        assertEquals("Aurora Glass", com.example.model.AppIconPreset.AURORA_GLASS.label)
+        assertEquals("Violet Line", com.example.model.AppIconPreset.VIOLET_LINE.label)
+        assertEquals("Mika Girl", com.example.model.AppIconPreset.MIKA_GIRL.label)
+        assertEquals(5, com.example.model.AppIconPreset.entries.size)
+
+        val defaults = AppSettings()
+        assertEquals(com.example.model.BottomNavMode.DESTINATIONS, defaults.bottomNavMode)
+        assertFalse(defaults.hideTopLibraryTabs)
+        assertFalse(defaults.showBottomNavBar)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dataStore = SettingsDataStore(context)
+        dataStore.updateBottomNavMode(com.example.model.BottomNavMode.LIBRARY_TABS)
+        dataStore.updateHideTopLibraryTabs(true)
+
+        val saved = dataStore.settingsFlow.first()
+        assertEquals(com.example.model.BottomNavMode.LIBRARY_TABS, saved.bottomNavMode)
+        assertTrue(saved.hideTopLibraryTabs)
+    }
+
+    @Test
+    fun `formatDurationNoSeconds omits seconds for Queue header`() {
+        assertEquals("0m", com.example.util.Formatters.formatDurationNoSeconds(0L))
+        assertEquals("0m", com.example.util.Formatters.formatDurationNoSeconds(45_000L))
+        assertEquals("42m", com.example.util.Formatters.formatDurationNoSeconds(2_520_000L))
+        assertEquals("1h 23m", com.example.util.Formatters.formatDurationNoSeconds(5_025_000L))
+    }
+
+    @Test
+    fun `about screen hides suggestions and opens developer profile popup`() {
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.AboutScreen(
+                    stats = com.example.model.LibraryStats(totalSongs = 12, albumsCount = 3, artistsCount = 2, genresCount = 2),
+                    onBack = {},
+                    onOpenBackup = {},
+                    onOpenSettings = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Sagor Islam").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Suggestions").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("about_developer_row").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("about_developer_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dev_social_facebook").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dev_social_github").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dev_social_email").assertIsDisplayed()
+    }
+
+    @Test
+    fun `queue sheet hides seconds in header duration and displays bottom action controls`() {
+        val trackA = sampleHomeSong(id = 1L, title = "First Song", artistId = 10L, artist = "Artist A", albumId = 100L, album = "Album X", playCount = 1, lastPlayedAt = 100L, dateAddedSec = 100L, mood = "", rating = 0)
+        val trackB = sampleHomeSong(id = 2L, title = "Second Song", artistId = 20L, artist = "Artist B", albumId = 200L, album = "Album Y", playCount = 1, lastPlayedAt = 100L, dateAddedSec = 100L, mood = "", rating = 0)
+        val playbackState = com.example.model.PlaybackUiState(
+            currentSong = trackA,
+            queue = listOf(trackA, trackB),
+            currentIndex = 0,
+            isPlaying = false
+        )
+
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.QueueSheet(
+                    playbackState = playbackState,
+                    onSelectIndex = {},
+                    onRemoveIndex = {},
+                    onMoveItem = { _, _ -> },
+                    onClearQueue = {},
+                    onDismiss = {},
+                    allSongs = listOf(trackA, trackB)
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("1/2 • 6m").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("queue_clear_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("queue_add_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("queue_scroll_current_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("queue_shuffle_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun `sound control sheet shows skip silence toggle and excludes quick speed shortcuts`() {
+        var skipSilenceToggled: Boolean? = null
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.components.SoundControlSheet(
+                    currentSpeed = 1.0f,
+                    skipSilence = false,
+                    soundControl = com.example.model.SoundControlSettings(),
+                    equalizerState = com.example.model.EqualizerState(),
+                    onUpdateSoundControl = { _, _ -> },
+                    onToggleSkipSilence = { skipSilenceToggled = it },
+                    onEqToggle = {},
+                    onEqSelectPreset = {},
+                    onEqBandChange = { _, _ -> },
+                    onEqBassBoostChange = {},
+                    onEqVirtualizerChange = {},
+                    onEqReset = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("0.8x").assertDoesNotExist()
+        composeTestRule.onNodeWithText("1.0x").assertDoesNotExist()
+        composeTestRule.onNodeWithText("1.2x").assertDoesNotExist()
+        composeTestRule.onNodeWithText("1.5x").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("sound_control_skip_silence").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(true, skipSilenceToggled)
+    }
+
+    @Test
+    fun `new customization defaults and persistence clamp speed at 2_5x`() = runBlocking {
+        val defaults = AppSettings()
+        assertFalse(defaults.trackSwipeEnabled)
+        assertEquals(com.example.model.LibraryTabStyle.PILLS, defaults.libraryTabStyle)
+        assertEquals(com.example.model.PlayingTrackHighlightStyle.AURORA_GLOW, defaults.playingTrackHighlightStyle)
+        assertEquals(com.example.model.StatsSectionId.entries.size, defaults.statsSectionOrder.size)
+        assertTrue(defaults.hiddenStatsSections.isEmpty())
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dataStore = SettingsDataStore(context)
+        dataStore.updateTrackSwipeEnabled(true)
+        dataStore.updateLibraryTabStyle(com.example.model.LibraryTabStyle.UNDERLINE)
+        dataStore.updatePlayingTrackHighlightStyle(com.example.model.PlayingTrackHighlightStyle.NEON_BORDER)
+        dataStore.updateStatsSectionLayout(
+            com.example.model.StatsSectionId.entries,
+            setOf(com.example.model.StatsSectionId.YEAR_DISTRIBUTION)
+        )
+        dataStore.updatePlaybackSpeed(3.0f)
+
+        val saved = dataStore.settingsFlow.first()
+        assertTrue(saved.trackSwipeEnabled)
+        assertEquals(com.example.model.LibraryTabStyle.UNDERLINE, saved.libraryTabStyle)
+        assertEquals(com.example.model.PlayingTrackHighlightStyle.NEON_BORDER, saved.playingTrackHighlightStyle)
+        assertTrue(com.example.model.StatsSectionId.YEAR_DISTRIBUTION in saved.hiddenStatsSections)
+        assertEquals(2.5f, saved.playbackSpeed)
+    }
+
+    @Test
+    fun `about screen exposes share app logs and upgraded app info dialog`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val report = com.example.util.MikaLogManager.buildDiagnosticReport(
+            context = context,
+            stats = com.example.model.LibraryStats(totalSongs = 15, albumsCount = 4, artistsCount = 3, genresCount = 2),
+            settings = AppSettings()
+        )
+        assertTrue(report.contains("=== Mika Player Diagnostic Log ==="))
+        assertTrue(report.contains("trackSwipe=false"))
+
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.AboutScreen(
+                    stats = com.example.model.LibraryStats(totalSongs = 15, albumsCount = 4, artistsCount = 3, genresCount = 2),
+                    onBack = {},
+                    onOpenBackup = {},
+                    onOpenSettings = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("about_screen").performScrollToNode(hasTestTag("about_share_logs"))
+        composeTestRule.onNodeWithTag("about_share_logs").performScrollTo()
+        composeTestRule.onNodeWithTag("about_share_logs").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("about_screen").performScrollToNode(hasTestTag("about_app_info_row"))
+        composeTestRule.onNodeWithTag("about_app_info_row").performScrollTo()
+        composeTestRule.onNodeWithTag("about_app_info_row").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("about_app_info_dialog").assertIsDisplayed()
+    }
+
+    @Test
+    fun `settings hub uses dedicated search button leading to search page and category highlight`() {
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.SettingsScreen(
+                    settings = AppSettings(),
+                    cacheSizeBytes = 0L,
+                    isScanning = false,
+                    songCount = 10,
+                    trashedCount = 0,
+                    availableFolders = emptyList(),
+                    onBack = {},
+                    onSetThemeMode = {},
+                    onSetAccentColor = {},
+                    onSetCustomAccentColor = {},
+                    onSetAutoColoring = {},
+                    onSetFontScale = {},
+                    onSetGradientStyle = {},
+                    onSetGradientTargets = { _, _, _ -> },
+                    onToggleTabEnabled = {},
+                    onMoveTab = { _, _ -> },
+                    onSetDefaultTab = {},
+                    onRefreshFolders = {},
+                    onToggleExcludedFolder = {},
+                    onClearExcludedFolders = {},
+                    onSetMinDurationSec = {},
+                    onSetMinFileSizeKb = {},
+                    onRescanLibrary = {},
+                    onSetShowLyricsBadges = {},
+                    onSetGapless = {},
+                    onSetCrossfade = {},
+                    onSetSkipInterval = {},
+                    onSetRememberLastPosition = {},
+                    onSetAllowSimultaneousPlayback = {},
+                    onClearArtworkCache = {},
+                    onClearPlaybackHistory = {},
+                    onClearSearchHistory = {},
+                    onOpenStatistics = {},
+                    onOpenTrash = {},
+                    onOpenBackup = {},
+                    onOpenAbout = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Search bar is NOT permanently visible on Hub; search icon opens dedicated Search page
+        composeTestRule.onNodeWithTag("settings_search_input").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_search_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_search_page").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_search_input").performTextInput("Library Top Tab Style")
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_search_result_library_top_tab_style").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_category_detail").assertIsDisplayed()
+    }
+
+    @Test
+    fun `song tile styles persist in datastore backup and render across all variants`() = runBlocking {
+        assertEquals(5, SongTileStyle.entries.size)
+        assertEquals(SongTileStyle.CLASSIC_ROW, AppSettings().songTileStyle)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dataStore = SettingsDataStore(context)
+        SongTileStyle.entries.forEach { style ->
+            dataStore.updateSongTileStyle(style)
+            assertEquals(style, dataStore.settingsFlow.first().songTileStyle)
+        }
+
+        val testSong = sampleHomeSong(
+            id = 55L,
+            title = "Midnight Echo",
+            artistId = 1L,
+            artist = "Nova",
+            albumId = 2L,
+            album = "Starlight",
+            playCount = 3,
+            lastPlayedAt = 1_700_000_000L,
+            dateAddedSec = 1_700_000_000L,
+            mood = "Chill",
+            rating = 5
+        )
+        val selectedStyleState = androidx.compose.runtime.mutableStateOf(SongTileStyle.CLASSIC_ROW)
+
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings(songTileStyle = selectedStyleState.value)) {
+                androidx.compose.foundation.layout.Column {
+                    com.example.ui.components.SongRow(
+                        song = testSong,
+                        isCurrentTrack = false,
+                        isPlaying = false,
+                        isSelectionMode = false,
+                        isSelected = false,
+                        showLyricsBadge = false,
+                        onClick = {},
+                        onLongClick = {},
+                        onMoreClick = {}
+                    )
+                }
+            }
+        }
+        SongTileStyle.entries.forEach { style ->
+            composeTestRule.runOnIdle { selectedStyleState.value = style }
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("song_row_55").assertIsDisplayed()
+            if (style == SongTileStyle.SHOWCASE_META) {
+                composeTestRule.onNodeWithText("Starlight").assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test
+    fun `settings customization renders song tile style options and updates callback`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, MikaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = MusicRepository(context, db.mikaDao(), SettingsDataStore(context))
+        var chosenTileStyle: SongTileStyle? = null
+
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.SettingsScreen(
+                    settings = AppSettings(),
+                    cacheSizeBytes = 0L,
+                    isScanning = false,
+                    songCount = 5,
+                    trashedCount = 0,
+                    availableFolders = emptyList(),
+                    onBack = {},
+                    onSetThemeMode = {},
+                    onSetAccentColor = {},
+                    onSetCustomAccentColor = {},
+                    onSetAutoColoring = {},
+                    onSetFontScale = {},
+                    onSetGradientStyle = {},
+                    onSetGradientTargets = { _, _, _ -> },
+                    onToggleTabEnabled = {},
+                    onMoveTab = { _, _ -> },
+                    onSetDefaultTab = {},
+                    onRefreshFolders = {},
+                    onToggleExcludedFolder = {},
+                    onClearExcludedFolders = {},
+                    onSetMinDurationSec = {},
+                    onSetMinFileSizeKb = {},
+                    onRescanLibrary = {},
+                    onSetShowLyricsBadges = {},
+                    onSetGapless = {},
+                    onSetCrossfade = {},
+                    onSetSkipInterval = {},
+                    onSetRememberLastPosition = {},
+                    onSetAllowSimultaneousPlayback = {},
+                    onClearArtworkCache = {},
+                    onClearPlaybackHistory = {},
+                    onClearSearchHistory = {},
+                    onOpenStatistics = {},
+                    onOpenTrash = {},
+                    onOpenBackup = {},
+                    onOpenAbout = {},
+                    onSetSongTileStyle = { chosenTileStyle = it },
+                    initialCategoryName = "CUSTOMIZATION",
+                    initialHighlightKey = "song_tile_style"
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("song_tile_style_glass_tile").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(SongTileStyle.GLASS_TILE, chosenTileStyle)
+        db.close()
+    }
+
+    @Test
+    fun `micro mini player shows only artwork and play pause control across styles`() {
+        val song = sampleHomeSong(
+            id = 77L,
+            title = "Hidden Title In Micro",
+            artistId = 1L,
+            artist = "Hidden Artist",
+            albumId = 2L,
+            album = "Hidden Album",
+            playCount = 1,
+            lastPlayedAt = 0L,
+            dateAddedSec = 0L,
+            mood = "",
+            rating = 0
+        )
+        val progressFlow = MutableStateFlow(PlaybackProgressState(positionMs = 30_000L, durationMs = 120_000L))
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.components.MiniPlayer(
+                    playbackState = PlaybackUiState(currentSong = song, isPlaying = false),
+                    progressFlow = progressFlow,
+                    artworkAccentPair = null,
+                    onOpenFullPlayer = {},
+                    onDragExpansionDelta = {},
+                    onDragExpansionEnd = {},
+                    onTogglePlayPause = {},
+                    onSkipNext = {},
+                    onSkipPrevious = {},
+                    miniPlayerConfig = MiniPlayerConfig(
+                        enableMicroMiniPlayer = true,
+                        microStyle = MicroMiniPlayerStyle.FLOATING_CAPSULE
+                    )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("micro_mini_player").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mini_player_play_pause").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Hidden Title In Micro").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Hidden Artist").assertDoesNotExist()
+    }
+
+    @Test
+    fun `statistics screen header has reorder shortcut that opens reorder sheet`() {
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.StatisticsScreen(
+                    stats = com.example.model.LibraryStats(totalSongs = 10, totalDurationMs = 1_800_000L),
+                    rawSongs = emptyList(),
+                    albums = emptyList(),
+                    playHistory = emptyList(),
+                    videos = emptyList(),
+                    settings = AppSettings(),
+                    onBack = {},
+                    onPlaySong = { _, _ -> },
+                    onPlayTopMix = {},
+                    onOpenGenres = {},
+                    onOpenGenre = {},
+                    onOpenBackup = {},
+                    onOpenTrash = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("stats_reorder_shortcut").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("stats_reorder_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    fun `repository tag clear increments tagRevision and renameSongFile renames real temp file`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, MikaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val dao = db.mikaDao()
+        val repo = MusicRepository(context, dao, SettingsDataStore(context))
+
+        val tempDir = File(context.cacheDir, "rename_test_${System.currentTimeMillis()}").apply { mkdirs() }
+        val originalFile = File(tempDir, "old_track_name.mp3").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        dao.upsertSongs(
+            listOf(
+                SongEntity(
+                    id = 901L,
+                    title = "Old Title",
+                    artist = "Old Artist",
+                    album = "Old Album",
+                    albumId = 10L,
+                    artistId = 20L,
+                    durationMs = 120_000L,
+                    contentUri = originalFile.toURI().toString(),
+                    filePath = originalFile.absolutePath,
+                    folderPath = tempDir.absolutePath,
+                    folderName = tempDir.name,
+                    mimeType = "audio/mpeg",
+                    sizeBytes = 4L,
+                    dateAddedSec = 100L,
+                    dateModifiedSec = 100L,
+                    trackNumber = 3,
+                    year = 2022,
+                    genre = "Rock"
+                )
+            )
+        )
+
+        val updated = repo.updateSongTagsAndArtwork(
+            songIds = listOf(901L),
+            title = "New Title",
+            artist = "New Artist",
+            album = "New Album",
+            genre = "",
+            year = 0,
+            trackNumber = 0
+        )
+        assertEquals(1, updated.size)
+        val edited = updated.first()
+        assertEquals("New Title", edited.title)
+        assertEquals("", edited.genre)
+        assertEquals(0, edited.year)
+        assertEquals(0, edited.trackNumber)
+        assertTrue(edited.tagRevision > 0L)
+
+        val renameResult = repo.renameSongFile(edited, "fresh_renamed_song")
+        assertTrue(renameResult is MusicRepository.RenameTrackResult.Renamed)
+        val renamedSong = (renameResult as MusicRepository.RenameTrackResult.Renamed).song
+        assertEquals("fresh_renamed_song.mp3", File(renamedSong.filePath).name)
+        assertTrue(File(renamedSong.filePath).exists())
+        assertFalse(originalFile.exists())
+
+        tempDir.deleteRecursively()
+        db.close()
+    }
+
+    @Test
+    fun `bundled font options resolve distinct general and heading typography`() {
+        assertEquals(11, MikaFontOption.entries.size)
+        val typ = mikaTypography(
+            scale = 1.0f,
+            generalFont = MikaFontOption.QUICKSAND,
+            headingFont = MikaFontOption.MERIENDA
+        )
+        assertNotNull(typ.headlineLarge.fontFamily)
+        assertNotNull(typ.bodyMedium.fontFamily)
+        assertTrue(typ.headlineLarge.fontFamily != typ.bodyMedium.fontFamily)
+    }
+
+    @Test
+    fun `full player repeat long press opens popup menu with repeat N times stepper`() {
+        val song = sampleHomeSong(
+            id = 101L,
+            title = "Repeat Anthem",
+            artistId = 1L,
+            artist = "Artist",
+            albumId = 2L,
+            album = "Album",
+            playCount = 2,
+            lastPlayedAt = 0L,
+            dateAddedSec = 0L,
+            mood = "",
+            rating = 0
+        )
+        val progressFlow = MutableStateFlow(PlaybackProgressState(positionMs = 10_000L, durationMs = 180_000L))
+        var repeatMorePicked: Int? = null
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.FullPlayerScreen(
+                    playbackState = PlaybackUiState(currentSong = song, isPlaying = false),
+                    isFavorite = false,
+                    progressFlow = progressFlow,
+                    lyrics = null,
+                    artworkAccentPair = null,
+                    sleepTimerState = SleepTimerState(),
+                    skipIntervalSec = 10,
+                    onMinimize = {},
+                    onDragExpansionDelta = {},
+                    onDragExpansionEnd = {},
+                    onTogglePlayPause = {},
+                    onSkipNext = {},
+                    onSkipPrevious = {},
+                    onSeekTo = {},
+                    onSeekRelative = {},
+                    onToggleShuffle = {},
+                    onCycleRepeat = {},
+                    onSetRepeatForMoreTimes = { repeatMorePicked = it },
+                    onToggleFavorite = {},
+                    onOpenSpeedPitch = {},
+                    onOpenEqualizer = {},
+                    onOpenQueue = {},
+                    onOpenSleepTimer = {},
+                    onOpenFullLyrics = {},
+                    onImportLyrics = {},
+                    onEditTags = {},
+                    onShowSongInfo = {},
+                    onMoreClick = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("full_player_repeat").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("repeat_popup_menu").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("repeat_option_stop_last").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("repeat_option_current_track").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("repeat_option_all_queue").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("repeat_option_all_shuffle").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("repeat_more_increment").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("repeat_option_more_times").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(2, repeatMorePicked)
+    }
+
+    @Test
+    fun `home screen displays greeting banner and videos carousel and respects hidden sections`() {
+        val song = sampleHomeSong(
+            id = 201L,
+            title = "Morning Breeze",
+            artistId = 1L,
+            artist = "Artist",
+            albumId = 2L,
+            album = "Album",
+            playCount = 4,
+            lastPlayedAt = 1_700_000_000L,
+            dateAddedSec = 1_700_000_000L,
+            mood = "",
+            rating = 0
+        )
+        val video = VideoItem(
+            id = "501",
+            contentUri = "content://media/external/video/media/501",
+            title = "Concert Clip",
+            durationMs = 95_000L,
+            width = 1920,
+            height = 1080,
+            sizeBytes = 5_000_000L,
+            mimeType = "video/mp4",
+            folderName = "Movies",
+            dateAddedSec = 1_700_000_000L
+        )
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.HomeScreen(
+                    allSongs = listOf(song),
+                    recentlyPlayed = listOf(song),
+                    recentlyAdded = listOf(song),
+                    mostPlayed = listOf(song),
+                    favorites = emptyList(),
+                    recentPlaylists = emptyList(),
+                    playlistsCount = 0,
+                    trashedCount = 0,
+                    currentSong = song,
+                    isPlayingAudio = false,
+                    currentVideo = null,
+                    isPlayingVideo = false,
+                    hasAudioPermission = true,
+                    bottomNavVisible = false,
+                    onRequestPermission = {},
+                    onOpenDrawer = {},
+                    onOpenSearch = {},
+                    onOpenSettings = {},
+                    onPlaySong = { _, _ -> },
+                    onToggleAudioPlayPause = {},
+                    onOpenFullAudioPlayer = {},
+                    onShuffleAll = {},
+                    onPlayFavorites = {},
+                    onNavigateToLibrarySongs = {},
+                    onNavigateToLibraryPlaylists = {},
+                    onNavigateToLibraryFolders = {},
+                    onOpenPlaylist = {},
+                    onImportAudio = {},
+                    onOpenStatistics = {},
+                    onOpenEqualizer = {},
+                    onOpenCollection = {},
+                    videos = listOf(video),
+                    settings = AppSettings(
+                        showHomeGreeting = true,
+                        hiddenHomeSections = setOf(HomeSectionId.QUICK_ACCESS)
+                    )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_greeting_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_quick_grid").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("home_screen").performScrollToNode(hasTestTag("home_videos_carousel"))
+        composeTestRule.onNodeWithTag("home_videos_carousel").assertIsDisplayed()
+    }
+
+    @Test
+    fun `micro mini player position defaults to right and exposes alignment selectors`() {
+        assertEquals(MicroMiniPlayerPosition.RIGHT, MiniPlayerConfig().microPosition)
+        var savedConfig: MiniPlayerConfig? = null
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.PlayerStyleSettingsScreen(
+                    settings = AppSettings(
+                        miniPlayerConfig = MiniPlayerConfig(enableMicroMiniPlayer = true)
+                    ),
+                    currentSong = null,
+                    isPlaying = false,
+                    artworkAccentPair = null,
+                    onBack = {},
+                    onUpdateMiniPlayerConfig = { savedConfig = it },
+                    onResetMiniPlayerConfig = {},
+                    onUpdateFullPlayerConfig = {},
+                    onResetFullPlayerConfig = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("micro_position_left").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(MicroMiniPlayerPosition.LEFT, savedConfig?.microPosition)
+    }
+
+
+    private fun sampleHomeSong(
+        id: Long,
+        title: String,
+        artistId: Long,
+        artist: String,
+        albumId: Long,
+        album: String,
+        playCount: Int,
+        lastPlayedAt: Long,
+        dateAddedSec: Long,
+        mood: String,
+        rating: Int
+    ) = com.example.model.Song(
+        id = id,
+        title = title,
+        artist = artist,
+        album = album,
+        albumId = albumId,
+        artistId = artistId,
+        durationMs = 180_000L,
+        contentUri = "content://media/external/audio/media/$id",
+        filePath = "/storage/emulated/0/Music/$title.mp3",
+        folderPath = "/storage/emulated/0/Music",
+        folderName = "Music",
+        mimeType = "audio/mpeg",
+        sizeBytes = 4_000_000L,
+        dateAddedSec = dateAddedSec,
+        dateModifiedSec = dateAddedSec,
+        playCount = playCount,
+        lastPlayedAt = lastPlayedAt,
+        mood = mood,
+        rating = rating
+    )
+
     private fun encodeSyncSafe(value: Int): ByteArray = byteArrayOf(
         ((value ushr 21) and 0x7F).toByte(),
         ((value ushr 14) and 0x7F).toByte(),
@@ -1067,4 +2258,5 @@ class ExampleRobolectricTest {
         }.toByteArray()
     }
 }
+
 

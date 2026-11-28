@@ -10,6 +10,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
@@ -66,6 +67,50 @@ class MikaPlaybackService : MediaSessionService() {
     private var basePlayerVolume: Float = 1f
     private var lastHandleAudioFocus: Boolean? = null
     private var currentFavoriteIds: Set<Long> = emptySet()
+    private var lastActiveSongId: Long = -1L
+    private var lastActivePositionMs: Long = 0L
+    private var lastActiveDurationMs: Long = 0L
+
+    private fun captureServicePlayerSnapshot(targetPlayer: Player = player) {
+        if (targetPlayer.mediaItemCount <= 0 || targetPlayer.playbackState == Player.STATE_IDLE) return
+        val id = targetPlayer.currentMediaItem?.mediaId?.toLongOrNull() ?: return
+        val pos = targetPlayer.currentPosition.coerceAtLeast(0L)
+        val dur = targetPlayer.duration.coerceAtLeast(0L)
+        lastActiveSongId = id
+        lastActivePositionMs = pos
+        if (dur > 0L) lastActiveDurationMs = dur
+    }
+
+    private fun persistFromServicePlayer(app: MikaApplication, markCompleted: Boolean = false) {
+        val hasActiveMedia = player.mediaItemCount > 0 && player.playbackState != Player.STATE_IDLE
+        val songId = if (hasActiveMedia) {
+            player.currentMediaItem?.mediaId?.toLongOrNull() ?: lastActiveSongId
+        } else {
+            lastActiveSongId
+        }
+        if (songId <= 0L) return
+        val livePos = if (hasActiveMedia) player.currentPosition.coerceAtLeast(0L) else 0L
+        val effectivePos = when {
+            markCompleted -> 0L
+            !hasActiveMedia && songId == lastActiveSongId && lastActivePositionMs > 0L -> lastActivePositionMs
+            else -> livePos
+        }
+        val liveDur = if (hasActiveMedia) player.duration.coerceAtLeast(0L) else 0L
+        val effectiveDur = if (liveDur > 0L) liveDur else if (songId == lastActiveSongId) lastActiveDurationMs else 0L
+        if (!markCompleted && effectivePos > 0L) {
+            lastActiveSongId = songId
+            lastActivePositionMs = effectivePos
+            if (effectiveDur > 0L) lastActiveDurationMs = effectiveDur
+        }
+        app.playbackController.persistStateFromService(
+            songId = songId,
+            positionMs = effectivePos,
+            durationMs = effectiveDur,
+            shuffleEnabled = player.shuffleModeEnabled,
+            repeatModeInt = player.repeatMode,
+            markCompleted = markCompleted
+        )
+    }
 
     private fun buildCustomLayout(mediaItem: MediaItem?): List<CommandButton> {
         val songId = mediaItem?.mediaId?.toLongOrNull()
@@ -113,7 +158,13 @@ class MikaPlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .build()
 
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 50_000, 500, 1_000)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+
         player = ExoPlayer.Builder(this, renderersFactory)
+            .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -125,18 +176,47 @@ class MikaPlaybackService : MediaSessionService() {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    captureServicePlayerSnapshot(player)
+                }
                 if (playbackState == Player.STATE_ENDED &&
-                    jumpToFirstAfterQueue &&
                     player.repeatMode == Player.REPEAT_MODE_OFF &&
                     player.mediaItemCount > 0
                 ) {
-                    player.seekTo(0, 0L)
-                    player.pause()
-                    app.playbackController.persistCurrentSnapshot()
+                    persistFromServicePlayer(app, markCompleted = true)
+                    if (jumpToFirstAfterQueue) {
+                        player.seekTo(0, 0L)
+                        player.pause()
+                        val firstId = player.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L
+                        if (firstId > 0L) {
+                            lastActiveSongId = firstId
+                            lastActivePositionMs = 0L
+                            lastActiveDurationMs = player.duration.coerceAtLeast(0L)
+                            app.playbackController.persistStateFromService(
+                                songId = firstId,
+                                positionMs = 0L,
+                                durationMs = lastActiveDurationMs,
+                                shuffleEnabled = player.shuffleModeEnabled,
+                                repeatModeInt = player.repeatMode,
+                                markCompleted = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    captureServicePlayerSnapshot(player)
                 }
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                mediaSession?.setCustomLayout(buildCustomLayout(mediaItem))
                 val controller = app.playbackController
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
                     controller.sleepTimerState.value.stopAtEndOfTrack
@@ -146,10 +226,11 @@ class MikaPlaybackService : MediaSessionService() {
                     return
                 }
 
-                mediaSession?.setCustomLayout(buildCustomLayout(mediaItem))
-
                 val songId = mediaItem?.mediaId?.toLongOrNull()
                 if (songId != null && songId != -1L) {
+                    lastActiveSongId = songId
+                    lastActivePositionMs = player.currentPosition.coerceAtLeast(0L)
+                    lastActiveDurationMs = player.duration.coerceAtLeast(0L)
                     serviceScope.launch(Dispatchers.IO) {
                         app.repository.recordSongPlayed(songId)
                     }
@@ -167,12 +248,14 @@ class MikaPlaybackService : MediaSessionService() {
                 if (isPlaying) {
                     idleDismissJob?.cancel()
                     idleDismissJob = null
+                    captureServicePlayerSnapshot(player)
                     ensureTailWatcherRunning()
                 } else {
                     tailWatcherJob?.cancel()
                     tailWatcherJob = null
                     AudioSpectrumAnalyzer.reset()
-                    app.playbackController.persistCurrentSnapshot()
+                    captureServicePlayerSnapshot(player)
+                    persistFromServicePlayer(app)
                     scheduleIdleDismiss(app)
                 }
             }
@@ -180,20 +263,38 @@ class MikaPlaybackService : MediaSessionService() {
 
         // Observe settings reactively for gapless, skipSilence, crossfade, queue end, audio focus & Sound Control DSP
         serviceScope.launch {
+            var lastSoundControl: com.example.model.SoundControlSettings? = null
+            var lastSkipSilence: Boolean? = null
+            var lastGaplessPlayback: Boolean? = null
             app.repository.settingsFlow.collect { settings ->
                 crossfadeEnabled = settings.crossfadeEnabled
                 crossfadeDurationMs = settings.crossfadeDurationMs
                 crossfadeTriggerLastSec = settings.crossfadeTriggerLastSec
                 crossfadeStyle = settings.crossfadeStyle
                 jumpToFirstAfterQueue = settings.jumpToFirstAfterQueue
-                basePlayerVolume = (settings.soundControl.playerVolumePct / 100f).coerceIn(0f, 1f)
-                dspProcessor.updateSettings(settings.soundControl)
-                app.audioEffectsController.updateSoundControl(settings.soundControl)
-                if (crossfadeJob?.isActive != true) {
-                    player.volume = basePlayerVolume
+                val nextVolume = (settings.soundControl.playerVolumePct / 100f).coerceIn(0f, 1f)
+                basePlayerVolume = nextVolume
+                if (lastSoundControl != settings.soundControl) {
+                    lastSoundControl = settings.soundControl
+                    dspProcessor.updateSettings(settings.soundControl)
+                    app.audioEffectsController.updateSoundControl(settings.soundControl)
+                    if (crossfadeJob?.isActive != true && player.volume != nextVolume) {
+                        player.volume = nextVolume
+                    }
                 }
-                player.skipSilenceEnabled = settings.skipSilence
-                player.pauseAtEndOfMediaItems = !settings.gaplessPlayback
+                if (lastSkipSilence != settings.skipSilence) {
+                    lastSkipSilence = settings.skipSilence
+                    if (player.skipSilenceEnabled != settings.skipSilence) {
+                        player.skipSilenceEnabled = settings.skipSilence
+                    }
+                }
+                if (lastGaplessPlayback != settings.gaplessPlayback) {
+                    lastGaplessPlayback = settings.gaplessPlayback
+                    val pauseAtEnd = !settings.gaplessPlayback
+                    if (player.pauseAtEndOfMediaItems != pauseAtEnd) {
+                        player.pauseAtEndOfMediaItems = pauseAtEnd
+                    }
+                }
                 val handleAudioFocus = !settings.allowSimultaneousPlayback
                 if (lastHandleAudioFocus != handleAudioFocus) {
                     lastHandleAudioFocus = handleAudioFocus
@@ -278,7 +379,7 @@ class MikaPlaybackService : MediaSessionService() {
                     }
                     if (customCommand.customAction == ACTION_DISMISS_PLAYER) {
                         AudioSpectrumAnalyzer.reset()
-                        app.playbackController.persistCurrentSnapshot()
+                        persistFromServicePlayer(app)
                         player.pause()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
@@ -297,7 +398,7 @@ class MikaPlaybackService : MediaSessionService() {
             delay(IDLE_DISMISS_MS)
             if (!player.isPlaying) {
                 AudioSpectrumAnalyzer.reset()
-                app.playbackController.persistCurrentSnapshot()
+                persistFromServicePlayer(app)
                 player.pause()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -358,6 +459,10 @@ class MikaPlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        val app = application as? MikaApplication
+        if (app != null && ::player.isInitialized) {
+            persistFromServicePlayer(app)
+        }
         val p = mediaSession?.player
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
             stopSelf()
@@ -367,7 +472,9 @@ class MikaPlaybackService : MediaSessionService() {
     override fun onDestroy() {
         val app = application as? MikaApplication
         AudioSpectrumAnalyzer.reset()
-        app?.playbackController?.persistCurrentSnapshot()
+        if (app != null && ::player.isInitialized) {
+            persistFromServicePlayer(app)
+        }
         app?.audioEffectsController?.releaseEffects()
         idleDismissJob?.cancel()
         tailWatcherJob?.cancel()

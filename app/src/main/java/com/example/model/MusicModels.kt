@@ -19,8 +19,14 @@ enum class SortField(val label: String) {
     TITLE("Song name"),
     ARTIST("Artist"),
     ALBUM("Album"),
+    GENRE("Genre"),
     DURATION("Duration"),
+    YEAR("Release year"),
+    TRACK_NUMBER("Track #"),
+    FILE_SIZE("File size"),
     DATE_ADDED("Date added"),
+    DATE_MODIFIED("Date modified"),
+    RATING("Rating"),
     RECENTLY_PLAYED("Recently played"),
     MOST_PLAYED("Most played")
 }
@@ -35,33 +41,40 @@ enum class PlaylistSortField(val label: String) {
     TRACK_COUNT("Track count"),
     CREATED_AT("Date created"),
     LAST_PLAYED("Recently played"),
-    DURATION("Duration")
+    DURATION("Duration"),
+    AVG_DURATION("Avg length")
 }
 
 enum class FolderSortField(val label: String) {
     NAME("Folder name"),
     TRACK_COUNT("Track count"),
     SUBFOLDER_COUNT("Subfolders"),
-    SIZE("Total size")
+    SIZE("Total size"),
+    DURATION("Duration")
 }
 
 enum class AlbumSortField(val label: String) {
     NAME("Album name"),
     ARTIST("Artist"),
     TRACK_COUNT("Track count"),
-    YEAR("Release year")
+    YEAR("Release year"),
+    DURATION("Duration")
 }
 
 enum class ArtistSortField(val label: String) {
     NAME("Artist name"),
     TRACK_COUNT("Song count"),
-    ALBUM_COUNT("Album count")
+    ALBUM_COUNT("Album count"),
+    MOST_PLAYED("Most played"),
+    DURATION("Duration")
 }
 
 enum class GenreSortField(val label: String) {
     NAME("Genre"),
     TRACK_COUNT("Track count"),
-    DURATION("Duration")
+    DURATION("Duration"),
+    MOST_PLAYED("Most played"),
+    AVERAGE_DURATION("Avg length")
 }
 
 enum class CollectionType(val title: String, val subtitle: String) {
@@ -100,7 +113,9 @@ data class Song(
     val trashedAt: Long = 0L,
     val isHidden: Boolean = false,
     val mood: String = "",
-    val rating: Int = 0
+    val rating: Int = 0,
+    val lastPlaybackPositionMs: Long = 0L,
+    val tagRevision: Long = 0L
 )
 
 object MoodPresets {

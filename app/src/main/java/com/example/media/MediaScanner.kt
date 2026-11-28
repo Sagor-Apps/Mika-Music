@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
@@ -229,6 +230,7 @@ object MediaScanner {
                 val genreRaw = if (genreCol >= 0) cursor.getString(genreCol) else genreFallbackMap[id]
                 val genre = normalizeGenre(genreRaw)
 
+                val isOsManagedTrash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                 results.add(
                     SongEntity(
                         id = id,
@@ -253,17 +255,45 @@ object MediaScanner {
                         lastPlayedAt = existing?.lastPlayedAt ?: 0L,
                         isFavorite = existing?.isFavorite ?: false,
                         hasLyrics = hasLyrics,
-                        isTrashed = existing?.isTrashed ?: false,
-                        trashedAt = existing?.trashedAt ?: 0L,
+                        isTrashed = if (isOsManagedTrash) false else (existing?.isTrashed ?: false),
+                        trashedAt = if (isOsManagedTrash) 0L else (existing?.trashedAt ?: 0L),
                         isHidden = existing?.isHidden ?: false,
                         mood = existing?.mood ?: "",
-                        rating = existing?.rating ?: 0
+                        rating = existing?.rating ?: 0,
+                        lastPlaybackPositionMs = existing?.lastPlaybackPositionMs ?: 0L
                     )
                 )
             }
         }
 
         results
+    }
+
+    suspend fun scanOsTrashedAudioIds(context: Context): Set<Long>? = withContext(Dispatchers.IO) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !hasAudioPermission(context)) {
+            return@withContext null
+        }
+        runCatching {
+            val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            val queryArgs = Bundle().apply {
+                putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
+            }
+            val ids = HashSet<Long>()
+            context.contentResolver.query(
+                collection,
+                arrayOf(MediaStore.Audio.Media._ID),
+                queryArgs,
+                null
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
+                if (idCol >= 0) {
+                    while (cursor.moveToNext()) {
+                        ids.add(cursor.getLong(idCol))
+                    }
+                }
+            }
+            ids
+        }.getOrNull()
     }
 
     private fun normalizeGenre(raw: String?): String {
@@ -538,7 +568,8 @@ object MediaScanner {
                         trashedAt = existing?.trashedAt ?: 0L,
                         isHidden = existing?.isHidden ?: false,
                         mood = existing?.mood ?: "",
-                        rating = existing?.rating ?: 0
+                        rating = existing?.rating ?: 0,
+                        lastPlaybackPositionMs = existing?.lastPlaybackPositionMs ?: 0L
                     )
                 }.also { runCatching { retriever.release() } }.getOrNull()
 

@@ -1,7 +1,14 @@
 package com.example.data.repository
 
+import android.app.RecoverableSecurityException
+import android.content.ContentValues
 import android.content.Context
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import com.example.data.db.MikaDao
 import com.example.data.db.PlayHistoryEntity
 import com.example.data.db.PlaylistEntity
@@ -12,6 +19,7 @@ import com.example.data.db.TrackTagOverrideEntity
 import com.example.data.prefs.PersistedPlaybackSnapshot
 import com.example.data.prefs.SettingsDataStore
 import com.example.media.ArtworkManager
+import com.example.media.AudioTagWriter
 import com.example.media.LyricsParser
 import com.example.media.MediaScanner
 import com.example.media.VideoScanner
@@ -22,10 +30,12 @@ import com.example.model.LyricsData
 import com.example.model.Playlist
 import com.example.model.RepeatMode
 import com.example.model.Song
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class MusicRepository(
@@ -48,7 +58,8 @@ class MusicRepository(
             genre = override.genre ?: base.genre,
             year = override.year ?: base.year,
             trackNumber = override.trackNumber ?: base.trackNumber,
-            dateModifiedSec = bumpedModified
+            dateModifiedSec = bumpedModified,
+            tagRevision = override.updatedAtMs
         )
     }
 
@@ -185,11 +196,22 @@ class MusicRepository(
         val scanned = mediaStoreScanned + safScanned
         val scannedIds = scanned.map { it.id }.toSet()
 
-        // Preserve manually imported single SAF files (/Imported) while pruning removed MediaStore or SAF-tree entries
+        val osTrashedIds = MediaScanner.scanOsTrashedAudioIds(context)
+
+        // Preserve trashed songs while still present in OS Trash; purge if permanently deleted externally
         val deletedIds = existing
-            .filter {
-                (it.id > 0L && hasPerm && it.id !in scannedIds) ||
-                    (it.id < 0L && it.folderPath.startsWith("/Added Folders") && it.id !in scannedIds)
+            .filter { song ->
+                val missingFromLibrary = (song.id > 0L && hasPerm && song.id !in scannedIds) ||
+                    (song.id < 0L && song.folderPath.startsWith("/Added Folders") && song.id !in scannedIds)
+                if (!song.isTrashed) {
+                    missingFromLibrary
+                } else {
+                    song.id > 0L &&
+                        hasPerm &&
+                        osTrashedIds != null &&
+                        song.id !in scannedIds &&
+                        song.id !in osTrashedIds
+                }
             }
             .map { it.id }
 
@@ -221,6 +243,16 @@ class MusicRepository(
         return applyOverride(entity, override)
     }
 
+    sealed interface RenameTrackResult {
+        data class Renamed(val song: Song) : RenameTrackResult
+        data class NeedsWritePermission(
+            val song: Song,
+            val newBaseName: String,
+            val mediaUri: Uri
+        ) : RenameTrackResult
+        data class Failure(val message: String) : RenameTrackResult
+    }
+
     suspend fun updateSongTagsAndArtwork(
         songIds: List<Long>,
         title: String? = null,
@@ -231,9 +263,12 @@ class MusicRepository(
         trackNumber: Int? = null,
         artworkUri: Uri? = null,
         clearArtwork: Boolean = false
-    ): List<Song> {
-        if (songIds.isEmpty()) return emptyList()
+    ): List<Song> = withContext(Dispatchers.IO) {
+        if (songIds.isEmpty()) return@withContext emptyList()
         val nowMs = System.currentTimeMillis()
+        val nowSec = nowMs / 1000L
+        val existingEntities = dao.getSongsByIds(songIds)
+        val entitiesById = existingEntities.associateBy { it.id }
         val existingOverrides = dao.getTagOverridesByIds(songIds).associateBy { it.songId }
 
         val savedArtworkPaths = when {
@@ -245,21 +280,98 @@ class MusicRepository(
             else -> emptyMap()
         }
 
+        ArtworkManager.invalidateArtworkCaches(
+            context = context,
+            songIds = songIds,
+            albumIds = existingEntities.map { it.albumId }
+        )
+
+        val sharedArtBytes = savedArtworkPaths.values.firstOrNull()?.let { path ->
+            runCatching { File(path).takeIf { it.exists() }?.readBytes() }.getOrNull()
+        }
+
         val updatedOverrides = songIds.map { id ->
             val prev = existingOverrides[id]
+            val entity = entitiesById[id]
+            val isSingle = songIds.size == 1
             val newArtPath = when {
                 clearArtwork -> null
                 savedArtworkPaths.containsKey(id) -> savedArtworkPaths[id]
                 else -> prev?.customArtworkPath
             }
+            val resolvedTitle = if (isSingle && !title.isNullOrBlank()) title.trim() else prev?.title
+            val resolvedArtist = artist?.trim()?.takeIf { it.isNotEmpty() } ?: prev?.artist
+            val resolvedAlbum = album?.trim()?.takeIf { it.isNotEmpty() } ?: prev?.album
+            val resolvedGenre = when {
+                genre == null -> prev?.genre
+                isSingle -> genre.trim() // allows "" to clear
+                genre.isNotBlank() -> genre.trim()
+                else -> prev?.genre
+            }
+            val resolvedYear = when {
+                year == null -> prev?.year
+                isSingle -> year // allows 0 to clear
+                year > 0 -> year
+                else -> prev?.year
+            }
+            val resolvedTrack = when {
+                !isSingle -> prev?.trackNumber
+                trackNumber == null -> prev?.trackNumber
+                else -> trackNumber // allows 0 to clear
+            }
+
+            if (entity != null) {
+                val finalTitle = resolvedTitle?.takeIf { it.isNotBlank() } ?: entity.title
+                val finalArtist = resolvedArtist?.takeIf { it.isNotBlank() } ?: entity.artist
+                val finalAlbum = resolvedAlbum?.takeIf { it.isNotBlank() } ?: entity.album
+                val finalGenre = resolvedGenre ?: entity.genre
+                val finalYear = resolvedYear ?: entity.year
+                val finalTrack = resolvedTrack ?: entity.trackNumber
+                val finalModified = maxOf(entity.dateModifiedSec + 1L, nowSec)
+
+                dao.updateSongTags(
+                    songId = id,
+                    title = finalTitle,
+                    artist = finalArtist,
+                    album = finalAlbum,
+                    genre = finalGenre,
+                    year = finalYear,
+                    trackNumber = finalTrack,
+                    dateModifiedSec = finalModified
+                )
+
+                val tagRequest = AudioTagWriter.TagWriteRequest(
+                    title = if (isSingle && !title.isNullOrBlank()) finalTitle else null,
+                    artist = artist?.takeIf { it.isNotBlank() }?.let { finalArtist },
+                    album = album?.takeIf { it.isNotBlank() }?.let { finalAlbum },
+                    genre = resolvedGenre,
+                    year = resolvedYear,
+                    trackNumber = resolvedTrack,
+                    artworkJpegBytes = if (savedArtworkPaths.containsKey(id)) sharedArtBytes else null,
+                    removeArtwork = clearArtwork
+                )
+                AudioTagWriter.writeTagsBestEffort(
+                    context = context,
+                    filePath = entity.filePath,
+                    contentUri = entity.contentUri,
+                    mimeType = entity.mimeType,
+                    request = tagRequest
+                )
+                if (entity.filePath.isNotBlank() && File(entity.filePath).exists()) {
+                    runCatching {
+                        MediaScannerConnection.scanFile(context, arrayOf(entity.filePath), null, null)
+                    }
+                }
+            }
+
             TrackTagOverrideEntity(
                 songId = id,
-                title = if (songIds.size == 1 && !title.isNullOrBlank()) title.trim() else prev?.title,
-                artist = artist?.trim()?.takeIf { it.isNotEmpty() } ?: prev?.artist,
-                album = album?.trim()?.takeIf { it.isNotEmpty() } ?: prev?.album,
-                genre = genre?.trim() ?: prev?.genre,
-                year = year ?: prev?.year,
-                trackNumber = if (songIds.size == 1) trackNumber ?: prev?.trackNumber else prev?.trackNumber,
+                title = resolvedTitle,
+                artist = resolvedArtist,
+                album = resolvedAlbum,
+                genre = resolvedGenre,
+                year = resolvedYear,
+                trackNumber = resolvedTrack,
                 customArtworkPath = newArtPath,
                 artworkCleared = clearArtwork || (prev?.artworkCleared == true && artworkUri == null && newArtPath == null),
                 updatedAtMs = nowMs
@@ -267,7 +379,181 @@ class MusicRepository(
         }
         dao.upsertTagOverrides(updatedOverrides)
         val overrideById = updatedOverrides.associateBy { it.songId }
-        return dao.getSongsByIds(songIds).map { applyOverride(it, overrideById[it.id]) }
+        dao.getSongsByIds(songIds).map { applyOverride(it, overrideById[it.id]) }
+    }
+
+    suspend fun renameSongFile(song: Song, rawNewBaseName: String): RenameTrackResult =
+        withContext(Dispatchers.IO) {
+            val sanitizedBase = rawNewBaseName
+                .trim()
+                .replace(Regex("[/\\\\:*?\"<>|\\u0000-\\u001F]"), "_")
+                .trim('.', ' ')
+            if (sanitizedBase.isBlank()) {
+                return@withContext RenameTrackResult.Failure("File name cannot be empty")
+            }
+
+            val currentDisplayName = resolveSongFileName(song)
+            val ext = currentDisplayName.substringAfterLast('.', "").takeIf {
+                it.isNotEmpty() && currentDisplayName.contains('.')
+            } ?: extensionFromMimeType(song.mimeType)
+            val newFullName = if (ext.isNotEmpty()) "$sanitizedBase.$ext" else sanitizedBase
+
+            if (newFullName == currentDisplayName) {
+                return@withContext RenameTrackResult.Renamed(song)
+            }
+
+            val nowSec = System.currentTimeMillis() / 1000L
+            val existingOverride = dao.getTagOverridesByIds(listOf(song.id)).firstOrNull()
+
+            // 1. Direct File rename when path exists and parent directory is writable
+            if (song.filePath.isNotBlank()) {
+                val oldFile = File(song.filePath)
+                if (oldFile.exists()) {
+                    val targetFile = File(oldFile.parentFile, newFullName)
+                    if (targetFile.exists()) {
+                        return@withContext RenameTrackResult.Failure("A file named \"$newFullName\" already exists")
+                    }
+                    if (oldFile.parentFile?.canWrite() == true && oldFile.renameTo(targetFile)) {
+                        runCatching {
+                            MediaScannerConnection.scanFile(
+                                context,
+                                arrayOf(oldFile.absolutePath, targetFile.absolutePath),
+                                null,
+                                null
+                            )
+                        }
+                        val folderPath = targetFile.parentFile?.absolutePath ?: song.folderPath
+                        val folderName = targetFile.parentFile?.name?.ifBlank { song.folderName } ?: song.folderName
+                        dao.updateSongFileLocation(
+                            songId = song.id,
+                            filePath = targetFile.absolutePath,
+                            contentUri = song.contentUri,
+                            folderPath = folderPath,
+                            folderName = folderName,
+                            dateModifiedSec = maxOf(song.dateModifiedSec + 1L, nowSec)
+                        )
+                        val fresh = dao.getSongById(song.id)
+                        return@withContext RenameTrackResult.Renamed(
+                            if (fresh != null) applyOverride(fresh, existingOverride) else song.copy(
+                                filePath = targetFile.absolutePath,
+                                folderPath = folderPath,
+                                folderName = folderName,
+                                dateModifiedSec = maxOf(song.dateModifiedSec + 1L, nowSec)
+                            )
+                        )
+                    }
+                }
+            }
+
+            val parsedUri = runCatching { Uri.parse(song.contentUri) }.getOrNull()
+                ?: return@withContext RenameTrackResult.Failure("Track file URI is unavailable")
+
+            // 2. SAF Document URI rename
+            if (song.id < 0L && parsedUri.scheme == "content" && parsedUri.authority != MediaStore.AUTHORITY) {
+                val renamedUri = runCatching {
+                    DocumentsContract.renameDocument(context.contentResolver, parsedUri, newFullName)
+                }.getOrNull()
+                if (renamedUri != null) {
+                    val newUriStr = renamedUri.toString()
+                    dao.updateSongFileLocation(
+                        songId = song.id,
+                        filePath = song.filePath,
+                        contentUri = newUriStr,
+                        folderPath = song.folderPath,
+                        folderName = song.folderName,
+                        dateModifiedSec = maxOf(song.dateModifiedSec + 1L, nowSec)
+                    )
+                    val fresh = dao.getSongById(song.id)
+                    return@withContext RenameTrackResult.Renamed(
+                        if (fresh != null) applyOverride(fresh, existingOverride) else song.copy(
+                            contentUri = newUriStr,
+                            dateModifiedSec = maxOf(song.dateModifiedSec + 1L, nowSec)
+                        )
+                    )
+                }
+                return@withContext RenameTrackResult.Failure("Unable to rename document in selected folder")
+            }
+
+            // 3. MediaStore DISPLAY_NAME rename (Android 10+ scoped storage)
+            if (parsedUri.scheme == "content") {
+                try {
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, newFullName)
+                    }
+                    val updatedRows = context.contentResolver.update(parsedUri, values, null, null)
+                    if (updatedRows > 0) {
+                        val newPath = if (song.filePath.isNotBlank()) {
+                            File(song.filePath).parentFile?.let { File(it, newFullName).absolutePath } ?: song.filePath
+                        } else song.filePath
+                        dao.updateSongFileLocation(
+                            songId = song.id,
+                            filePath = newPath,
+                            contentUri = song.contentUri,
+                            folderPath = song.folderPath,
+                            folderName = song.folderName,
+                            dateModifiedSec = maxOf(song.dateModifiedSec + 1L, nowSec)
+                        )
+                        val fresh = dao.getSongById(song.id)
+                        return@withContext RenameTrackResult.Renamed(
+                            if (fresh != null) applyOverride(fresh, existingOverride) else song.copy(
+                                filePath = newPath,
+                                dateModifiedSec = maxOf(song.dateModifiedSec + 1L, nowSec)
+                            )
+                        )
+                    }
+                    return@withContext RenameTrackResult.Failure("System declined file rename")
+                } catch (e: SecurityException) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                        (e is RecoverableSecurityException || Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                    ) {
+                        return@withContext RenameTrackResult.NeedsWritePermission(
+                            song = song,
+                            newBaseName = sanitizedBase,
+                            mediaUri = parsedUri
+                        )
+                    }
+                    return@withContext RenameTrackResult.Failure("Storage permission denied")
+                } catch (t: Throwable) {
+                    return@withContext RenameTrackResult.Failure(t.message ?: "Rename failed")
+                }
+            }
+
+            RenameTrackResult.Failure("Unsupported track file location")
+        }
+
+    private fun resolveSongFileName(song: Song): String {
+        if (song.filePath.isNotBlank()) {
+            val name = File(song.filePath).name
+            if (name.isNotBlank()) return name
+        }
+        if (song.contentUri.isNotBlank()) {
+            val uriName = runCatching {
+                context.contentResolver.query(
+                    Uri.parse(song.contentUri),
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull()
+            if (!uriName.isNullOrBlank()) return uriName
+        }
+        return song.title
+    }
+
+    private fun extensionFromMimeType(mimeType: String): String {
+        return when {
+            mimeType.contains("mpeg", ignoreCase = true) || mimeType.contains("mp3", ignoreCase = true) -> "mp3"
+            mimeType.contains("flac", ignoreCase = true) -> "flac"
+            mimeType.contains("mp4", ignoreCase = true) || mimeType.contains("m4a", ignoreCase = true) -> "m4a"
+            mimeType.contains("aac", ignoreCase = true) -> "aac"
+            mimeType.contains("ogg", ignoreCase = true) -> "ogg"
+            mimeType.contains("opus", ignoreCase = true) -> "opus"
+            mimeType.contains("wav", ignoreCase = true) -> "wav"
+            else -> ""
+        }
     }
 
     suspend fun setFavorite(songId: Long, isFavorite: Boolean) {
@@ -491,6 +777,14 @@ class MusicRepository(
         repeatMode: RepeatMode
     ) {
         settingsDataStore.savePlaybackState(songId, positionMs, shuffle, repeatMode)
+    }
+
+    suspend fun saveSongPlaybackPosition(songId: Long, positionMs: Long) {
+        dao.updatePlaybackPosition(songId, positionMs.coerceAtLeast(0L))
+    }
+
+    suspend fun getSongPlaybackPosition(songId: Long): Long {
+        return dao.getPlaybackPosition(songId) ?: 0L
     }
 
     fun clearArtworkCache(): Long = ArtworkManager.clearCache(context)

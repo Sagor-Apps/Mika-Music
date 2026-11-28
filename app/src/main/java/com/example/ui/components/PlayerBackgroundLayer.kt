@@ -7,6 +7,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -75,18 +76,22 @@ import com.example.model.PlayerBackgroundMode
 import com.example.model.Song
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.mikaScaledIcon
+import com.example.ui.theme.rememberIsAppForeground
 import java.util.Calendar
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
 @Composable
 fun rememberParallaxOffset(enabled: Boolean): State<Offset> {
     val context = LocalContext.current
+    val isForeground = rememberIsAppForeground()
+    val effectiveEnabled = enabled && isForeground
     val state = remember { mutableStateOf(Offset.Zero) }
-    DisposableEffect(enabled) {
-        if (!enabled) {
+    DisposableEffect(effectiveEnabled) {
+        if (!effectiveEnabled) {
             state.value = Offset.Zero
             return@DisposableEffect onDispose { }
         }
@@ -137,7 +142,8 @@ fun PlayerBackgroundLayer(
         MaterialTheme.colorScheme.secondary
     }
 
-    val animPhase = if (settings.playerBackgroundAnimated || settings.backgroundEffect != BackgroundEffect.NONE) {
+    val isForeground = rememberIsAppForeground()
+    val animPhase = if (isForeground && isExpanded && (settings.playerBackgroundAnimated || settings.backgroundEffect != BackgroundEffect.NONE)) {
         val transition = rememberInfiniteTransition(label = "player_bg_anim")
         transition.animateFloat(
             initialValue = 0f,
@@ -151,6 +157,10 @@ fun PlayerBackgroundLayer(
     } else {
         0.2f
     }
+
+    val blurDp = settings.playerBackgroundBlurDp.coerceIn(0, 40)
+    val dimAlpha = settings.playerBackgroundDimAlpha.coerceIn(0.15f, 0.75f)
+    val intensity = settings.playerBackgroundIntensity.coerceIn(0.4f, 1.6f)
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Base background mode
@@ -174,15 +184,17 @@ fun PlayerBackgroundLayer(
                     bitmapSizePx = 512,
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha(0.36f)
+                        .alpha((0.40f * intensity).coerceIn(0.15f, 0.80f))
                         .then(
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(28.dp) else Modifier
+                            if (blurDp > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                Modifier.blur(blurDp.dp)
+                            } else Modifier
                         )
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.45f))
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = dimAlpha))
                 )
             }
             PlayerBackgroundMode.CUSTOM -> {
@@ -198,10 +210,10 @@ fun PlayerBackgroundLayer(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
-                            .alpha(0.58f)
+                            .alpha((0.58f * intensity).coerceIn(0.20f, 0.92f))
                             .then(
-                                if (settings.enableBlurEffect && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    Modifier.blur(20.dp)
+                                if (blurDp > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    Modifier.blur(blurDp.dp)
                                 } else Modifier
                             )
                     )
@@ -209,7 +221,7 @@ fun PlayerBackgroundLayer(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.38f))
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = dimAlpha))
                 )
             }
             PlayerBackgroundMode.MESH_GRADIENT -> {
@@ -231,7 +243,11 @@ fun PlayerBackgroundLayer(
 
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(c1.copy(alpha = 0.44f), c1.copy(alpha = 0.14f), Color.Transparent),
+                            colors = listOf(
+                                c1.copy(alpha = (0.44f * intensity).coerceIn(0.12f, 0.85f)),
+                                c1.copy(alpha = (0.14f * intensity).coerceIn(0.04f, 0.42f)),
+                                Color.Transparent
+                            ),
                             center = Offset(cx1, cy1),
                             radius = size.width * 0.90f
                         ),
@@ -240,7 +256,11 @@ fun PlayerBackgroundLayer(
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(c2.copy(alpha = 0.40f), c2.copy(alpha = 0.12f), Color.Transparent),
+                            colors = listOf(
+                                c2.copy(alpha = (0.40f * intensity).coerceIn(0.10f, 0.82f)),
+                                c2.copy(alpha = (0.12f * intensity).coerceIn(0.03f, 0.36f)),
+                                Color.Transparent
+                            ),
                             center = Offset(cx2, cy2),
                             radius = size.width * 0.92f
                         ),
@@ -249,7 +269,10 @@ fun PlayerBackgroundLayer(
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(c1.copy(alpha = 0.22f), Color.Transparent),
+                            colors = listOf(
+                                c1.copy(alpha = (0.24f * intensity).coerceIn(0.06f, 0.56f)),
+                                Color.Transparent
+                            ),
                             center = Offset(cx3, cy3),
                             radius = size.width * 0.78f
                         ),
@@ -257,8 +280,28 @@ fun PlayerBackgroundLayer(
                         center = Offset(cx3, cy3)
                     )
                 }
+                val meshDim = (dimAlpha - 0.25f).coerceIn(0f, 0.50f)
+                if (meshDim > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background.copy(alpha = meshDim))
+                    )
+                }
             }
             PlayerBackgroundMode.AMBIENT_LIGHTS -> {
+                val ambColor1 = remember(c1, intensity) {
+                    val base = c1.copy(alpha = (0.48f * intensity).coerceIn(0.12f, 0.85f))
+                    listOf(base, base.copy(alpha = base.alpha * 0.35f), Color.Transparent)
+                }
+                val ambColor2 = remember(c2, intensity) {
+                    val base = c2.copy(alpha = (0.42f * intensity).coerceIn(0.10f, 0.80f))
+                    listOf(base, base.copy(alpha = base.alpha * 0.35f), Color.Transparent)
+                }
+                val ambColor3 = remember(c1, intensity) {
+                    val base = c1.copy(alpha = (0.30f * intensity).coerceIn(0.08f, 0.65f))
+                    listOf(base, base.copy(alpha = base.alpha * 0.35f), Color.Transparent)
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -279,21 +322,32 @@ fun PlayerBackgroundLayer(
                         size.width * (0.48f + 0.16f * cos(a2)),
                         size.height * (0.82f + 0.08f * sin(a1))
                     )
-                    listOf(
-                        Triple(orb1, c1.copy(alpha = 0.48f), size.width * 0.62f),
-                        Triple(orb2, c2.copy(alpha = 0.42f), size.width * 0.58f),
-                        Triple(orb3, c1.copy(alpha = 0.30f), size.width * 0.68f)
-                    ).forEach { (center, col, rad) ->
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(col, col.copy(alpha = col.alpha * 0.35f), Color.Transparent),
-                                center = center,
-                                radius = rad
-                            ),
-                            radius = rad,
-                            center = center
-                        )
-                    }
+                    val r1 = size.width * 0.62f
+                    val r2 = size.width * 0.58f
+                    val r3 = size.width * 0.68f
+                    drawCircle(
+                        brush = Brush.radialGradient(colors = ambColor1, center = orb1, radius = r1),
+                        radius = r1,
+                        center = orb1
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(colors = ambColor2, center = orb2, radius = r2),
+                        radius = r2,
+                        center = orb2
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(colors = ambColor3, center = orb3, radius = r3),
+                        radius = r3,
+                        center = orb3
+                    )
+                }
+                val ambDim = (dimAlpha - 0.28f).coerceIn(0f, 0.45f)
+                if (ambDim > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background.copy(alpha = ambDim))
+                    )
                 }
             }
             PlayerBackgroundMode.BOKEH -> {
@@ -321,7 +375,11 @@ fun PlayerBackgroundLayer(
                         val rPx = rDp.dp.toPx()
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(color.copy(alpha = 0.20f), color.copy(alpha = 0.08f), Color.Transparent),
+                                colors = listOf(
+                                    color.copy(alpha = (0.22f * intensity).coerceIn(0.06f, 0.56f)),
+                                    color.copy(alpha = (0.09f * intensity).coerceIn(0.02f, 0.28f)),
+                                    Color.Transparent
+                                ),
                                 center = center,
                                 radius = rPx
                             ),
@@ -330,13 +388,21 @@ fun PlayerBackgroundLayer(
                         )
                         if (idx % 3 == 0) {
                             drawCircle(
-                                color = Color.White.copy(alpha = 0.10f),
+                                color = Color.White.copy(alpha = (0.11f * intensity).coerceIn(0.04f, 0.26f)),
                                 radius = rPx * 0.86f,
                                 center = center,
                                 style = Stroke(width = 1.2.dp.toPx())
                             )
                         }
                     }
+                }
+                val bokehDim = (dimAlpha - 0.26f).coerceIn(0f, 0.48f)
+                if (bokehDim > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background.copy(alpha = bokehDim))
+                    )
                 }
             }
         }
@@ -356,6 +422,7 @@ fun PlayerBackgroundLayer(
         }
 
         if (resolvedEffect != BackgroundEffect.NONE) {
+            val particlePath = remember { Path() }
             val particles = remember(resolvedEffect) {
                 val rnd = Random(resolvedEffect.ordinal * 97 + 7)
                 List(30) {
@@ -399,21 +466,20 @@ fun PlayerBackgroundLayer(
                             val petalR = (5.2f * sizeScale).dp.toPx()
                             val petalColor = if (idx % 3 == 0) Color(0xFFFFD6EB) else Color(0xFFFFA8CE)
                             rotate(degrees = rot, pivot = pos) {
-                                val petalPath = Path().apply {
-                                    moveTo(pos.x, pos.y - petalR)
-                                    cubicTo(
-                                        pos.x + petalR * 0.95f, pos.y - petalR * 0.55f,
-                                        pos.x + petalR * 0.72f, pos.y + petalR * 0.68f,
-                                        pos.x, pos.y + petalR * 0.85f
-                                    )
-                                    cubicTo(
-                                        pos.x - petalR * 0.72f, pos.y + petalR * 0.68f,
-                                        pos.x - petalR * 0.95f, pos.y - petalR * 0.55f,
-                                        pos.x, pos.y - petalR * 0.45f
-                                    )
-                                    close()
-                                }
-                                drawPath(path = petalPath, color = petalColor.copy(alpha = 0.68f))
+                                particlePath.reset()
+                                particlePath.moveTo(pos.x, pos.y - petalR)
+                                particlePath.cubicTo(
+                                    pos.x + petalR * 0.95f, pos.y - petalR * 0.55f,
+                                    pos.x + petalR * 0.72f, pos.y + petalR * 0.68f,
+                                    pos.x, pos.y + petalR * 0.85f
+                                )
+                                particlePath.cubicTo(
+                                    pos.x - petalR * 0.72f, pos.y + petalR * 0.68f,
+                                    pos.x - petalR * 0.95f, pos.y - petalR * 0.55f,
+                                    pos.x, pos.y - petalR * 0.45f
+                                )
+                                particlePath.close()
+                                drawPath(path = particlePath, color = petalColor.copy(alpha = 0.68f))
                                 drawCircle(
                                     color = Color(0xFFFFF0F6).copy(alpha = 0.55f),
                                     radius = petalR * 0.22f,
@@ -472,13 +538,12 @@ fun PlayerBackgroundLayer(
                             val leafRot = animPhase * 220f * (if (idx % 2 == 0) 1f else -1f) +
                                 32f * sin((animPhase * 4f * PI + idx).toFloat()) + idx * 27f
                             rotate(degrees = leafRot, pivot = pos) {
-                                val leafPath = Path().apply {
-                                    moveTo(pos.x, pos.y - r)
-                                    quadraticTo(pos.x + r * 0.95f, pos.y, pos.x, pos.y + r)
-                                    quadraticTo(pos.x - r * 0.95f, pos.y, pos.x, pos.y - r)
-                                    close()
-                                }
-                                drawPath(path = leafPath, color = leafColor.copy(alpha = 0.62f))
+                                particlePath.reset()
+                                particlePath.moveTo(pos.x, pos.y - r)
+                                particlePath.quadraticTo(pos.x + r * 0.95f, pos.y, pos.x, pos.y + r)
+                                particlePath.quadraticTo(pos.x - r * 0.95f, pos.y, pos.x, pos.y - r)
+                                particlePath.close()
+                                drawPath(path = particlePath, color = leafColor.copy(alpha = 0.62f))
                                 drawLine(
                                     color = Color(0xFFFEF3C7).copy(alpha = 0.48f),
                                     start = Offset(pos.x, pos.y - r * 0.72f),
@@ -547,11 +612,48 @@ fun PlayerBackgroundDialog(
     onToggleVignette: (Boolean) -> Unit,
     onToggleAnimated: (Boolean) -> Unit,
     onToggleColorWhenExpanded: (Boolean) -> Unit,
+    onChangeBlurDp: (Int) -> Unit = {},
+    onChangeDimAlpha: (Float) -> Unit = {},
+    onChangeIntensity: (Float) -> Unit = {},
+    previewSong: Song? = null,
+    artworkAccentPair: Pair<Color, Color>? = null,
     onDismiss: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
     val modes = PlayerBackgroundMode.entries
     val modeRows = remember(modes) { modes.chunked(3) }
+    val showFineTuning = settings.playerBackgroundMode != PlayerBackgroundMode.NONE
+    val showBlurControl = settings.playerBackgroundMode == PlayerBackgroundMode.ARTWORK ||
+        settings.playerBackgroundMode == PlayerBackgroundMode.CUSTOM
+    val fallbackPreviewSong = remember(previewSong) {
+        previewSong ?: Song(
+            id = -77L,
+            title = "Aurora Echoes",
+            artist = "Mika Audio",
+            album = "Hi-Fi Studio",
+            albumId = -1L,
+            artistId = -1L,
+            durationMs = 200_000L,
+            contentUri = "",
+            filePath = "",
+            folderPath = "",
+            folderName = "Music",
+            mimeType = "audio/flac",
+            sizeBytes = 0L,
+            dateAddedSec = 0L,
+            dateModifiedSec = 0L
+        )
+    }
+    val previewBaseBrush = remember(accent, secondary) {
+        Brush.verticalGradient(
+            listOf(
+                accent.copy(alpha = 0.28f),
+                secondary.copy(alpha = 0.16f),
+                Color(0xFF0E1320)
+            )
+        )
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         MikaGlassSurface(
@@ -568,7 +670,7 @@ fun PlayerBackgroundDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -619,6 +721,54 @@ fun PlayerBackgroundDialog(
                     }
                 }
 
+                // Live compact preview
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(82.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                ) {
+                    PlayerBackgroundLayer(
+                        song = fallbackPreviewSong,
+                        settings = settings,
+                        artworkAccentPair = artworkAccentPair ?: (accent to secondary),
+                        baseBackgroundBrush = previewBaseBrush,
+                        isExpanded = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TrackArtwork(
+                            song = fallbackPreviewSong,
+                            cornerRadius = 10.dp,
+                            bitmapSizePx = 120,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = fallbackPreviewSong.title,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${settings.playerBackgroundMode.label} · Blur ${settings.playerBackgroundBlurDp}dp",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
                 // Compact 3x2 Grid of Background Modes
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     modeRows.forEach { rowModes ->
@@ -656,6 +806,7 @@ fun PlayerBackgroundDialog(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
+                                        .testTag("player_bg_mode_${mode.name.lowercase()}")
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -692,62 +843,145 @@ fun PlayerBackgroundDialog(
                     }
                 }
 
-                if (settings.playerBackgroundMode == PlayerBackgroundMode.CUSTOM) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                AnimatedVisibility(visible = showFineTuning) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("player_bg_tuning_section"),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (settings.playerBackgroundCustomUri.isNotBlank()) {
-                            AsyncImage(
-                                model = Uri.parse(settings.playerBackgroundCustomUri),
-                                contentDescription = "Custom background preview",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onPickCustomImage)
+                        if (settings.playerBackgroundMode == PlayerBackgroundMode.CUSTOM) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (settings.playerBackgroundCustomUri.isNotBlank()) {
+                                    AsyncImage(
+                                        model = Uri.parse(settings.playerBackgroundCustomUri),
+                                        contentDescription = "Custom background preview",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(onClick = onPickCustomImage)
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onPickCustomImage,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp)
+                                ) {
+                                    Text(
+                                        text = if (settings.playerBackgroundCustomUri.isBlank()) "Choose Photo" else "Change Photo",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                        if (showBlurControl) {
+                            DialogSliderRow(
+                                label = "Backdrop Blur",
+                                valueText = "${settings.playerBackgroundBlurDp}dp",
+                                value = settings.playerBackgroundBlurDp.toFloat(),
+                                valueRange = 0f..40f,
+                                onValueChange = { onChangeBlurDp(it.roundToInt()) },
+                                accent = accent,
+                                testTag = "player_bg_blur_slider"
                             )
                         }
-                        OutlinedButton(
-                            onClick = onPickCustomImage,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(34.dp)
-                        ) {
-                            Text(
-                                text = if (settings.playerBackgroundCustomUri.isBlank()) "Choose Photo" else "Change Photo",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+
+                        DialogSliderRow(
+                            label = "Dim Scrim",
+                            valueText = "${(settings.playerBackgroundDimAlpha * 100f).roundToInt()}%",
+                            value = settings.playerBackgroundDimAlpha,
+                            valueRange = 0.15f..0.75f,
+                            onValueChange = onChangeDimAlpha,
+                            accent = accent,
+                            testTag = "player_bg_dim_slider"
+                        )
+
+                        DialogSliderRow(
+                            label = "Color Intensity",
+                            valueText = "${(settings.playerBackgroundIntensity * 100f).roundToInt()}%",
+                            value = settings.playerBackgroundIntensity,
+                            valueRange = 0.4f..1.6f,
+                            onValueChange = onChangeIntensity,
+                            accent = accent,
+                            testTag = "player_bg_intensity_slider"
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                        DialogSwitchRow(
+                            icon = MikaIcons.Shield,
+                            label = "Vignette",
+                            checked = settings.playerBackgroundVignette,
+                            onCheckedChange = onToggleVignette
+                        )
+                        DialogSwitchRow(
+                            icon = MikaIcons.Changelog,
+                            label = "Animated",
+                            checked = settings.playerBackgroundAnimated,
+                            onCheckedChange = onToggleAnimated
+                        )
+                        DialogSwitchRow(
+                            icon = MikaIcons.Palette,
+                            label = "Color when expanded",
+                            checked = settings.playerBackgroundColorWhenExpanded,
+                            onCheckedChange = onToggleColorWhenExpanded
+                        )
                     }
                 }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-                DialogSwitchRow(
-                    icon = MikaIcons.Shield,
-                    label = "Vignette",
-                    checked = settings.playerBackgroundVignette,
-                    onCheckedChange = onToggleVignette
-                )
-                DialogSwitchRow(
-                    icon = MikaIcons.Changelog,
-                    label = "Animated",
-                    checked = settings.playerBackgroundAnimated,
-                    onCheckedChange = onToggleAnimated
-                )
-                DialogSwitchRow(
-                    icon = MikaIcons.Palette,
-                    label = "Color when expanded",
-                    checked = settings.playerBackgroundColorWhenExpanded,
-                    onCheckedChange = onToggleColorWhenExpanded
-                )
             }
         }
+    }
+}
+
+@Composable
+private fun DialogSliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    accent: Color,
+    testTag: String
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = accent
+            )
+        }
+        MikaSleekSlider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            accentColor = accent,
+            trackHeight = 4.dp,
+            thumbRadius = 6.dp,
+            touchHeight = 28.dp,
+            modifier = Modifier.testTag(testTag)
+        )
     }
 }
 

@@ -2,9 +2,11 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -68,23 +70,31 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
 import com.example.model.PlaybackUiState
+import com.example.model.PlayingTrackHighlightStyle
 import com.example.model.SleepTimerState
 import com.example.ui.components.MikaGlassSurface
+import com.example.ui.components.MikaIconTooltip
 import com.example.ui.components.MikaSleekSlider
+import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.components.TrackArtwork
 import com.example.ui.icons.MikaIcons
+import com.example.ui.theme.LocalMikaActualArtworkInLists
 import com.example.ui.theme.LocalMikaColors
+import com.example.ui.theme.LocalMikaPlayingHighlightStyle
 import com.example.ui.theme.mikaScaledIcon
 import com.example.util.Formatters
 import kotlinx.coroutines.launch
@@ -119,20 +129,29 @@ fun QueueSheet(
     val mikaColors = LocalMikaColors.current
     val accent = MaterialTheme.colorScheme.primary
     val secondaryAccent = mikaColors.accentSecondary
+    val density = LocalDensity.current
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
     var draggingIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var itemHeightPx by remember { mutableFloatStateOf(164f) }
+    var headerDismissDragPx by remember { mutableFloatStateOf(0f) }
     val latestDraggingIndex by rememberUpdatedState(draggingIndex)
     val latestQueueSize by rememberUpdatedState(playbackState.queue.size)
+    val latestDismiss by rememberUpdatedState(onDismiss)
 
     var showFilter by remember { mutableStateOf(false) }
     var filterQuery by remember { mutableStateOf("") }
     val isFiltered = filterQuery.isNotBlank()
     var showMoreMenu by remember { mutableStateOf(false) }
     var showAddTracksDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (playbackState.queue.isNotEmpty() && playbackState.currentIndex >= 0) {
+            listState.scrollToItem((playbackState.currentIndex - 1).coerceIn(0, playbackState.queue.lastIndex))
+        }
+    }
 
     val stableKeys = remember(playbackState.queue) {
         val counts = HashMap<Long, Int>(playbackState.queue.size)
@@ -204,6 +223,21 @@ fun QueueSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        val swipeDismissPx = with(density) { 40.dp.toPx() }
+        val swipeHeaderModifier = Modifier.pointerInput(Unit) {
+            detectVerticalDragGestures(
+                onDragStart = { headerDismissDragPx = 0f },
+                onVerticalDrag = { _, dragAmount ->
+                    headerDismissDragPx = (headerDismissDragPx + dragAmount).coerceAtLeast(0f)
+                    if (headerDismissDragPx >= swipeDismissPx) {
+                        headerDismissDragPx = 0f
+                        latestDismiss()
+                    }
+                },
+                onDragEnd = { headerDismissDragPx = 0f },
+                onDragCancel = { headerDismissDragPx = 0f }
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -221,7 +255,7 @@ fun QueueSheet(
                 .testTag("queue_sheet")
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Top Floating Now-Playing Card (matches Screenshot_2026_1115_203040)
+                // Top Floating Now-Playing Card (swipe downward or tap to minimize)
                 playbackState.currentSong?.let { currentSong ->
                     Surface(
                         onClick = onDismiss,
@@ -230,6 +264,7 @@ fun QueueSheet(
                         border = BorderStroke(1.dp, mikaColors.glassBorder),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(swipeHeaderModifier)
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Row(
@@ -262,20 +297,24 @@ fun QueueSheet(
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
-                            Surface(
-                                onClick = onTogglePlayPause,
-                                shape = CircleShape,
-                                color = accent.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                                modifier = Modifier.size(46.dp)
+                            MikaIconTooltip(
+                                description = if (playbackState.isPlaying) "Pause" else "Play"
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (playbackState.isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
-                                        contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(22.dp)
-                                    )
+                                Surface(
+                                    onClick = onTogglePlayPause,
+                                    shape = CircleShape,
+                                    color = accent.copy(alpha = 0.22f),
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (playbackState.isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
+                                            contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -292,99 +331,112 @@ fun QueueSheet(
                         .fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // Queue Header with icon actions + Collapse chevron
-                        Row(
+                        // Queue Header (swipe downward to close; no Equalizer button)
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .then(swipeHeaderModifier)
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                                Text(
-                                    text = "Queue",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "$queuePos/$queueCount • ${Formatters.formatDuration(totalDurationMs)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 8.dp)
+                                    .width(38.dp)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+                                    .align(Alignment.CenterHorizontally)
+                            )
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(
-                                    onClick = { showFilter = !showFilter; if (!showFilter) filterQuery = "" },
-                                    modifier = Modifier.size(40.dp)
+                                Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                                    Text(
+                                        text = "Queue",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "$queuePos/$queueCount • ${Formatters.formatDurationNoSeconds(totalDurationMs)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Icon(
-                                        MikaIcons.Filter,
-                                        contentDescription = "Filter queue",
-                                        tint = if (showFilter) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(mikaScaledIcon(20.dp))
-                                    )
-                                }
-                                IconButton(onClick = onOpenEqualizer, modifier = Modifier.size(40.dp)) {
-                                    Icon(
-                                        MikaIcons.Equalizer,
-                                        contentDescription = "Equalizer",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(mikaScaledIcon(20.dp))
-                                    )
-                                }
-                                Box {
-                                    IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(40.dp)) {
+                                    MikaTooltipIconButton(
+                                        description = "Filter queue",
+                                        onClick = { showFilter = !showFilter; if (!showFilter) filterQuery = "" },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
                                         Icon(
-                                            MikaIcons.MoreVert,
-                                            contentDescription = "Queue options",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(mikaScaledIcon(20.dp))
+                                            MikaIcons.Filter,
+                                            contentDescription = "Filter queue",
+                                            tint = if (showFilter) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(mikaScaledIcon(21.dp))
                                         )
                                     }
-                                    DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                                        DropdownMenuItem(
-                                            leadingIcon = { Icon(MikaIcons.LocateCurrent, null, modifier = Modifier.size(18.dp)) },
-                                            text = { Text("Locate current track") },
-                                            onClick = {
-                                                showMoreMenu = false
-                                                if (playbackState.queue.isNotEmpty() && playbackState.currentIndex >= 0) {
-                                                    coroutineScope.launch {
-                                                        listState.animateScrollToItem(playbackState.currentIndex.coerceIn(0, playbackState.queue.lastIndex))
+                                    Box {
+                                        MikaTooltipIconButton(
+                                            description = "Queue options",
+                                            onClick = { showMoreMenu = true },
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(
+                                                MikaIcons.MoreVert,
+                                                contentDescription = "Queue options",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(mikaScaledIcon(21.dp))
+                                            )
+                                        }
+                                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                                            DropdownMenuItem(
+                                                leadingIcon = { Icon(MikaIcons.LocateCurrent, null, modifier = Modifier.size(18.dp)) },
+                                                text = { Text("Locate current track") },
+                                                onClick = {
+                                                    showMoreMenu = false
+                                                    if (playbackState.queue.isNotEmpty() && playbackState.currentIndex >= 0) {
+                                                        coroutineScope.launch {
+                                                            listState.animateScrollToItem(playbackState.currentIndex.coerceIn(0, playbackState.queue.lastIndex))
+                                                        }
                                                     }
                                                 }
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            leadingIcon = { Icon(MikaIcons.BroomBold, null, modifier = Modifier.size(18.dp)) },
-                                            text = { Text("Clear Queue") },
-                                            onClick = {
-                                                showMoreMenu = false
-                                                onClearQueue()
-                                                onDismiss()
-                                            }
+                                            )
+                                            DropdownMenuItem(
+                                                leadingIcon = { Icon(MikaIcons.BroomBold, null, modifier = Modifier.size(18.dp)) },
+                                                text = { Text("Clear Queue") },
+                                                onClick = {
+                                                    showMoreMenu = false
+                                                    onClearQueue()
+                                                    onDismiss()
+                                                }
+                                            )
+                                        }
+                                    }
+                                    MikaTooltipIconButton(
+                                        description = "Close queue",
+                                        onClick = onDismiss,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("queue_collapse_button")
+                                    ) {
+                                        Icon(
+                                            MikaIcons.ArrowDown,
+                                            contentDescription = "Close queue",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(mikaScaledIcon(23.dp))
                                         )
                                     }
-                                }
-                                IconButton(
-                                    onClick = onDismiss,
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .testTag("queue_collapse_button")
-                                ) {
-                                    Icon(
-                                        MikaIcons.ArrowDown,
-                                        contentDescription = "Close queue",
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(mikaScaledIcon(22.dp))
-                                    )
                                 }
                             }
                         }
@@ -434,7 +486,7 @@ fun QueueSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth(),
-                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 112.dp),
+                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 124.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 items(
@@ -448,21 +500,35 @@ fun QueueSheet(
                                     val latestIndex by rememberUpdatedState(index)
                                     val rowShape = RoundedCornerShape(14.dp)
 
+                                    val queueHighlightStyle = LocalMikaPlayingHighlightStyle.current
+                                    val mikaColors = LocalMikaColors.current
                                     val bgModifier = when {
                                         isDragging -> Modifier
                                             .background(MaterialTheme.colorScheme.surfaceContainerHigh, rowShape)
                                             .border(1.5.dp, accent, rowShape)
-                                        isCurrent -> Modifier
-                                            .background(
-                                                Brush.horizontalGradient(
-                                                    listOf(
-                                                        accent.copy(alpha = 0.24f),
-                                                        secondaryAccent.copy(alpha = 0.12f)
-                                                    )
-                                                ),
-                                                rowShape
-                                            )
-                                            .border(1.2.dp, accent.copy(alpha = 0.65f), rowShape)
+                                        isCurrent -> when (queueHighlightStyle) {
+                                            PlayingTrackHighlightStyle.AURORA_GLOW -> Modifier
+                                                .background(
+                                                    Brush.horizontalGradient(
+                                                        listOf(
+                                                            accent.copy(alpha = 0.24f),
+                                                            secondaryAccent.copy(alpha = 0.12f)
+                                                        )
+                                                    ),
+                                                    rowShape
+                                                )
+                                                .border(1.2.dp, accent.copy(alpha = 0.65f), rowShape)
+                                            PlayingTrackHighlightStyle.LEFT_ACCENT_BAR -> Modifier
+                                                .background(accent.copy(alpha = 0.14f), rowShape)
+                                            PlayingTrackHighlightStyle.GLASS_PILL -> Modifier
+                                                .background(mikaColors.glassSurface, rowShape)
+                                                .border(1.dp, accent.copy(alpha = 0.45f), rowShape)
+                                            PlayingTrackHighlightStyle.NEON_BORDER -> Modifier
+                                                .background(accent.copy(alpha = 0.08f), rowShape)
+                                                .border(1.5.dp, Brush.horizontalGradient(listOf(accent, secondaryAccent)), rowShape)
+                                            PlayingTrackHighlightStyle.SUBTLE_TINT -> Modifier
+                                                .background(accent.copy(alpha = 0.11f), rowShape)
+                                        }
                                         else -> Modifier
                                     }
 
@@ -495,6 +561,7 @@ fun QueueSheet(
                                             cornerRadius = 10.dp,
                                             isCurrentTrack = isCurrent,
                                             isPlaying = playbackState.isPlaying,
+                                            preserveAspectRatio = LocalMikaActualArtworkInLists.current,
                                             modifier = Modifier.size(48.dp)
                                         )
                                         Spacer(Modifier.width(10.dp))
@@ -507,20 +574,13 @@ fun QueueSheet(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "${song.artist.ifBlank { song.album }} ✿ ${song.playCount}",
+                                                text = song.artist.ifBlank { song.album.ifBlank { "Unknown Artist" } },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        Text(
-                                            text = Formatters.formatDuration(song.durationMs),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 6.dp)
-                                        )
                                         if (!isFiltered) {
                                             Box(
                                                 contentAlignment = Alignment.Center,
@@ -573,9 +633,10 @@ fun QueueSheet(
                                                 )
                                             }
                                         }
-                                        IconButton(
+                                        MikaTooltipIconButton(
+                                            description = "Remove from queue",
                                             onClick = { onRemoveIndex(index) },
-                                            modifier = Modifier.size(38.dp)
+                                            modifier = Modifier.size(42.dp)
                                         ) {
                                             Icon(
                                                 MikaIcons.Close,
@@ -592,115 +653,154 @@ fun QueueSheet(
                 }
             }
 
-            // Bottom Floating Action Capsule (Broom Clear | + Add | LocateCurrent | Shuffle)
-            MikaGlassSurface(
-                shape = RoundedCornerShape(50),
-                tintColor = accent,
-                tintStrength = 0.10f,
-                tonalElevation = 10.dp,
+            // Bottom Floating Action Bar with opaque high-contrast dark dock so list text never bleeds through
+            val dockBg = Color(0xFF131722)
+            val dockButtonBg = Color(0xFF21283B)
+            val dockButtonBorder = Color.White.copy(alpha = 0.14f)
+            val shuffleActiveBg = lerp(dockButtonBg, accent, 0.34f)
+            val dockFadeBase = MaterialTheme.colorScheme.surface
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .widthIn(max = 520.dp)
-                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.35f to dockFadeBase.copy(alpha = 0.78f),
+                            1.0f to dockFadeBase.copy(alpha = 0.96f)
+                        )
+                    )
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = dockBg,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                    shadowElevation = 10.dp,
                     modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
                 ) {
-                    Surface(
-                        onClick = {
-                            onClearQueue()
-                            onDismiss()
-                        },
-                        shape = CircleShape,
-                        color = mikaColors.glassSurface,
+                    Row(
                         modifier = Modifier
-                            .size(42.dp)
-                            .testTag("queue_clear_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                MikaIcons.BroomBold,
-                                contentDescription = "Clear queue",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(mikaScaledIcon(19.dp))
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = { showAddTracksDialog = true },
-                        shape = CircleShape,
-                        color = mikaColors.glassSurface,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .testTag("queue_add_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                MikaIcons.AddCircle,
-                                contentDescription = "Add track to queue",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(mikaScaledIcon(19.dp))
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = {
-                            if (playbackState.queue.isNotEmpty() && playbackState.currentIndex >= 0) {
-                                coroutineScope.launch {
-                                    listState.animateScrollToItem(playbackState.currentIndex.coerceIn(0, playbackState.queue.lastIndex))
-                                }
-                            }
-                        },
-                        shape = CircleShape,
-                        color = mikaColors.glassSurface,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .testTag("queue_scroll_current_button")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                MikaIcons.LocateCurrent,
-                                contentDescription = "Locate current track",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(mikaScaledIcon(19.dp))
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = onToggleShuffle,
-                        shape = RoundedCornerShape(50),
-                        color = if (playbackState.shuffleEnabled) accent.copy(alpha = 0.24f) else mikaColors.glassSurface,
-                        border = BorderStroke(1.dp, if (playbackState.shuffleEnabled) accent else mikaColors.glassBorder),
-                        modifier = Modifier
-                            .height(42.dp)
-                            .testTag("queue_shuffle_button")
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                MikaIcons.Shuffle,
-                                contentDescription = "Shuffle",
-                                tint = if (playbackState.shuffleEnabled) accent else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(mikaScaledIcon(18.dp))
-                            )
-                            Text(
-                                text = "Shuffle",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (playbackState.shuffleEnabled) accent else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            MikaIconTooltip(description = "Clear queue") {
+                                Surface(
+                                    onClick = {
+                                        onClearQueue()
+                                        onDismiss()
+                                    },
+                                    shape = CircleShape,
+                                    color = dockButtonBg,
+                                    border = BorderStroke(1.dp, dockButtonBorder),
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("queue_clear_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            MikaIcons.BroomBold,
+                                            contentDescription = "Clear queue",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(mikaScaledIcon(20.dp))
+                                        )
+                                    }
+                                }
+                            }
+
+                            MikaIconTooltip(description = "Add track to queue") {
+                                Surface(
+                                    onClick = { showAddTracksDialog = true },
+                                    shape = CircleShape,
+                                    color = dockButtonBg,
+                                    border = BorderStroke(1.dp, dockButtonBorder),
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("queue_add_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            MikaIcons.AddCircle,
+                                            contentDescription = "Add track to queue",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(mikaScaledIcon(20.dp))
+                                        )
+                                    }
+                                }
+                            }
+
+                            MikaIconTooltip(description = "Locate current track") {
+                                Surface(
+                                    onClick = {
+                                        if (playbackState.queue.isNotEmpty() && playbackState.currentIndex >= 0) {
+                                            coroutineScope.launch {
+                                                listState.animateScrollToItem(playbackState.currentIndex.coerceIn(0, playbackState.queue.lastIndex))
+                                            }
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color = dockButtonBg,
+                                    border = BorderStroke(1.dp, dockButtonBorder),
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("queue_scroll_current_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            MikaIcons.LocateCurrent,
+                                            contentDescription = "Locate current track",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(mikaScaledIcon(20.dp))
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        MikaIconTooltip(
+                            description = if (playbackState.shuffleEnabled) "Shuffle queue (On)" else "Shuffle queue"
+                        ) {
+                            Surface(
+                                onClick = onToggleShuffle,
+                                shape = RoundedCornerShape(50),
+                                color = if (playbackState.shuffleEnabled) shuffleActiveBg else dockButtonBg,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (playbackState.shuffleEnabled) accent else dockButtonBorder
+                                ),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("queue_shuffle_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        MikaIcons.Shuffle,
+                                        contentDescription = "Shuffle",
+                                        tint = if (playbackState.shuffleEnabled) Color.White else Color.White.copy(alpha = 0.92f),
+                                        modifier = Modifier.size(mikaScaledIcon(18.dp))
+                                    )
+                                    Text(
+                                        text = "Shuffle",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -709,7 +809,7 @@ fun QueueSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun EqualizerSheet(
     state: EqualizerState,
@@ -744,7 +844,15 @@ fun EqualizerSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .combinedClickable(
+                            onClick = {},
+                            onDoubleClick = onReset
+                        )
+                        .testTag("equalizer_header_reset")
                 ) {
                     Box(
                         modifier = Modifier
@@ -773,7 +881,11 @@ fun EqualizerSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    IconButton(onClick = onReset, modifier = Modifier.size(42.dp)) {
+                    MikaTooltipIconButton(
+                        description = "Reset equalizer",
+                        onClick = onReset,
+                        modifier = Modifier.size(42.dp)
+                    ) {
                         Icon(MikaIcons.Refresh, contentDescription = "Reset equalizer", modifier = Modifier.size(mikaScaledIcon(22.dp)))
                     }
                     Switch(
@@ -1013,7 +1125,7 @@ private fun VerticalEqFader(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SleepTimerSheet(
     sleepTimerState: SleepTimerState,
@@ -1042,7 +1154,18 @@ fun SleepTimerSheet(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .combinedClickable(
+                        onClick = {},
+                        onDoubleClick = {
+                            onCancelTimer()
+                            onDismiss()
+                        }
+                    )
+                    .testTag("sleep_timer_header_reset")
             ) {
                 Box(
                     modifier = Modifier
@@ -1222,24 +1345,8 @@ fun SleepTimerSheet(
     }
 }
 
-private data class SpeedPitchPreset(
-    val id: String,
-    val label: String,
-    val speed: Float,
-    val pitch: Float
-)
 
-private val speedPitchPresets = listOf(
-    SpeedPitchPreset("normal", "Normal", 1.00f, 1.00f),
-    SpeedPitchPreset("slowed_deep", "Slowed + Deep", 0.82f, 0.86f),
-    SpeedPitchPreset("chill", "Chill", 0.90f, 0.95f),
-    SpeedPitchPreset("podcast", "Podcast", 1.35f, 1.00f),
-    SpeedPitchPreset("fast", "Fast", 1.50f, 1.00f),
-    SpeedPitchPreset("nightcore", "Nightcore", 1.25f, 1.22f),
-    SpeedPitchPreset("turbo", "2x Turbo", 2.00f, 1.00f)
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SpeedAndPitchSheet(
     currentSpeed: Float,
@@ -1247,20 +1354,20 @@ fun SpeedAndPitchSheet(
     onApply: (speed: Float, pitch: Float) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var speed by remember { mutableFloatStateOf(currentSpeed.coerceIn(0.25f, 3.0f)) }
+    var speed by remember { mutableFloatStateOf(currentSpeed.coerceIn(0.25f, 2.5f)) }
     var pitch by remember { mutableFloatStateOf(currentPitch.coerceIn(0.5f, 2.0f)) }
     var linkPitchToSpeed by remember { mutableStateOf(false) }
     val accent = MaterialTheme.colorScheme.primary
 
     LaunchedEffect(currentSpeed, currentPitch) {
-        speed = currentSpeed.coerceIn(0.25f, 3.0f)
+        speed = currentSpeed.coerceIn(0.25f, 2.5f)
         pitch = currentPitch.coerceIn(0.5f, 2.0f)
     }
 
     fun round2(value: Float): Float = kotlin.math.round(value * 100f) / 100f
 
     fun updateValues(newSpeed: Float, newPitch: Float) {
-        val safeSpeed = round2(newSpeed.coerceIn(0.25f, 3.0f))
+        val safeSpeed = round2(newSpeed.coerceIn(0.25f, 2.5f))
         val safePitch = round2(newPitch.coerceIn(0.5f, 2.0f))
         speed = safeSpeed
         pitch = safePitch
@@ -1288,7 +1395,18 @@ fun SpeedAndPitchSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .combinedClickable(
+                            onClick = {},
+                            onDoubleClick = {
+                                linkPitchToSpeed = false
+                                updateValues(1.0f, 1.0f)
+                            }
+                        )
+                        .testTag("speed_pitch_header_reset")
                 ) {
                     Box(
                         modifier = Modifier
@@ -1327,28 +1445,6 @@ fun SpeedAndPitchSheet(
                 }
             }
 
-            // Compact Horizontal Presets
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(speedPitchPresets, key = { it.id }) { preset ->
-                    val isSelected = abs(speed - preset.speed) < 0.015f &&
-                        abs(pitch - preset.pitch) < 0.015f
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = {
-                            linkPitchToSpeed = false
-                            updateValues(preset.speed, preset.pitch)
-                        },
-                        label = {
-                            Text(
-                                "${preset.label} · ${String.format("%.2gx", preset.speed)}",
-                                fontWeight = FontWeight.Bold
-                            )
-                        },
-                        modifier = Modifier.testTag("speed_preset_${preset.id}")
-                    )
-                }
-            }
-
             // Compact Speed Card
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -1377,45 +1473,49 @@ fun SpeedAndPitchSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilledTonalIconButton(
-                            onClick = {
-                                val nextSpeed = (speed - 0.05f).coerceIn(0.25f, 3.0f)
-                                val nextPitch = if (linkPitchToSpeed) nextSpeed.coerceIn(0.5f, 2.0f) else pitch
-                                updateValues(nextSpeed, nextPitch)
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(MikaIcons.Remove, contentDescription = "Decrease speed", modifier = Modifier.size(mikaScaledIcon(18.dp)))
+                        MikaIconTooltip(description = "Decrease speed") {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    val nextSpeed = (speed - 0.05f).coerceIn(0.25f, 2.5f)
+                                    val nextPitch = if (linkPitchToSpeed) nextSpeed.coerceIn(0.5f, 2.0f) else pitch
+                                    updateValues(nextSpeed, nextPitch)
+                                },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(MikaIcons.Remove, contentDescription = "Decrease speed", modifier = Modifier.size(mikaScaledIcon(18.dp)))
+                            }
                         }
 
                         CompactSlimSlider(
                             value = speed,
                             onValueChange = { raw ->
-                                val nextSpeed = round2(raw.coerceIn(0.25f, 3.0f))
+                                val nextSpeed = round2(raw.coerceIn(0.25f, 2.5f))
                                 val nextPitch = if (linkPitchToSpeed) nextSpeed.coerceIn(0.5f, 2.0f) else pitch
                                 updateValues(nextSpeed, nextPitch)
                             },
-                            valueRange = 0.25f..3.00f,
+                            valueRange = 0.25f..2.50f,
                             accentColor = accent,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("custom_speed_slider")
                         )
 
-                        FilledTonalIconButton(
-                            onClick = {
-                                val nextSpeed = (speed + 0.05f).coerceIn(0.25f, 3.0f)
-                                val nextPitch = if (linkPitchToSpeed) nextSpeed.coerceIn(0.5f, 2.0f) else pitch
-                                updateValues(nextSpeed, nextPitch)
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(MikaIcons.Add, contentDescription = "Increase speed", modifier = Modifier.size(mikaScaledIcon(18.dp)))
+                        MikaIconTooltip(description = "Increase speed") {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    val nextSpeed = (speed + 0.05f).coerceIn(0.25f, 2.5f)
+                                    val nextPitch = if (linkPitchToSpeed) nextSpeed.coerceIn(0.5f, 2.0f) else pitch
+                                    updateValues(nextSpeed, nextPitch)
+                                },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(MikaIcons.Add, contentDescription = "Increase speed", modifier = Modifier.size(mikaScaledIcon(18.dp)))
+                            }
                         }
                     }
 
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(listOf(0.50f, 0.75f, 1.00f, 1.25f, 1.50f, 2.00f, 2.50f)) { quickSpeed ->
+                        items(listOf(1.00f, 1.25f, 1.50f, 1.70f, 2.00f)) { quickSpeed ->
                             FilterChip(
                                 selected = abs(speed - quickSpeed) < 0.015f,
                                 onClick = {
@@ -1457,14 +1557,16 @@ fun SpeedAndPitchSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilledTonalIconButton(
-                            onClick = {
-                                linkPitchToSpeed = false
-                                updateValues(speed, pitch - 0.05f)
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(MikaIcons.Remove, contentDescription = "Lower pitch", modifier = Modifier.size(mikaScaledIcon(18.dp)))
+                        MikaIconTooltip(description = "Lower pitch") {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    linkPitchToSpeed = false
+                                    updateValues(speed, pitch - 0.05f)
+                                },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(MikaIcons.Remove, contentDescription = "Lower pitch", modifier = Modifier.size(mikaScaledIcon(18.dp)))
+                            }
                         }
 
                         CompactSlimSlider(
@@ -1480,14 +1582,16 @@ fun SpeedAndPitchSheet(
                                 .testTag("custom_pitch_slider")
                         )
 
-                        FilledTonalIconButton(
-                            onClick = {
-                                linkPitchToSpeed = false
-                                updateValues(speed, pitch + 0.05f)
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(MikaIcons.Add, contentDescription = "Raise pitch", modifier = Modifier.size(mikaScaledIcon(18.dp)))
+                        MikaIconTooltip(description = "Raise pitch") {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    linkPitchToSpeed = false
+                                    updateValues(speed, pitch + 0.05f)
+                                },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(MikaIcons.Add, contentDescription = "Raise pitch", modifier = Modifier.size(mikaScaledIcon(18.dp)))
+                            }
                         }
                     }
 

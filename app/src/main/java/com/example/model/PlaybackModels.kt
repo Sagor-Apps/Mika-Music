@@ -50,6 +50,7 @@ data class PlaybackUiState(
     val isPlaying: Boolean = false,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
+    val remainingTrackRepeats: Int = 0,
     val playbackSpeed: Float = 1.0f,
     val playbackPitch: Float = 1.0f,
     val errorMessage: String? = null

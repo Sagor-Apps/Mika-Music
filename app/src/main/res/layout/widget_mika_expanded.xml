@@ -104,13 +104,13 @@
 
             <ImageButton
                 android:id="@+id/widget_btn_play_pause"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
                 android:layout_marginStart="8dp"
                 android:layout_marginEnd="8dp"
-                android:background="@android:color/transparent"
+                android:background="@drawable/widget_pill_btn_bg"
                 android:contentDescription="@string/widget_action_play_pause"
-                android:padding="6dp"
+                android:padding="11dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_play" />
 

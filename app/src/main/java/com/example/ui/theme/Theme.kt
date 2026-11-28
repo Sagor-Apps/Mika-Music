@@ -13,20 +13,29 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.model.AccentPalette
 import com.example.model.AppSettings
 import com.example.model.GradientStyle
+import com.example.model.PlayingTrackHighlightStyle
+import com.example.model.SongTileStyle
 import com.example.model.ThemeMode
 
 @Immutable
@@ -70,13 +79,6 @@ data class MikaExtendedColors(
                 start = Offset.Zero,
                 end = Offset(1000f, 900f)
             )
-            GradientStyle.RADIAL_GLOW -> Brush.radialGradient(
-                colors = listOf(
-                    lerp(baseColor, e, 0.62f * alphaScale),
-                    lerp(baseColor, s, 0.34f * alphaScale),
-                    baseColor
-                )
-            )
             GradientStyle.AURORA_DUAL -> Brush.linearGradient(
                 colors = listOf(
                     lerp(baseColor, s, 0.62f * alphaScale),
@@ -103,7 +105,7 @@ val LocalMikaColors = compositionLocalOf {
         glassBorder = Color.White.copy(alpha = 0.14f),
         gradientStart = Color(0xFF0B162C),
         gradientEnd = Color(0xFF1A3A6E),
-        gradientStyle = GradientStyle.SUBTLE_LINEAR,
+        gradientStyle = GradientStyle.AURORA_DUAL,
         applyGradientToMiniPlayer = true,
         applyGradientToFullPlayer = true,
         applyGradientToSurfaces = true,
@@ -116,6 +118,36 @@ val LocalMikaColors = compositionLocalOf {
 }
 
 val LocalMikaIconScale = compositionLocalOf { 1.0f }
+
+val LocalMikaActualArtworkInLists = compositionLocalOf { false }
+
+val LocalMikaTrackSwipeEnabled = compositionLocalOf { false }
+
+val LocalMikaPlayingHighlightStyle = compositionLocalOf { PlayingTrackHighlightStyle.AURORA_GLOW }
+
+val LocalMikaSongTileStyle = compositionLocalOf { SongTileStyle.CLASSIC_ROW }
+
+val LocalMikaHeadingFontFamily = compositionLocalOf { LexendDecaFontFamily }
+
+@Composable
+fun rememberIsAppForeground(): Boolean {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isForeground by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> isForeground = true
+                Lifecycle.Event.ON_STOP -> isForeground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return isForeground
+}
 
 @Composable
 fun mikaScaledIcon(base: Dp): Dp =
@@ -295,13 +327,26 @@ fun MikaTheme(
         cornerRadiusDp = radius
     )
 
-    val typography = remember(settings.fontScale) {
-        mikaTypography(settings.fontScale)
+    val headingFontFamily = remember(settings.headingFont) {
+        resolveMikaFontFamily(settings.headingFont)
+    }
+
+    val typography = remember(settings.fontScale, settings.generalFont, settings.headingFont) {
+        mikaTypography(
+            scale = settings.fontScale,
+            generalFont = settings.generalFont,
+            headingFont = settings.headingFont
+        )
     }
 
     CompositionLocalProvider(
         LocalMikaColors provides extended,
-        LocalMikaIconScale provides settings.appIconScale.coerceIn(0.80f, 1.30f)
+        LocalMikaIconScale provides settings.appIconScale.coerceIn(0.80f, 1.30f),
+        LocalMikaActualArtworkInLists provides settings.showActualArtworkInLists,
+        LocalMikaTrackSwipeEnabled provides settings.trackSwipeEnabled,
+        LocalMikaPlayingHighlightStyle provides settings.playingTrackHighlightStyle,
+        LocalMikaSongTileStyle provides settings.songTileStyle,
+        LocalMikaHeadingFontFamily provides headingFontFamily
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

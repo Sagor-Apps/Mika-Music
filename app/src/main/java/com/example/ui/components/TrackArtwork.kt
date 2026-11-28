@@ -38,6 +38,7 @@ import coil.size.Size
 import com.example.media.toArtworkRequest
 import com.example.model.Song
 import com.example.ui.icons.MikaIcons
+import com.example.ui.theme.rememberIsAppForeground
 
 @Composable
 fun TrackArtwork(
@@ -58,7 +59,7 @@ fun TrackArtwork(
         contentAlignment = Alignment.Center
     ) {
         if (song != null) {
-            val imageRequest = remember(song.id, song.dateModifiedSec, crossfade, bitmapSizePx, preserveAspectRatio) {
+            val imageRequest = remember(song.id, song.dateModifiedSec, song.tagRevision, crossfade, bitmapSizePx, preserveAspectRatio) {
                 ImageRequest.Builder(context)
                     .data(song.toArtworkRequest())
                     .size(if (preserveAspectRatio) Size.ORIGINAL else Size(bitmapSizePx, bitmapSizePx))
@@ -113,45 +114,49 @@ fun EqualizerWaveOverlay(
     modifier: Modifier = Modifier,
     barColor: Color = Color.White
 ) {
-    val transition = rememberInfiniteTransition(label = "eq_wave")
-    val bar1 by transition.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(420, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "bar1"
-    )
-    val bar2 by transition.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(360, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "bar2"
-    )
-    val bar3 by transition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(480, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "bar3"
-    )
-    val bar4 by transition.animateFloat(
-        initialValue = 0.7f,
-        targetValue = 0.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(390, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "bar4"
-    )
-
-    val heights = if (isAnimating) listOf(bar1, bar2, bar3, bar4) else listOf(0.45f, 0.7f, 0.5f, 0.65f)
+    val isForeground = rememberIsAppForeground()
+    val heights = if (isAnimating && isForeground) {
+        val transition = rememberInfiniteTransition(label = "eq_wave")
+        val bar1 by transition.animateFloat(
+            initialValue = 0.3f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(420, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "bar1"
+        )
+        val bar2 by transition.animateFloat(
+            initialValue = 0.9f,
+            targetValue = 0.25f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(360, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "bar2"
+        )
+        val bar3 by transition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(480, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "bar3"
+        )
+        val bar4 by transition.animateFloat(
+            initialValue = 0.7f,
+            targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(390, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "bar4"
+        )
+        listOf(bar1, bar2, bar3, bar4)
+    } else {
+        remember { listOf(0.45f, 0.7f, 0.5f, 0.65f) }
+    }
 
     Row(
         modifier = modifier.height(20.dp),

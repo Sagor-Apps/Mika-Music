@@ -18,15 +18,15 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="10dp">
+        android:paddingStart="14dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="12dp">
 
         <ImageView
             android:id="@+id/widget_artwork"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
+            android:layout_width="66dp"
+            android:layout_height="66dp"
             android:contentDescription="@string/widget_artwork_desc"
             android:scaleType="centerCrop" />
 
@@ -64,8 +64,8 @@
                 android:id="@+id/widget_controls_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center_vertical"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
                 android:orientation="horizontal">
 
                 <ImageButton
@@ -102,11 +102,13 @@
 
                 <ImageButton
                     android:id="@+id/widget_btn_play_pause"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:background="@android:color/transparent"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/widget_pill_btn_bg"
                     android:contentDescription="@string/widget_action_play_pause"
-                    android:padding="5dp"
+                    android:padding="9dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_widget_play" />
 

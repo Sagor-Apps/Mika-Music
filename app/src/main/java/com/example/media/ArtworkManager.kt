@@ -37,6 +37,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
@@ -45,6 +46,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 
+import android.graphics.Matrix
+import coil.imageLoader
+
 data class TrackArtworkRequest(
     val songId: Long,
     val contentUri: String,
@@ -52,7 +56,8 @@ data class TrackArtworkRequest(
     val dateModifiedSec: Long,
     val title: String,
     val artist: String,
-    val albumId: Long = -1L
+    val albumId: Long = -1L,
+    val tagRevision: Long = 0L
 )
 
 fun Song.toArtworkRequest(): TrackArtworkRequest = TrackArtworkRequest(
@@ -62,7 +67,8 @@ fun Song.toArtworkRequest(): TrackArtworkRequest = TrackArtworkRequest(
     dateModifiedSec = dateModifiedSec,
     title = title,
     artist = artist,
-    albumId = albumId
+    albumId = albumId,
+    tagRevision = tagRevision
 )
 
 data class ArtworkDetails(
@@ -143,6 +149,35 @@ object ArtworkManager {
         groupByAlbum: Boolean = groupByAlbumEnabled
     ): Bitmap? = withContext(Dispatchers.IO) {
         getOrExtractBitmapLocked(context, song.toArtworkRequest(), maxDimension, groupByAlbum)
+    }
+
+    suspend fun loadOriginalArtworkBitmap(
+        context: Context,
+        song: Song,
+        maxSafeDimension: Int = 2048
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val customFile = getCustomArtworkFile(context, song.id)
+        if (customFile.exists() && customFile.length() > 0L) {
+            decodeFileSampled(customFile.absolutePath, maxSafeDimension)?.let { return@withContext it }
+        }
+        val embedded = extractEmbeddedPictureBytes(context, song.contentUri, song.filePath)
+        if (embedded != null && embedded.isNotEmpty()) {
+            decodeSampledBitmap(embedded, maxSafeDimension)?.let { return@withContext it }
+        }
+        getOrExtractBitmapLocked(context, song.toArtworkRequest(), maxDimension = 1024)
+            ?: SongFallbackArtworkGenerator.generate(song.toArtworkRequest(), 720)
+    }
+
+    suspend fun loadOriginalEmbeddedOrFallbackBitmap(
+        context: Context,
+        song: Song,
+        maxSafeDimension: Int = 400
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val embedded = extractEmbeddedPictureBytes(context, song.contentUri, song.filePath)
+        if (embedded != null && embedded.isNotEmpty()) {
+            decodeSampledBitmap(embedded, maxSafeDimension)?.let { return@withContext it }
+        }
+        SongFallbackArtworkGenerator.generate(song.toArtworkRequest(), maxSafeDimension.coerceIn(200, 512))
     }
 
     suspend fun getOrExtractBitmapLocked(
@@ -307,7 +342,7 @@ object ArtworkManager {
 
     suspend fun extractArtworkColorBundle(context: Context, song: Song): ArtworkColorBundle? =
         withContext(Dispatchers.Default) {
-            val cacheKey = "${song.id}_${song.dateModifiedSec}"
+            val cacheKey = "${song.id}_${song.dateModifiedSec}_${song.tagRevision}"
             val cachedDeep = paletteCache.get(cacheKey)
             val cachedBright = brightPaletteCache.get(cacheKey)
             if (cachedDeep != null && cachedBright != null) {
@@ -422,7 +457,7 @@ object ArtworkManager {
         if (songIds.isEmpty()) return@withContext emptyMap()
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: return@withContext emptyMap()
-        val decoded = decodeSampledBitmap(bytes, 720) ?: return@withContext emptyMap()
+        val decoded = decodeSampledBitmapWithExif(bytes, 720) ?: return@withContext emptyMap()
         val outMap = HashMap<Long, String>(songIds.size)
         val cache = cacheDir(context)
         for (songId in songIds) {
@@ -430,7 +465,7 @@ object ArtworkManager {
             val tmp = File(customArtworkDir(context), "cover_${songId}.tmp")
             val saved = runCatching {
                 FileOutputStream(tmp).use { out ->
-                    decoded.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                    decoded.compress(Bitmap.CompressFormat.JPEG, 92, out)
                 }
                 if (!tmp.renameTo(dest)) {
                     tmp.copyTo(dest, overwrite = true)
@@ -445,6 +480,7 @@ object ArtworkManager {
         }
         paletteCache.evictAll()
         brightPaletteCache.evictAll()
+        runCatching { context.imageLoader.memoryCache?.clear() }
         outMap
     }
 
@@ -457,6 +493,117 @@ object ArtworkManager {
         }
         paletteCache.evictAll()
         brightPaletteCache.evictAll()
+        runCatching { context.imageLoader.memoryCache?.clear() }
+    }
+
+    suspend fun invalidateArtworkCaches(
+        context: Context,
+        songIds: List<Long>,
+        albumIds: List<Long> = emptyList()
+    ) = withContext(Dispatchers.IO) {
+        val cache = cacheDir(context)
+        for (songId in songIds) {
+            cache.listFiles { _, name -> name.startsWith("track_${songId}_") }?.forEach { it.delete() }
+        }
+        for (albumId in albumIds.distinct().filter { it > 0L }) {
+            val albumFile = getCachedFileForAlbum(context, albumId)
+            if (albumFile.exists()) albumFile.delete()
+        }
+        paletteCache.evictAll()
+        brightPaletteCache.evictAll()
+        runCatching { context.imageLoader.memoryCache?.clear() }
+    }
+
+    private fun decodeSampledBitmapWithExif(bytes: ByteArray, maxDim: Int): Bitmap? {
+        val raw = decodeSampledBitmap(bytes, maxDim) ?: return null
+        val orientation = parseJpegExifOrientation(bytes)
+        if (orientation <= 1) return raw
+        val matrix = Matrix()
+        when (orientation) {
+            2 -> matrix.setScale(-1f, 1f)
+            3 -> matrix.setRotate(180f)
+            4 -> {
+                matrix.setRotate(180f)
+                matrix.postScale(-1f, 1f)
+            }
+            5 -> {
+                matrix.setRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            6 -> matrix.setRotate(90f)
+            7 -> {
+                matrix.setRotate(-90f)
+                matrix.postScale(-1f, 1f)
+            }
+            8 -> matrix.setRotate(-90f)
+            else -> return raw
+        }
+        return runCatching {
+            val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+            if (rotated !== raw) raw.recycle()
+            rotated
+        }.getOrDefault(raw)
+    }
+
+    private fun parseJpegExifOrientation(data: ByteArray): Int {
+        if (data.size < 12 || (data[0].toInt() and 0xFF) != 0xFF || (data[1].toInt() and 0xFF) != 0xD8) {
+            return 1
+        }
+        var offset = 2
+        while (offset + 4 < data.size) {
+            val marker = data[offset].toInt() and 0xFF
+            if (marker != 0xFF) break
+            val type = data[offset + 1].toInt() and 0xFF
+            offset += 2
+            if (type == 0xD9 || type == 0xDA) break
+            if (offset + 2 > data.size) break
+            val segmentLen = ((data[offset].toInt() and 0xFF) shl 8) or (data[offset + 1].toInt() and 0xFF)
+            if (segmentLen < 2 || offset + segmentLen > data.size) break
+            if (type == 0xE1 && segmentLen >= 16) {
+                val appStart = offset + 2
+                if (data[appStart] == 'E'.code.toByte() &&
+                    data[appStart + 1] == 'x'.code.toByte() &&
+                    data[appStart + 2] == 'i'.code.toByte() &&
+                    data[appStart + 3] == 'f'.code.toByte()
+                ) {
+                    val tiffStart = appStart + 6
+                    if (tiffStart + 8 <= data.size) {
+                        val littleEndian = data[tiffStart] == 'I'.code.toByte() && data[tiffStart + 1] == 'I'.code.toByte()
+                        val bigEndian = data[tiffStart] == 'M'.code.toByte() && data[tiffStart + 1] == 'M'.code.toByte()
+                        if (littleEndian || bigEndian) {
+                            fun readShort(pos: Int): Int {
+                                val b0 = data[pos].toInt() and 0xFF
+                                val b1 = data[pos + 1].toInt() and 0xFF
+                                return if (littleEndian) (b1 shl 8) or b0 else (b0 shl 8) or b1
+                            }
+                            fun readInt(pos: Int): Int {
+                                val b0 = data[pos].toInt() and 0xFF
+                                val b1 = data[pos + 1].toInt() and 0xFF
+                                val b2 = data[pos + 2].toInt() and 0xFF
+                                val b3 = data[pos + 3].toInt() and 0xFF
+                                return if (littleEndian) (b3 shl 24) or (b2 shl 16) or (b1 shl 8) or b0
+                                else (b0 shl 24) or (b1 shl 16) or (b2 shl 8) or b3
+                            }
+                            val firstIfdOffset = readInt(tiffStart + 4)
+                            val ifdPos = tiffStart + firstIfdOffset
+                            if (ifdPos >= tiffStart && ifdPos + 2 <= data.size) {
+                                val entries = readShort(ifdPos)
+                                for (i in 0 until entries) {
+                                    val entryPos = ifdPos + 2 + i * 12
+                                    if (entryPos + 12 > data.size) break
+                                    val tag = readShort(entryPos)
+                                    if (tag == 0x0112) {
+                                        return readShort(entryPos + 8)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            offset += segmentLen
+        }
+        return 1
     }
 
     fun clearCache(context: Context): Long {
@@ -529,7 +676,7 @@ object ArtworkManager {
         val r = (color.red * 255f).toInt().coerceIn(0, 255)
         val g = (color.green * 255f).toInt().coerceIn(0, 255)
         val b = (color.blue * 255f).toInt().coerceIn(0, 255)
-        return String.format("#%02X%02X%02X", r, g, b)
+        return String.format(Locale.US, "#%02X%02X%02X", r, g, b)
     }
 
     suspend fun saveArtworkToMikaFolder(context: Context, song: Song): Result<String> =
@@ -551,30 +698,30 @@ object ArtworkManager {
                         }
                 }
 
-                // Try primary external root /mika/artwork first
+                // Try primary external root /Mika/Artworks first
                 val extRoot = runCatching {
                     @Suppress("DEPRECATION")
                     Environment.getExternalStorageDirectory()
                 }.getOrNull()
                 if (extRoot != null) {
-                    val mikaArtDir = File(extRoot, "mika/artwork")
+                    val mikaArtDir = File(File(extRoot, "Mika"), "Artworks")
                     if (mikaArtDir.exists() || mikaArtDir.mkdirs()) {
                         if (mikaArtDir.canWrite()) {
                             val outFile = File(mikaArtDir, fileName)
                             FileOutputStream(outFile).use { it.write(rawBytes) }
-                            return@runCatching "/mika/artwork/$fileName"
+                            return@runCatching "Internal Storage/Mika/Artworks/$fileName"
                         }
                     }
                 }
 
-                // Scoped storage MediaStore Pictures/mika/artwork on API 29+
+                // Scoped storage MediaStore Pictures/Mika/Artworks on API 29+
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                         put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
                         put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                         put(
                             MediaStore.Images.Media.RELATIVE_PATH,
-                            "${Environment.DIRECTORY_PICTURES}/mika/artwork"
+                            "${Environment.DIRECTORY_PICTURES}/Mika/Artworks"
                         )
                         put(MediaStore.Images.Media.IS_PENDING, 1)
                     }
@@ -585,12 +732,12 @@ object ArtworkManager {
                         values.clear()
                         values.put(MediaStore.Images.Media.IS_PENDING, 0)
                         resolver.update(uri, values, null, null)
-                        return@runCatching "Pictures/mika/artwork/$fileName"
+                        return@runCatching "Pictures/Mika/Artworks/$fileName"
                     }
                 }
 
                 // App-private fallback
-                val fallbackDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "mika/artwork")
+                val fallbackDir = File(File(context.getExternalFilesDir(null) ?: context.filesDir, "Mika"), "Artworks")
                 if (!fallbackDir.exists()) fallbackDir.mkdirs()
                 val fallbackFile = File(fallbackDir, fileName)
                 FileOutputStream(fallbackFile).use { it.write(rawBytes) }
@@ -605,7 +752,7 @@ class TrackArtworkKeyer : Keyer<TrackArtworkRequest> {
             is Dimension.Pixels -> if (w.px <= 220) "sm" else "lg"
             else -> "lg"
         }
-        return "mika_track_${data.songId}_${data.dateModifiedSec}_$targetBucket"
+        return "mika_track_${data.songId}_${data.dateModifiedSec}_${data.tagRevision}_$targetBucket"
     }
 }
 

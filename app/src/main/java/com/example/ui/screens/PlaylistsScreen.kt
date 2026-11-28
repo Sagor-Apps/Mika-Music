@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +65,9 @@ import com.example.model.Song
 import androidx.compose.foundation.layout.heightIn
 import com.example.ui.components.CreateOrRenamePlaylistDialog
 import com.example.ui.components.MikaGlassSurface
+import com.example.ui.components.MikaScreenHeader
+import com.example.ui.components.MikaSelectionTopBar
+import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.components.MikaVerticalFastScroller
 import com.example.ui.components.PlaylistCollageArtwork
 import com.example.ui.components.TrackArtwork
@@ -82,6 +90,7 @@ fun PlaylistsScreen(
     onOpenPlaylist: (Long) -> Unit,
     onOpenCollection: (CollectionType) -> Unit,
     onPlayCollection: (CollectionType) -> Unit = {},
+    scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -132,6 +141,12 @@ fun PlaylistsScreen(
     }
 
     val listState = rememberLazyListState()
+
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
 
     MikaVerticalFastScroller(
         listState = listState,
@@ -343,7 +358,11 @@ fun PlaylistsScreen(
                         )
                     }
                     Box {
-                        IconButton(onClick = { menuExpanded = true }) {
+                        MikaTooltipIconButton(
+                            description = "Playlist options",
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.size(48.dp)
+                        ) {
                             Icon(
                                 imageVector = MikaIcons.MoreVert,
                                 contentDescription = "Playlist options",
@@ -379,7 +398,7 @@ fun PlaylistsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun PlaylistDetailScreen(
     playlist: Playlist?,
@@ -392,12 +411,25 @@ fun PlaylistDetailScreen(
     onAddSongs: (List<Long>) -> Unit,
     onRemoveSong: (Long) -> Unit,
     onReorderSongs: (List<Long>) -> Unit,
-    onRenamePlaylist: (String) -> Unit
+    onRenamePlaylist: (String) -> Unit,
+    selectedSongIds: Set<Long> = emptySet(),
+    onToggleSongSelection: (Long) -> Unit = {},
+    onSelectAllVisible: (List<Song>) -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    onBulkFavorite: () -> Unit = {},
+    onBulkEditTags: () -> Unit = {},
+    onBulkAddToQueue: () -> Unit = {},
+    onBulkAddToPlaylist: () -> Unit = {},
+    onBulkHide: () -> Unit = {},
+    onBulkMoveToTrash: () -> Unit = {}
 ) {
     androidx.compose.runtime.LaunchedEffect(playlist == null) {
         if (playlist == null) onBack()
     }
     if (playlist == null) return
+
+    val isSelectionMode = selectedSongIds.isNotEmpty()
+    BackHandler(enabled = isSelectionMode) { onClearSelection() }
 
     var showAddPicker by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
@@ -477,39 +509,36 @@ fun PlaylistDetailScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = playlist.name,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = com.example.ui.theme.BrandDisplayFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = androidx.compose.ui.unit.TextUnit(22f, androidx.compose.ui.unit.TextUnitType.Sp)
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(MikaIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(24.dp))
-                    }
-                },
-                actions = {
-                    TextButton(onClick = { isReorderMode = !isReorderMode }) {
-                        Text(if (isReorderMode) "Done" else "Reorder")
-                    }
-                    IconButton(onClick = { showRename = true }) {
-                        Icon(MikaIcons.Edit, contentDescription = "Rename playlist", modifier = Modifier.size(22.dp))
-                    }
-                    IconButton(onClick = { showAddPicker = true }) {
-                        Icon(MikaIcons.Add, contentDescription = "Add songs", modifier = Modifier.size(24.dp))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+            if (isSelectionMode) {
+                MikaSelectionTopBar(
+                    selectedCount = selectedSongIds.size,
+                    onClearSelection = onClearSelection,
+                    onSelectAllVisible = { onSelectAllVisible(playlist.songs) },
+                    onBulkFavorite = onBulkFavorite,
+                    onBulkEditTags = onBulkEditTags,
+                    onBulkAddToQueue = onBulkAddToQueue,
+                    onBulkAddToPlaylist = onBulkAddToPlaylist,
+                    onBulkHide = onBulkHide,
+                    onBulkMoveToTrash = onBulkMoveToTrash,
+                    applyStatusBarsPadding = true
                 )
-            )
+            } else {
+                MikaScreenHeader(
+                    title = playlist.name,
+                    onNavigationClick = onBack,
+                    actions = {
+                        TextButton(onClick = { isReorderMode = !isReorderMode }) {
+                            Text(if (isReorderMode) "Done" else "Reorder")
+                        }
+                        MikaTooltipIconButton(description = "Rename playlist", onClick = { showRename = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(MikaIcons.Edit, contentDescription = "Rename playlist", modifier = Modifier.size(22.dp))
+                        }
+                        MikaTooltipIconButton(description = "Add songs", onClick = { showAddPicker = true }, modifier = Modifier.size(48.dp)) {
+                            Icon(MikaIcons.Add, contentDescription = "Add songs", modifier = Modifier.size(24.dp))
+                        }
+                    }
+                )
+            }
         }
     ) { padding ->
         val detailListState = rememberLazyListState()
@@ -588,11 +617,31 @@ fun PlaylistDetailScreen(
             } else {
                 itemsIndexed(playlist.songs, key = { _, song -> song.id }) { index, song ->
                     val isCurrent = song.id == currentSongId
+                    val isSelected = song.id in selectedSongIds
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable { onPlaySong(song, playlist.songs) }
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                                else Color.Transparent
+                            )
+                            .then(
+                                if (isSelected) {
+                                    Modifier.border(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                } else Modifier
+                            )
+                            .combinedClickable(
+                                onClick = {
+                                    if (isSelectionMode) onToggleSongSelection(song.id)
+                                    else onPlaySong(song, playlist.songs)
+                                },
+                                onLongClick = { onToggleSongSelection(song.id) }
+                            )
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -619,9 +668,24 @@ fun PlaylistDetailScreen(
                                 maxLines = 1
                             )
                         }
-                        if (isReorderMode) {
-                            IconButton(
+                        if (isSelectionMode) {
+                            MikaTooltipIconButton(
+                                description = if (isSelected) "Deselect track" else "Select track",
+                                onClick = { onToggleSongSelection(song.id) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isSelected) MikaIcons.TickCircle else MikaIcons.Check,
+                                    contentDescription = if (isSelected) "Selected" else "Not selected",
+                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        } else if (isReorderMode) {
+                            MikaTooltipIconButton(
+                                description = "Move up",
                                 enabled = index > 0,
+                                modifier = Modifier.size(48.dp),
                                 onClick = {
                                     val ids = playlist.songs.map { it.id }.toMutableList()
                                     val moved = ids.removeAt(index)
@@ -631,8 +695,10 @@ fun PlaylistDetailScreen(
                             ) {
                                 Icon(MikaIcons.ArrowUp, contentDescription = "Move up", modifier = Modifier.size(20.dp))
                             }
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Move down",
                                 enabled = index < playlist.songs.lastIndex,
+                                modifier = Modifier.size(48.dp),
                                 onClick = {
                                     val ids = playlist.songs.map { it.id }.toMutableList()
                                     val moved = ids.removeAt(index)
@@ -643,7 +709,7 @@ fun PlaylistDetailScreen(
                                 Icon(MikaIcons.ArrowDown, contentDescription = "Move down", modifier = Modifier.size(20.dp))
                             }
                         } else {
-                            IconButton(onClick = { onRemoveSong(song.id) }) {
+                            MikaTooltipIconButton(description = "Remove from playlist", onClick = { onRemoveSong(song.id) }, modifier = Modifier.size(48.dp)) {
                                 Icon(
                                     imageVector = MikaIcons.Remove,
                                     contentDescription = "Remove from playlist",

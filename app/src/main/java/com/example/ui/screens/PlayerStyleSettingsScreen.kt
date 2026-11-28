@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -64,12 +65,15 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AppSettings
 import com.example.model.FullPlayerConfig
 import com.example.model.FullPlayerStyle
+import com.example.model.MicroMiniPlayerPosition
+import com.example.model.MicroMiniPlayerStyle
 import com.example.model.MiniPlayerConfig
 import com.example.model.MiniPlayerStyle
 import com.example.model.PlaybackProgressState
 import com.example.model.PlaybackUiState
 import com.example.model.Song
 import com.example.model.VisualizerStyle
+import com.example.ui.components.MikaScreenHeader
 import com.example.ui.components.MiniPlayer
 import com.example.ui.components.TrackArtwork
 import com.example.ui.icons.MikaIcons
@@ -135,23 +139,9 @@ fun PlayerStyleSettingsScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Player Style Studio",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = BrandDisplayFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
-                        ),
-                        maxLines = 1
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(MikaIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(mikaScaledIcon(24.dp)))
-                    }
-                },
+            MikaScreenHeader(
+                title = "Player Style Studio",
+                onNavigationClick = onBack,
                 actions = {
                     TextButton(
                         onClick = {
@@ -166,8 +156,7 @@ fun PlayerStyleSettingsScreen(
                     ) {
                         Text("Reset", fontWeight = FontWeight.Bold)
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                }
             )
         }
     ) { padding ->
@@ -236,13 +225,148 @@ fun PlayerStyleSettingsScreen(
                         }
 
                         item {
+                            StudioSectionHeader("MICRO MINI PLAYER", accent)
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = if (draftMini.enableMicroMiniPlayer) {
+                                    BorderStroke(1.5.dp, accent.copy(alpha = 0.55f))
+                                } else null
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                val next = !draftMini.enableMicroMiniPlayer
+                                                draftMini = draftMini.copy(enableMicroMiniPlayer = next)
+                                                onUpdateMiniPlayerConfig(draftMini)
+                                            },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Enable Micro Mini Player",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "Ultra-compact dock with only artwork & play/pause",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Switch(
+                                            checked = draftMini.enableMicroMiniPlayer,
+                                            onCheckedChange = { checked ->
+                                                draftMini = draftMini.copy(enableMicroMiniPlayer = checked)
+                                                onUpdateMiniPlayerConfig(draftMini)
+                                            },
+                                            modifier = Modifier.testTag("micro_mini_player_switch")
+                                        )
+                                    }
+
+                                    AnimatedVisibility(visible = draftMini.enableMicroMiniPlayer) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                items(MicroMiniPlayerStyle.entries, key = { it.name }) { style ->
+                                                    val selected = draftMini.microStyle == style
+                                                    Surface(
+                                                        onClick = {
+                                                            draftMini = draftMini.copy(
+                                                                enableMicroMiniPlayer = true,
+                                                                microStyle = style
+                                                            )
+                                                            onUpdateMiniPlayerConfig(draftMini)
+                                                        },
+                                                        shape = RoundedCornerShape(14.dp),
+                                                        color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                                                        border = BorderStroke(
+                                                            width = if (selected) 1.5.dp else 1.dp,
+                                                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                                        ),
+                                                        modifier = Modifier
+                                                            .width(146.dp)
+                                                            .testTag("micro_style_${style.name.lowercase()}")
+                                                    ) {
+                                                        Column(
+                                                            modifier = Modifier.padding(10.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = style.label,
+                                                                style = MaterialTheme.typography.titleSmall,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                text = style.description,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 2,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(
+                                                    text = "Micro Dock Position",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    MicroMiniPlayerPosition.entries.forEach { pos ->
+                                                        FilterChip(
+                                                            selected = draftMini.microPosition == pos,
+                                                            onClick = {
+                                                                draftMini = draftMini.copy(microPosition = pos)
+                                                                onUpdateMiniPlayerConfig(draftMini)
+                                                            },
+                                                            label = {
+                                                                Text(
+                                                                    text = pos.label,
+                                                                    fontWeight = FontWeight.SemiBold,
+                                                                    maxLines = 1
+                                                                )
+                                                            },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("micro_position_${pos.name.lowercase()}")
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
                             StudioSectionHeader("MINI PLAYER LAYOUT STYLE", accent)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 items(MiniPlayerStyle.entries, key = { it.name }) { style ->
-                                    val selected = draftMini.style == style
+                                    val selected = !draftMini.enableMicroMiniPlayer && draftMini.style == style
                                     Surface(
                                         onClick = {
-                                            draftMini = draftMini.copy(style = style)
+                                            draftMini = draftMini.copy(
+                                                enableMicroMiniPlayer = false,
+                                                style = style
+                                            )
                                             onUpdateMiniPlayerConfig(draftMini)
                                         },
                                         shape = RoundedCornerShape(16.dp),
@@ -452,6 +576,18 @@ fun PlayerStyleSettingsScreen(
 
                         item {
                             StudioSliderCard(
+                                title = "Artwork Size",
+                                valueLabel = "${(draftFull.artworkScale * 100).roundToInt()}%",
+                                value = draftFull.artworkScale,
+                                valueRange = 0.60f..1.15f,
+                                onValueChange = {
+                                    draftFull = draftFull.copy(artworkScale = (it * 20f).roundToInt() / 20f)
+                                    onUpdateFullPlayerConfig(draftFull)
+                                }
+                            )
+                        }
+                        item {
+                            StudioSliderCard(
                                 title = "Artwork Corner Radius",
                                 valueLabel = "${draftFull.artworkCornerDp}dp",
                                 value = draftFull.artworkCornerDp.toFloat(),
@@ -585,9 +721,10 @@ private fun FullPlayerStylePreviewCard(
                 }
             }
 
+            val previewArtSize = (116f * config.artworkScale.coerceIn(0.60f, 1.15f)).dp
             Box(
                 modifier = Modifier
-                    .size(116.dp)
+                    .size(previewArtSize)
                     .align(Alignment.CenterHorizontally)
                     .then(
                         if (config.artworkBorderDp > 0) {

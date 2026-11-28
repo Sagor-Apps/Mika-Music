@@ -48,7 +48,7 @@
         <!-- Dynamic Launcher Icon Presets -->
         <activity-alias
             android:name=".MainLauncherAurora"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_aurora"
             android:roundIcon="@mipmap/ic_launcher_aurora"
@@ -74,7 +74,7 @@
 
         <activity-alias
             android:name=".MainLauncherViolet"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_violet"
             android:roundIcon="@mipmap/ic_launcher_violet"
@@ -86,24 +86,11 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".MainLauncherNeon"
+            android:name=".MainLauncherMikaGirl"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_neon"
-            android:roundIcon="@mipmap/ic_launcher_neon"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".MainLauncherClassic"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_classic"
-            android:roundIcon="@mipmap/ic_launcher_classic"
+            android:icon="@mipmap/ic_launcher_mika_girl"
+            android:roundIcon="@mipmap/ic_launcher_mika_girl"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

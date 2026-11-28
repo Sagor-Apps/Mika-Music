@@ -3,6 +3,6 @@
     <item
         android:width="62dp"
         android:height="62dp"
-        android:drawable="@drawable/mika_icon_fg"
+        android:drawable="@drawable/ic_launcher_fg_violet"
         android:gravity="center" />
 </layer-list>

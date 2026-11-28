@@ -94,9 +94,16 @@ class AudioEffectsController {
     }
 
     fun updateSoundControl(soundControl: SoundControlSettings) {
+        val prev = latestSoundControl
         latestSoundControl = soundControl
-        applyLoudnessEnhancer(soundControl)
-        applyReverb(soundControl.reverbEnabled)
+        if (prev.loudnessEnhancerEnabled != soundControl.loudnessEnhancerEnabled ||
+            prev.preAmpDb != soundControl.preAmpDb
+        ) {
+            applyLoudnessEnhancer(soundControl)
+        }
+        if (prev.reverbEnabled != soundControl.reverbEnabled) {
+            applyReverb(soundControl.reverbEnabled)
+        }
     }
 
     fun presetLevelsFor(preset: EqPreset, bandCount: Int, minMb: Int, maxMb: Int): List<Int> {

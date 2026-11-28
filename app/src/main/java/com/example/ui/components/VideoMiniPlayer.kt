@@ -164,7 +164,6 @@ fun FloatingVideoPipOverlay(
                             setZOrderMediaOverlay(true)
                             holder.setKeepScreenOn(true)
                             heldSurface = this
-                            onAttachSurface(this)
                         }
                     },
                     modifier = Modifier.fillMaxSize()
@@ -204,7 +203,8 @@ fun FloatingVideoPipOverlay(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Expand video",
                                 onClick = onExpand,
                                 modifier = Modifier
                                     .size(30.dp)
@@ -219,7 +219,8 @@ fun FloatingVideoPipOverlay(
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Close video",
                                 onClick = onDismiss,
                                 modifier = Modifier
                                     .size(30.dp)
@@ -236,22 +237,26 @@ fun FloatingVideoPipOverlay(
                             }
                         }
 
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(accent.copy(alpha = 0.90f))
-                                .clickable(onClick = onTogglePlayPause)
-                                .testTag("video_pip_play_pause")
+                        MikaIconTooltip(
+                            description = if (videoState.isPlaying) "Pause" else "Play",
+                            modifier = Modifier.align(Alignment.Center)
                         ) {
-                            Icon(
-                                imageVector = if (videoState.isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
-                                contentDescription = if (videoState.isPlaying) "Pause" else "Play",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(accent.copy(alpha = 0.90f))
+                                    .clickable(onClick = onTogglePlayPause)
+                                    .testTag("video_pip_play_pause")
+                            ) {
+                                Icon(
+                                    imageVector = if (videoState.isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
+                                    contentDescription = if (videoState.isPlaying) "Pause" else "Play",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
 
                         Text(

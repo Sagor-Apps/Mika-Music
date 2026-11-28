@@ -74,7 +74,9 @@ import com.example.media.LyricsParser
 import com.example.model.LyricsData
 import com.example.model.PlaybackProgressState
 import com.example.model.PlaybackUiState
+import com.example.ui.components.MikaIconTooltip
 import com.example.ui.components.MikaSleekSlider
+import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.components.TrackArtwork
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.LocalMikaColors
@@ -185,7 +187,7 @@ fun LyricsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(onClick = { showEditorDialog = false }, modifier = Modifier.size(40.dp)) {
+                        MikaTooltipIconButton(description = "Close editor", onClick = { showEditorDialog = false }, modifier = Modifier.size(40.dp)) {
                             Icon(MikaIcons.Close, contentDescription = "Close editor", modifier = Modifier.size(20.dp))
                         }
                     }
@@ -477,10 +479,11 @@ fun LyricsScreen(
                         .padding(horizontal = 4.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
+                    MikaTooltipIconButton(
+                        description = "Back",
                         onClick = onBack,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("lyrics_back_button")
                     ) {
                         Icon(MikaIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(22.dp))
@@ -528,7 +531,8 @@ fun LyricsScreen(
                             }
                         }
                     }
-                        IconButton(
+                        MikaTooltipIconButton(
+                            description = "Open player",
                             onClick = onOpenPlayer,
                             modifier = Modifier.size(44.dp)
                         ) {
@@ -561,7 +565,8 @@ fun LyricsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             ) {
-                                IconButton(
+                                MikaTooltipIconButton(
+                                    description = "Decrease font size",
                                     onClick = { fontSizeSp = (fontSizeSp - 2f).coerceAtLeast(15f) },
                                     modifier = Modifier.size(38.dp)
                                 ) {
@@ -573,7 +578,8 @@ fun LyricsScreen(
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 4.dp)
                                 )
-                                IconButton(
+                                MikaTooltipIconButton(
+                                    description = "Increase font size",
                                     onClick = { fontSizeSp = (fontSizeSp + 2f).coerceAtMost(28f) },
                                     modifier = Modifier.size(38.dp)
                                 ) {
@@ -826,25 +832,27 @@ fun LyricsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
-                                IconButton(onClick = onSkipPrevious, modifier = Modifier.size(44.dp)) {
+                                MikaTooltipIconButton(description = "Previous", onClick = onSkipPrevious, modifier = Modifier.size(44.dp)) {
                                     Icon(MikaIcons.PreviousBold, contentDescription = "Previous", modifier = Modifier.size(24.dp))
                                 }
-                                Surface(
-                                    onClick = onTogglePlayPause,
-                                    shape = CircleShape,
-                                    color = accent,
-                                    modifier = Modifier.size(50.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = if (playbackState.isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
-                                            contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(24.dp)
-                                        )
+                                MikaIconTooltip(description = if (playbackState.isPlaying) "Pause" else "Play") {
+                                    Surface(
+                                        onClick = onTogglePlayPause,
+                                        shape = CircleShape,
+                                        color = accent,
+                                        modifier = Modifier.size(50.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (playbackState.isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
+                                                contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                        }
                                     }
                                 }
-                                IconButton(onClick = onSkipNext, modifier = Modifier.size(44.dp)) {
+                                MikaTooltipIconButton(description = "Next", onClick = onSkipNext, modifier = Modifier.size(44.dp)) {
                                     Icon(MikaIcons.NextBold, contentDescription = "Next", modifier = Modifier.size(24.dp))
                                 }
                             }

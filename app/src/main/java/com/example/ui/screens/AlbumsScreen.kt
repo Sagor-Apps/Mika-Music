@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -43,6 +45,8 @@ import androidx.compose.ui.unit.sp
 import com.example.model.Album
 import com.example.model.Song
 import com.example.model.TrackSwipeAction
+import com.example.ui.components.MikaScreenHeader
+import com.example.ui.components.MikaSelectionTopBar
 import com.example.ui.components.MikaVerticalFastScroller
 import com.example.ui.components.MikaVerticalGridFastScroller
 import com.example.ui.components.SongRow
@@ -54,6 +58,7 @@ import com.example.ui.theme.BrandDisplayFontFamily
 fun AlbumsScreen(
     albums: List<Album>,
     onAlbumClick: (Long) -> Unit,
+    scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     if (albums.isEmpty()) {
@@ -77,6 +82,11 @@ fun AlbumsScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize().testTag("albums_screen")) {
         val columns = if (maxWidth >= 600.dp) 3 else 2
         val gridState = rememberLazyGridState()
+        LaunchedEffect(scrollToTopTrigger) {
+            if (scrollToTopTrigger > 0) {
+                gridState.animateScrollToItem(0)
+            }
+        }
         MikaVerticalGridFastScroller(
             gridState = gridState,
             totalItems = albums.size,
@@ -145,38 +155,48 @@ fun AlbumDetailScreen(
     swipeRightAction: TrackSwipeAction = TrackSwipeAction.NONE,
     onToggleFavorite: (Song) -> Unit = {},
     onExecuteSwipeAction: (Song, TrackSwipeAction) -> Unit = { _, _ -> },
-    onRateAndMood: (Song) -> Unit = {}
+    onRateAndMood: (Song) -> Unit = {},
+    selectedSongIds: Set<Long> = emptySet(),
+    onToggleSongSelection: (Long) -> Unit = {},
+    onSelectAllVisible: (List<Song>) -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    onBulkFavorite: () -> Unit = {},
+    onBulkEditTags: () -> Unit = {},
+    onBulkAddToQueue: () -> Unit = {},
+    onBulkAddToPlaylist: () -> Unit = {},
+    onBulkHide: () -> Unit = {},
+    onBulkMoveToTrash: () -> Unit = {}
 ) {
     androidx.compose.runtime.LaunchedEffect(album == null) {
         if (album == null) onBack()
     }
     if (album == null) return
 
+    val isSelectionMode = selectedSongIds.isNotEmpty()
+    BackHandler(enabled = isSelectionMode) { onClearSelection() }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = album.name,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = BrandDisplayFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(MikaIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(24.dp))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+            if (isSelectionMode) {
+                MikaSelectionTopBar(
+                    selectedCount = selectedSongIds.size,
+                    onClearSelection = onClearSelection,
+                    onSelectAllVisible = { onSelectAllVisible(albumSongs) },
+                    onBulkFavorite = onBulkFavorite,
+                    onBulkEditTags = onBulkEditTags,
+                    onBulkAddToQueue = onBulkAddToQueue,
+                    onBulkAddToPlaylist = onBulkAddToPlaylist,
+                    onBulkHide = onBulkHide,
+                    onBulkMoveToTrash = onBulkMoveToTrash,
+                    applyStatusBarsPadding = true
                 )
-            )
+            } else {
+                MikaScreenHeader(
+                    title = album.name,
+                    onNavigationClick = onBack
+                )
+            }
         }
     ) { padding ->
         val listState = rememberLazyListState()
@@ -236,11 +256,14 @@ fun AlbumDetailScreen(
                         song = song,
                         isCurrentTrack = song.id == currentSongId,
                         isPlaying = isPlaying,
-                        isSelectionMode = false,
-                        isSelected = false,
+                        isSelectionMode = isSelectionMode,
+                        isSelected = song.id in selectedSongIds,
                         showLyricsBadge = showLyricsBadges,
-                        onClick = { onPlaySong(song, albumSongs) },
-                        onLongClick = { onSongMoreClick(song) },
+                        onClick = {
+                            if (isSelectionMode) onToggleSongSelection(song.id)
+                            else onPlaySong(song, albumSongs)
+                        },
+                        onLongClick = { onToggleSongSelection(song.id) },
                         onMoreClick = { onSongMoreClick(song) },
                         onLyricsBadgeLongClick = onLyricsBadgeLongClick?.let { cb -> { cb(song) } },
                         showLikeButton = showLikeButton,

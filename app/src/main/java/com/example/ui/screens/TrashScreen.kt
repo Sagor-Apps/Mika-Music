@@ -44,6 +44,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.Song
+import com.example.ui.components.MikaScreenHeader
+import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.components.TrackArtwork
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.BrandDisplayFontFamily
@@ -101,35 +103,20 @@ fun TrashScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Trash Bin",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = BrandDisplayFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
-                        ),
-                        maxLines = 1
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            imageVector = MikaIcons.ArrowLeft,
-                            contentDescription = "Back",
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                },
+            MikaScreenHeader(
+                title = "Trash Bin",
+                onNavigationClick = onBack,
                 actions = {
                     if (trashedSongs.isNotEmpty()) {
                         TextButton(onClick = onRestoreAll) {
                             Text("Restore All", fontWeight = FontWeight.Bold)
                         }
-                        IconButton(
+                        MikaTooltipIconButton(
+                            description = "Empty trash",
                             onClick = { pendingDeleteSongs = trashedSongs },
-                            modifier = Modifier.testTag("empty_trash_button")
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("empty_trash_button")
                         ) {
                             Icon(
                                 imageVector = MikaIcons.Trash,
@@ -139,10 +126,7 @@ fun TrashScreen(
                             )
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                }
             )
         }
     ) { padding ->
@@ -251,9 +235,10 @@ fun TrashScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Restore ${song.title}",
                                 onClick = { onRestoreSong(song) },
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = MikaIcons.Restore,
@@ -262,9 +247,10 @@ fun TrashScreen(
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Delete permanently",
                                 onClick = { pendingDeleteSongs = listOf(song) },
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = MikaIcons.Trash,

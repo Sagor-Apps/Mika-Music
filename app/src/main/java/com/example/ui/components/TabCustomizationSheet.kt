@@ -20,9 +20,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.model.AppSettings
 import com.example.model.BottomNavDest
+import com.example.model.BottomNavMode
 import com.example.model.MainTab
 import com.example.model.TabLongPressAction
 import com.example.model.TabTapAction
@@ -369,7 +372,9 @@ fun BottomNavCustomizationSheet(
     onMoveDest: (BottomNavDest, Int) -> Unit,
     onToggleDestHidden: (BottomNavDest) -> Unit,
     onDismiss: () -> Unit,
-    onReorderDests: ((List<BottomNavDest>) -> Unit)? = null
+    onReorderDests: ((List<BottomNavDest>) -> Unit)? = null,
+    onSetBottomNavMode: (BottomNavMode) -> Unit = {},
+    onSetHideTopLibraryTabs: (Boolean) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accent = MaterialTheme.colorScheme.primary
@@ -397,6 +402,7 @@ fun BottomNavCustomizationSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -412,7 +418,11 @@ fun BottomNavCustomizationSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Drag handles to reorder destinations",
+                        text = if (settings.bottomNavMode == BottomNavMode.LIBRARY_TABS) {
+                            "Showing your Library tabs in the bottom bar"
+                        } else {
+                            "Drag handles to reorder destinations"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -444,7 +454,7 @@ fun BottomNavCustomizationSheet(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Solid dock across Home, Folders, Library & Videos",
+                            text = settings.bottomNavMode.description,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -460,7 +470,67 @@ fun BottomNavCustomizationSheet(
                 }
             }
 
-            orderedDests.forEach { dest ->
+            MikaGlassSurface(
+                shape = RoundedCornerShape(16.dp),
+                tintStrength = 0.06f
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Bottom Bar Items",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        BottomNavMode.entries.forEach { mode ->
+                            val selected = settings.bottomNavMode == mode
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSetBottomNavMode(mode) },
+                                label = { Text(mode.label, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sheet_bottom_nav_mode_${mode.name.lowercase()}")
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hide Top Library Tabs",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Remove Library tabs from the top bar",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = settings.hideTopLibraryTabs,
+                            onCheckedChange = onSetHideTopLibraryTabs,
+                            modifier = Modifier.testTag("sheet_hide_top_library_tabs_switch")
+                        )
+                    }
+                }
+            }
+
+            if (settings.bottomNavMode == BottomNavMode.DESTINATIONS) {
+                orderedDests.forEach { dest ->
                 val isVisible = dest !in settings.hiddenBottomNavItems
                 val canHide = !isVisible || visibleCount > 1
                 val isDragging = draggingDest == dest
@@ -595,6 +665,7 @@ fun BottomNavCustomizationSheet(
                         }
                     }
                 }
+            }
             }
         }
     }

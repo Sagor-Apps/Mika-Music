@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -22,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -46,10 +48,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.PlayingTrackHighlightStyle
 import com.example.model.Song
+import com.example.model.SongTileStyle
 import com.example.model.TrackSwipeAction
 import com.example.ui.icons.MikaIcons
+import com.example.ui.theme.LocalMikaActualArtworkInLists
 import com.example.ui.theme.LocalMikaColors
+import com.example.ui.theme.LocalMikaPlayingHighlightStyle
+import com.example.ui.theme.LocalMikaSongTileStyle
+import com.example.ui.theme.LocalMikaTrackSwipeEnabled
 import com.example.ui.theme.mikaScaledIcon
 import com.example.util.Formatters
 import kotlinx.coroutines.launch
@@ -89,42 +97,98 @@ fun SongRow(
     val maxSwipePx = with(density) { 116.dp.toPx() }
     val offsetX = remember(song.id) { Animatable(0f) }
 
+    val swipeEnabled = LocalMikaTrackSwipeEnabled.current
+    val highlightStyle = LocalMikaPlayingHighlightStyle.current
+    val tileStyle = LocalMikaSongTileStyle.current
+    val tileShape = when (tileStyle) {
+        SongTileStyle.COMPACT_DENSE -> RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(8, 14).dp)
+        SongTileStyle.GLASS_TILE -> RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(12, 22).dp)
+        else -> shape
+    }
     val latestSong by rememberUpdatedState(song)
     val latestSwipeLeft by rememberUpdatedState(swipeLeftAction)
     val latestSwipeRight by rememberUpdatedState(swipeRightAction)
     val latestOnSwipe by rememberUpdatedState(onExecuteSwipeAction)
-    val canSwipe = !isSelectionMode && onExecuteSwipeAction != null &&
+    val canSwipe = swipeEnabled && !isSelectionMode && onExecuteSwipeAction != null &&
         (swipeLeftAction != TrackSwipeAction.NONE || swipeRightAction != TrackSwipeAction.NONE)
 
     val rowBackground = when {
-        isSelected -> Modifier.background(accent.copy(alpha = 0.16f))
-        isCurrentTrack -> Modifier
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        accent.copy(alpha = 0.22f),
-                        secondaryAccent.copy(alpha = 0.08f)
+        isSelected -> Modifier
+            .background(accent.copy(alpha = 0.16f))
+            .then(
+                if (tileStyle == SongTileStyle.ELEVATED_CARD || tileStyle == SongTileStyle.GLASS_TILE) {
+                    Modifier.border(1.dp, accent.copy(alpha = 0.45f), tileShape)
+                } else Modifier
+            )
+        isCurrentTrack -> when (highlightStyle) {
+            PlayingTrackHighlightStyle.AURORA_GLOW -> Modifier
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            accent.copy(alpha = 0.22f),
+                            secondaryAccent.copy(alpha = 0.08f)
+                        )
                     )
                 )
-            )
-            .border(1.3.dp, accent.copy(alpha = 0.65f), shape)
-        else -> Modifier
+                .border(1.3.dp, accent.copy(alpha = 0.65f), tileShape)
+            PlayingTrackHighlightStyle.LEFT_ACCENT_BAR -> Modifier
+                .background(accent.copy(alpha = 0.12f))
+            PlayingTrackHighlightStyle.GLASS_PILL -> Modifier
+                .background(mikaColors.glassSurface)
+                .border(1.dp, accent.copy(alpha = 0.45f), tileShape)
+            PlayingTrackHighlightStyle.NEON_BORDER -> Modifier
+                .background(accent.copy(alpha = 0.07f))
+                .border(
+                    width = 1.6.dp,
+                    brush = Brush.horizontalGradient(listOf(accent, secondaryAccent)),
+                    shape = tileShape
+                )
+            PlayingTrackHighlightStyle.SUBTLE_TINT -> Modifier
+                .background(accent.copy(alpha = 0.10f))
+        }
+        else -> when (tileStyle) {
+            SongTileStyle.CLASSIC_ROW,
+            SongTileStyle.COMPACT_DENSE -> Modifier
+            SongTileStyle.ELEVATED_CARD -> Modifier
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f), tileShape)
+            SongTileStyle.GLASS_TILE -> Modifier
+                .background(mikaColors.glassSurface.copy(alpha = if (mikaColors.isDark) 0.54f else 0.72f))
+                .border(1.dp, mikaColors.glassBorder, tileShape)
+            SongTileStyle.SHOWCASE_META -> Modifier
+                .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.78f))
+                .border(1.dp, accent.copy(alpha = 0.18f), tileShape)
+        }
     }
 
     val activeSwipeAction = when {
-        offsetX.value > 18f -> swipeRightAction
-        offsetX.value < -18f -> swipeLeftAction
+        offsetX.value > 14f -> swipeRightAction
+        offsetX.value < -14f -> swipeLeftAction
         else -> TrackSwipeAction.NONE
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
+            .then(
+                if (tileStyle == SongTileStyle.ELEVATED_CARD ||
+                    tileStyle == SongTileStyle.GLASS_TILE ||
+                    tileStyle == SongTileStyle.SHOWCASE_META
+                ) {
+                    Modifier.padding(vertical = 2.dp)
+                } else Modifier
+            )
+            .clip(tileShape)
     ) {
         if (canSwipe && activeSwipeAction != TrackSwipeAction.NONE) {
             val isRight = offsetX.value > 0f
+            val swipeProgress = (abs(offsetX.value) / swipeThresholdPx).coerceIn(0f, 1.15f)
             val ready = abs(offsetX.value) >= swipeThresholdPx
+            val iconScale by animateFloatAsState(
+                targetValue = if (ready) 1.16f else 0.90f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                label = "swipe_icon_scale"
+            )
             val badgeTint = if (activeSwipeAction == TrackSwipeAction.TRASH) {
                 MaterialTheme.colorScheme.error
             } else {
@@ -143,36 +207,106 @@ fun SongRow(
             Row(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(badgeTint.copy(alpha = if (ready) 0.22f else 0.10f), shape)
-                    .padding(horizontal = 18.dp),
+                    .background(
+                        Brush.horizontalGradient(
+                            if (isRight) {
+                                listOf(
+                                    badgeTint.copy(alpha = (0.12f + swipeProgress * 0.14f).coerceAtMost(0.28f)),
+                                    badgeTint.copy(alpha = 0.04f)
+                                )
+                            } else {
+                                listOf(
+                                    badgeTint.copy(alpha = 0.04f),
+                                    badgeTint.copy(alpha = (0.12f + swipeProgress * 0.14f).coerceAtMost(0.28f))
+                                )
+                            }
+                        ),
+                        shape
+                    )
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (isRight) Arrangement.Start else Arrangement.End
             ) {
-                if (isRight) {
-                    Icon(actionIcon, contentDescription = activeSwipeAction.label, tint = badgeTint, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = activeSwipeAction.label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = badgeTint
-                    )
-                } else {
-                    Text(
-                        text = activeSwipeAction.label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = badgeTint
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Icon(actionIcon, contentDescription = activeSwipeAction.label, tint = badgeTint, modifier = Modifier.size(20.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = badgeTint.copy(alpha = if (ready) 0.24f else 0.14f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (isRight) {
+                            Icon(
+                                actionIcon,
+                                contentDescription = activeSwipeAction.label,
+                                tint = badgeTint,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                            )
+                            Text(
+                                text = activeSwipeAction.label,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = badgeTint
+                            )
+                        } else {
+                            Text(
+                                text = activeSwipeAction.label,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = badgeTint
+                            )
+                            Icon(
+                                actionIcon,
+                                contentDescription = activeSwipeAction.label,
+                                tint = badgeTint,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                            )
+                        }
+                    }
                 }
             }
+        }
+
+        val startPad = when {
+            isCurrentTrack -> 6.dp
+            tileStyle == SongTileStyle.ELEVATED_CARD || tileStyle == SongTileStyle.GLASS_TILE || tileStyle == SongTileStyle.SHOWCASE_META -> 12.dp
+            else -> 10.dp
+        }
+        val endPad = when (tileStyle) {
+            SongTileStyle.ELEVATED_CARD, SongTileStyle.GLASS_TILE, SongTileStyle.SHOWCASE_META -> 6.dp
+            else -> 2.dp
+        }
+        val verticalPad = when (tileStyle) {
+            SongTileStyle.COMPACT_DENSE -> 5.dp
+            SongTileStyle.ELEVATED_CARD, SongTileStyle.GLASS_TILE -> 9.dp
+            SongTileStyle.SHOWCASE_META -> 10.dp
+            SongTileStyle.CLASSIC_ROW -> 8.dp
+        }
+        val artSize = when (tileStyle) {
+            SongTileStyle.COMPACT_DENSE -> 44.dp
+            SongTileStyle.SHOWCASE_META -> 62.dp
+            else -> 54.dp
+        }
+        val artCorner = when (tileStyle) {
+            SongTileStyle.COMPACT_DENSE -> 9.dp
+            SongTileStyle.SHOWCASE_META -> 13.dp
+            else -> 11.dp
         }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
-                .clip(shape)
+                .clip(tileShape)
                 .then(rowBackground)
                 .then(
                     if (canSwipe) {
@@ -190,14 +324,29 @@ fun SongRow(
                                         latestOnSwipe?.invoke(latestSong, triggered)
                                     }
                                     scope.launch {
-                                        offsetX.animateTo(0f, spring())
+                                        offsetX.animateTo(
+                                            0f,
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
                                     }
                                 },
                                 onDragCancel = {
-                                    scope.launch { offsetX.animateTo(0f, spring()) }
+                                    scope.launch {
+                                        offsetX.animateTo(
+                                            0f,
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
                                 },
                                 onHorizontalDrag = { _, dragAmount ->
-                                    val current = offsetX.value + dragAmount
+                                    val damping = if (abs(offsetX.value) >= swipeThresholdPx) 0.42f else 0.92f
+                                    val current = offsetX.value + dragAmount * damping
                                     val clamped = when {
                                         current > 0f && latestSwipeRight == TrackSwipeAction.NONE -> 0f
                                         current < 0f && latestSwipeLeft == TrackSwipeAction.NONE -> 0f
@@ -213,18 +362,18 @@ fun SongRow(
                     onClick = onClick,
                     onLongClick = onLongClick
                 )
-                .padding(start = if (isCurrentTrack) 6.dp else 10.dp, end = 2.dp, top = 8.dp, bottom = 8.dp)
+                .padding(start = startPad, end = endPad, top = verticalPad, bottom = verticalPad)
                 .testTag("song_row_${song.id}"),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (isCurrentTrack && !isSelectionMode) {
+            if (isCurrentTrack && !isSelectionMode && highlightStyle != PlayingTrackHighlightStyle.SUBTLE_TINT) {
                 Box(
                     modifier = Modifier
                         .padding(end = 7.dp)
-                        .width(3.5.dp)
-                        .height(36.dp)
+                        .width(if (highlightStyle == PlayingTrackHighlightStyle.LEFT_ACCENT_BAR) 4.dp else 3.5.dp)
+                        .height(if (tileStyle == SongTileStyle.COMPACT_DENSE) 28.dp else 36.dp)
                         .clip(CircleShape)
-                        .background(accent)
+                        .background(Brush.verticalGradient(listOf(accent, secondaryAccent)))
                 )
             }
 
@@ -255,22 +404,23 @@ fun SongRow(
 
             TrackArtwork(
                 song = song,
-                cornerRadius = 11.dp,
+                cornerRadius = artCorner,
                 isCurrentTrack = isCurrentTrack,
                 isPlaying = isPlaying,
-                modifier = Modifier.size(54.dp)
+                preserveAspectRatio = LocalMikaActualArtworkInLists.current,
+                modifier = Modifier.size(artSize)
             )
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(if (tileStyle == SongTileStyle.COMPACT_DENSE) 10.dp else 12.dp))
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(if (tileStyle == SongTileStyle.COMPACT_DENSE) 1.5.dp else 3.dp)
             ) {
                 Text(
                     text = song.title,
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 15.5.sp,
+                        fontSize = if (tileStyle == SongTileStyle.COMPACT_DENSE) 14.5.sp else 15.5.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = if (isCurrentTrack) accent else MaterialTheme.colorScheme.onBackground,
@@ -360,20 +510,52 @@ fun SongRow(
                     }
 
                     Text(
-                        text = "${song.artist} · ${Formatters.formatDuration(song.durationMs)}",
+                        text = if (tileStyle == SongTileStyle.SHOWCASE_META) song.artist
+                        else "${song.artist} · ${Formatters.formatDuration(song.durationMs)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isCurrentTrack) MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                if (tileStyle == SongTileStyle.SHOWCASE_META) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = song.album.ifBlank { "Single" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = accent.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                text = Formatters.formatDuration(song.durationMs),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             if (!isSelectionMode && showLikeButton && onToggleFavorite != null) {
-                IconButton(
+                MikaTooltipIconButton(
+                    description = if (song.isFavorite) "Remove favorite" else "Add favorite",
                     onClick = { onToggleFavorite(song) },
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(48.dp)
                         .testTag("song_like_${song.id}")
                 ) {
                     Icon(
@@ -386,7 +568,8 @@ fun SongRow(
             }
 
             if (!isSelectionMode) {
-                IconButton(
+                MikaTooltipIconButton(
+                    description = "More options",
                     onClick = onMoreClick,
                     modifier = Modifier
                         .size(48.dp)

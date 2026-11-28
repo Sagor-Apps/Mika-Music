@@ -7,7 +7,7 @@ sealed interface MikaRoute {
     @Serializable data object Folders : MikaRoute
     @Serializable data object Library : MikaRoute
     @Serializable data object Search : MikaRoute
-    @Serializable data object Settings : MikaRoute
+    @Serializable data class Settings(val category: String? = null, val highlightKey: String? = null) : MikaRoute
     @Serializable data object Statistics : MikaRoute
     @Serializable data object Trash : MikaRoute
     @Serializable data object Hidden : MikaRoute

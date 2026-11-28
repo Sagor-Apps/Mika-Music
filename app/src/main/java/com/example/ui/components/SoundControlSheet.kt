@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -34,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +63,25 @@ import com.example.ui.theme.LocalMikaColors
 import com.example.util.Formatters
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.log2
 import kotlin.math.round
+
+private data class SoundControlPreset(
+    val id: String,
+    val label: String,
+    val speed: Float,
+    val pitchMultiplier: Float
+)
+
+private val soundControlPresets = listOf(
+    SoundControlPreset("normal", "Normal", 1.00f, 1.00f),
+    SoundControlPreset("slowed_deep", "Slowed + Deep", 0.82f, 0.86f),
+    SoundControlPreset("chill", "Chill", 0.90f, 0.95f),
+    SoundControlPreset("podcast", "Podcast", 1.35f, 1.00f),
+    SoundControlPreset("fast", "Fast", 1.50f, 1.00f),
+    SoundControlPreset("nightcore", "Nightcore", 1.25f, 1.22f),
+    SoundControlPreset("turbo", "2x Turbo", 2.00f, 1.00f)
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,24 +103,38 @@ fun SoundControlSheet(
     val mikaColors = LocalMikaColors.current
     val accent = MaterialTheme.colorScheme.primary
     val secondary = mikaColors.accentSecondary
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
     var eqCurveMode by remember { mutableStateOf(false) }
     var eqExpanded by remember { mutableStateOf(false) }
     var effectsExpanded by remember { mutableStateOf(true) }
 
-    val speedPresets = remember { listOf(1.0f, 1.2f, 1.3f, 1.4f, 1.5f, 0.8f) }
-
     fun round2(v: Float): Float = round(v * 100f) / 100f
 
+    val chipBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (mikaColors.isDark) 0.55f else 0.70f)
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        labelColor = onSurface,
+        iconColor = onSurfaceVariant,
+        selectedContainerColor = accent.copy(alpha = if (mikaColors.isDark) 0.24f else 0.16f),
+        selectedLabelColor = accent,
+        selectedLeadingIconColor = accent
+    )
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = mikaColors.surfaceElevated.copy(alpha = 0.96f)
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = onSurface
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(bottom = 26.dp)
+                .padding(bottom = 24.dp)
                 .testTag("sound_control_sheet"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -111,12 +146,14 @@ fun SoundControlSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = accent.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+                        contentColor = accent,
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
                         modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -129,9 +166,20 @@ fun SoundControlSheet(
                         }
                     }
                     Column {
-                        Text("Sound Control", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text(
-                            text = String.format(Locale.US, "%.2fx · %.2f st · Vol %.0f%%", currentSpeed, soundControl.pitchSemitones, soundControl.playerVolumePct),
+                            text = "Sound Control",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = onSurface
+                        )
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "%.2fx · %+.2f st · Vol %.0f%%",
+                                currentSpeed,
+                                soundControl.pitchSemitones,
+                                soundControl.playerVolumePct
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = accent
                         )
@@ -143,48 +191,120 @@ fun SoundControlSheet(
                         onToggleSkipSilence(false)
                         onEqReset()
                     },
+                    colors = ButtonDefaults.textButtonColors(contentColor = accent),
                     modifier = Modifier.testTag("sound_control_reset_all")
                 ) {
-                    Icon(MikaIcons.Refresh, contentDescription = "Reset all sound controls", modifier = Modifier.size(18.dp))
+                    Icon(
+                        imageVector = MikaIcons.Refresh,
+                        contentDescription = "Reset all sound controls",
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(Modifier.width(4.dp))
-                    Text("Reset", fontWeight = FontWeight.Bold)
+                    Text("Reset", fontWeight = FontWeight.Bold, color = accent)
                 }
             }
 
-            // Speed presets + Skip Silence strip
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 2.dp)
-            ) {
-                items(speedPresets) { presetSpeed ->
-                    val selected = abs(currentSpeed - presetSpeed) < 0.015f
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onUpdateSoundControl(soundControl, presetSpeed) },
-                        label = {
-                            Text(
-                                text = if (presetSpeed == 1.0f) "Default" else "${presetSpeed}x",
-                                fontWeight = FontWeight.Bold
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = accent.copy(alpha = 0.22f),
-                            selectedLabelColor = accent
+            // Presets section moved from Speed & Pitch
+            SoundGlassCard {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Presets",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = onSurface
                         )
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = skipSilence,
-                        onClick = { onToggleSkipSilence(!skipSilence) },
-                        leadingIcon = {
-                            Icon(
-                                MikaIcons.ForwardSkip,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                        Text(
+                            text = "Speed & Pitch profiles",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = onSurfaceVariant
+                        )
+                    }
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 2.dp),
+                        modifier = Modifier.testTag("sound_control_presets_row")
+                    ) {
+                        items(soundControlPresets, key = { it.id }) { preset ->
+                            val presetSemitones = remember(preset) {
+                                round2(12f * log2(preset.pitchMultiplier))
+                            }
+                            val isSelected = abs(currentSpeed - preset.speed) < 0.015f &&
+                                abs(soundControl.pitchSemitones - presetSemitones) < 0.12f
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    onUpdateSoundControl(
+                                        soundControl.copy(
+                                            pitchSemitones = presetSemitones,
+                                            linkPitchToSpeed = false
+                                        ),
+                                        preset.speed
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = "${preset.label} · ${String.format(Locale.US, "%.2gx", preset.speed)}",
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) accent else onSurface
+                                    )
+                                },
+                                colors = chipColors,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = chipBorderColor,
+                                    selectedBorderColor = accent.copy(alpha = 0.72f)
+                                ),
+                                modifier = Modifier.testTag("speed_preset_${preset.id}")
                             )
-                        },
-                        label = { Text("Skip Silence", fontWeight = FontWeight.Bold) },
+                        }
+                    }
+                }
+            }
+
+            // Skip Silence toggle card
+            SoundGlassCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleSkipSilence(!skipSilence) },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.ForwardSkip,
+                            contentDescription = null,
+                            tint = if (skipSilence) accent else onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Skip Silence",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface
+                            )
+                            Text(
+                                text = "Automatically skip quiet gaps between audio",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = onSurfaceVariant
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = skipSilence,
+                        onCheckedChange = onToggleSkipSilence,
                         modifier = Modifier.testTag("sound_control_skip_silence")
                     )
                 }
@@ -200,7 +320,12 @@ fun SoundControlSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Pitch (Semitones)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Pitch (Semitones)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface
+                            )
                             Text(
                                 text = String.format(Locale.US, "%+.2f st", soundControl.pitchSemitones),
                                 style = MaterialTheme.typography.labelLarge,
@@ -217,16 +342,35 @@ fun SoundControlSheet(
                                     val nextPitch = if (is432Hz) 0f else -0.3177f
                                     onUpdateSoundControl(soundControl.copy(pitchSemitones = nextPitch, linkPitchToSpeed = false), null)
                                 },
-                                label = { Text("432Hz", fontWeight = FontWeight.Bold) },
+                                label = {
+                                    Text(
+                                        text = "432Hz",
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (is432Hz) accent else onSurface
+                                    )
+                                },
+                                colors = chipColors,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = is432Hz,
+                                    borderColor = mikaColors.glassBorder,
+                                    selectedBorderColor = accent.copy(alpha = 0.65f)
+                                ),
                                 modifier = Modifier.testTag("sound_control_432hz")
                             )
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Reset pitch",
                                 onClick = {
                                     onUpdateSoundControl(soundControl.copy(pitchSemitones = 0f), null)
                                 },
                                 modifier = Modifier.size(36.dp)
                             ) {
-                                Icon(MikaIcons.Refresh, contentDescription = "Reset pitch", modifier = Modifier.size(18.dp))
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Reset pitch",
+                                    tint = onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
@@ -267,7 +411,12 @@ fun SoundControlSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Speed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Speed",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface
+                            )
                             Text(
                                 text = String.format(Locale.US, "%.2fx", currentSpeed),
                                 style = MaterialTheme.typography.labelLarge,
@@ -287,17 +436,41 @@ fun SoundControlSheet(
                                     )
                                 },
                                 leadingIcon = {
-                                    Icon(MikaIcons.Link, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Icon(
+                                        imageVector = MikaIcons.Link,
+                                        contentDescription = null,
+                                        tint = if (soundControl.linkPitchToSpeed) accent else onSurfaceVariant,
+                                        modifier = Modifier.size(15.dp)
+                                    )
                                 },
-                                label = { Text("Pitch", fontWeight = FontWeight.Bold) }
+                                label = {
+                                    Text(
+                                        text = "Pitch",
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (soundControl.linkPitchToSpeed) accent else onSurface
+                                    )
+                                },
+                                colors = chipColors,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = soundControl.linkPitchToSpeed,
+                                    borderColor = mikaColors.glassBorder,
+                                    selectedBorderColor = accent.copy(alpha = 0.65f)
+                                )
                             )
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Reset speed",
                                 onClick = {
                                     onUpdateSoundControl(soundControl.copy(linkPitchToSpeed = false), 1.0f)
                                 },
                                 modifier = Modifier.size(36.dp)
                             ) {
-                                Icon(MikaIcons.Refresh, contentDescription = "Reset speed", modifier = Modifier.size(18.dp))
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Reset speed",
+                                    tint = onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
@@ -306,13 +479,13 @@ fun SoundControlSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         NudgeCircleButton(icon = MikaIcons.ArrowLeft, label = "Slower") {
-                            val next = round2((currentSpeed - 0.05f).coerceIn(0.25f, 3.0f))
+                            val next = round2((currentSpeed - 0.05f).coerceIn(0.25f, 2.5f))
                             onUpdateSoundControl(soundControl, next)
                         }
                         MikaSleekSlider(
                             value = currentSpeed,
-                            onValueChange = { onUpdateSoundControl(soundControl, round2(it.coerceIn(0.25f, 3.0f))) },
-                            valueRange = 0.25f..3.0f,
+                            onValueChange = { onUpdateSoundControl(soundControl, round2(it.coerceIn(0.25f, 2.5f))) },
+                            valueRange = 0.25f..2.5f,
                             accentColor = accent,
                             secondaryColor = secondary,
                             trackHeight = 6.dp,
@@ -320,7 +493,7 @@ fun SoundControlSheet(
                             modifier = Modifier.weight(1f)
                         )
                         NudgeCircleButton(icon = MikaIcons.ArrowRight, label = "Faster") {
-                            val next = round2((currentSpeed + 0.05f).coerceIn(0.25f, 3.0f))
+                            val next = round2((currentSpeed + 0.05f).coerceIn(0.25f, 2.5f))
                             onUpdateSoundControl(soundControl, next)
                         }
                     }
@@ -337,15 +510,26 @@ fun SoundControlSheet(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(MikaIcons.VolumeHigh, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                            Text("Volume", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Volume",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface
+                            )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("${soundControl.playerVolumePct.toInt()}%", style = MaterialTheme.typography.labelLarge, color = accent)
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Reset volume",
                                 onClick = { onUpdateSoundControl(soundControl.copy(playerVolumePct = 100f), null) },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(MikaIcons.Refresh, contentDescription = "Reset volume", modifier = Modifier.size(16.dp))
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Reset volume",
+                                    tint = onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
                     }
@@ -370,15 +554,21 @@ fun SoundControlSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Loudness Enhancer (PreAmp)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Loudness Enhancer (PreAmp)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface
+                            )
                             Text(
                                 text = String.format(Locale.US, "+%.1f dB", soundControl.preAmpDb),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (soundControl.loudnessEnhancerEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (soundControl.loudnessEnhancerEnabled) accent else onSurfaceVariant
                             )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Reset preamp",
                                 onClick = {
                                     onUpdateSoundControl(
                                         soundControl.copy(loudnessEnhancerEnabled = false, preAmpDb = 0f),
@@ -387,7 +577,12 @@ fun SoundControlSheet(
                                 },
                                 modifier = Modifier.size(34.dp)
                             ) {
-                                Icon(MikaIcons.Refresh, contentDescription = "Reset preamp", modifier = Modifier.size(17.dp))
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Reset preamp",
+                                    tint = onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp)
+                                )
                             }
                             Switch(
                                 checked = soundControl.loudnessEnhancerEnabled,
@@ -433,11 +628,16 @@ fun SoundControlSheet(
                         ) {
                             Icon(MikaIcons.Equalizer, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                             Column {
-                                Text("Equalizer", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Equalizer",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = onSurface
+                                )
                                 Text(
                                     text = if (equalizerState.enabled) equalizerState.preset.label else "Off",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (equalizerState.enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (equalizerState.enabled) accent else onSurfaceVariant
                                 )
                             }
                         }
@@ -445,17 +645,44 @@ fun SoundControlSheet(
                             FilterChip(
                                 selected = eqCurveMode,
                                 onClick = { eqCurveMode = !eqCurveMode },
-                                label = { Text(if (eqCurveMode) "Curve" else "Bars", fontWeight = FontWeight.Bold) }
+                                label = {
+                                    Text(
+                                        text = if (eqCurveMode) "Curve" else "Bars",
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (eqCurveMode) accent else onSurface
+                                    )
+                                },
+                                colors = chipColors,
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = eqCurveMode,
+                                    borderColor = mikaColors.glassBorder,
+                                    selectedBorderColor = accent.copy(alpha = 0.65f)
+                                )
                             )
-                            IconButton(onClick = { eqExpanded = !eqExpanded }, modifier = Modifier.size(36.dp)) {
+                            MikaTooltipIconButton(
+                                description = if (eqExpanded) "Collapse equalizer" else "Expand equalizer",
+                                onClick = { eqExpanded = !eqExpanded },
+                                modifier = Modifier.size(36.dp)
+                            ) {
                                 Icon(
                                     imageVector = if (eqExpanded) MikaIcons.ArrowUp else MikaIcons.ArrowDown,
                                     contentDescription = "Expand equalizer",
+                                    tint = onSurface,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                            IconButton(onClick = onEqReset, modifier = Modifier.size(36.dp)) {
-                                Icon(MikaIcons.Refresh, contentDescription = "Reset EQ", modifier = Modifier.size(18.dp))
+                            MikaTooltipIconButton(
+                                description = "Reset equalizer",
+                                onClick = onEqReset,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Reset EQ",
+                                    tint = onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                             Switch(checked = equalizerState.enabled, onCheckedChange = onEqToggle)
                         }
@@ -481,10 +708,24 @@ fun SoundControlSheet(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(EqPreset.entries) { preset ->
+                                    val isPresetSelected = equalizerState.preset == preset
                                     FilterChip(
-                                        selected = equalizerState.preset == preset,
+                                        selected = isPresetSelected,
                                         onClick = { onEqSelectPreset(preset) },
-                                        label = { Text(preset.label) }
+                                        label = {
+                                            Text(
+                                                text = preset.label,
+                                                color = if (isPresetSelected) accent else onSurface,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        },
+                                        colors = chipColors,
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = isPresetSelected,
+                                            borderColor = mikaColors.glassBorder,
+                                            selectedBorderColor = accent.copy(alpha = 0.65f)
+                                        )
                                     )
                                 }
                             }
@@ -497,6 +738,7 @@ fun SoundControlSheet(
                                     Text(
                                         text = Formatters.formatFrequencyHz(hz),
                                         style = MaterialTheme.typography.labelMedium,
+                                        color = onSurfaceVariant,
                                         modifier = Modifier.width(52.dp)
                                     )
                                     MikaSleekSlider(
@@ -530,20 +772,31 @@ fun SoundControlSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Mono audio", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Mono audio",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = onSurface
+                        )
                         Text(
                             text = "Combine left & right stereo channels",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = onSurfaceVariant
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (soundControl.monoAudio) {
-                            IconButton(
+                            MikaTooltipIconButton(
+                                description = "Reset mono audio",
                                 onClick = { onUpdateSoundControl(soundControl.copy(monoAudio = false), null) },
                                 modifier = Modifier.size(34.dp)
                             ) {
-                                Icon(MikaIcons.Refresh, contentDescription = "Reset mono audio", modifier = Modifier.size(17.dp))
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Reset mono audio",
+                                    tint = onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp)
+                                )
                             }
                         }
                         Switch(
@@ -566,11 +819,17 @@ fun SoundControlSheet(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(MikaIcons.AudioSquare, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-                            Text("Sound effects", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Sound effects",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface
+                            )
                         }
                         Icon(
                             imageVector = if (effectsExpanded) MikaIcons.ArrowUp else MikaIcons.ArrowDown,
                             contentDescription = "Toggle sound effects",
+                            tint = onSurface,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -612,7 +871,12 @@ fun SoundControlSheet(
                                                 }
                                             },
                                             shape = RoundedCornerShape(14.dp),
-                                            color = if (isActive) accent.copy(alpha = 0.22f) else mikaColors.glassSurface,
+                                            color = if (isActive) {
+                                                accent.copy(alpha = 0.22f)
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                                            },
+                                            contentColor = if (isActive) accent else onSurface,
                                             border = BorderStroke(1.dp, if (isActive) accent.copy(alpha = 0.65f) else mikaColors.glassBorder),
                                             modifier = Modifier
                                                 .weight(1f)
@@ -628,14 +892,14 @@ fun SoundControlSheet(
                                                 Text(
                                                     text = effect.label,
                                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = if (isActive) accent else MaterialTheme.colorScheme.onSurface,
+                                                    color = if (isActive) accent else onSurface,
                                                     maxLines = 1
                                                 )
                                                 Box(
                                                     modifier = Modifier
                                                         .size(9.dp)
                                                         .clip(CircleShape)
-                                                        .background(if (isActive) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+                                                        .background(if (isActive) accent else onSurfaceVariant.copy(alpha = 0.45f))
                                                 )
                                             }
                                         }
@@ -656,10 +920,16 @@ fun SoundControlSheet(
 @Composable
 private fun SoundGlassCard(content: @Composable () -> Unit) {
     val mikaColors = LocalMikaColors.current
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (mikaColors.isDark) 0.42f else 0.55f)
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = mikaColors.glassSurface,
-        border = BorderStroke(1.dp, mikaColors.glassBorder),
+        color = if (mikaColors.isDark) {
+            MaterialTheme.colorScheme.surfaceContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(modifier = Modifier.padding(14.dp)) {
@@ -675,15 +945,25 @@ private fun NudgeCircleButton(
     onClick: () -> Unit
 ) {
     val mikaColors = LocalMikaColors.current
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = mikaColors.glassSurface,
-        border = BorderStroke(1.dp, mikaColors.glassBorder),
-        modifier = Modifier.size(36.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(16.dp))
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (mikaColors.isDark) 0.55f else 0.65f)
+    MikaIconTooltip(description = label) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = onSurface,
+            border = BorderStroke(1.dp, borderColor),
+            modifier = Modifier.size(36.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = onSurface,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }

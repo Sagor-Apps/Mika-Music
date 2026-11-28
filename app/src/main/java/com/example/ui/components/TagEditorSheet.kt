@@ -55,6 +55,14 @@ import coil.compose.AsyncImage
 import com.example.model.Song
 import com.example.ui.icons.MikaIcons
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import com.example.media.ArtworkManager
+import java.io.File
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TagEditorSheet(
@@ -69,6 +77,7 @@ fun TagEditorSheet(
         artworkUri: Uri?,
         clearArtwork: Boolean
     ) -> Unit,
+    onRenameFile: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     if (songs.isEmpty()) return
@@ -100,8 +109,20 @@ fun TagEditorSheet(
         mutableStateOf(if (!isBatch && singleSong.trackNumber > 0) singleSong.trackNumber.toString() else "")
     }
 
+    val context = LocalContext.current
     var pickedArtworkUri by remember(songs) { mutableStateOf<Uri?>(null) }
     var clearCustomArtwork by remember(songs) { mutableStateOf(false) }
+    var resetPreviewBitmap by remember(singleSong.id) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(singleSong.id, clearCustomArtwork) {
+        if (clearCustomArtwork && resetPreviewBitmap == null) {
+            resetPreviewBitmap = ArtworkManager.loadOriginalEmbeddedOrFallbackBitmap(
+                context = context,
+                song = singleSong,
+                maxSafeDimension = 320
+            )
+        }
+    }
 
     val artworkPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -170,7 +191,7 @@ fun TagEditorSheet(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
+                MikaTooltipIconButton(description = "Close tag editor", onClick = onDismiss, modifier = Modifier.size(44.dp)) {
                     Icon(MikaIcons.Close, contentDescription = "Close tag editor")
                 }
             }
@@ -208,12 +229,22 @@ fun TagEditorSheet(
                                 )
                             }
                             clearCustomArtwork -> {
-                                Icon(
-                                    imageVector = MikaIcons.MusicNote,
-                                    contentDescription = "Default embedded artwork",
-                                    tint = accent,
-                                    modifier = Modifier.size(32.dp)
-                                )
+                                val bmp = resetPreviewBitmap
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "Original embedded artwork",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = MikaIcons.MusicNote,
+                                        contentDescription = "Default embedded artwork",
+                                        tint = accent,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
                             }
                             else -> {
                                 TrackArtwork(
@@ -263,6 +294,62 @@ fun TagEditorSheet(
                                 modifier = Modifier.testTag("tag_reset_artwork_button")
                             ) {
                                 Text("Reset", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!isBatch) {
+                val displayFileName = remember(singleSong.filePath, singleSong.title) {
+                    if (singleSong.filePath.isNotBlank()) File(singleSong.filePath).name
+                    else singleSong.title
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.AudioFile,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "TRACK FILE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = displayFileName,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (onRenameFile != null) {
+                            FilledTonalButton(
+                                onClick = {
+                                    onDismiss()
+                                    onRenameFile()
+                                },
+                                modifier = Modifier.testTag("tag_rename_file_button")
+                            ) {
+                                Icon(MikaIcons.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Rename", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -335,6 +422,16 @@ fun TagEditorSheet(
                         { Text("Keep existing") }
                     } else null,
                     singleLine = true,
+                    trailingIcon = if (genre.isNotEmpty()) {
+                        {
+                            IconButton(
+                                onClick = { genre = "" },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(MikaIcons.Close, contentDescription = "Clear genre", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    } else null,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1.4f)
@@ -349,6 +446,16 @@ fun TagEditorSheet(
                     label = { Text("Year") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    trailingIcon = if (yearText.isNotEmpty()) {
+                        {
+                            IconButton(
+                                onClick = { yearText = "" },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(MikaIcons.Close, contentDescription = "Clear year", modifier = Modifier.size(15.dp))
+                            }
+                        }
+                    } else null,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -389,9 +496,15 @@ fun TagEditorSheet(
                         val safeTitle = if (!isBatch) title.trim().ifBlank { null } else null
                         val safeArtist = artist.trim().ifBlank { null }
                         val safeAlbum = album.trim().ifBlank { null }
-                        val safeGenre = genre.trim().ifBlank { null }
-                        val safeYear = yearText.trim().toIntOrNull()?.takeIf { it > 0 }
-                        val safeTrack = if (!isBatch) trackNumberText.trim().toIntOrNull()?.takeIf { it > 0 } else null
+                        val safeGenre = if (isBatch) genre.trim().ifBlank { null } else genre.trim()
+                        val safeYear = if (isBatch) {
+                            yearText.trim().toIntOrNull()?.takeIf { it > 0 }
+                        } else {
+                            yearText.trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
+                        }
+                        val safeTrack = if (!isBatch) {
+                            trackNumberText.trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
+                        } else null
                         onSave(
                             safeTitle,
                             safeArtist,

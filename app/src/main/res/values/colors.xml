@@ -7,8 +7,10 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="icon_bg_aurora">#FF181A38</color>
+    <color name="icon_bg_aurora">#FF000000</color>
     <color name="icon_bg_mono">#FF000000</color>
-    <color name="icon_bg_violet">#FF151B3B</color>
-    <color name="icon_bg_neon">#FF0D0E26</color>
+    <color name="icon_bg_violet">#FF171D3D</color>
+    <color name="icon_bg_classic">#FF000000</color>
+    <color name="icon_bg_prism">#FF101B2D</color>
+    <color name="icon_bg_mika_girl">#FFF6F0E4</color>
 </resources>

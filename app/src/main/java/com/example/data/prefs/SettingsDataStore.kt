@@ -18,22 +18,30 @@ import com.example.model.ArtistSortField
 import com.example.model.ArtworkGestureAction
 import com.example.model.BackgroundEffect
 import com.example.model.BottomNavDest
+import com.example.model.BottomNavMode
+import com.example.model.BottomNavStyle
 import com.example.model.CrossfadeStyle
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
 import com.example.model.FolderSortField
 import com.example.model.FullPlayerConfig
 import com.example.model.GradientStyle
+import com.example.model.HomeSectionId
+import com.example.model.LibraryTabStyle
 import com.example.model.MainTab
+import com.example.model.MikaFontOption
 import com.example.model.MiniPlayerConfig
 import com.example.model.PlaybackIconStyle
 import com.example.model.PlayerBackgroundMode
+import com.example.model.PlayingTrackHighlightStyle
 import com.example.model.PlaylistSortField
 import com.example.model.RepeatMode
 import com.example.model.SeekBarStyle
+import com.example.model.SongTileStyle
 import com.example.model.SortDirection
 import com.example.model.SortField
 import com.example.model.SoundControlSettings
+import com.example.model.StatsSectionId
 import com.example.model.TabLongPressAction
 import com.example.model.TabTapAction
 import com.example.model.ThemeMode
@@ -109,6 +117,8 @@ class SettingsDataStore(private val context: Context) {
         val EQ_VIRTUALIZER = intPreferencesKey("eq_virtualizer")
 
         val FONT_SCALE = floatPreferencesKey("font_scale")
+        val GENERAL_FONT = stringPreferencesKey("general_font")
+        val HEADING_FONT = stringPreferencesKey("heading_font")
         val APP_ICON_SCALE = floatPreferencesKey("app_icon_scale")
         val CORNER_RADIUS_DP = intPreferencesKey("corner_radius_dp")
         val SEEK_BAR_STYLE = stringPreferencesKey("seek_bar_style")
@@ -131,9 +141,16 @@ class SettingsDataStore(private val context: Context) {
         val EXTENSION_BLACKLIST = stringSetPreferencesKey("extension_blacklist")
         val GROUP_ARTWORK_BY_ALBUM = booleanPreferencesKey("group_artwork_by_album")
         val SHOW_ACTUAL_ARTWORK_RATIO = booleanPreferencesKey("show_actual_artwork_ratio")
+        val SHOW_ACTUAL_ARTWORK_LISTS = booleanPreferencesKey("show_actual_artwork_lists")
         val SHOW_LIKE_BUTTON_IN_LIST = booleanPreferencesKey("show_like_button_in_list")
+        val TRACK_SWIPE_ENABLED = booleanPreferencesKey("track_swipe_enabled")
         val SWIPE_LEFT_ACTION = stringPreferencesKey("swipe_left_action")
         val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
+        val LIBRARY_TAB_STYLE = stringPreferencesKey("library_tab_style")
+        val PLAYING_TRACK_HIGHLIGHT_STYLE = stringPreferencesKey("playing_track_highlight_style")
+        val SONG_TILE_STYLE = stringPreferencesKey("song_tile_style")
+        val STATS_SECTION_ORDER = stringPreferencesKey("stats_section_order")
+        val HIDDEN_STATS_SECTIONS = stringPreferencesKey("hidden_stats_sections")
         val SWIPE_TO_OPEN_DRAWER = booleanPreferencesKey("swipe_to_open_drawer")
         val APPLY_COLOR_ON_APP = booleanPreferencesKey("apply_color_on_app")
         val APPLY_COLOR_ON_PLAYER = booleanPreferencesKey("apply_color_on_player")
@@ -153,6 +170,14 @@ class SettingsDataStore(private val context: Context) {
         val PLAYER_BG_VIGNETTE = booleanPreferencesKey("player_bg_vignette")
         val PLAYER_BG_ANIMATED = booleanPreferencesKey("player_bg_animated")
         val PLAYER_BG_COLOR_EXPANDED = booleanPreferencesKey("player_bg_color_expanded")
+        val PLAYER_BG_BLUR_DP = intPreferencesKey("player_bg_blur_dp")
+        val PLAYER_BG_DIM_ALPHA = floatPreferencesKey("player_bg_dim_alpha")
+        val PLAYER_BG_INTENSITY = floatPreferencesKey("player_bg_intensity")
+
+        val SHOW_HOME_GREETING = booleanPreferencesKey("show_home_greeting")
+        val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
+        val HIDDEN_HOME_SECTIONS = stringPreferencesKey("hidden_home_sections")
+        val SHOW_STATISTICS_FEATURE = booleanPreferencesKey("show_statistics_feature")
 
         val DOUBLE_TAP_LYRICS = booleanPreferencesKey("double_tap_lyrics")
         val ARTWORK_TAP_ACTION = stringPreferencesKey("artwork_tap_action")
@@ -173,6 +198,9 @@ class SettingsDataStore(private val context: Context) {
         val BACKUP_LOCATION_LABEL = stringPreferencesKey("backup_location_label")
         val ALLOW_SIMULTANEOUS_PLAYBACK = booleanPreferencesKey("allow_simultaneous_playback")
         val SHOW_BOTTOM_NAV_BAR = booleanPreferencesKey("show_bottom_nav_bar")
+        val BOTTOM_NAV_MODE = stringPreferencesKey("bottom_nav_mode")
+        val HIDE_TOP_LIBRARY_TABS = booleanPreferencesKey("hide_top_library_tabs")
+        val BOTTOM_NAV_STYLE = stringPreferencesKey("bottom_nav_style")
         val BOTTOM_NAV_ORDER = stringPreferencesKey("bottom_nav_order")
         val HIDDEN_BOTTOM_NAV_ITEMS = stringPreferencesKey("hidden_bottom_nav_items")
         val WIDGET_CONFIG_JSON = stringPreferencesKey("widget_config_json")
@@ -219,6 +247,40 @@ class SettingsDataStore(private val context: Context) {
             ?.toSet()
             ?: emptySet()
 
+        val rawStatsOrder = prefs[Keys.STATS_SECTION_ORDER]
+            ?.split(",")
+            ?.filter { it.isNotBlank() }
+            ?.mapNotNull { name -> runCatching { StatsSectionId.valueOf(name) }.getOrNull() }
+            ?.distinct()
+        val statsSectionOrder = if (rawStatsOrder.isNullOrEmpty()) {
+            StatsSectionId.entries
+        } else {
+            (rawStatsOrder + StatsSectionId.entries.filter { it !in rawStatsOrder })
+        }
+        val hiddenStatsSections = prefs[Keys.HIDDEN_STATS_SECTIONS]
+            ?.split(",")
+            ?.filter { it.isNotBlank() }
+            ?.mapNotNull { name -> runCatching { StatsSectionId.valueOf(name) }.getOrNull() }
+            ?.toSet()
+            ?: emptySet()
+
+        val rawHomeOrder = prefs[Keys.HOME_SECTION_ORDER]
+            ?.split(",")
+            ?.filter { it.isNotBlank() }
+            ?.mapNotNull { name -> runCatching { HomeSectionId.valueOf(name) }.getOrNull() }
+            ?.distinct()
+        val homeSectionOrder = if (rawHomeOrder.isNullOrEmpty()) {
+            HomeSectionId.entries
+        } else {
+            (rawHomeOrder + HomeSectionId.entries.filter { it !in rawHomeOrder })
+        }
+        val hiddenHomeSections = prefs[Keys.HIDDEN_HOME_SECTIONS]
+            ?.split(",")
+            ?.filter { it.isNotBlank() }
+            ?.mapNotNull { name -> runCatching { HomeSectionId.valueOf(name) }.getOrNull() }
+            ?.toSet()
+            ?: emptySet()
+
         val legacyCrossfadeSec = prefs[Keys.CROSSFADE_SEC] ?: 0
         val crossfadeMs = (prefs[Keys.CROSSFADE_DURATION_MS]
             ?: if (legacyCrossfadeSec > 0) legacyCrossfadeSec * 1000 else 500).coerceIn(200, 12000)
@@ -239,7 +301,7 @@ class SettingsDataStore(private val context: Context) {
 
         AppSettings(
             themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
-                ?: ThemeMode.DARK,
+                ?: ThemeMode.SYSTEM,
             accentColorId = prefs[Keys.ACCENT_COLOR_ID] ?: "electric_blue",
             customAccentArgb = prefs[Keys.CUSTOM_ACCENT_ARGB] ?: 0L,
             customDarkAccentArgb = prefs[Keys.CUSTOM_DARK_ACCENT_ARGB] ?: 0L,
@@ -250,7 +312,7 @@ class SettingsDataStore(private val context: Context) {
             forceMiniPlayerTrackColors = prefs[Keys.FORCE_MINI_TRACK_COLORS] ?: false,
             usePitchBlack = prefs[Keys.USE_PITCH_BLACK] ?: false,
             gradientStyle = prefs[Keys.GRADIENT_STYLE]?.let { runCatching { GradientStyle.valueOf(it) }.getOrNull() }
-                ?: GradientStyle.SUBTLE_LINEAR,
+                ?: GradientStyle.AURORA_DUAL,
             applyGradientToMiniPlayer = prefs[Keys.GRADIENT_MINI_PLAYER] ?: true,
             applyGradientToFullPlayer = prefs[Keys.GRADIENT_FULL_PLAYER] ?: true,
             applyGradientToSurfaces = prefs[Keys.GRADIENT_SURFACES] ?: true,
@@ -270,14 +332,18 @@ class SettingsDataStore(private val context: Context) {
             playFadeDurationMs = (prefs[Keys.PLAY_FADE_MS] ?: 500).coerceIn(0, 3000),
             pauseFadeDurationMs = (prefs[Keys.PAUSE_FADE_MS] ?: 500).coerceIn(0, 3000),
             jumpToFirstAfterQueue = prefs[Keys.JUMP_TO_FIRST_AFTER_QUEUE] ?: true,
-            previousButtonReplays = prefs[Keys.PREVIOUS_BUTTON_REPLAYS] ?: true,
+            previousButtonReplays = prefs[Keys.PREVIOUS_BUTTON_REPLAYS] ?: false,
             restorePositionMinDurationMin = (prefs[Keys.RESTORE_MIN_DURATION_MIN] ?: 10).coerceIn(0, 60),
-            playbackSpeed = prefs[Keys.PLAYBACK_SPEED] ?: 1.0f,
+            playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: 1.0f).coerceIn(0.25f, 2.5f),
             playbackPitch = prefs[Keys.PLAYBACK_PITCH] ?: 1.0f,
             skipIntervalSec = (prefs[Keys.SKIP_INTERVAL_SEC] ?: 10).coerceIn(3, 60),
             rememberLastPosition = prefs[Keys.REMEMBER_LAST_POSITION] ?: true,
             showLyricsBadges = prefs[Keys.SHOW_LYRICS_BADGES] ?: true,
             fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.30f),
+            generalFont = prefs[Keys.GENERAL_FONT]?.let { runCatching { MikaFontOption.valueOf(it) }.getOrNull() }
+                ?: MikaFontOption.LEXEND_DECA,
+            headingFont = prefs[Keys.HEADING_FONT]?.let { runCatching { MikaFontOption.valueOf(it) }.getOrNull() }
+                ?: MikaFontOption.LEXEND_DECA,
             appIconScale = (prefs[Keys.APP_ICON_SCALE] ?: 1.0f).coerceIn(0.80f, 1.30f),
             cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 16).coerceIn(4, 28),
             seekBarStyle = prefs[Keys.SEEK_BAR_STYLE]
@@ -287,11 +353,11 @@ class SettingsDataStore(private val context: Context) {
             showLiveWaveformSeekbar = prefs[Keys.SHOW_LIVE_WAVEFORM] ?: false,
             playbackIconStyle = prefs[Keys.PLAYBACK_ICON_STYLE]
                 ?.let { runCatching { PlaybackIconStyle.valueOf(it) }.getOrNull() }
-                ?: PlaybackIconStyle.NORMAL,
+                ?: PlaybackIconStyle.BROKEN,
             enabledTabs = enabledTabs,
             defaultTab = parsedDefaultTab,
             tabTapAction = prefs[Keys.TAB_TAP_ACTION]?.let { runCatching { TabTapAction.valueOf(it) }.getOrNull() }
-                ?: TabTapAction.OPEN_TAB,
+                ?: TabTapAction.SCROLL_TOP,
             tabLongPressAction = prefs[Keys.TAB_LONG_PRESS_ACTION]?.let { runCatching { TabLongPressAction.valueOf(it) }.getOrNull() }
                 ?: TabLongPressAction.CUSTOMIZE_TABS,
             excludedFolders = prefs[Keys.EXCLUDED_FOLDERS] ?: emptySet(),
@@ -306,11 +372,21 @@ class SettingsDataStore(private val context: Context) {
             extensionBlacklist = prefs[Keys.EXTENSION_BLACKLIST] ?: emptySet(),
             groupArtworkByAlbum = prefs[Keys.GROUP_ARTWORK_BY_ALBUM] ?: false,
             showActualArtworkRatio = prefs[Keys.SHOW_ACTUAL_ARTWORK_RATIO] ?: false,
+            showActualArtworkInLists = prefs[Keys.SHOW_ACTUAL_ARTWORK_LISTS] ?: false,
             showLikeButtonInList = prefs[Keys.SHOW_LIKE_BUTTON_IN_LIST] ?: false,
+            trackSwipeEnabled = prefs[Keys.TRACK_SWIPE_ENABLED] ?: false,
             swipeLeftAction = prefs[Keys.SWIPE_LEFT_ACTION]?.let { runCatching { TrackSwipeAction.valueOf(it) }.getOrNull() }
                 ?: TrackSwipeAction.ADD_TO_QUEUE,
             swipeRightAction = prefs[Keys.SWIPE_RIGHT_ACTION]?.let { runCatching { TrackSwipeAction.valueOf(it) }.getOrNull() }
                 ?: TrackSwipeAction.FAVORITE,
+            libraryTabStyle = prefs[Keys.LIBRARY_TAB_STYLE]?.let { runCatching { LibraryTabStyle.valueOf(it) }.getOrNull() }
+                ?: LibraryTabStyle.PILLS,
+            playingTrackHighlightStyle = prefs[Keys.PLAYING_TRACK_HIGHLIGHT_STYLE]?.let { runCatching { PlayingTrackHighlightStyle.valueOf(it) }.getOrNull() }
+                ?: PlayingTrackHighlightStyle.AURORA_GLOW,
+            songTileStyle = prefs[Keys.SONG_TILE_STYLE]?.let { runCatching { SongTileStyle.valueOf(it) }.getOrNull() }
+                ?: SongTileStyle.CLASSIC_ROW,
+            statsSectionOrder = statsSectionOrder,
+            hiddenStatsSections = hiddenStatsSections,
             swipeToOpenDrawer = prefs[Keys.SWIPE_TO_OPEN_DRAWER] ?: true,
             autoScanAudio = prefs[Keys.AUTO_SCAN_AUDIO] ?: true,
             autoScanVideo = prefs[Keys.AUTO_SCAN_VIDEO] ?: true,
@@ -321,11 +397,18 @@ class SettingsDataStore(private val context: Context) {
             backgroundEffect = prefs[Keys.BACKGROUND_EFFECT]?.let { runCatching { BackgroundEffect.valueOf(it) }.getOrNull() }
                 ?: BackgroundEffect.NONE,
             playerBackgroundMode = prefs[Keys.PLAYER_BG_MODE]?.let { runCatching { PlayerBackgroundMode.valueOf(it) }.getOrNull() }
-                ?: PlayerBackgroundMode.MESH_GRADIENT,
+                ?: PlayerBackgroundMode.NONE,
             playerBackgroundCustomUri = prefs[Keys.PLAYER_BG_CUSTOM_URI] ?: "",
             playerBackgroundVignette = prefs[Keys.PLAYER_BG_VIGNETTE] ?: true,
             playerBackgroundAnimated = prefs[Keys.PLAYER_BG_ANIMATED] ?: true,
             playerBackgroundColorWhenExpanded = prefs[Keys.PLAYER_BG_COLOR_EXPANDED] ?: true,
+            playerBackgroundBlurDp = (prefs[Keys.PLAYER_BG_BLUR_DP] ?: 20).coerceIn(0, 40),
+            playerBackgroundDimAlpha = (prefs[Keys.PLAYER_BG_DIM_ALPHA] ?: 0.40f).coerceIn(0.15f, 0.75f),
+            playerBackgroundIntensity = (prefs[Keys.PLAYER_BG_INTENSITY] ?: 1.0f).coerceIn(0.4f, 1.6f),
+            showHomeGreeting = prefs[Keys.SHOW_HOME_GREETING] ?: true,
+            homeSectionOrder = homeSectionOrder,
+            hiddenHomeSections = hiddenHomeSections,
+            showStatisticsFeature = prefs[Keys.SHOW_STATISTICS_FEATURE] ?: false,
             doubleTapToToggleLyrics = prefs[Keys.DOUBLE_TAP_LYRICS] ?: true,
             artworkTapAction = prefs[Keys.ARTWORK_TAP_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() }
                 ?: ArtworkGestureAction.ARTWORK_OPEN,
@@ -347,16 +430,27 @@ class SettingsDataStore(private val context: Context) {
                 ?: ArtistSortField.NAME,
             artistSortDirection = prefs[Keys.ARTIST_SORT_DIRECTION]?.let { runCatching { SortDirection.valueOf(it) }.getOrNull() }
                 ?: SortDirection.ASCENDING,
-            showBottomNavBar = prefs[Keys.SHOW_BOTTOM_NAV_BAR] ?: true,
+            showBottomNavBar = prefs[Keys.SHOW_BOTTOM_NAV_BAR] ?: false,
+            bottomNavMode = prefs[Keys.BOTTOM_NAV_MODE]?.let { runCatching { BottomNavMode.valueOf(it) }.getOrNull() }
+                ?: BottomNavMode.DESTINATIONS,
+            hideTopLibraryTabs = prefs[Keys.HIDE_TOP_LIBRARY_TABS] ?: false,
+            bottomNavStyle = prefs[Keys.BOTTOM_NAV_STYLE]?.let { runCatching { BottomNavStyle.valueOf(it) }.getOrNull() }
+                ?: BottomNavStyle.CAPSULE_DOCK,
             bottomNavOrder = bottomNavOrder,
             hiddenBottomNavItems = hiddenBottomNavItems,
             allowSimultaneousPlayback = prefs[Keys.ALLOW_SIMULTANEOUS_PLAYBACK] ?: false,
             autoBackupIntervalDays = (prefs[Keys.AUTO_BACKUP_INTERVAL_DAYS] ?: 0).coerceIn(0, 90),
             lastAutoBackupAtMs = prefs[Keys.LAST_AUTO_BACKUP_AT_MS] ?: 0L,
             backupLocationUri = prefs[Keys.BACKUP_LOCATION_URI] ?: "",
-            backupLocationLabel = prefs[Keys.BACKUP_LOCATION_LABEL] ?: "/mika/backup",
-            appIconPreset = prefs[Keys.APP_ICON_PRESET]?.let { runCatching { AppIconPreset.valueOf(it) }.getOrNull() }
-                ?: AppIconPreset.AURORA_GLASS,
+            backupLocationLabel = (prefs[Keys.BACKUP_LOCATION_LABEL] ?: "Internal Storage/Mika/Backups").let {
+                if (it == "/mika/backup" || it == "0/Mika/Backup") "Internal Storage/Mika/Backups" else it
+            },
+            appIconPreset = prefs[Keys.APP_ICON_PRESET]?.let { raw ->
+                when (raw) {
+                    "CLASSIC", "PRISM_PULSE" -> AppIconPreset.VIOLET_LINE
+                    else -> runCatching { AppIconPreset.valueOf(raw) }.getOrNull()
+                }
+            } ?: AppIconPreset.VIOLET_LINE,
             customAppIconPath = prefs[Keys.CUSTOM_APP_ICON_PATH] ?: "",
             widgetConfig = parsedWidgetConfig,
             miniPlayerConfig = parsedMiniPlayerConfig,
@@ -512,12 +606,12 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun updatePlaybackSpeed(speed: Float) {
-        context.mikaDataStore.edit { it[Keys.PLAYBACK_SPEED] = speed.coerceIn(0.25f, 3.0f) }
+        context.mikaDataStore.edit { it[Keys.PLAYBACK_SPEED] = speed.coerceIn(0.25f, 2.5f) }
     }
 
     suspend fun updatePlaybackSpeedAndPitch(speed: Float, pitch: Float) {
         context.mikaDataStore.edit {
-            it[Keys.PLAYBACK_SPEED] = speed.coerceIn(0.25f, 3.0f)
+            it[Keys.PLAYBACK_SPEED] = speed.coerceIn(0.25f, 2.5f)
             it[Keys.PLAYBACK_PITCH] = pitch.coerceIn(0.5f, 2.0f)
         }
     }
@@ -553,7 +647,10 @@ class SettingsDataStore(private val context: Context) {
         customUri: String? = null,
         vignette: Boolean? = null,
         animated: Boolean? = null,
-        colorWhenExpanded: Boolean? = null
+        colorWhenExpanded: Boolean? = null,
+        blurDp: Int? = null,
+        dimAlpha: Float? = null,
+        intensity: Float? = null
     ) {
         context.mikaDataStore.edit { prefs ->
             mode?.let { prefs[Keys.PLAYER_BG_MODE] = it.name }
@@ -561,7 +658,31 @@ class SettingsDataStore(private val context: Context) {
             vignette?.let { prefs[Keys.PLAYER_BG_VIGNETTE] = it }
             animated?.let { prefs[Keys.PLAYER_BG_ANIMATED] = it }
             colorWhenExpanded?.let { prefs[Keys.PLAYER_BG_COLOR_EXPANDED] = it }
+            blurDp?.let { prefs[Keys.PLAYER_BG_BLUR_DP] = it.coerceIn(0, 40) }
+            dimAlpha?.let { prefs[Keys.PLAYER_BG_DIM_ALPHA] = it.coerceIn(0.15f, 0.75f) }
+            intensity?.let { prefs[Keys.PLAYER_BG_INTENSITY] = it.coerceIn(0.4f, 1.6f) }
         }
+    }
+
+    suspend fun updateHomeCustomization(
+        showGreeting: Boolean? = null,
+        order: List<HomeSectionId>? = null,
+        hidden: Set<HomeSectionId>? = null
+    ) {
+        context.mikaDataStore.edit { prefs ->
+            showGreeting?.let { prefs[Keys.SHOW_HOME_GREETING] = it }
+            order?.let { raw ->
+                val clean = (raw.distinct() + HomeSectionId.entries.filter { id -> id !in raw })
+                prefs[Keys.HOME_SECTION_ORDER] = clean.joinToString(",") { id -> id.name }
+            }
+            hidden?.let { h ->
+                prefs[Keys.HIDDEN_HOME_SECTIONS] = h.joinToString(",") { id -> id.name }
+            }
+        }
+    }
+
+    suspend fun updateShowStatisticsFeature(enabled: Boolean) {
+        context.mikaDataStore.edit { it[Keys.SHOW_STATISTICS_FEATURE] = enabled }
     }
 
     suspend fun updateArtworkGestures(
@@ -598,6 +719,18 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateFontScale(scale: Float) {
         context.mikaDataStore.edit {
             it[Keys.FONT_SCALE] = scale.coerceIn(0.85f, 1.30f)
+        }
+    }
+
+    suspend fun updateGeneralFont(font: MikaFontOption) {
+        context.mikaDataStore.edit {
+            it[Keys.GENERAL_FONT] = font.name
+        }
+    }
+
+    suspend fun updateHeadingFont(font: MikaFontOption) {
+        context.mikaDataStore.edit {
+            it[Keys.HEADING_FONT] = font.name
         }
     }
 
@@ -757,14 +890,45 @@ class SettingsDataStore(private val context: Context) {
         context.mikaDataStore.edit { it[Keys.SHOW_ACTUAL_ARTWORK_RATIO] = enabled }
     }
 
+    suspend fun updateShowActualArtworkInLists(enabled: Boolean) {
+        context.mikaDataStore.edit { it[Keys.SHOW_ACTUAL_ARTWORK_LISTS] = enabled }
+    }
+
     suspend fun updateShowLikeButtonInList(enabled: Boolean) {
         context.mikaDataStore.edit { it[Keys.SHOW_LIKE_BUTTON_IN_LIST] = enabled }
+    }
+
+    suspend fun updateTrackSwipeEnabled(enabled: Boolean) {
+        context.mikaDataStore.edit { it[Keys.TRACK_SWIPE_ENABLED] = enabled }
     }
 
     suspend fun updateTrackSwipeActions(left: TrackSwipeAction? = null, right: TrackSwipeAction? = null) {
         context.mikaDataStore.edit { prefs ->
             left?.let { prefs[Keys.SWIPE_LEFT_ACTION] = it.name }
             right?.let { prefs[Keys.SWIPE_RIGHT_ACTION] = it.name }
+        }
+    }
+
+    suspend fun updateLibraryTabStyle(style: LibraryTabStyle) {
+        context.mikaDataStore.edit { it[Keys.LIBRARY_TAB_STYLE] = style.name }
+    }
+
+    suspend fun updatePlayingTrackHighlightStyle(style: PlayingTrackHighlightStyle) {
+        context.mikaDataStore.edit { it[Keys.PLAYING_TRACK_HIGHLIGHT_STYLE] = style.name }
+    }
+
+    suspend fun updateSongTileStyle(style: SongTileStyle) {
+        context.mikaDataStore.edit { it[Keys.SONG_TILE_STYLE] = style.name }
+    }
+
+    suspend fun updateStatsSectionLayout(order: List<StatsSectionId>, hidden: Set<StatsSectionId>) {
+        val cleanOrder = (order.distinct() + StatsSectionId.entries.filter { it !in order })
+        val safeHidden = if (hidden.size >= StatsSectionId.entries.size) {
+            hidden - StatsSectionId.OVERVIEW
+        } else hidden
+        context.mikaDataStore.edit {
+            it[Keys.STATS_SECTION_ORDER] = cleanOrder.joinToString(",") { s -> s.name }
+            it[Keys.HIDDEN_STATS_SECTIONS] = safeHidden.joinToString(",") { s -> s.name }
         }
     }
 
@@ -817,6 +981,24 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateShowBottomNavBar(show: Boolean) {
         context.mikaDataStore.edit {
             it[Keys.SHOW_BOTTOM_NAV_BAR] = show
+        }
+    }
+
+    suspend fun updateBottomNavMode(mode: BottomNavMode) {
+        context.mikaDataStore.edit {
+            it[Keys.BOTTOM_NAV_MODE] = mode.name
+        }
+    }
+
+    suspend fun updateHideTopLibraryTabs(hide: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.HIDE_TOP_LIBRARY_TABS] = hide
+        }
+    }
+
+    suspend fun updateBottomNavStyle(style: BottomNavStyle) {
+        context.mikaDataStore.edit {
+            it[Keys.BOTTOM_NAV_STYLE] = style.name
         }
     }
 
@@ -924,12 +1106,14 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.JUMP_TO_FIRST_AFTER_QUEUE] = restored.jumpToFirstAfterQueue
             it[Keys.PREVIOUS_BUTTON_REPLAYS] = restored.previousButtonReplays
             it[Keys.RESTORE_MIN_DURATION_MIN] = restored.restorePositionMinDurationMin.coerceIn(0, 60)
-            it[Keys.PLAYBACK_SPEED] = restored.playbackSpeed.coerceIn(0.25f, 3.0f)
+            it[Keys.PLAYBACK_SPEED] = restored.playbackSpeed.coerceIn(0.25f, 2.5f)
             it[Keys.PLAYBACK_PITCH] = restored.playbackPitch.coerceIn(0.5f, 2.0f)
             it[Keys.SKIP_INTERVAL_SEC] = restored.skipIntervalSec.coerceIn(3, 60)
             it[Keys.REMEMBER_LAST_POSITION] = restored.rememberLastPosition
             it[Keys.SHOW_LYRICS_BADGES] = restored.showLyricsBadges
             it[Keys.FONT_SCALE] = restored.fontScale.coerceIn(0.85f, 1.30f)
+            it[Keys.GENERAL_FONT] = restored.generalFont.name
+            it[Keys.HEADING_FONT] = restored.headingFont.name
             it[Keys.APP_ICON_SCALE] = restored.appIconScale.coerceIn(0.80f, 1.30f)
             it[Keys.CORNER_RADIUS_DP] = restored.cornerRadiusDp.coerceIn(4, 28)
             it[Keys.SEEK_BAR_STYLE] = restored.seekBarStyle.name
@@ -950,9 +1134,16 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.EXTENSION_BLACKLIST] = restored.extensionBlacklist
             it[Keys.GROUP_ARTWORK_BY_ALBUM] = restored.groupArtworkByAlbum
             it[Keys.SHOW_ACTUAL_ARTWORK_RATIO] = restored.showActualArtworkRatio
+            it[Keys.SHOW_ACTUAL_ARTWORK_LISTS] = restored.showActualArtworkInLists
             it[Keys.SHOW_LIKE_BUTTON_IN_LIST] = restored.showLikeButtonInList
+            it[Keys.TRACK_SWIPE_ENABLED] = restored.trackSwipeEnabled
             it[Keys.SWIPE_LEFT_ACTION] = restored.swipeLeftAction.name
             it[Keys.SWIPE_RIGHT_ACTION] = restored.swipeRightAction.name
+            it[Keys.LIBRARY_TAB_STYLE] = restored.libraryTabStyle.name
+            it[Keys.PLAYING_TRACK_HIGHLIGHT_STYLE] = restored.playingTrackHighlightStyle.name
+            it[Keys.SONG_TILE_STYLE] = restored.songTileStyle.name
+            it[Keys.STATS_SECTION_ORDER] = (restored.statsSectionOrder.distinct() + StatsSectionId.entries.filter { s -> s !in restored.statsSectionOrder }).joinToString(",") { s -> s.name }
+            it[Keys.HIDDEN_STATS_SECTIONS] = restored.hiddenStatsSections.joinToString(",") { s -> s.name }
             it[Keys.SWIPE_TO_OPEN_DRAWER] = restored.swipeToOpenDrawer
             it[Keys.AUTO_SCAN_AUDIO] = restored.autoScanAudio
             it[Keys.AUTO_SCAN_VIDEO] = restored.autoScanVideo
@@ -965,6 +1156,13 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.PLAYER_BG_VIGNETTE] = restored.playerBackgroundVignette
             it[Keys.PLAYER_BG_ANIMATED] = restored.playerBackgroundAnimated
             it[Keys.PLAYER_BG_COLOR_EXPANDED] = restored.playerBackgroundColorWhenExpanded
+            it[Keys.PLAYER_BG_BLUR_DP] = restored.playerBackgroundBlurDp.coerceIn(0, 40)
+            it[Keys.PLAYER_BG_DIM_ALPHA] = restored.playerBackgroundDimAlpha.coerceIn(0.15f, 0.75f)
+            it[Keys.PLAYER_BG_INTENSITY] = restored.playerBackgroundIntensity.coerceIn(0.4f, 1.6f)
+            it[Keys.SHOW_HOME_GREETING] = restored.showHomeGreeting
+            it[Keys.HOME_SECTION_ORDER] = (restored.homeSectionOrder.distinct() + HomeSectionId.entries.filter { s -> s !in restored.homeSectionOrder }).joinToString(",") { s -> s.name }
+            it[Keys.HIDDEN_HOME_SECTIONS] = restored.hiddenHomeSections.joinToString(",") { s -> s.name }
+            it[Keys.SHOW_STATISTICS_FEATURE] = restored.showStatisticsFeature
             it[Keys.DOUBLE_TAP_LYRICS] = restored.doubleTapToToggleLyrics
             it[Keys.ARTWORK_TAP_ACTION] = restored.artworkTapAction.name
             it[Keys.ARTWORK_LONG_PRESS_ACTION] = restored.artworkLongPressAction.name
@@ -977,11 +1175,14 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.ARTIST_SORT_FIELD] = restored.artistSortField.name
             it[Keys.ARTIST_SORT_DIRECTION] = restored.artistSortDirection.name
             it[Keys.SHOW_BOTTOM_NAV_BAR] = restored.showBottomNavBar
+            it[Keys.BOTTOM_NAV_MODE] = restored.bottomNavMode.name
+            it[Keys.HIDE_TOP_LIBRARY_TABS] = restored.hideTopLibraryTabs
+            it[Keys.BOTTOM_NAV_STYLE] = restored.bottomNavStyle.name
             it[Keys.BOTTOM_NAV_ORDER] = navOrder.joinToString(",") { d -> d.name }
             it[Keys.HIDDEN_BOTTOM_NAV_ITEMS] = restored.hiddenBottomNavItems.joinToString(",") { d -> d.name }
             it[Keys.ALLOW_SIMULTANEOUS_PLAYBACK] = restored.allowSimultaneousPlayback
             it[Keys.AUTO_BACKUP_INTERVAL_DAYS] = restored.autoBackupIntervalDays.coerceIn(0, 90)
-            it[Keys.BACKUP_LOCATION_LABEL] = restored.backupLocationLabel.ifBlank { "/mika/backup" }
+            it[Keys.BACKUP_LOCATION_LABEL] = restored.backupLocationLabel.ifBlank { "Internal Storage/Mika/Backups" }
             it[Keys.APP_ICON_PRESET] = restored.appIconPreset.name
             it[Keys.CUSTOM_APP_ICON_PATH] = restored.customAppIconPath
             it[Keys.WIDGET_CONFIG_JSON] = widgetJson.encodeToString(restored.widgetConfig)

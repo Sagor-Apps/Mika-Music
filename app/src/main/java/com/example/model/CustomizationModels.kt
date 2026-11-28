@@ -57,6 +57,18 @@ enum class BottomNavDest(val label: String) {
     VIDEOS("Videos")
 }
 
+enum class BottomNavMode(val label: String, val description: String) {
+    DESTINATIONS("App Destinations", "Home, Folders, Library & Videos bar"),
+    LIBRARY_TABS("Library Tabs", "Use your Library tabs in the bottom bar")
+}
+
+enum class BottomNavStyle(val label: String, val description: String) {
+    CAPSULE_DOCK("Capsule Dock", "Rounded floating glass dock with pill highlight"),
+    FLOATING_PILL("Floating Pill", "Compact centered floating bar with accent dot"),
+    CLASSIC_BAR("Classic Bar", "Edge-to-edge bottom navigation bar"),
+    MINIMAL_LINE("Minimal Line", "Clean icon bar with crisp active underline")
+}
+
 enum class SoundEffectType(val label: String) {
     BASS_ENHANCER("Bass enhancer"),
     REVERB("Reverb"),
@@ -130,7 +142,7 @@ enum class WidgetTapAction(val label: String) {
 @Immutable
 data class WidgetConfig(
     val previewSize: WidgetPreviewSize = WidgetPreviewSize.WIDE,
-    val theme: WidgetThemeMode = WidgetThemeMode.DARK,
+    val theme: WidgetThemeMode = WidgetThemeMode.SYSTEM,
     val colorsFromArtwork: Boolean = true,
     val backgroundStyle: WidgetBackgroundStyle = WidgetBackgroundStyle.GRADIENT,
     val artworkEffect: WidgetArtworkEffect = WidgetArtworkEffect.NONE,
@@ -151,7 +163,9 @@ data class WidgetConfig(
     val showShuffle: Boolean = false,
     val showStop: Boolean = true,
     val widgetTapAction: WidgetTapAction = WidgetTapAction.OPEN_APP,
-    val artworkTapAction: WidgetTapAction = WidgetTapAction.PLAY_PAUSE
+    val artworkTapAction: WidgetTapAction = WidgetTapAction.PLAY_PAUSE,
+    val showBorder: Boolean = false,
+    val pillButtons: Boolean = true
 )
 
 enum class MiniPlayerStyle(val label: String, val description: String) {
@@ -162,10 +176,27 @@ enum class MiniPlayerStyle(val label: String, val description: String) {
     MINIMAL("Minimalist Bar", "Progress-filled bar with favorite button")
 }
 
+enum class MicroMiniPlayerStyle(val label: String, val description: String) {
+    FLOATING_CAPSULE("Floating Capsule", "Sleek compact dock pill with progress ring"),
+    ORB_DOCK("Dual Orbs", "Circular art & glowing play button pair"),
+    MINIMAL_TAG("Minimal Tag", "Ultra-compact corner badge with thin arc"),
+    VINYL_DISC("Compact Vinyl", "Spinning mini disc with play/pause orb"),
+    AURORA_PILL("Aurora Pill", "Gradient accent capsule with halo border")
+}
+
+enum class MicroMiniPlayerPosition(val label: String) {
+    LEFT("Left"),
+    CENTER("Center"),
+    RIGHT("Right")
+}
+
 @Serializable
 @Immutable
 data class MiniPlayerConfig(
     val style: MiniPlayerStyle = MiniPlayerStyle.CLASSIC,
+    val enableMicroMiniPlayer: Boolean = false,
+    val microStyle: MicroMiniPlayerStyle = MicroMiniPlayerStyle.FLOATING_CAPSULE,
+    val microPosition: MicroMiniPlayerPosition = MicroMiniPlayerPosition.RIGHT,
     val cornerRadiusDp: Int = 22,
     val artworkSizeDp: Int = 58,
     val artworkCornerDp: Int = 15,
@@ -203,6 +234,41 @@ enum class PlaybackIconStyle(val label: String) {
     MINIMAL("Minimal")
 }
 
+enum class LibraryTabStyle(val label: String, val description: String) {
+    PILLS("Floating Pills", "Soft rounded capsule chips"),
+    UNDERLINE("Crisp Underline", "Clean indicator line beneath active tab"),
+    GLASS_CHIPS("Frosted Glass", "Translucent glassmorphic tab badges"),
+    SEGMENTED("Segmented Dock", "Connected sleek pill rail"),
+    OUTLINE_CHIPS("Minimal Outline", "Crisp bordered outline tabs")
+}
+
+enum class PlayingTrackHighlightStyle(val label: String, val description: String) {
+    AURORA_GLOW("Aurora Glow", "Dual-tone gradient surface & glowing border"),
+    LEFT_ACCENT_BAR("Accent Bar", "Crisp left indicator strip with soft tint"),
+    GLASS_PILL("Frosted Card", "Elevated glass container with accent ring"),
+    NEON_BORDER("Neon Outline", "Luminous accent border with subtle fill"),
+    SUBTLE_TINT("Minimal Tint", "Clean soft accent tint with bold title")
+}
+
+enum class StatsSectionId(val label: String) {
+    OVERVIEW("Library Overview"),
+    FORMATS("Audio Formats"),
+    CHARTS("Activity Charts"),
+    MONTHS("Most Active Months"),
+    TOTAL_LISTENS("Total Listens"),
+    DAYS("Most Active Days"),
+    LISTENING_CLOCK("Listening Clock"),
+    HABITS("Listening Habits"),
+    OBSESSION("Biggest Obsession"),
+    DISCOVERIES("Fresh Discoveries"),
+    TOP_TRACKS("Top Tracks"),
+    MOST_PLAYED("Most Played"),
+    TOP_ARTISTS("Top Artists"),
+    COMPLETED_ALBUMS("Completed Albums"),
+    GENRE_BREAKDOWN("Genre Breakdown"),
+    YEAR_DISTRIBUTION("Release Year Span")
+}
+
 enum class TrackSwipeAction(val label: String) {
     NONE("Off"),
     PLAY_NEXT("Play Next"),
@@ -231,9 +297,25 @@ enum class AppIconPreset(val label: String, val subtitle: String) {
     AURORA_GLASS("Aurora Glass", "Glowing cyan M"),
     MONO_OUTLINE("Mono Minimal", "Clean monochrome"),
     VIOLET_LINE("Violet Line", "Deep navy violet"),
-    NEON_WAVE("Neon Wave", "3D pink & blue"),
-    CLASSIC("Mika Classic", "Original icon"),
+    MIKA_GIRL("Mika Girl", "Anime headphones"),
     CUSTOM("From Storage", "Pick your own")
+}
+
+enum class HomeSectionId(val label: String) {
+    QUICK_ACCESS("Quick Access"),
+    MIXES("Your Mixes"),
+    RECENT_LISTENS("Recent Listens"),
+    RECENTLY_ADDED("Recently Added"),
+    RANDOM_SONGS("Random Mix"),
+    UNPLAYED_SONGS("Unplayed Tracks"),
+    MOST_PLAYED("Most Played"),
+    TOP_ARTISTS("Top Artists"),
+    TOP_ALBUMS("Top Albums"),
+    MOOD_MIXES("Moods & Vibes"),
+    RATED_TRACKS("Top Rated"),
+    PLAYLISTS("Your Playlists"),
+    FAVORITES("Favorites"),
+    VIDEOS("Videos")
 }
 
 @Serializable
@@ -244,7 +326,8 @@ data class FullPlayerConfig(
     val seekBarStyle: SeekBarStyle = SeekBarStyle.SLEEK_CAPSULE,
     val showSimpleLyricsInVisualizer: Boolean = false,
     val artworkCornerDp: Int = 24,
-    val artworkBorderDp: Int = 6,
+    val artworkBorderDp: Int = 3,
+    val artworkScale: Float = 1.0f,
     val showQueuePosition: Boolean = true,
     val showArtistInTopBar: Boolean = true,
     val showQuickActionsRow: Boolean = true,
@@ -255,3 +338,11 @@ data class FullPlayerConfig(
     val controlsScale: Float = 1.0f,
     val showShuffleRepeat: Boolean = true
 )
+
+enum class SongTileStyle(val label: String, val description: String) {
+    CLASSIC_ROW("Classic List", "Minimal clean row with crisp artwork"),
+    ELEVATED_CARD("Card Tile", "Elevated rounded surface card with soft border"),
+    GLASS_TILE("Glass Capsule", "Frosted translucent surface with accent border"),
+    COMPACT_DENSE("Compact Dense", "Slim spacing & compact 44dp artwork"),
+    SHOWCASE_META("Showcase Meta", "Larger 62dp artwork with album & duration badge")
+}

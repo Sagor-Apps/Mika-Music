@@ -25,6 +25,7 @@ import com.example.MikaApplication
 import com.example.R
 import com.example.media.ArtworkManager
 import com.example.model.AppSettings
+import com.example.model.RepeatMode
 import com.example.model.Song
 import com.example.model.WidgetArtworkEffect
 import com.example.model.WidgetBackgroundStyle
@@ -96,9 +97,12 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                         config = config,
                         song = song,
                         isPlaying = playback.isPlaying,
+                        shuffleEnabled = playback.shuffleEnabled,
+                        repeatMode = playback.repeatMode,
                         rawArt = rawArt,
                         artStartArgb = colorBundle?.deepPair?.first?.toArgb(),
                         artEndArgb = colorBundle?.deepPair?.second?.toArgb(),
+                        accentArgb = colorBundle?.brightPair?.first?.toArgb(),
                         minWidthDp = minWidthDp,
                         minHeightDp = minHeightDp
                     )
@@ -117,9 +121,12 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             config: WidgetConfig,
             song: Song?,
             isPlaying: Boolean,
+            shuffleEnabled: Boolean = false,
+            repeatMode: RepeatMode = RepeatMode.OFF,
             rawArt: Bitmap?,
             artStartArgb: Int?,
             artEndArgb: Int?,
+            accentArgb: Int? = null,
             minWidthDp: Int = 250,
             minHeightDp: Int = 90
         ): RemoteViews {
@@ -212,9 +219,17 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             views.setTextViewTextSize(R.id.widget_title, android.util.TypedValue.COMPLEX_UNIT_SP, (if (isExpandedWidget) 16f else 15f) * contentScale)
             views.setTextViewTextSize(R.id.widget_subtitle, android.util.TypedValue.COMPLEX_UNIT_SP, (if (isExpandedWidget) 13f else 12f) * contentScale)
 
+            val accentColor = accentArgb ?: if (isDark) Color.rgb(96, 165, 250) else Color.rgb(37, 99, 235)
+            val mutedFg = Color.argb(175, Color.red(fgColor), Color.green(fgColor), Color.blue(fgColor))
+
             views.setImageViewResource(
                 R.id.widget_btn_play_pause,
                 if (isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play
+            )
+            views.setInt(
+                R.id.widget_btn_play_pause,
+                "setBackgroundResource",
+                if (config.pillButtons) R.drawable.widget_pill_btn_bg else 0
             )
             views.setInt(R.id.widget_btn_play_pause, "setColorFilter", fgColor)
             views.setInt(R.id.widget_btn_next, "setColorFilter", fgColor)
@@ -237,15 +252,28 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                     R.id.widget_btn_favorite,
                     if (song?.isFavorite == true) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline
                 )
-                listOf(
-                    R.id.widget_btn_favorite,
-                    R.id.widget_btn_shuffle,
-                    R.id.widget_btn_prev,
+                views.setImageViewResource(
                     R.id.widget_btn_repeat,
-                    R.id.widget_btn_stop
-                ).forEach { id ->
-                    views.setInt(id, "setColorFilter", fgColor)
-                }
+                    if (repeatMode == RepeatMode.ONE) R.drawable.ic_widget_repeat_one else R.drawable.ic_widget_repeat
+                )
+
+                views.setInt(
+                    R.id.widget_btn_favorite,
+                    "setColorFilter",
+                    if (song?.isFavorite == true) accentColor else mutedFg
+                )
+                views.setInt(
+                    R.id.widget_btn_shuffle,
+                    "setColorFilter",
+                    if (shuffleEnabled) accentColor else mutedFg
+                )
+                views.setInt(R.id.widget_btn_prev, "setColorFilter", fgColor)
+                views.setInt(
+                    R.id.widget_btn_repeat,
+                    "setColorFilter",
+                    if (repeatMode != RepeatMode.OFF) accentColor else mutedFg
+                )
+                views.setInt(R.id.widget_btn_stop, "setColorFilter", mutedFg)
 
                 views.setOnClickPendingIntent(R.id.widget_btn_favorite, broadcastIntent(context, ACTION_FAVORITE, 101))
                 views.setOnClickPendingIntent(R.id.widget_btn_shuffle, broadcastIntent(context, ACTION_SHUFFLE, 102))
@@ -358,6 +386,31 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                     }
                 }
             }
+            // Subtle top specular sheen for depth
+            val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, height * 0.45f,
+                    Color.argb((alpha * 0.12f).toInt(), 255, 255, 255),
+                    Color.TRANSPARENT,
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(rect, sheenPaint)
+
+            if (config.showBorder) {
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2.6f
+                    color = if (isDark) Color.argb(85, 255, 255, 255) else Color.argb(65, 15, 23, 42)
+                }
+                val inset = borderPaint.strokeWidth / 2f
+                canvas.drawRoundRect(
+                    RectF(inset, inset, width - inset, height - inset),
+                    (radius - inset).coerceAtLeast(0f),
+                    (radius - inset).coerceAtLeast(0f),
+                    borderPaint
+                )
+            }
             canvas.restore()
             return out
         }
@@ -413,6 +466,14 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 canvas.drawText("♪", size / 2f, size / 2f + 20f, notePaint)
             }
             canvas.restore()
+            if (config.showBorder) {
+                val artBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2.2f
+                    color = Color.argb(95, 255, 255, 255)
+                }
+                canvas.drawRoundRect(rect, radius, radius, artBorder)
+            }
             return out
         }
     }
