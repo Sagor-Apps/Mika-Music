@@ -140,7 +140,7 @@ fun GenresScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                items(genres, key = { it.name }) { genre ->
+                items(genres, key = { it.name }, contentType = { "genre_row" }) { genre ->
                     Surface(
                         onClick = { onGenreClick(genre.name) },
                         shape = RoundedCornerShape(16.dp),
@@ -289,7 +289,7 @@ fun GenreDetailScreen(
                 }
             }
 
-            items(songs, key = { it.id }) { song ->
+            items(songs, key = { it.id }, contentType = { "song_row" }) { song ->
                 SongRow(
                     song = song,
                     isCurrentTrack = song.id == currentSongId,

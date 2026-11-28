@@ -207,6 +207,12 @@ object ArtworkManager {
             decodeFileSampled(fastCacheFile.absolutePath, maxDimension)?.let { return it }
         }
 
+        if (trackMutexes.size > 512) {
+            trackMutexes.keys.take(128).forEach { id ->
+                val m = trackMutexes[id]
+                if (m != null && !m.isLocked) trackMutexes.remove(id, m)
+            }
+        }
         val mutex = trackMutexes.getOrPut(req.songId) { Mutex() }
         return mutex.withLock {
             extractionSemaphore.withPermit {
@@ -261,19 +267,31 @@ object ArtworkManager {
             fullBitmap
         }
 
+        val keepFullAlive = returnedBitmap === fullBitmap
         cacheWriteScope.launch {
-            runCatching {
-                MikaPersistentCache.invalidatePrefix(context, CacheCategory.ARTWORK, "track_${req.songId}_")
-                val written = MikaPersistentCache.writeDirectFileAtomic(context, CacheCategory.ARTWORK, trackFileName) { out ->
-                    fullBitmap.compress(Bitmap.CompressFormat.JPEG, 84, out)
-                }
-                if (written != null && groupByAlbum && req.albumId > 0L && isEmbeddedOrCustom && !customFile.exists()) {
-                    val albumFile = MikaPersistentCache.getValidDirectFile(context, CacheCategory.ARTWORK, albumFileName)
-                    if (albumFile == null) {
-                        MikaPersistentCache.writeDirectFileAtomic(context, CacheCategory.ARTWORK, albumFileName) { albumOut ->
-                            written.inputStream().use { it.copyTo(albumOut) }
+            try {
+                runCatching {
+                    MikaPersistentCache.invalidatePrefix(
+                        context = context,
+                        category = CacheCategory.ARTWORK,
+                        filePrefix = "track_${req.songId}_",
+                        excludeFileName = trackFileName
+                    )
+                    val written = MikaPersistentCache.writeDirectFileAtomic(context, CacheCategory.ARTWORK, trackFileName) { out ->
+                        fullBitmap.compress(Bitmap.CompressFormat.JPEG, 84, out)
+                    }
+                    if (written != null && groupByAlbum && req.albumId > 0L && isEmbeddedOrCustom && !customFile.exists()) {
+                        val albumFile = MikaPersistentCache.getValidDirectFile(context, CacheCategory.ARTWORK, albumFileName)
+                        if (albumFile == null) {
+                            MikaPersistentCache.writeDirectFileAtomic(context, CacheCategory.ARTWORK, albumFileName) { albumOut ->
+                                written.inputStream().use { it.copyTo(albumOut) }
+                            }
                         }
                     }
+                }
+            } finally {
+                if (!keepFullAlive && !fullBitmap.isRecycled) {
+                    fullBitmap.recycle()
                 }
             }
         }
@@ -497,23 +515,27 @@ object ArtworkManager {
             ?: return@withContext emptyMap()
         val decoded = decodeSampledBitmapWithExif(bytes, 720) ?: return@withContext emptyMap()
         val outMap = HashMap<Long, String>(songIds.size)
-        for (songId in songIds) {
-            val dest = getCustomArtworkFile(context, songId)
-            val tmp = File(customArtworkDir(context), "cover_${songId}.tmp")
-            val saved = runCatching {
-                FileOutputStream(tmp).use { out ->
-                    decoded.compress(Bitmap.CompressFormat.JPEG, 92, out)
+        try {
+            for (songId in songIds) {
+                val dest = getCustomArtworkFile(context, songId)
+                val tmp = File(customArtworkDir(context), "cover_${songId}.tmp")
+                val saved = runCatching {
+                    FileOutputStream(tmp).use { out ->
+                        decoded.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                    }
+                    if (!tmp.renameTo(dest)) {
+                        tmp.copyTo(dest, overwrite = true)
+                        tmp.delete()
+                    }
+                    true
+                }.getOrDefault(false)
+                if (saved) {
+                    outMap[songId] = dest.absolutePath
+                    MikaPersistentCache.invalidatePrefix(context, CacheCategory.ARTWORK, "track_${songId}_")
                 }
-                if (!tmp.renameTo(dest)) {
-                    tmp.copyTo(dest, overwrite = true)
-                    tmp.delete()
-                }
-                true
-            }.getOrDefault(false)
-            if (saved) {
-                outMap[songId] = dest.absolutePath
-                MikaPersistentCache.invalidatePrefix(context, CacheCategory.ARTWORK, "track_${songId}_")
             }
+        } finally {
+            if (!decoded.isRecycled) decoded.recycle()
         }
         evictTargetedArtworkCaches(context, songIds)
         outMap

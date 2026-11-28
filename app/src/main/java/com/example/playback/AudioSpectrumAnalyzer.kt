@@ -22,13 +22,16 @@ object AudioSpectrumAnalyzer {
     const val BAND_COUNT = 28
     const val HISTORY_BARS = 44
 
-    private val _bandsFlow = MutableStateFlow(FloatArray(BAND_COUNT))
+    private val ZERO_BANDS = FloatArray(BAND_COUNT)
+    private val ZERO_HISTORY = FloatArray(HISTORY_BARS)
+
+    private val _bandsFlow = MutableStateFlow(ZERO_BANDS)
     val bandsFlow: StateFlow<FloatArray> = _bandsFlow.asStateFlow()
 
     private val _beatEnergyFlow = MutableStateFlow(0f)
     val beatEnergyFlow: StateFlow<Float> = _beatEnergyFlow.asStateFlow()
 
-    private val _waveformHistoryFlow = MutableStateFlow(FloatArray(HISTORY_BARS))
+    private val _waveformHistoryFlow = MutableStateFlow(ZERO_HISTORY)
     val waveformHistoryFlow: StateFlow<FloatArray> = _waveformHistoryFlow.asStateFlow()
 
     private val stateLock = Any()
@@ -43,8 +46,19 @@ object AudioSpectrumAnalyzer {
             _waveformHistoryFlow.subscriptionCount.value > 0
 
     internal fun publishSpectrum(rawBands: FloatArray, rawBeat: Float) {
-        val next = FloatArray(BAND_COUNT)
-        val historyOut = FloatArray(HISTORY_BARS)
+        val subBands = _bandsFlow.subscriptionCount.value > 0
+        val subBeat = _beatEnergyFlow.subscriptionCount.value > 0
+        val subHistory = _waveformHistoryFlow.subscriptionCount.value > 0
+        val hasAnySub = subBands || subBeat || subHistory
+
+        // When subscribers exist in production, emit strictly to subscribed flows to avoid unused FloatArray allocations.
+        // When invoked directly with 0 subscribers (e.g., unit tests), emit bands and beat while skipping history.
+        val publishBands = if (hasAnySub) subBands else true
+        val publishBeat = if (hasAnySub) subBeat else true
+        val publishHistory = if (hasAnySub) subHistory else false
+
+        val next = if (publishBands) FloatArray(BAND_COUNT) else null
+        val historyOut = if (publishHistory) FloatArray(HISTORY_BARS) else null
         val beatOut: Float
         synchronized(stateLock) {
             var frameMax = 0.05f
@@ -66,7 +80,7 @@ object AudioSpectrumAnalyzer {
                 val coeff = if (target > prev) 0.96f else 0.72f
                 val v = prev + (target - prev) * coeff
                 smoothedBands[i] = v
-                next[i] = v
+                if (next != null) next[i] = v
                 energySum += v
             }
 
@@ -78,11 +92,13 @@ object AudioSpectrumAnalyzer {
             val sampleAmp = ((energySum / BAND_COUNT) * 0.65f + beatOut * 0.55f).coerceIn(0.06f, 1f)
             System.arraycopy(historyRing, 1, historyRing, 0, HISTORY_BARS - 1)
             historyRing[HISTORY_BARS - 1] = sampleAmp
-            System.arraycopy(historyRing, 0, historyOut, 0, HISTORY_BARS)
+            if (historyOut != null) {
+                System.arraycopy(historyRing, 0, historyOut, 0, HISTORY_BARS)
+            }
         }
-        _bandsFlow.value = next
-        _beatEnergyFlow.value = beatOut
-        _waveformHistoryFlow.value = historyOut
+        if (next != null) _bandsFlow.value = next
+        if (publishBeat) _beatEnergyFlow.value = beatOut
+        if (historyOut != null) _waveformHistoryFlow.value = historyOut
     }
 
     fun reset() {
@@ -92,9 +108,9 @@ object AudioSpectrumAnalyzer {
             smoothedBeat = 0f
             runningPeak = 0.25f
         }
-        _bandsFlow.value = FloatArray(BAND_COUNT)
+        _bandsFlow.value = ZERO_BANDS
         _beatEnergyFlow.value = 0f
-        _waveformHistoryFlow.value = FloatArray(HISTORY_BARS)
+        _waveformHistoryFlow.value = ZERO_HISTORY
     }
 }
 

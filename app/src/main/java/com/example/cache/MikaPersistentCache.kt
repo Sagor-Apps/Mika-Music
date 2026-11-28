@@ -94,6 +94,9 @@ object MikaPersistentCache {
     private val customMaxBytes = ConcurrentHashMap<CacheCategory, Long>()
     private val customTtlMs = ConcurrentHashMap<CacheCategory, Long>()
     private val lastMaintenanceMs = ConcurrentHashMap<CacheCategory, Long>()
+    private val maintenanceLocks = ConcurrentHashMap<CacheCategory, Any>()
+    private val directFileIndex = ConcurrentHashMap<CacheCategory, MutableSet<String>>()
+    private val indexLock = Any()
 
     private val hits = AtomicLong(0L)
     private val misses = AtomicLong(0L)
@@ -133,6 +136,7 @@ object MikaPersistentCache {
                         child.deleteRecursively()
                     }
                 }
+                directFileIndex.remove(category)
             }
             if (storedVersion != category.schemaVersion || !marker.exists()) {
                 runCatching { marker.writeText(category.schemaVersion.toString()) }
@@ -169,6 +173,7 @@ object MikaPersistentCache {
         evictions.set(0L)
         versionChecked.clear()
         lastMaintenanceMs.clear()
+        directFileIndex.clear()
     }
 
     fun mutexFor(category: CacheCategory, key: String): Mutex {
@@ -202,7 +207,12 @@ object MikaPersistentCache {
         key: String
     ): ByteArray? {
         val file = envelopeFile(context, category, key)
-        if (!file.exists() || !file.isFile || file.length() <= 16L) {
+        if (!file.exists() || !file.isFile) {
+            misses.incrementAndGet()
+            return null
+        }
+        if (file.length() < 20L) {
+            runCatching { file.delete() }
             misses.incrementAndGet()
             return null
         }
@@ -321,6 +331,7 @@ object MikaPersistentCache {
             }
             val now = clockMs()
             runCatching { dest.setLastModified(now) }
+            directFileIndex[category]?.add(dest.name)
             writes.incrementAndGet()
             scheduleMaintenance(context, category)
             dest
@@ -330,21 +341,53 @@ object MikaPersistentCache {
         }
     }
 
+    private fun ensureDirectFileIndex(context: Context, category: CacheCategory): MutableSet<String> {
+        directFileIndex[category]?.let { return it }
+        return synchronized(indexLock) {
+            directFileIndex[category]?.let { return@synchronized it }
+            val dir = categoryDir(context, category)
+            val set = ConcurrentHashMap.newKeySet<String>()
+            dir.list()?.forEach { name ->
+                if (name != VERSION_MARKER_FILE && !name.endsWith(".tmp") && !name.startsWith(".")) {
+                    set.add(name)
+                }
+            }
+            directFileIndex[category] = set
+            set
+        }
+    }
+
     fun invalidateKey(context: Context, category: CacheCategory, key: String): Boolean {
         val envelope = envelopeFile(context, category, key)
         val direct = getDirectFile(context, category, key)
         var removed = false
         if (envelope.exists()) removed = envelope.delete() || removed
-        if (direct.exists()) removed = direct.delete() || removed
+        if (direct.exists()) {
+            removed = direct.delete() || removed
+            directFileIndex[category]?.remove(direct.name)
+        }
         return removed
     }
 
-    fun invalidatePrefix(context: Context, category: CacheCategory, filePrefix: String): Int {
+    fun invalidatePrefix(
+        context: Context,
+        category: CacheCategory,
+        filePrefix: String,
+        excludeFileName: String? = null
+    ): Int {
         val dir = File(rootDir(context), category.folderName)
         if (!dir.exists()) return 0
+        val index = ensureDirectFileIndex(context, category)
+        val safeExclude = excludeFileName?.let { sanitizeFileName(it) }
+        val candidates = index.filter { name ->
+            name.startsWith(filePrefix) && name != safeExclude
+        }
+        if (candidates.isEmpty()) return 0
         var count = 0
-        dir.listFiles()?.forEach { f ->
-            if (f.isFile && f.name.startsWith(filePrefix) && f.delete()) {
+        for (name in candidates) {
+            val f = File(dir, name)
+            if (!f.exists() || (f.isFile && f.delete())) {
+                index.remove(name)
                 count++
             }
         }
@@ -352,6 +395,7 @@ object MikaPersistentCache {
     }
 
     fun clearCategory(context: Context, category: CacheCategory): Long {
+        directFileIndex.remove(category)
         val dir = File(rootDir(context), category.folderName)
         if (!dir.exists()) return 0L
         return clearDirectoryContents(dir, preserveMarker = true)
@@ -421,51 +465,56 @@ object MikaPersistentCache {
     }
 
     fun enforceCategoryMaintenance(context: Context, category: CacheCategory): Long {
-        val dir = categoryDir(context, category)
         if (category == CacheCategory.COIL_DISK) return 0L
-        val now = clockMs()
-        val ttl = getCategoryTtlMs(category)
-        val maxBytes = getCategoryMaxSizeBytes(category)
-        var freedBytes = 0L
+        val lock = maintenanceLocks.getOrPut(category) { Any() }
+        synchronized(lock) {
+            val dir = categoryDir(context, category)
+            val now = clockMs()
+            val ttl = getCategoryTtlMs(category)
+            val maxBytes = getCategoryMaxSizeBytes(category)
+            var freedBytes = 0L
 
-        val survivors = ArrayList<File>()
-        dir.listFiles()?.forEach { file ->
-            val name = file.name
-            if (name == VERSION_MARKER_FILE) return@forEach
-            if (name.endsWith(".tmp") || (name.startsWith(".") && name.contains(".tmp"))) {
-                if (now - file.lastModified() > 60_000L) {
+            val survivors = ArrayList<File>()
+            dir.listFiles()?.forEach { file ->
+                val name = file.name
+                if (name == VERSION_MARKER_FILE) return@forEach
+                if (name.endsWith(".tmp") || (name.startsWith(".") && name.contains(".tmp"))) {
+                    if (now - file.lastModified() > 60_000L) {
+                        freedBytes += file.length()
+                        file.delete()
+                    }
+                    return@forEach
+                }
+                if (!file.isFile) return@forEach
+                if (ttl > 0L && (now - file.lastModified()) > ttl) {
                     freedBytes += file.length()
-                    file.delete()
+                    if (file.delete()) {
+                        directFileIndex[category]?.remove(name)
+                        evictions.incrementAndGet()
+                    }
+                    return@forEach
                 }
-                return@forEach
+                survivors.add(file)
             }
-            if (!file.isFile) return@forEach
-            if (ttl > 0L && (now - file.lastModified()) > ttl) {
-                freedBytes += file.length()
-                if (file.delete()) {
-                    evictions.incrementAndGet()
-                }
-                return@forEach
-            }
-            survivors.add(file)
-        }
 
-        var currentSize = survivors.sumOf { it.length() }
-        if (currentSize > maxBytes) {
-            val targetBytes = (maxBytes * 85L) / 100L
-            // LRU eviction: oldest modified/accessed first
-            survivors.sortBy { it.lastModified() }
-            for (file in survivors) {
-                if (currentSize <= targetBytes) break
-                val len = file.length()
-                if (file.delete()) {
-                    currentSize -= len
-                    freedBytes += len
-                    evictions.incrementAndGet()
+            var currentSize = survivors.sumOf { it.length() }
+            if (currentSize > maxBytes) {
+                val targetBytes = (maxBytes * 85L) / 100L
+                // LRU eviction: oldest modified/accessed first
+                survivors.sortBy { it.lastModified() }
+                for (file in survivors) {
+                    if (currentSize <= targetBytes) break
+                    val len = file.length()
+                    if (file.delete()) {
+                        directFileIndex[category]?.remove(file.name)
+                        currentSize -= len
+                        freedBytes += len
+                        evictions.incrementAndGet()
+                    }
                 }
             }
+            return freedBytes
         }
-        return freedBytes
     }
 
     private fun touchIfStale(file: File, now: Long) {

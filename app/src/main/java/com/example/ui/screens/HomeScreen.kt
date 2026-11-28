@@ -605,7 +605,7 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                items(mixes, key = { it.id }) { mix ->
+                                items(mixes, key = { it.id }, contentType = { "home_mix_card" }) { mix ->
                                     val leadSong = mix.songs.firstOrNull()
                                     Column(
                                         modifier = Modifier
@@ -706,7 +706,7 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(recentlyPlayed.take(18), key = { "rl_${it.id}" }) { song ->
+                                items(recentlyPlayed.take(18), key = { "rl_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
                                     val badge = remember(song.lastPlayedAt, nowMs) {
                                         if (song.lastPlayedAt > 0L) formatRelativeBadge(nowMs - song.lastPlayedAt) else "recent"
                                     }
@@ -742,7 +742,7 @@ fun HomeScreen(
                                             contentPadding = PaddingValues(horizontal = 16.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            items(recentlyAdded.take(18), key = { "ra_${it.id}" }) { song ->
+                                            items(recentlyAdded.take(18), key = { "ra_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
                                                 val addedAgoMs = (nowMs - song.dateAddedSec * 1000L).coerceAtLeast(0L)
                                                 val badge = remember(addedAgoMs) { formatDaysAgoBadge(addedAgoMs) }
                                                 HomeArtworkTileCard(
@@ -778,7 +778,7 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(randomSongs, key = { "rnd_${it.id}" }) { song ->
+                                items(randomSongs, key = { "rnd_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
                                     HomeArtworkTileCard(
                                         song = song,
                                         isCurrent = song.id == currentSong?.id,
@@ -814,7 +814,7 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(unplayedSongs, key = { "unp_${it.id}" }) { song ->
+                                items(unplayedSongs, key = { "unp_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
                                     HomeArtworkTileCard(
                                         song = song,
                                         isCurrent = song.id == currentSong?.id,
@@ -880,7 +880,7 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(mostPlayedWindowSongs, key = { "mp_${it.id}" }) { song ->
+                                items(mostPlayedWindowSongs, key = { "mp_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
                                     HomeArtworkTileCard(
                                         song = song,
                                         isCurrent = song.id == currentSong?.id,
@@ -913,7 +913,7 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                items(topArtists, key = { "art_${it.id}_${it.name}" }) { artist ->
+                                items(topArtists, key = { "art_${it.id}_${it.name}" }, contentType = { "home_artist_circle" }) { artist ->
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
@@ -982,7 +982,7 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                items(topAlbums, key = { "alb_${it.id}_${it.name}" }) { album ->
+                                items(topAlbums, key = { "alb_${it.id}_${it.name}" }, contentType = { "home_album_card" }) { album ->
                                     Column(
                                         modifier = Modifier
                                             .width(132.dp)
@@ -1091,7 +1091,7 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    items(moodSongs, key = { "mood_${it.id}" }) { song ->
+                                    items(moodSongs, key = { "mood_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
                                         HomeArtworkTileCard(
                                             song = song,
                                             isCurrent = song.id == currentSong?.id,
@@ -1149,7 +1149,7 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    items(ratedSongs, key = { "rat_${it.id}" }) { song ->
+                                    items(ratedSongs, key = { "rat_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
                                         HomeArtworkTileCard(
                                             song = song,
                                             isCurrent = song.id == currentSong?.id,
@@ -1183,7 +1183,7 @@ fun HomeScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                items(recentPlaylists, key = { "pl_${it.id}" }) { playlist ->
+                                items(recentPlaylists, key = { "pl_${it.id}" }, contentType = { "home_playlist_card" }) { playlist ->
                                     Column(
                                         modifier = Modifier
                                             .width(136.dp)
@@ -1233,7 +1233,7 @@ fun HomeScreen(
                                             contentPadding = PaddingValues(horizontal = 16.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            items(favorites.take(18), key = { "fav_${it.id}" }) { song ->
+                                            items(favorites.take(18), key = { "fav_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
                                                 HomeArtworkTileCard(
                                                     song = song,
                                                     isCurrent = song.id == currentSong?.id,
@@ -1267,7 +1267,7 @@ fun HomeScreen(
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             modifier = Modifier.testTag("home_videos_carousel")
                                         ) {
-                                            items(videos.take(16), key = { "vid_${it.id}" }) { video ->
+                                            items(videos.take(16), key = { "vid_${it.id}" }, contentType = { "home_video_card" }) { video ->
                                                 HomeVideoTileCard(
                                                     video = video,
                                                     isActive = currentVideo?.id == video.id,

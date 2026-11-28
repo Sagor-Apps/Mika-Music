@@ -101,7 +101,7 @@ fun AlbumsScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                items(albums, key = { "${it.id}_${it.name}" }) { album ->
+                items(albums, key = { "${it.id}_${it.name}" }, contentType = { "album_grid_card" }) { album ->
                     Surface(
                         onClick = { onAlbumClick(album.id) },
                         shape = RoundedCornerShape(18.dp),
@@ -213,7 +213,7 @@ fun AlbumDetailScreen(
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                item {
+                item(key = "album_header", contentType = "album_header") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -251,7 +251,7 @@ fun AlbumDetailScreen(
                     }
                 }
 
-                items(albumSongs, key = { it.id }) { song ->
+                items(albumSongs, key = { it.id }, contentType = { "song_row" }) { song ->
                     SongRow(
                         song = song,
                         isCurrentTrack = song.id == currentSongId,

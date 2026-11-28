@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -143,7 +144,7 @@ fun PlayerBackgroundLayer(
     }
 
     val isForeground = rememberIsAppForeground()
-    val animPhase = if (isForeground && isExpanded && (settings.playerBackgroundAnimated || settings.backgroundEffect != BackgroundEffect.NONE)) {
+    val animPhaseState: State<Float> = if (isForeground && isExpanded && (settings.playerBackgroundAnimated || settings.backgroundEffect != BackgroundEffect.NONE)) {
         val transition = rememberInfiniteTransition(label = "player_bg_anim")
         transition.animateFloat(
             initialValue = 0f,
@@ -153,9 +154,9 @@ fun PlayerBackgroundLayer(
                 repeatMode = RepeatMode.Restart
             ),
             label = "bg_phase"
-        ).value
+        )
     } else {
-        0.2f
+        remember { mutableFloatStateOf(0.2f) }
     }
 
     val blurDp = settings.playerBackgroundBlurDp.coerceIn(0, 40)
@@ -251,6 +252,7 @@ fun PlayerBackgroundLayer(
                         .background(baseBackgroundBrush)
                 )
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    val animPhase = animPhaseState.value
                     val a1 = animPhase * 2f * PI.toFloat()
                     val a2 = animPhase * 4f * PI.toFloat()
                     val a3 = animPhase * 6f * PI.toFloat()
@@ -317,6 +319,7 @@ fun PlayerBackgroundLayer(
                         .background(MaterialTheme.colorScheme.background)
                 )
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    val animPhase = animPhaseState.value
                     val a1 = animPhase * 2f * PI.toFloat()
                     val a2 = animPhase * 4f * PI.toFloat()
                     val orb1 = Offset(
@@ -389,6 +392,7 @@ fun PlayerBackgroundLayer(
                     }
                 }
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    val animPhase = animPhaseState.value
                     bokehSeeds.forEachIndexed { idx, (bx, by, rDp) ->
                         val driftY = if (settings.playerBackgroundAnimated) {
                             ((by - animPhase * (0.25f + (idx % 3) * 0.10f) + 1f) % 1f)
@@ -455,6 +459,7 @@ fun PlayerBackgroundLayer(
                 }
             }
             Canvas(modifier = Modifier.fillMaxSize()) {
+                val animPhase = animPhaseState.value
                 particles.forEachIndexed { idx, p ->
                     val px = p[0]
                     val py = p[1]

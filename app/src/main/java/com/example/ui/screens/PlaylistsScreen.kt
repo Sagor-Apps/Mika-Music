@@ -324,7 +324,7 @@ fun PlaylistsScreen(
             }
         }
 
-        items(playlists, key = { it.id }) { pl ->
+        items(playlists, key = { it.id }, contentType = { "playlist_row" }) { pl ->
             var menuExpanded by remember { mutableStateOf(false) }
 
             Surface(
@@ -475,7 +475,7 @@ fun PlaylistDetailScreen(
                     }
                 }
                 LazyColumn(modifier = Modifier.height(380.dp)) {
-                    items(allSongs, key = { it.id }) { song ->
+                    items(allSongs, key = { it.id }, contentType = { "song_pick_row" }) { song ->
                         val checked = song.id in pickedIds
                         Row(
                             modifier = Modifier
@@ -615,7 +615,7 @@ fun PlaylistDetailScreen(
                     }
                 }
             } else {
-                itemsIndexed(playlist.songs, key = { _, song -> song.id }) { index, song ->
+                itemsIndexed(playlist.songs, key = { _, song -> song.id }, contentType = { _, _ -> "playlist_song_row" }) { index, song ->
                     val isCurrent = song.id == currentSongId
                     val isSelected = song.id in selectedSongIds
                     Row(

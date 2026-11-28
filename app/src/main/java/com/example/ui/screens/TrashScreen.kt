@@ -201,7 +201,7 @@ fun TrashScreen(
                     }
                 }
 
-                items(trashedSongs, key = { it.id }) { song ->
+                items(trashedSongs, key = { it.id }, contentType = { "trash_song_row" }) { song ->
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface

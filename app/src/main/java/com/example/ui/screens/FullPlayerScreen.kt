@@ -62,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -843,13 +845,13 @@ fun FullPlayerScreen(
                     FullPlayerStyle.IMMERSIVE -> 28.dp
                     else -> settings.cornerRadiusDp.coerceIn(6, 28).dp
                 }
-                val parallaxOffset by rememberParallaxOffset(settings.enableParallaxEffect)
+                val parallaxOffsetState = rememberParallaxOffset(settings.enableParallaxEffect)
 
                 val glowPrimary = artworkAccentPair?.first ?: accent
                 val glowSecondary = artworkAccentPair?.second ?: secondaryAccent
                 val borderColor = lerp(accent, fgPrimary, 0.35f)
 
-                val vinylRotation = if (fpConfig.style == FullPlayerStyle.VINYL && playbackState.isPlaying && isAppForeground) {
+                val vinylRotationState: State<Float>? = if (fpConfig.style == FullPlayerStyle.VINYL && playbackState.isPlaying && isAppForeground) {
                     val inf = rememberInfiniteTransition(label = "vinyl_turntable_spin")
                     inf.animateFloat(
                         initialValue = 0f,
@@ -859,8 +861,8 @@ fun FullPlayerScreen(
                             repeatMode = androidx.compose.animation.core.RepeatMode.Restart
                         ),
                         label = "vinyl_angle"
-                    ).value
-                } else 0f
+                    )
+                } else null
 
                 if (showLyricsMode) {
                     LyricsPanelContainer(
@@ -905,6 +907,7 @@ fun FullPlayerScreen(
                                         .size(maxSquareSize)
                                         .aspectRatio(1f)
                                         .graphicsLayer {
+                                            val parallaxOffset = parallaxOffsetState.value
                                             translationX = parallaxOffset.x
                                             translationY = parallaxOffset.y
                                         }
@@ -937,7 +940,7 @@ fun FullPlayerScreen(
                                     Canvas(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .graphicsLayer { rotationZ = vinylRotation }
+                                            .graphicsLayer { rotationZ = vinylRotationState?.value ?: 0f }
                                     ) {
                                         val r = size.minDimension / 2f
                                         drawCircle(color = Color(0xFF14161D), radius = r)
@@ -962,7 +965,7 @@ fun FullPlayerScreen(
                                             .size(maxSquareSize * 0.56f)
                                             .clip(CircleShape)
                                             .border(3.dp, accent.copy(alpha = 0.8f), CircleShape)
-                                            .graphicsLayer { rotationZ = vinylRotation }
+                                            .graphicsLayer { rotationZ = vinylRotationState?.value ?: 0f }
                                     ) {
                                         TrackArtwork(
                                             song = activeSong,
@@ -993,6 +996,7 @@ fun FullPlayerScreen(
                                     contentAlignment = Alignment.Center,
                                     modifier = frameModifier
                                         .graphicsLayer {
+                                            val parallaxOffset = parallaxOffsetState.value
                                             translationX = parallaxOffset.x
                                             translationY = parallaxOffset.y
                                         }
@@ -1789,16 +1793,6 @@ private fun FullPlayerProgressSection(
     onSeekRelative: (Long) -> Unit
 ) {
     val progressState by progressFlow.collectAsStateWithLifecycle()
-    val liveWaveformHistory = if (seekBarStyle == SeekBarStyle.LIVE_FLOW_WAVEFORM) {
-        liveWaveformHistoryFlow.collectAsStateWithLifecycle().value
-    } else {
-        remember { FloatArray(0) }
-    }
-    val beatEnergy = if (isPlaying && (seekBarStyle == SeekBarStyle.LIVE_FLOW_WAVEFORM || seekBarStyle == SeekBarStyle.WAVY_PULSE)) {
-        AudioSpectrumAnalyzer.beatEnergyFlow.collectAsStateWithLifecycle().value
-    } else {
-        0f
-    }
     val totalMs = progressState.durationMs.coerceAtLeast(1L)
     var isDraggingSlider by remember(trackKey) { mutableStateOf(false) }
     var sliderDraft by remember(trackKey) { mutableFloatStateOf(0f) }
@@ -1808,8 +1802,8 @@ private fun FullPlayerProgressSection(
         (progressState.positionMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
     }
 
-    MikaSeekBar(
-        value = currentFraction,
+    FullPlayerSeekBarBridge(
+        currentFraction = currentFraction,
         onValueChange = {
             isDraggingSlider = true
             sliderDraft = it
@@ -1821,20 +1815,11 @@ private fun FullPlayerProgressSection(
         seekBarStyle = seekBarStyle,
         isPlaying = isPlaying,
         trackKey = trackKey,
-        beatEnergy = beatEnergy,
         trackWaveform = trackWaveform,
-        liveWaveformHistory = liveWaveformHistory,
+        liveWaveformHistoryFlow = liveWaveformHistoryFlow,
         accentColor = accentColor,
         secondaryColor = secondaryColor,
-        inactiveTrackColor = fgPrimary.copy(alpha = 0.20f),
-        thumbCenterColor = fgPrimary,
-        trackHeight = 8.dp,
-        thumbRadius = 10.dp,
-        touchHeight = 40.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 2.dp)
-            .testTag("full_player_slider")
+        fgPrimary = fgPrimary
     )
 
     Spacer(Modifier.height(2.dp))
@@ -1913,6 +1898,54 @@ private fun FullPlayerProgressSection(
     }
 }
 
+@Composable
+private fun FullPlayerSeekBarBridge(
+    currentFraction: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    seekBarStyle: SeekBarStyle,
+    isPlaying: Boolean,
+    trackKey: Long,
+    trackWaveform: FloatArray,
+    liveWaveformHistoryFlow: StateFlow<FloatArray>,
+    accentColor: Color,
+    secondaryColor: Color,
+    fgPrimary: Color
+) {
+    val liveWaveformHistory = if (seekBarStyle == SeekBarStyle.LIVE_FLOW_WAVEFORM) {
+        liveWaveformHistoryFlow.collectAsStateWithLifecycle().value
+    } else {
+        remember { FloatArray(0) }
+    }
+    val beatEnergy = if (isPlaying && (seekBarStyle == SeekBarStyle.LIVE_FLOW_WAVEFORM || seekBarStyle == SeekBarStyle.WAVY_PULSE)) {
+        AudioSpectrumAnalyzer.beatEnergyFlow.collectAsStateWithLifecycle().value
+    } else {
+        0f
+    }
+    MikaSeekBar(
+        value = currentFraction,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        seekBarStyle = seekBarStyle,
+        isPlaying = isPlaying,
+        trackKey = trackKey,
+        beatEnergy = beatEnergy,
+        trackWaveform = trackWaveform,
+        liveWaveformHistory = liveWaveformHistory,
+        accentColor = accentColor,
+        secondaryColor = secondaryColor,
+        inactiveTrackColor = fgPrimary.copy(alpha = 0.20f),
+        thumbCenterColor = fgPrimary,
+        trackHeight = 8.dp,
+        thumbRadius = 10.dp,
+        touchHeight = 40.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp)
+            .testTag("full_player_slider")
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FullPlayerVisualizerPill(
@@ -1932,15 +1965,56 @@ private fun FullPlayerVisualizerPill(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val spectrumBands = if (!showSimpleLyrics && isPlaying) {
-        AudioSpectrumAnalyzer.bandsFlow.collectAsStateWithLifecycle().value
-    } else {
-        remember { FloatArray(AudioSpectrumAnalyzer.BAND_COUNT) }
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (showLyricsMode || showSimpleLyrics) accentColor.copy(alpha = 0.20f) else fgPrimary.copy(alpha = 0.09f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (showLyricsMode || showSimpleLyrics) accentColor.copy(alpha = 0.60f) else fgPrimary.copy(alpha = 0.16f)
+        ),
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(50))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .testTag("full_player_visualizer_pill")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (showSimpleLyrics) {
+                FullPlayerSimpleLyricLine(
+                    lyrics = lyrics,
+                    progressFlow = progressFlow,
+                    fgPrimary = fgPrimary
+                )
+            } else {
+                FullPlayerVisualizerCanvas(
+                    songId = songId,
+                    isPlaying = isPlaying,
+                    playbackSpeed = playbackSpeed,
+                    visualizerStyle = visualizerStyle,
+                    accentColor = accentColor,
+                    secondaryColor = secondaryColor,
+                    fgSecondary = fgSecondary
+                )
+            }
+        }
     }
-    val progressState by progressFlow.collectAsStateWithLifecycle()
-    val latestSpectrum by rememberUpdatedState(spectrumBands)
-    val latestSpeed by rememberUpdatedState(playbackSpeed)
+}
 
+@Composable
+private fun FullPlayerSimpleLyricLine(
+    lyrics: LyricsData?,
+    progressFlow: StateFlow<PlaybackProgressState>,
+    fgPrimary: Color
+) {
+    val progressState by progressFlow.collectAsStateWithLifecycle()
     val activeLyricText = remember(lyrics, progressState.positionMs) {
         if (lyrics == null || lyrics.lines.isEmpty()) {
             "No synced lyrics · Hold for styles"
@@ -1951,6 +2025,39 @@ private fun FullPlayerVisualizerPill(
             lyrics.lines[idx].text
         }
     }
+    AnimatedContent(
+        targetState = activeLyricText,
+        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(180)) },
+        label = "simple_line_lyric"
+    ) { line ->
+        Text(
+            text = line,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = fgPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun FullPlayerVisualizerCanvas(
+    songId: Long,
+    isPlaying: Boolean,
+    playbackSpeed: Float,
+    visualizerStyle: VisualizerStyle,
+    accentColor: Color,
+    secondaryColor: Color,
+    fgSecondary: Color
+) {
+    val spectrumState = if (isPlaying) {
+        AudioSpectrumAnalyzer.bandsFlow.collectAsStateWithLifecycle()
+    } else {
+        remember { mutableStateOf(FloatArray(AudioSpectrumAnalyzer.BAND_COUNT)) }
+    }
+    val latestSpeed by rememberUpdatedState(playbackSpeed)
 
     val barSeeds = remember(songId) {
         val count = AudioSpectrumAnalyzer.BAND_COUNT
@@ -1961,11 +2068,10 @@ private fun FullPlayerVisualizerPill(
     }
 
     val renderedBands = remember { FloatArray(AudioSpectrumAnalyzer.BAND_COUNT) { 0.18f } }
-    var frameTick by remember { mutableIntStateOf(0) }
+    val frameTickState = remember { mutableIntStateOf(0) }
     var phase by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(isPlaying, songId, showSimpleLyrics) {
-        if (showSimpleLyrics) return@LaunchedEffect
+    LaunchedEffect(isPlaying, songId) {
         var lastNanos = 0L
         while (isActive) {
             var maxIdleDelta = 0f
@@ -1973,7 +2079,7 @@ private fun FullPlayerVisualizerPill(
                 val dt = if (lastNanos == 0L) 0.016f else ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
                 lastNanos = nanos
 
-                val raw = latestSpectrum
+                val raw = spectrumState.value
                 val hasReal = isPlaying && raw.any { it > 0.015f }
                 if (isPlaying) {
                     phase += dt * 12.5f * latestSpeed.coerceIn(0.4f, 2.2f)
@@ -2009,7 +2115,7 @@ private fun FullPlayerVisualizerPill(
                         if (d > maxIdleDelta) maxIdleDelta = d
                     }
                 }
-                frameTick++
+                frameTickState.intValue++
             }
             if (!isPlaying && maxIdleDelta < 0.002f) {
                 break
@@ -2017,159 +2123,117 @@ private fun FullPlayerVisualizerPill(
         }
     }
 
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = if (showLyricsMode || showSimpleLyrics) accentColor.copy(alpha = 0.20f) else fgPrimary.copy(alpha = 0.09f),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (showLyricsMode || showSimpleLyrics) accentColor.copy(alpha = 0.60f) else fgPrimary.copy(alpha = 0.16f)
-        ),
-        modifier = modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(50))
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
-            .testTag("full_player_visualizer_pill")
+    val wavePath = remember { Path() }
+    val activeWaveBrush = remember(accentColor, secondaryColor) {
+        Brush.horizontalGradient(listOf(accentColor, secondaryColor))
+    }
+    val pausedWaveBrush = remember(fgSecondary) {
+        val col = fgSecondary.copy(alpha = 0.5f)
+        Brush.horizontalGradient(listOf(col, col))
+    }
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (showSimpleLyrics) {
-                AnimatedContent(
-                    targetState = activeLyricText,
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(180)) },
-                    label = "simple_line_lyric"
-                ) { line ->
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = fgPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
+        @Suppress("UNUSED_EXPRESSION")
+        frameTickState.intValue
+
+        val barCount = AudioSpectrumAnalyzer.BAND_COUNT
+        when (visualizerStyle) {
+            VisualizerStyle.BARS -> {
+                val slotWidth = size.width / barCount
+                val barWidth = (slotWidth * 0.56f).coerceIn(2.dp.toPx(), 4.dp.toPx())
+                val centerY = size.height / 2f
+                for (i in 0 until barCount) {
+                    val centerBias = 1f - abs((i - (barCount - 1) / 2f) / (barCount / 2f)) * 0.22f
+                    val amp = renderedBands[i]
+                    val barHeight = (size.height * amp * centerBias).coerceIn(3.5.dp.toPx(), size.height)
+                    val x = i * slotWidth + (slotWidth - barWidth) / 2f
+                    val y = centerY - barHeight / 2f
+                    val t = i.toFloat() / (barCount - 1).coerceAtLeast(1)
+                    val col = if (isPlaying) lerp(accentColor, secondaryColor, t) else fgSecondary.copy(alpha = 0.45f)
+                    drawRoundRect(
+                        color = col,
+                        topLeft = Offset(x, y),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
                     )
                 }
-            } else {
-                val wavePath = remember { Path() }
-                val activeWaveBrush = remember(accentColor, secondaryColor) {
-                    Brush.horizontalGradient(listOf(accentColor, secondaryColor))
+            }
+            VisualizerStyle.WAVEFORM -> {
+                wavePath.reset()
+                val step = size.width / (barCount - 1).coerceAtLeast(1)
+                val midY = size.height / 2f
+                for (i in 0 until barCount) {
+                    val x = i * step
+                    val sign = if (i % 2 == 0) 1f else -1f
+                    val y = midY + sign * renderedBands[i] * (size.height * 0.44f)
+                    if (i == 0) wavePath.moveTo(x, y)
+                    else {
+                        val prevX = (i - 1) * step
+                        val prevSign = if ((i - 1) % 2 == 0) 1f else -1f
+                        val prevY = midY + prevSign * renderedBands[i - 1] * (size.height * 0.44f)
+                        val cx = (prevX + x) / 2f
+                        wavePath.cubicTo(cx, prevY, cx, y, x, y)
+                    }
                 }
-                val pausedWaveBrush = remember(fgSecondary) {
-                    val col = fgSecondary.copy(alpha = 0.5f)
-                    Brush.horizontalGradient(listOf(col, col))
+                drawPath(
+                    path = wavePath,
+                    brush = if (isPlaying) activeWaveBrush else pausedWaveBrush,
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+            VisualizerStyle.CIRCULAR -> {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val baseR = size.height * 0.25f
+                for (i in 0 until 20) {
+                    val angle = (i.toFloat() / 20f) * 2f * PI.toFloat()
+                    val amp = renderedBands[i % barCount]
+                    val len = baseR + amp * (size.height * 0.26f)
+                    val p1 = Offset(cx + cos(angle) * baseR, cy + sin(angle) * baseR)
+                    val p2 = Offset(cx + cos(angle) * len, cy + sin(angle) * len)
+                    drawLine(
+                        color = if (isPlaying) lerp(accentColor, secondaryColor, i / 20f) else fgSecondary.copy(alpha = 0.45f),
+                        start = p1,
+                        end = p2,
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
                 }
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(26.dp)
-                ) {
-                    @Suppress("UNUSED_EXPRESSION")
-                    frameTick
-
-                    val barCount = AudioSpectrumAnalyzer.BAND_COUNT
-                    when (visualizerStyle) {
-                        VisualizerStyle.BARS -> {
-                            val slotWidth = size.width / barCount
-                            val barWidth = (slotWidth * 0.56f).coerceIn(2.dp.toPx(), 4.dp.toPx())
-                            val centerY = size.height / 2f
-                            for (i in 0 until barCount) {
-                                val centerBias = 1f - abs((i - (barCount - 1) / 2f) / (barCount / 2f)) * 0.22f
-                                val amp = renderedBands[i]
-                                val barHeight = (size.height * amp * centerBias).coerceIn(3.5.dp.toPx(), size.height)
-                                val x = i * slotWidth + (slotWidth - barWidth) / 2f
-                                val y = centerY - barHeight / 2f
-                                val t = i.toFloat() / (barCount - 1).coerceAtLeast(1)
-                                val col = if (isPlaying) lerp(accentColor, secondaryColor, t) else fgSecondary.copy(alpha = 0.45f)
-                                drawRoundRect(
-                                    color = col,
-                                    topLeft = Offset(x, y),
-                                    size = Size(barWidth, barHeight),
-                                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
-                                )
-                            }
-                        }
-                        VisualizerStyle.WAVEFORM -> {
-                            wavePath.reset()
-                            val step = size.width / (barCount - 1).coerceAtLeast(1)
-                            val midY = size.height / 2f
-                            for (i in 0 until barCount) {
-                                val x = i * step
-                                val sign = if (i % 2 == 0) 1f else -1f
-                                val y = midY + sign * renderedBands[i] * (size.height * 0.44f)
-                                if (i == 0) wavePath.moveTo(x, y)
-                                else {
-                                    val prevX = (i - 1) * step
-                                    val prevSign = if ((i - 1) % 2 == 0) 1f else -1f
-                                    val prevY = midY + prevSign * renderedBands[i - 1] * (size.height * 0.44f)
-                                    val cx = (prevX + x) / 2f
-                                    wavePath.cubicTo(cx, prevY, cx, y, x, y)
-                                }
-                            }
-                            drawPath(
-                                path = wavePath,
-                                brush = if (isPlaying) activeWaveBrush else pausedWaveBrush,
-                                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
-                        VisualizerStyle.CIRCULAR -> {
-                            val cx = size.width / 2f
-                            val cy = size.height / 2f
-                            val baseR = size.height * 0.25f
-                            for (i in 0 until 20) {
-                                val angle = (i.toFloat() / 20f) * 2f * PI.toFloat()
-                                val amp = renderedBands[i % barCount]
-                                val len = baseR + amp * (size.height * 0.26f)
-                                val p1 = Offset(cx + cos(angle) * baseR, cy + sin(angle) * baseR)
-                                val p2 = Offset(cx + cos(angle) * len, cy + sin(angle) * len)
-                                drawLine(
-                                    color = if (isPlaying) lerp(accentColor, secondaryColor, i / 20f) else fgSecondary.copy(alpha = 0.45f),
-                                    start = p1,
-                                    end = p2,
-                                    strokeWidth = 2.dp.toPx(),
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                        }
-                        VisualizerStyle.MIRROR_PEAKS -> {
-                            val half = barCount / 2
-                            val slotW = size.width / barCount
-                            val bw = (slotW * 0.5f).coerceIn(2.dp.toPx(), 4.dp.toPx())
-                            for (i in 0 until barCount) {
-                                val mirIdx = abs(i - half)
-                                val amp = renderedBands[mirIdx.coerceIn(0, barCount - 1)]
-                                val h = (size.height * amp).coerceIn(3.dp.toPx(), size.height)
-                                val x = i * slotW + (slotW - bw) / 2f
-                                drawRoundRect(
-                                    color = if (isPlaying) lerp(accentColor, secondaryColor, mirIdx.toFloat() / half.coerceAtLeast(1)) else fgSecondary.copy(alpha = 0.45f),
-                                    topLeft = Offset(x, size.height - h),
-                                    size = Size(bw, h),
-                                    cornerRadius = CornerRadius(bw / 2f, bw / 2f)
-                                )
-                            }
-                        }
-                        VisualizerStyle.DOT_MATRIX -> {
-                            val cols = 16
-                            val slotW = size.width / cols
-                            for (c in 0 until cols) {
-                                val amp = renderedBands[(c * 2) % barCount]
-                                val dots = (1 + (amp * 3f).toInt()).coerceIn(1, 4)
-                                val x = c * slotW + slotW / 2f
-                                for (d in 0 until dots) {
-                                    val y = size.height - (d + 0.6f) * (size.height / 4.2f)
-                                    drawCircle(
-                                        color = if (isPlaying) lerp(accentColor, secondaryColor, d / 3f) else fgSecondary.copy(alpha = 0.45f),
-                                        radius = 2.1.dp.toPx(),
-                                        center = Offset(x, y)
-                                    )
-                                }
-                            }
-                        }
+            }
+            VisualizerStyle.MIRROR_PEAKS -> {
+                val half = barCount / 2
+                val slotW = size.width / barCount
+                val bw = (slotW * 0.5f).coerceIn(2.dp.toPx(), 4.dp.toPx())
+                for (i in 0 until barCount) {
+                    val mirIdx = abs(i - half)
+                    val amp = renderedBands[mirIdx.coerceIn(0, barCount - 1)]
+                    val h = (size.height * amp).coerceIn(3.dp.toPx(), size.height)
+                    val x = i * slotW + (slotW - bw) / 2f
+                    drawRoundRect(
+                        color = if (isPlaying) lerp(accentColor, secondaryColor, mirIdx.toFloat() / half.coerceAtLeast(1)) else fgSecondary.copy(alpha = 0.45f),
+                        topLeft = Offset(x, size.height - h),
+                        size = Size(bw, h),
+                        cornerRadius = CornerRadius(bw / 2f, bw / 2f)
+                    )
+                }
+            }
+            VisualizerStyle.DOT_MATRIX -> {
+                val cols = 16
+                val slotW = size.width / cols
+                for (c in 0 until cols) {
+                    val amp = renderedBands[(c * 2) % barCount]
+                    val dots = (1 + (amp * 3f).toInt()).coerceIn(1, 4)
+                    val x = c * slotW + slotW / 2f
+                    for (d in 0 until dots) {
+                        val y = size.height - (d + 0.6f) * (size.height / 4.2f)
+                        drawCircle(
+                            color = if (isPlaying) lerp(accentColor, secondaryColor, d / 3f) else fgSecondary.copy(alpha = 0.45f),
+                            radius = 2.1.dp.toPx(),
+                            center = Offset(x, y)
+                        )
                     }
                 }
             }
@@ -2410,46 +2474,45 @@ private fun ArtworkReactiveGlow(
     glowPrimary: Color,
     glowSecondary: Color
 ) {
-    val beatEnergy = if (isPlaying) {
-        AudioSpectrumAnalyzer.beatEnergyFlow.collectAsStateWithLifecycle().value
+    val beatEnergyState = if (isPlaying) {
+        AudioSpectrumAnalyzer.beatEnergyFlow.collectAsStateWithLifecycle()
     } else {
-        0f
+        remember { mutableFloatStateOf(0f) }
     }
-    val targetGlow = if (isPlaying) {
-        (0.50f + beatEnergy * 0.50f).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
-    val glowAlpha by animateFloatAsState(
-        targetValue = targetGlow,
+    val glowAlphaState = animateFloatAsState(
+        targetValue = if (isPlaying) (0.50f + beatEnergyState.value * 0.50f).coerceIn(0f, 1f) else 0f,
         animationSpec = tween(durationMillis = if (isPlaying) 140 else 420),
         label = "artwork_reactive_glow"
     )
-    if (glowAlpha > 0.005f) {
-        Canvas(
+    if (isPlaying || glowAlphaState.value > 0.005f) {
+        Spacer(
             modifier = Modifier
                 .size(maxSquareSize * 1.28f)
                 .graphicsLayer {
-                    val s = (1.20f + beatEnergy * 0.08f) / 1.28f
+                    val a = glowAlphaState.value
+                    alpha = a
+                    val s = (1.20f + beatEnergyState.value * 0.08f) / 1.28f
                     scaleX = s
                     scaleY = s
                 }
+                .drawWithCache {
+                    val radius = size.minDimension / 2f
+                    val brush = Brush.radialGradient(
+                        colors = listOf(
+                            glowPrimary.copy(alpha = 0.72f),
+                            glowSecondary.copy(alpha = 0.42f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = radius
+                    )
+                    onDrawBehind {
+                        if (glowAlphaState.value > 0.005f) {
+                            drawCircle(brush = brush, radius = radius)
+                        }
+                    }
+                }
                 .testTag("full_player_artwork_glow")
-        ) {
-            val radius = size.minDimension / 2f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        glowPrimary.copy(alpha = 0.72f * glowAlpha),
-                        glowSecondary.copy(alpha = 0.42f * glowAlpha),
-                        Color.Transparent
-                    ),
-                    center = center,
-                    radius = radius
-                ),
-                radius = radius,
-                center = center
-            )
-        }
+        )
     }
 }

@@ -184,7 +184,7 @@ fun CollectionScreen(
                     }
                 }
 
-                items(songs, key = { it.id }) { song ->
+                items(songs, key = { it.id }, contentType = { "song_row" }) { song ->
                     SongRow(
                         song = song,
                         isCurrentTrack = song.id == currentSongId,

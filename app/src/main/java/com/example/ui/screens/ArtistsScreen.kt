@@ -94,7 +94,7 @@ fun ArtistsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(artists, key = { "${it.id}_${it.name}" }) { artist ->
+            items(artists, key = { "${it.id}_${it.name}" }, contentType = { "artist_row" }) { artist ->
                 Surface(
                     onClick = { onArtistClick(artist.id) },
                     shape = RoundedCornerShape(16.dp),
@@ -263,7 +263,7 @@ fun ArtistDetailScreen(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(artistAlbums, key = { "${it.id}_${it.name}" }) { album ->
+                                items(artistAlbums, key = { "${it.id}_${it.name}" }, contentType = { "artist_album_card" }) { album ->
                                     Surface(
                                         onClick = { onAlbumClick(album.id) },
                                         shape = RoundedCornerShape(14.dp),
@@ -304,7 +304,7 @@ fun ArtistDetailScreen(
                     )
                 }
 
-                items(artistSongs, key = { it.id }) { song ->
+                items(artistSongs, key = { it.id }, contentType = { "song_row" }) { song ->
                     SongRow(
                         song = song,
                         isCurrentTrack = song.id == currentSongId,

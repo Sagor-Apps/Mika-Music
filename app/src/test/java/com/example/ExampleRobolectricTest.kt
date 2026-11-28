@@ -62,7 +62,9 @@ import com.example.cache.MikaPersistentCache
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -2441,6 +2443,178 @@ class ExampleRobolectricTest {
         )
         assertEquals(360_500L, playlist.totalDurationMs)
         assertEquals(360_500L, playlist.totalDurationMs)
+    }
+
+    @Test
+    fun `phase2 direct file index invalidatePrefix preserves excluded active track file and seeds across restarts`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MikaPersistentCache.resetStatsForTests()
+        MikaPersistentCache.clearAll(context)
+        try {
+            val fOld = MikaPersistentCache.writeDirectFileAtomic(context, MikaPersistentCache.CacheCategory.ARTWORK, "track_10_100.jpg") {
+                it.write(byteArrayOf(1, 2, 3))
+            }
+            val fCurrent = MikaPersistentCache.writeDirectFileAtomic(context, MikaPersistentCache.CacheCategory.ARTWORK, "track_10_200.jpg") {
+                it.write(byteArrayOf(4, 5, 6))
+            }
+            val fOther = MikaPersistentCache.writeDirectFileAtomic(context, MikaPersistentCache.CacheCategory.ARTWORK, "track_20_100.jpg") {
+                it.write(byteArrayOf(7, 8, 9))
+            }
+            assertNotNull(fOld)
+            assertNotNull(fCurrent)
+            assertNotNull(fOther)
+
+            val removed = MikaPersistentCache.invalidatePrefix(
+                context = context,
+                category = MikaPersistentCache.CacheCategory.ARTWORK,
+                filePrefix = "track_10_",
+                excludeFileName = "track_10_200.jpg"
+            )
+            assertEquals(1, removed)
+            assertFalse(fOld!!.exists())
+            assertTrue(fCurrent!!.exists())
+            assertTrue(fOther!!.exists())
+
+            // Simulate process restart by resetting in-memory index caches, then invalidate remaining track_10_ entries
+            MikaPersistentCache.resetStatsForTests()
+            val removedAfterRestart = MikaPersistentCache.invalidatePrefix(
+                context = context,
+                category = MikaPersistentCache.CacheCategory.ARTWORK,
+                filePrefix = "track_10_"
+            )
+            assertEquals(1, removedAfterRestart)
+            assertFalse(fCurrent.exists())
+            assertTrue(fOther.exists())
+        } finally {
+            MikaPersistentCache.clearAll(context)
+        }
+    }
+
+    @Test
+    fun `phase2 persistent cache recovers cleanly from corrupted envelopes and reuses valid entries after restart`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MikaPersistentCache.resetStatsForTests()
+        MikaPersistentCache.clearAll(context)
+        try {
+            val validPayload = byteArrayOf(11, 22, 33, 44, 55)
+            assertTrue(MikaPersistentCache.putBytesSync(context, MikaPersistentCache.CacheCategory.WAVEFORMS, "wf_valid", validPayload))
+            assertTrue(MikaPersistentCache.putBytesSync(context, MikaPersistentCache.CacheCategory.METADATA, "meta_corrupt", byteArrayOf(1, 2, 3)))
+
+            // Corrupt the metadata cache file magic header on disk
+            val metaDir = MikaPersistentCache.categoryDir(context, MikaPersistentCache.CacheCategory.METADATA)
+            val corruptFile = metaDir.listFiles()?.firstOrNull { it.name.endsWith(".mkc") }
+            assertNotNull(corruptFile)
+            corruptFile!!.writeBytes(byteArrayOf(0x00, 0x00, 0x00, 0x00, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13))
+
+            // Truncated envelope test
+            assertTrue(MikaPersistentCache.putBytesSync(context, MikaPersistentCache.CacheCategory.LYRICS, "lyr_trunc", byteArrayOf(9, 9, 9)))
+            val lyricsDir = MikaPersistentCache.categoryDir(context, MikaPersistentCache.CacheCategory.LYRICS)
+            val truncFile = lyricsDir.listFiles()?.firstOrNull { it.name.endsWith(".mkc") }
+            assertNotNull(truncFile)
+            truncFile!!.writeBytes(byteArrayOf(0x4D, 0x4B, 0x43, 0x31, 0, 0, 0, 1))
+
+            // Simulate app restart (clear in-memory schema/stat trackers only, keep disk cache intact)
+            MikaPersistentCache.resetStatsForTests()
+
+            assertNull(MikaPersistentCache.getBytesSync(context, MikaPersistentCache.CacheCategory.METADATA, "meta_corrupt"))
+            assertFalse(corruptFile.exists())
+            assertNull(MikaPersistentCache.getBytesSync(context, MikaPersistentCache.CacheCategory.LYRICS, "lyr_trunc"))
+            assertFalse(truncFile.exists())
+
+            val reused = MikaPersistentCache.getBytesSync(context, MikaPersistentCache.CacheCategory.WAVEFORMS, "wf_valid")
+            assertArrayEquals(validPayload, reused)
+            assertEquals(1L, MikaPersistentCache.getStats().hits)
+        } finally {
+            MikaPersistentCache.clearAll(context)
+        }
+    }
+
+    @Test
+    fun `phase2 AudioSpectrumAnalyzer gates array allocations when bands and history have no subscribers`() = runBlocking {
+        AudioSpectrumAnalyzer.reset()
+        val rawBands = FloatArray(AudioSpectrumAnalyzer.BAND_COUNT) { (it + 1) / 30f }
+
+        // Subscribe ONLY to beatEnergyFlow (simulates WAVY_PULSE / ArtworkReactiveGlow without Visualizer bars)
+        val beatJob = launch { AudioSpectrumAnalyzer.beatEnergyFlow.collect {} }
+        kotlinx.coroutines.yield()
+
+        assertTrue(AudioSpectrumAnalyzer.hasActiveSubscribers())
+        AudioSpectrumAnalyzer.publishSpectrum(rawBands, 0.85f)
+
+        assertTrue(AudioSpectrumAnalyzer.beatEnergyFlow.value > 0f)
+        // Unsubscribed bandsFlow and waveformHistoryFlow should remain untouched zeroed arrays
+        assertTrue(AudioSpectrumAnalyzer.bandsFlow.value.all { it == 0f })
+        assertTrue(AudioSpectrumAnalyzer.waveformHistoryFlow.value.all { it == 0f })
+
+        // Now subscribe to bandsFlow as well
+        val bandsJob = launch { AudioSpectrumAnalyzer.bandsFlow.collect {} }
+        kotlinx.coroutines.yield()
+
+        AudioSpectrumAnalyzer.publishSpectrum(rawBands, 0.90f)
+        assertTrue(AudioSpectrumAnalyzer.bandsFlow.value.any { it > 0.05f })
+        assertTrue(AudioSpectrumAnalyzer.waveformHistoryFlow.value.all { it == 0f })
+
+        beatJob.cancel()
+        bandsJob.cancel()
+        AudioSpectrumAnalyzer.reset()
+        assertEquals(0f, AudioSpectrumAnalyzer.beatEnergyFlow.value, 0.0001f)
+        assertTrue(AudioSpectrumAnalyzer.bandsFlow.value.all { it == 0f })
+    }
+
+    @Test
+    fun `phase2 benchmark measures cache reuse throughput and indexed invalidatePrefix latency`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        MikaPersistentCache.resetStatsForTests()
+        MikaPersistentCache.clearAll(context)
+        try {
+            val payload = ByteArray(192) { (it % 127).toByte() }
+            val count = 200
+
+            val coldWriteStartNs = System.nanoTime()
+            for (i in 0 until count) {
+                MikaPersistentCache.putBytesSync(context, MikaPersistentCache.CacheCategory.WAVEFORMS, "bench_$i", payload)
+            }
+            val coldWriteMs = (System.nanoTime() - coldWriteStartNs) / 1_000_000.0
+
+            val warmReadStartNs = System.nanoTime()
+            for (i in 0 until count) {
+                val read = MikaPersistentCache.getBytesSync(context, MikaPersistentCache.CacheCategory.WAVEFORMS, "bench_$i")
+                assertNotNull(read)
+            }
+            val warmReadMs = (System.nanoTime() - warmReadStartNs) / 1_000_000.0
+
+            // Populate 300 artwork files then benchmark 200 prefix invalidation checks (simulating scroll extraction)
+            for (i in 0 until 300) {
+                MikaPersistentCache.writeDirectFileAtomic(context, MikaPersistentCache.CacheCategory.ARTWORK, "track_${i}_100.jpg") {
+                    it.write(byteArrayOf(1, 2, 3, 4))
+                }
+            }
+            val prefixStartNs = System.nanoTime()
+            for (i in 0 until count) {
+                MikaPersistentCache.invalidatePrefix(
+                    context = context,
+                    category = MikaPersistentCache.CacheCategory.ARTWORK,
+                    filePrefix = "track_${i}_",
+                    excludeFileName = "track_${i}_100.jpg"
+                )
+            }
+            val prefixMs = (System.nanoTime() - prefixStartNs) / 1_000_000.0
+
+            println(
+                String.format(
+                    java.util.Locale.US,
+                    "[PHASE2_BENCH] entries=%d coldWriteMs=%.2f warmReadMs=%.2f indexedPrefix200Ms=%.2f hits=%d",
+                    count,
+                    coldWriteMs,
+                    warmReadMs,
+                    prefixMs,
+                    MikaPersistentCache.getStats().hits
+                )
+            )
+            assertEquals(count.toLong(), MikaPersistentCache.getStats().hits)
+        } finally {
+            MikaPersistentCache.clearAll(context)
+        }
     }
 
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {
