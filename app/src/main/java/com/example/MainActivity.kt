@@ -123,6 +123,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.example.media.MediaScanner
+import com.example.media.VideoScanner
 import com.example.model.AlbumSortField
 import com.example.model.AppIconPreset
 import com.example.model.ArtistSortField
@@ -416,10 +417,18 @@ fun MikaAppRoot(
         uri?.let { viewModel.inspectBackupUri(it) }
     }
 
-    val addFolderTreeLauncher = rememberLauncherForActivityResult(
+    val pickVideosLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.onVideosPicked(uris)
+        }
+    }
+
+    val pickVideoFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { treeUri ->
-        treeUri?.let { viewModel.addIncludedFolderTreeUri(it) }
+        treeUri?.let { viewModel.onVideoFolderPicked(it) }
     }
 
     val backupLocationTreeLauncher = rememberLauncherForActivityResult(
@@ -907,6 +916,9 @@ fun MikaAppRoot(
                                     onUpdateHierarchyOptions = viewModel::setFoldersHierarchy,
                                     videos = videos,
                                     onPlayVideo = viewModel::playVideo,
+                                    onExcludeFolder = viewModel::toggleExcludedFolder,
+                                    pinnedFolders = settings.pinnedFolders,
+                                    onTogglePinFolder = viewModel::togglePinnedFolder,
                                     onRefreshLibrary = viewModel::rescanLibrary,
                                     bottomNavVisible = showBottomNav,
                                     onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
@@ -1181,7 +1193,6 @@ fun MikaAppRoot(
                                 onOpenTrash = { navController.navigate(MikaRoute.Trash) },
                                 onOpenBackup = { navController.navigate(MikaRoute.Backup) },
                                 onOpenAbout = { navController.navigate(MikaRoute.About) },
-                                onAddFolder = { addFolderTreeLauncher.launch(null) },
                                 onOpenWidgetSettings = { navController.navigate(MikaRoute.WidgetSettings) },
                                 onOpenPlayerBackground = { showPlayerBackgroundDialog = true },
                                 onOpenPlayerStyleStudio = { navController.navigate(MikaRoute.PlayerStyleSettings) },
@@ -1233,6 +1244,8 @@ fun MikaAppRoot(
                                 onMoveHomeSection = viewModel::moveHomeSection,
                                 onResetHomeSectionLayout = viewModel::resetHomeSectionLayout,
                                 onSetFoldersHierarchy = viewModel::setFoldersHierarchy,
+                                onSetShowStatisticsFeature = viewModel::setShowStatisticsFeature,
+                                onSetHideStatusBar = viewModel::setHideStatusBar,
                                 onResetAllSettings = viewModel::resetAllSettings,
                                 onClearAllAppData = viewModel::clearAllAppData
                             )
@@ -1628,6 +1641,14 @@ fun MikaAppRoot(
                                 onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
                                 onOpenSettings = {
                                     navController.navigate(MikaRoute.Settings()) { launchSingleTop = true }
+                                },
+                                onPickVideos = {
+                                    pickVideosLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                },
+                                onPickVideoFolder = {
+                                    pickVideoFolderLauncher.launch(VideoScanner.suggestedVideosInitialTreeUri())
                                 },
                                 isGridView = settings.videoGridView,
                                 onToggleGridView = viewModel::setVideoGridView

@@ -67,7 +67,6 @@ import com.example.model.ArtworkGestureAction
 import com.example.model.BackgroundEffect
 import com.example.model.CrossfadeStyle
 import com.example.ui.components.MikaTooltipIconButton
-import com.example.ui.components.WaveformRulerDial
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.LocalMikaColors
 import kotlin.math.roundToInt
@@ -132,7 +131,7 @@ fun ColorAndThemeExtrasCard(
                 onCheckedChange = onToggleForceMiniPlayerTrackColors,
                 testTag = "force_miniplayer_colors_switch"
             )
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             ExtrasSwitchRow(
                 icon = MikaIcons.Moon,
                 title = "Use Pitch Black",
@@ -170,7 +169,8 @@ fun VisualAndBackgroundEffectsCard(
     onSelectBackgroundEffect: (BackgroundEffect) -> Unit,
     onOpenPlayerBackground: () -> Unit,
     onOpenWidgetSettings: () -> Unit,
-    showStudioLinks: Boolean = false
+    showStudioLinks: Boolean = false,
+    onToggleHideStatusBar: (Boolean) -> Unit = {}
 ) {
     var showEffectMenu by remember { mutableStateOf(false) }
 
@@ -203,17 +203,25 @@ fun VisualAndBackgroundEffectsCard(
                 onCheckedChange = onToggleParallax,
                 testTag = "enable_parallax_switch"
             )
+            ExtrasSwitchRow(
+                icon = MikaIcons.EyeSlash,
+                title = "Hide Status Bar",
+                subtitle = "Fullscreen immersive mode; swipe down from top to peek",
+                checked = settings.hideStatusBar,
+                onCheckedChange = onToggleHideStatusBar,
+                testTag = "hide_status_bar_switch"
+            )
             Box {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { showEffectMenu = true }
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
                         .testTag("background_effect_row"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(MikaIcons.Star, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Background effect", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
@@ -245,12 +253,12 @@ fun VisualAndBackgroundEffectsCard(
                 }
             }
             if (showStudioLinks) {
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onOpenPlayerBackground)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
                         .testTag("settings_player_bg_row"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -270,7 +278,7 @@ fun VisualAndBackgroundEffectsCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onOpenWidgetSettings)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
                         .testTag("settings_widget_row"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -312,7 +320,7 @@ fun ArtworkGesturesCollapsibleCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { expanded = !expanded }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(MikaIcons.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
@@ -337,7 +345,7 @@ fun ArtworkGesturesCollapsibleCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 6.dp)
                 ) {
 
                     Row(
@@ -463,7 +471,7 @@ fun PlaybackAudioAndQueueExtras(
                     onCheckedChange = onToggleGapless,
                     testTag = "gapless_playback_switch"
                 )
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 ExtrasSwitchRow(
                     icon = MikaIcons.PlaylistAdd,
                     title = "Enable Crossfade Effect",
@@ -478,7 +486,7 @@ fun PlaybackAudioAndQueueExtras(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .padding(start = 26.dp, end = 16.dp, bottom = 10.dp)
+                        .padding(start = 20.dp, end = 12.dp, bottom = 10.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -486,19 +494,18 @@ fun PlaybackAudioAndQueueExtras(
                             .fillMaxHeight()
                             .background(MaterialTheme.colorScheme.outlineVariant)
                     )
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(MikaIcons.Disc, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Text("Crossfade duration", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                WaveformRulerDial(
-                                    value = settings.crossfadeDurationMs,
-                                    range = 200..12000,
-                                    step = 100,
-                                    valueLabel = "${settings.crossfadeDurationMs}ms",
-                                    onValueChange = onCrossfadeDurationMs,
+                                PlaybackValueBadge(
+                                    text = "${settings.crossfadeDurationMs}ms",
                                     testTag = "crossfade_duration_dial"
                                 )
                             }
@@ -525,7 +532,10 @@ fun PlaybackAudioAndQueueExtras(
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(MikaIcons.Clock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Text(
@@ -534,15 +544,18 @@ fun PlaybackAudioAndQueueExtras(
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier.weight(1f)
                                 )
-                                WaveformRulerDial(
-                                    value = settings.crossfadeTriggerLastSec,
-                                    range = 1..15,
-                                    step = 1,
-                                    valueLabel = "${settings.crossfadeTriggerLastSec}s",
-                                    onValueChange = onCrossfadeTriggerSec,
+                                PlaybackValueBadge(
+                                    text = "${settings.crossfadeTriggerLastSec}s",
                                     testTag = "crossfade_trigger_dial"
                                 )
                             }
+                            Slider(
+                                value = settings.crossfadeTriggerLastSec.toFloat(),
+                                onValueChange = { raw ->
+                                    onCrossfadeTriggerSec(raw.roundToInt().coerceIn(1, 15))
+                                },
+                                valueRange = 1f..15f
+                            )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(2, 5, 8, 12).forEach { sec ->
                                     FilterChip(
@@ -609,7 +622,7 @@ fun PlaybackAudioAndQueueExtras(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .padding(start = 26.dp, end = 16.dp, bottom = 10.dp)
+                        .padding(start = 20.dp, end = 12.dp, bottom = 10.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -617,19 +630,18 @@ fun PlaybackAudioAndQueueExtras(
                             .fillMaxHeight()
                             .background(MaterialTheme.colorScheme.outlineVariant)
                     )
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(MikaIcons.PlayBold, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Text("Play Fade Duration", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                WaveformRulerDial(
-                                    value = settings.playFadeDurationMs,
-                                    range = 0..3000,
-                                    step = 100,
-                                    valueLabel = "${settings.playFadeDurationMs}ms",
-                                    onValueChange = onPlayFadeDurationMs,
+                                PlaybackValueBadge(
+                                    text = "${settings.playFadeDurationMs}ms",
                                     testTag = "play_fade_dial"
                                 )
                             }
@@ -653,16 +665,15 @@ fun PlaybackAudioAndQueueExtras(
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(MikaIcons.PauseBold, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(10.dp))
                                 Text("Pause Fade Duration", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                                WaveformRulerDial(
-                                    value = settings.pauseFadeDurationMs,
-                                    range = 0..3000,
-                                    step = 100,
-                                    valueLabel = "${settings.pauseFadeDurationMs}ms",
-                                    onValueChange = onPauseFadeDurationMs,
+                                PlaybackValueBadge(
+                                    text = "${settings.pauseFadeDurationMs}ms",
                                     testTag = "pause_fade_dial"
                                 )
                             }
@@ -712,60 +723,95 @@ fun PlaybackAudioAndQueueExtras(
                     onCheckedChange = onTogglePreviousReplays,
                     testTag = "previous_replays_switch"
                 )
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                Row(
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(MikaIcons.Forward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Seek Duration (Seconds)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "You can tap on current duration to seek backwards & total duration to seek forwards",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(MikaIcons.Forward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Seek Duration (Seconds)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Tap current time to rewind or total time to fast-forward",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        PlaybackValueBadge(
+                            text = "${settings.skipIntervalSec}s",
+                            testTag = "seek_duration_dial"
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    WaveformRulerDial(
-                        value = settings.skipIntervalSec,
-                        range = 3..60,
-                        step = 1,
-                        valueLabel = "${settings.skipIntervalSec}s",
-                        onValueChange = onSkipIntervalSec,
-                        testTag = "seek_duration_dial"
+                    Slider(
+                        value = settings.skipIntervalSec.toFloat(),
+                        onValueChange = { raw ->
+                            onSkipIntervalSec(raw.roundToInt().coerceIn(3, 60))
+                        },
+                        valueRange = 3f..60f
                     )
                 }
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                Row(
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(MikaIcons.Restore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = "Minimum track duration to restore last played position",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    WaveformRulerDial(
-                        value = settings.restorePositionMinDurationMin,
-                        range = 0..60,
-                        step = 1,
-                        valueLabel = "${settings.restorePositionMinDurationMin}m",
-                        onValueChange = onRestoreMinDurationMin,
-                        testTag = "restore_min_duration_dial"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(MikaIcons.Restore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "Minimum track duration to restore last played position",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        PlaybackValueBadge(
+                            text = "${settings.restorePositionMinDurationMin}m",
+                            testTag = "restore_min_duration_dial"
+                        )
+                    }
+                    Slider(
+                        value = settings.restorePositionMinDurationMin.toFloat(),
+                        onValueChange = { raw ->
+                            onRestoreMinDurationMin(raw.roundToInt().coerceIn(0, 60))
+                        },
+                        valueRange = 0f..60f
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PlaybackValueBadge(
+    text: String,
+    testTag: String
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+        modifier = Modifier.testTag(testTag)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
     }
 }
 
@@ -782,11 +828,11 @@ private fun ExtrasSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             if (!subtitle.isNullOrBlank()) {
@@ -815,12 +861,12 @@ private fun ColorSwatchSettingRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp)
+            .padding(horizontal = 12.dp, vertical = 11.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

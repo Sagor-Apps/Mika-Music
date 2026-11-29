@@ -373,19 +373,21 @@ fun HomeScreen(
                                     modifier = Modifier.size(mikaScaledIcon(24.dp))
                                 )
                             }
-                            MikaTooltipIconButton(
-                                description = "Statistics",
-                                onClick = onOpenStatistics,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("home_stats_button")
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.Chart,
-                                    contentDescription = "Statistics",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                )
+                            if (settings.showStatisticsFeature) {
+                                MikaTooltipIconButton(
+                                    description = "Statistics",
+                                    onClick = onOpenStatistics,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("home_stats_button")
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.Chart,
+                                        contentDescription = "Statistics",
+                                        tint = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                    )
+                                }
                             }
                             MikaTooltipIconButton(
                                 description = "Settings",

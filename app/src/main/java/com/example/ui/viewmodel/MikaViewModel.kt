@@ -96,6 +96,7 @@ data class SearchResultsState(
     val query: String = "",
     val songs: List<Song> = emptyList(),
     val artists: List<Artist> = emptyList(),
+    val albumArtists: List<Artist> = emptyList(),
     val albums: List<Album> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val folders: List<FolderItem> = emptyList(),
@@ -103,7 +104,7 @@ data class SearchResultsState(
     val genres: List<GenreItem> = emptyList()
 ) {
     val isEmpty: Boolean
-        get() = songs.isEmpty() && artists.isEmpty() && albums.isEmpty() &&
+        get() = songs.isEmpty() && artists.isEmpty() && albumArtists.isEmpty() && albums.isEmpty() &&
             playlists.isEmpty() && folders.isEmpty() && videos.isEmpty() && genres.isEmpty()
 }
 
@@ -128,7 +129,8 @@ private data class FolderBrowserPrefs(
     val folderSortField: FolderSortField,
     val folderSortDir: SortDirection,
     val enableHierarchy: Boolean,
-    val skipSingleSubfolder: Boolean
+    val skipSingleSubfolder: Boolean,
+    val pinnedFolders: Set<String>
 )
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -478,16 +480,17 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 folderSortField = it.folderListSortField,
                 folderSortDir = it.folderListSortDirection,
                 enableHierarchy = it.enableFoldersHierarchy,
-                skipSingleSubfolder = it.skipSingleSubfolder
+                skipSingleSubfolder = it.skipSingleSubfolder,
+                pinnedFolders = it.pinnedFolders
             )
         }
         .distinctUntilChanged()
 
     private val folderListSortPrefs = settings
-        .map { it.folderListSortField to it.folderListSortDirection }
+        .map { Triple(it.folderListSortField, it.folderListSortDirection, it.pinnedFolders) }
         .distinctUntilChanged()
 
-    val allFolders: StateFlow<List<FolderItem>> = combine(libraryStructuralSongs, folderListSortPrefs) { songs, (sortField, sortDir) ->
+    val allFolders: StateFlow<List<FolderItem>> = combine(libraryStructuralSongs, folderListSortPrefs) { songs, (sortField, sortDir, pinned) ->
         val rawFolders = songs.groupBy { it.folderPath }
             .map { (path, list) ->
                 FolderItem(
@@ -500,7 +503,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                     totalSizeBytes = list.sumOf { it.sizeBytes }
                 )
             }
-        sortFolders(rawFolders, sortField, sortDir)
+        sortFolders(rawFolders, sortField, sortDir, pinned)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -520,7 +523,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             folderSortField = prefs.folderSortField,
             folderSortDir = prefs.folderSortDir,
             enableHierarchy = prefs.enableHierarchy,
-            skipSingleSubfolder = prefs.skipSingleSubfolder
+            skipSingleSubfolder = prefs.skipSingleSubfolder,
+            pinnedFolders = prefs.pinnedFolders
         )
     }
         .flowOn(Dispatchers.Default)
@@ -558,6 +562,29 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             val matchedAlbums = albumList.filter {
                 it.name.contains(q, ignoreCase = true) || it.artist.contains(q, ignoreCase = true)
             }
+            val artistIdByName = artistList.associate {
+                it.name.trim().ifBlank { "Unknown Artist" }.lowercase() to it.id
+            }
+            val matchedAlbumArtists = albumList
+                .filter { it.artist.contains(q, ignoreCase = true) }
+                .groupBy { it.artist.trim().ifBlank { "Unknown Artist" }.lowercase() }
+                .map { (normName, artistAlbums) ->
+                    val repAlbum = artistAlbums.first()
+                    val artistSongsCount = songs.count {
+                        it.artist.trim().ifBlank { "Unknown Artist" }.equals(repAlbum.artist, ignoreCase = true)
+                    }
+                    val resolvedId = artistIdByName[normName]
+                        ?: repAlbum.representativeSong?.artistId
+                        ?: (0x5000_0000L + (normName.hashCode().toLong() and 0x0FFF_FFFFL))
+                    Artist(
+                        id = resolvedId,
+                        name = repAlbum.artist,
+                        songCount = artistSongsCount.coerceAtLeast(artistAlbums.sumOf { it.trackCount }),
+                        albumCount = artistAlbums.size,
+                        representativeSong = repAlbum.representativeSong
+                    )
+                }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             val matchedPlaylists = playlistList.filter { it.name.contains(q, ignoreCase = true) }
             val matchedFolders = folderList.filter {
                 it.path.contains(q, ignoreCase = true) || it.name.contains(q, ignoreCase = true)
@@ -570,6 +597,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 query = query,
                 songs = matchedSongs,
                 artists = matchedArtists,
+                albumArtists = matchedAlbumArtists,
                 albums = matchedAlbums,
                 playlists = matchedPlaylists,
                 folders = matchedFolders,
@@ -1666,6 +1694,30 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun togglePinnedFolder(folderKey: String) {
+        val current = settings.value.pinnedFolders.toMutableSet()
+        val pinnedNow = current.add(folderKey)
+        if (!pinnedNow) {
+            current.remove(folderKey)
+        }
+        viewModelScope.launch {
+            repository.settingsDataStore.updatePinnedFolders(current)
+            _statusMessage.value = if (pinnedNow) "Pinned folder to top" else "Unpinned folder"
+        }
+    }
+
+    fun setShowStatisticsFeature(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateShowStatisticsFeature(enabled)
+        }
+    }
+
+    fun setHideStatusBar(hide: Boolean) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateHideStatusBar(hide)
+        }
+    }
+
     fun addIncludedFolderTreeUri(treeUri: Uri) {
         runCatching {
             app.contentResolver.takePersistableUriPermission(
@@ -2141,7 +2193,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     private fun sortFolders(
         list: List<FolderItem>,
         field: FolderSortField,
-        direction: SortDirection
+        direction: SortDirection,
+        pinnedFolders: Set<String> = emptySet()
     ): List<FolderItem> {
         val cmp: Comparator<FolderItem> = when (field) {
             FolderSortField.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
@@ -2150,8 +2203,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             FolderSortField.SIZE -> compareBy<FolderItem> { it.totalSizeBytes }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             FolderSortField.DURATION -> compareBy<FolderItem> { it.totalDurationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
         }
-        val sorted = list.sortedWith(cmp)
-        return if (direction == SortDirection.DESCENDING) sorted.reversed() else sorted
+        val sorted = list.sortedWith(cmp).let { if (direction == SortDirection.DESCENDING) it.reversed() else it }
+        if (pinnedFolders.isEmpty()) return sorted
+        val (pinned, others) = sorted.partition { it.path in pinnedFolders }
+        return pinned + others
     }
 
     private fun sortAlbums(
@@ -2203,7 +2258,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         folderSortField: FolderSortField,
         folderSortDir: SortDirection,
         enableHierarchy: Boolean = true,
-        skipSingleSubfolder: Boolean = true
+        skipSingleSubfolder: Boolean = true,
+        pinnedFolders: Set<String> = emptySet()
     ): FolderBrowserState {
         if (songs.isEmpty()) return FolderBrowserState()
 
@@ -2225,7 +2281,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 return FolderBrowserState(
                     currentPath = null,
                     breadcrumbs = listOf("All Folders" to null),
-                    subfolders = sortFolders(flatFolders, folderSortField, folderSortDir),
+                    subfolders = sortFolders(flatFolders, folderSortField, folderSortDir, pinnedFolders),
                     songs = emptyList()
                 )
             }
@@ -2324,7 +2380,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         return FolderBrowserState(
             currentPath = effectiveCurrentPath,
             breadcrumbs = breadcrumbs,
-            subfolders = sortFolders(immediateSubfolders, folderSortField, folderSortDir),
+            subfolders = sortFolders(immediateSubfolders, folderSortField, folderSortDir, pinnedFolders),
             songs = directSongs
         )
     }

@@ -865,6 +865,8 @@ fun FullPlayerScreen(
                 } else null
 
                 if (showLyricsMode) {
+                    val lyricsWidth = (maxWidth * 0.88f).coerceAtMost(maxSquareSize.coerceAtLeast(240.dp))
+                    val lyricsHeight = (maxHeight * 0.78f).coerceIn(200.dp, maxSquareSize.coerceAtLeast(236.dp))
                     LyricsPanelContainer(
                         lyrics = lyrics,
                         progressFlow = progressFlow,
@@ -875,7 +877,7 @@ fun FullPlayerScreen(
                         onImportLyrics = onImportLyrics,
                         onOpenFullLyrics = onOpenFullLyrics,
                         onCloseLyrics = { showLyricsMode = false },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.size(width = lyricsWidth, height = lyricsHeight)
                     )
                 } else {
                     var horizontalDrag by remember { mutableFloatStateOf(0f) }
@@ -2301,7 +2303,7 @@ private fun LyricsPanel(
 
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .combinedClickable(
                 onClick = {},
                 onLongClick = {
@@ -2309,14 +2311,15 @@ private fun LyricsPanel(
                     onOpenFullLyrics()
                 }
             ),
-        shape = RoundedCornerShape(22.dp),
-        color = Color.Black.copy(alpha = 0.28f)
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        color = Color.Black.copy(alpha = 0.34f)
     ) {
         if (lyrics == null || lyrics.lines.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
+                    .padding(18.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -2324,28 +2327,28 @@ private fun LyricsPanel(
                     imageVector = MikaIcons.Lyrics,
                     contentDescription = null,
                     tint = fgSecondary,
-                    modifier = Modifier.size(54.dp)
+                    modifier = Modifier.size(40.dp)
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "No embedded or local .lrc lyrics found",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = "No embedded or .lrc lyrics found",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = fgPrimary,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Import an .lrc file or open the full Lyrics Studio to add/edit lyrics.",
+                    text = "Import an .lrc file or open Lyrics Studio to edit.",
                     style = MaterialTheme.typography.bodySmall,
                     color = fgSecondary,
                     textAlign = TextAlign.Center
                 )
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onImportLyrics) {
-                        Icon(MikaIcons.BackupUpload, null, modifier = Modifier.size(18.dp))
+                        Icon(MikaIcons.BackupUpload, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Import .lrc")
+                        Text("Import .lrc", style = MaterialTheme.typography.labelLarge)
                     }
                     TextButton(onClick = onOpenFullLyrics) {
                         Text("Lyrics Studio", color = accentColor, fontWeight = FontWeight.Bold)
@@ -2359,8 +2362,8 @@ private fun LyricsPanel(
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 46.dp, bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 42.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     itemsIndexed(lyrics.lines, key = { idx, line -> "${idx}_${line.timestampMs}" }) { idx, line ->
@@ -2368,9 +2371,9 @@ private fun LyricsPanel(
                         Text(
                             text = line.text,
                             style = if (isActive) {
-                                MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                                MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
                             } else {
-                                MaterialTheme.typography.titleMedium
+                                MaterialTheme.typography.bodyMedium
                             },
                             color = when {
                                 isActive -> accentColor
@@ -2393,7 +2396,7 @@ private fun LyricsPanel(
                                         onOpenFullLyrics()
                                     }
                                 )
-                                .padding(vertical = 4.dp)
+                                .padding(vertical = 3.dp)
                         )
                     }
                 }

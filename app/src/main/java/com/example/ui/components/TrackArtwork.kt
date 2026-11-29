@@ -94,17 +94,6 @@ fun TrackArtwork(
                 )
             }
         }
-
-        if (isCurrentTrack) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f)),
-                contentAlignment = Alignment.Center
-            ) {
-                EqualizerWaveOverlay(isAnimating = isPlaying)
-            }
-        }
     }
 }
 

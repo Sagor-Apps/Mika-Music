@@ -982,19 +982,21 @@ fun MainLibraryScreen(
                                     modifier = Modifier.size(mikaScaledIcon(24.dp))
                                 )
                             }
-                            MikaTooltipIconButton(
-                                description = "Library statistics",
-                                onClick = onOpenStatistics,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("top_stats_button")
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.Chart,
-                                    contentDescription = "Library statistics",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                )
+                            if (settings.showStatisticsFeature) {
+                                MikaTooltipIconButton(
+                                    description = "Library statistics",
+                                    onClick = onOpenStatistics,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("top_stats_button")
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.Chart,
+                                        contentDescription = "Library statistics",
+                                        tint = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                    )
+                                }
                             }
                             MikaTooltipIconButton(
                                 description = "Settings",

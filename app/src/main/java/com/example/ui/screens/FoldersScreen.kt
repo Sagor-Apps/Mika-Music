@@ -137,6 +137,8 @@ fun FoldersScreen(
     videos: List<VideoItem> = emptyList(),
     onPlayVideo: (VideoItem) -> Unit = {},
     onExcludeFolder: (String) -> Unit = {},
+    pinnedFolders: Set<String> = emptySet(),
+    onTogglePinFolder: (String) -> Unit = {},
     onRefreshLibrary: () -> Unit = {},
     bottomNavVisible: Boolean = true,
     onOpenDrawer: () -> Unit = {},
@@ -248,6 +250,7 @@ fun FoldersScreen(
         mediaFilter,
         folderSortField,
         folderSortDirection,
+        pinnedFolders,
         isAtRoot
     ) {
         val list = buildList {
@@ -258,7 +261,7 @@ fun FoldersScreen(
                 videoFolders.forEach { add(it) }
             }
         }
-        val comparator = when (folderSortField) {
+        val baseComparator = when (folderSortField) {
             FolderSortField.NAME -> compareBy<UnifiedFolderRow, String>(String.CASE_INSENSITIVE_ORDER) { it.sortName }
             FolderSortField.TRACK_COUNT -> compareBy<UnifiedFolderRow> { it.sortCount }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.sortName }
             FolderSortField.SUBFOLDER_COUNT -> compareBy<UnifiedFolderRow> {
@@ -267,8 +270,19 @@ fun FoldersScreen(
             FolderSortField.SIZE -> compareBy<UnifiedFolderRow> { it.sortSize }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.sortName }
             FolderSortField.DURATION -> compareBy<UnifiedFolderRow> { it.sortDuration }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.sortName }
         }
-        val sorted = list.sortedWith(comparator)
-        if (folderSortDirection == SortDirection.DESCENDING) sorted.reversed() else sorted
+        val directionalComparator = if (folderSortDirection == SortDirection.DESCENDING) {
+            baseComparator.reversed()
+        } else {
+            baseComparator
+        }
+        list.sortedWith(
+            compareByDescending<UnifiedFolderRow> { row ->
+                when (row) {
+                    is UnifiedFolderRow.Audio -> row.folder.path in pinnedFolders
+                    is UnifiedFolderRow.Video -> "video:${row.folderName}" in pinnedFolders
+                }
+            }.then(directionalComparator)
+        )
     }
 
     val totalFolderCount = unifiedRootFolders.size
@@ -715,6 +729,7 @@ fun FoldersScreen(
                         when (rowItem) {
                             is UnifiedFolderRow.Audio -> {
                                 val folder = rowItem.folder
+                                val isPinned = folder.path in pinnedFolders
                                 var showFolderMenu by remember(folder.path) { mutableStateOf(false) }
                                 Surface(
                                     onClick = {
@@ -722,9 +737,18 @@ fun FoldersScreen(
                                         onNavigateFolder(folder.path)
                                     },
                                     shape = RoundedCornerShape(18.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                                    tonalElevation = 1.dp,
-                                    modifier = Modifier.fillMaxWidth()
+                                    color = if (isPinned) {
+                                        accent.copy(alpha = 0.08f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                                    },
+                                    border = if (isPinned) {
+                                        BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+                                    } else null,
+                                    tonalElevation = if (isPinned) 2.dp else 1.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("audio_folder_card_${folder.path}")
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -733,7 +757,7 @@ fun FoldersScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         FolderSilhouetteArtBox(
-                                            frameColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                            frameColor = if (isPinned) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                             modifier = Modifier.size(62.dp)
                                         ) {
                                             if (folder.representativeSong != null) {
@@ -765,13 +789,27 @@ fun FoldersScreen(
                                             modifier = Modifier.weight(1f),
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Text(
-                                                text = folder.name,
-                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                if (isPinned) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.PinBold,
+                                                        contentDescription = "Pinned folder",
+                                                        tint = accent,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = folder.name,
+                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                            }
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -809,6 +847,26 @@ fun FoldersScreen(
                                                 onDismissRequest = { showFolderMenu = false }
                                             ) {
                                                 DropdownMenuItem(
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = if (isPinned) MikaIcons.PinBold else MikaIcons.Pin,
+                                                            contentDescription = null,
+                                                            tint = if (isPinned) accent else MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    },
+                                                    text = {
+                                                        Text(
+                                                            text = if (isPinned) "Unpin folder" else "Pin folder",
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        showFolderMenu = false
+                                                        onTogglePinFolder(folder.path)
+                                                    }
+                                                )
+                                                DropdownMenuItem(
                                                     leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
                                                     text = { Text("Play folder", fontWeight = FontWeight.Bold) },
                                                     onClick = {
@@ -831,13 +889,24 @@ fun FoldersScreen(
                             }
                             is UnifiedFolderRow.Video -> {
                                 val previewVideo = rowItem.videos.firstOrNull()
+                                val videoPinKey = "video:${rowItem.folderName}"
+                                val isPinned = videoPinKey in pinnedFolders
                                 var showVidMenu by remember(rowItem.folderName) { mutableStateOf(false) }
                                 Surface(
                                     onClick = { selectedVideoFolder = rowItem.folderName },
                                     shape = RoundedCornerShape(18.dp),
-                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                                    tonalElevation = 1.dp,
-                                    modifier = Modifier.fillMaxWidth()
+                                    color = if (isPinned) {
+                                        secondary.copy(alpha = 0.08f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                                    },
+                                    border = if (isPinned) {
+                                        BorderStroke(1.dp, secondary.copy(alpha = 0.35f))
+                                    } else null,
+                                    tonalElevation = if (isPinned) 2.dp else 1.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("video_folder_card_${rowItem.folderName}")
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -846,7 +915,7 @@ fun FoldersScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         FolderSilhouetteArtBox(
-                                            frameColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                            frameColor = if (isPinned) secondary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                             modifier = Modifier.size(62.dp)
                                         ) {
                                             FolderVideoThumbnailBox(
@@ -860,13 +929,27 @@ fun FoldersScreen(
                                             modifier = Modifier.weight(1f),
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Text(
-                                                text = rowItem.folderName,
-                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                if (isPinned) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.PinBold,
+                                                        contentDescription = "Pinned folder",
+                                                        tint = secondary,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = rowItem.folderName,
+                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                            }
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -902,6 +985,26 @@ fun FoldersScreen(
                                                 expanded = showVidMenu,
                                                 onDismissRequest = { showVidMenu = false }
                                             ) {
+                                                DropdownMenuItem(
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = if (isPinned) MikaIcons.PinBold else MikaIcons.Pin,
+                                                            contentDescription = null,
+                                                            tint = if (isPinned) secondary else MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    },
+                                                    text = {
+                                                        Text(
+                                                            text = if (isPinned) "Unpin folder" else "Pin folder",
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        showVidMenu = false
+                                                        onTogglePinFolder(videoPinKey)
+                                                    }
+                                                )
                                                 DropdownMenuItem(
                                                     leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
                                                     text = { Text("Open folder", fontWeight = FontWeight.Bold) },

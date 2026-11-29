@@ -178,6 +178,8 @@ class SettingsDataStore(private val context: Context) {
         val HOME_SECTION_ORDER = stringPreferencesKey("home_section_order")
         val HIDDEN_HOME_SECTIONS = stringPreferencesKey("hidden_home_sections")
         val SHOW_STATISTICS_FEATURE = booleanPreferencesKey("show_statistics_feature")
+        val HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
+        val PINNED_FOLDERS = stringSetPreferencesKey("pinned_folders")
 
         val DOUBLE_TAP_LYRICS = booleanPreferencesKey("double_tap_lyrics")
         val ARTWORK_TAP_ACTION = stringPreferencesKey("artwork_tap_action")
@@ -409,6 +411,8 @@ class SettingsDataStore(private val context: Context) {
             homeSectionOrder = homeSectionOrder,
             hiddenHomeSections = hiddenHomeSections,
             showStatisticsFeature = prefs[Keys.SHOW_STATISTICS_FEATURE] ?: false,
+            hideStatusBar = prefs[Keys.HIDE_STATUS_BAR] ?: false,
+            pinnedFolders = prefs[Keys.PINNED_FOLDERS] ?: emptySet(),
             doubleTapToToggleLyrics = prefs[Keys.DOUBLE_TAP_LYRICS] ?: true,
             artworkTapAction = prefs[Keys.ARTWORK_TAP_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() }
                 ?: ArtworkGestureAction.ARTWORK_OPEN,
@@ -683,6 +687,14 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun updateShowStatisticsFeature(enabled: Boolean) {
         context.mikaDataStore.edit { it[Keys.SHOW_STATISTICS_FEATURE] = enabled }
+    }
+
+    suspend fun updateHideStatusBar(hide: Boolean) {
+        context.mikaDataStore.edit { it[Keys.HIDE_STATUS_BAR] = hide }
+    }
+
+    suspend fun updatePinnedFolders(folders: Set<String>) {
+        context.mikaDataStore.edit { it[Keys.PINNED_FOLDERS] = folders }
     }
 
     suspend fun updateArtworkGestures(
@@ -1163,6 +1175,8 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.HOME_SECTION_ORDER] = (restored.homeSectionOrder.distinct() + HomeSectionId.entries.filter { s -> s !in restored.homeSectionOrder }).joinToString(",") { s -> s.name }
             it[Keys.HIDDEN_HOME_SECTIONS] = restored.hiddenHomeSections.joinToString(",") { s -> s.name }
             it[Keys.SHOW_STATISTICS_FEATURE] = restored.showStatisticsFeature
+            it[Keys.HIDE_STATUS_BAR] = restored.hideStatusBar
+            it[Keys.PINNED_FOLDERS] = restored.pinnedFolders
             it[Keys.DOUBLE_TAP_LYRICS] = restored.doubleTapToToggleLyrics
             it[Keys.ARTWORK_TAP_ACTION] = restored.artworkTapAction.name
             it[Keys.ARTWORK_LONG_PRESS_ACTION] = restored.artworkLongPressAction.name

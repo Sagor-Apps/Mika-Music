@@ -36,8 +36,10 @@ import com.example.media.TrackArtworkRequest
 import com.example.model.AccentPalette
 import com.example.model.AlbumSortField
 import com.example.model.AppSettings
+import com.example.model.Artist
 import com.example.model.ArtistSortField
 import com.example.model.CollectionType
+import com.example.model.FolderItem
 import com.example.model.FolderSortField
 import com.example.model.GenreSortField
 import com.example.model.HomeSectionId
@@ -50,6 +52,7 @@ import com.example.model.PlaybackProgressState
 import com.example.model.PlaybackUiState
 import com.example.model.PlaylistSortField
 import com.example.model.SleepTimerState
+import com.example.model.Song
 import com.example.model.SongTileStyle
 import com.example.model.SortDirection
 import com.example.model.SortField
@@ -57,6 +60,11 @@ import com.example.model.ThemeMode
 import com.example.model.VideoItem
 import com.example.model.VideoSortField
 import com.example.playback.AudioSpectrumAnalyzer
+import com.example.ui.screens.FoldersScreen
+import com.example.ui.screens.PlaybackAudioAndQueueExtras
+import com.example.ui.screens.SearchScreen
+import com.example.ui.viewmodel.FolderBrowserState
+import com.example.ui.viewmodel.SearchResultsState
 import com.example.ui.theme.mikaTypography
 import com.example.cache.MikaPersistentCache
 import kotlinx.coroutines.async
@@ -629,10 +637,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `application id matches dev sagor mika and version is 1_5`() {
+    fun `application id matches dev sagor mika and version is 1_0_6_alpha`() {
         assertEquals("dev.sagor.mika", BuildConfig.APPLICATION_ID)
-        assertEquals("1.5", BuildConfig.VERSION_NAME)
-        assertEquals(5, BuildConfig.VERSION_CODE)
+        assertEquals("1.0.6 Alpha", BuildConfig.VERSION_NAME)
+        assertEquals(6, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -2617,6 +2625,151 @@ class ExampleRobolectricTest {
         }
     }
 
+    @Test
+    fun `new settings defaults and SettingsDataStore persist showStatisticsFeature hideStatusBar and pinnedFolders`() = runBlocking {
+        val defaults = AppSettings()
+        assertFalse(defaults.showStatisticsFeature)
+        assertFalse(defaults.hideStatusBar)
+        assertTrue(defaults.pinnedFolders.isEmpty())
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = SettingsDataStore(context)
+        store.updateShowStatisticsFeature(true)
+        store.updateHideStatusBar(true)
+        store.updatePinnedFolders(setOf("/storage/emulated/0/Music/Fav", "video:Movies"))
+
+        val updated = store.settingsFlow.first()
+        assertTrue(updated.showStatisticsFeature)
+        assertTrue(updated.hideStatusBar)
+        assertEquals(setOf("/storage/emulated/0/Music/Fav", "video:Movies"), updated.pinnedFolders)
+
+        store.updateShowStatisticsFeature(false)
+        store.updateHideStatusBar(false)
+        store.updatePinnedFolders(emptySet())
+    }
+
+    @Test
+    fun `SearchScreen displays Album Artists scope filter and renders album artist matches`() {
+        val artistMatch = Artist(
+            id = 42L,
+            name = "A. R. Rahman",
+            songCount = 8,
+            albumCount = 2,
+            representativeSong = null
+        )
+        val songMatch = Song(
+            id = 101L,
+            title = "Kun Faya Kun",
+            artist = "Mohit Chauhan",
+            album = "Rockstar",
+            albumId = 7L,
+            artistId = 42L,
+            durationMs = 470_000L,
+            contentUri = "content://media/external/audio/media/101",
+            filePath = "/storage/emulated/0/Music/kun.mp3",
+            folderPath = "/storage/emulated/0/Music",
+            folderName = "Music",
+            mimeType = "audio/mpeg",
+            sizeBytes = 5_000_000L,
+            dateAddedSec = 1000L,
+            dateModifiedSec = 1000L
+        )
+        composeTestRule.setContent {
+            SearchScreen(
+                query = "Rahman",
+                results = SearchResultsState(
+                    query = "Rahman",
+                    songs = listOf(songMatch),
+                    albumArtists = listOf(artistMatch)
+                ),
+                history = emptyList(),
+                currentSongId = null,
+                isPlaying = false,
+                showLyricsBadges = false,
+                onQueryChange = {},
+                onCommitQuery = {},
+                onRemoveHistoryItem = {},
+                onClearHistory = {},
+                onBack = {},
+                onPlaySong = { _, _ -> },
+                onSongMoreClick = {},
+                onOpenAlbum = {},
+                onOpenArtist = {},
+                onOpenPlaylist = {},
+                onOpenFolder = {}
+            )
+        }
+        composeTestRule.onNodeWithText("Album Artists").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("A. R. Rahman").assertIsDisplayed()
+    }
+
+    @Test
+    fun `PlaybackAudioAndQueueExtras displays slider value badges cleanly`() {
+        composeTestRule.setContent {
+            PlaybackAudioAndQueueExtras(
+                settings = AppSettings(crossfadeEnabled = true, playPauseFadeEnabled = true),
+                onToggleSkipSilence = {},
+                onToggleGapless = {},
+                onToggleCrossfadeEnabled = {},
+                onCrossfadeDurationMs = {},
+                onCrossfadeTriggerSec = {},
+                onCrossfadeStyle = {},
+                onTogglePlayPauseFade = {},
+                onPlayFadeDurationMs = {},
+                onPauseFadeDurationMs = {},
+                onToggleJumpToFirst = {},
+                onTogglePreviousReplays = {},
+                onSkipIntervalSec = {},
+                onRestoreMinDurationMin = {}
+            )
+        }
+        composeTestRule.onNodeWithTag("crossfade_duration_dial").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("seek_duration_dial").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("restore_pos_min_dial").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `FoldersScreen orders pinned folders before unpinned folders`() {
+        val alpha = FolderItem(
+            name = "Alpha",
+            path = "/storage/emulated/0/Music/Alpha",
+            songCount = 3,
+            subfolderCount = 0,
+            representativeSong = null
+        )
+        val zeta = FolderItem(
+            name = "Zeta",
+            path = "/storage/emulated/0/Music/Zeta",
+            songCount = 5,
+            subfolderCount = 0,
+            representativeSong = null
+        )
+        composeTestRule.setContent {
+            FoldersScreen(
+                browserState = FolderBrowserState(),
+                allFolders = listOf(alpha, zeta),
+                currentSongId = null,
+                isPlaying = false,
+                showLyricsBadges = false,
+                sortField = SortField.TITLE,
+                sortDirection = SortDirection.ASCENDING,
+                onNavigateFolder = {},
+                onNavigateUp = { false },
+                onUpdateFolderSort = { _, _ -> },
+                onPlaySong = { _, _ -> },
+                onPlayFolder = {},
+                onPlayFolderByPath = {},
+                onSongMoreClick = {},
+                pinnedFolders = setOf(zeta.path)
+            )
+        }
+        composeTestRule.onNodeWithText("Zeta").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Alpha").assertIsDisplayed()
+        val zetaTop = composeTestRule.onNodeWithText("Zeta").fetchSemanticsNode().boundsInRoot.top
+        val alphaTop = composeTestRule.onNodeWithText("Alpha").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(zetaTop < alphaTop)
+    }
+
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {
         val size = 8 + payload.size
         return ByteArrayOutputStream().apply {
@@ -2626,5 +2779,3 @@ class ExampleRobolectricTest {
         }.toByteArray()
     }
 }
-
-

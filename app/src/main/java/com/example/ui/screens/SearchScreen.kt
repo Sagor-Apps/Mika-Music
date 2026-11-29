@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +71,7 @@ private enum class SearchScopeFilter(val label: String) {
     ALL("All"),
     SONGS("Songs"),
     ARTISTS("Artists"),
+    ALBUM_ARTISTS("Album Artists"),
     ALBUMS("Albums"),
     GENRES("Genres"),
     PLAYLISTS("Playlists"),
@@ -124,6 +126,23 @@ fun SearchScreen(
     var confirmClearHistory by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(SearchScopeFilter.ALL) }
     var showSearchActionsMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(query, results) {
+        val currentCount = when (activeFilter) {
+            SearchScopeFilter.ALL -> Int.MAX_VALUE
+            SearchScopeFilter.SONGS -> results.songs.size
+            SearchScopeFilter.ARTISTS -> results.artists.size
+            SearchScopeFilter.ALBUM_ARTISTS -> results.albumArtists.size
+            SearchScopeFilter.ALBUMS -> results.albums.size
+            SearchScopeFilter.GENRES -> results.genres.size
+            SearchScopeFilter.PLAYLISTS -> results.playlists.size
+            SearchScopeFilter.FOLDERS -> results.folders.size
+            SearchScopeFilter.VIDEOS -> results.videos.size
+        }
+        if (currentCount == 0) {
+            activeFilter = SearchScopeFilter.ALL
+        }
+    }
 
     if (confirmClearHistory) {
         AlertDialog(
@@ -219,10 +238,11 @@ fun SearchScreen(
                     ) {
                         SearchScopeFilter.entries.forEach { scope ->
                             val count = when (scope) {
-                                SearchScopeFilter.ALL -> results.songs.size + results.artists.size + results.albums.size +
-                                    results.genres.size + results.playlists.size + results.folders.size + results.videos.size
+                                SearchScopeFilter.ALL -> results.songs.size + results.artists.size + results.albumArtists.size +
+                                    results.albums.size + results.genres.size + results.playlists.size + results.folders.size + results.videos.size
                                 SearchScopeFilter.SONGS -> results.songs.size
                                 SearchScopeFilter.ARTISTS -> results.artists.size
+                                SearchScopeFilter.ALBUM_ARTISTS -> results.albumArtists.size
                                 SearchScopeFilter.ALBUMS -> results.albums.size
                                 SearchScopeFilter.GENRES -> results.genres.size
                                 SearchScopeFilter.PLAYLISTS -> results.playlists.size
@@ -465,11 +485,16 @@ fun SearchScreen(
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = " Search Your Music",
+                            text = "Search Your Music",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Find songs, artists, album artists, albums, folders, and videos.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -549,6 +574,40 @@ fun SearchScreen(
                                     Text(artist.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                                     Text(
                                         "${artist.songCount} songs · ${artist.albumCount} albums",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (results.albumArtists.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.ALBUM_ARTISTS)) {
+                    item { GroupTitle("Album Artists (${results.albumArtists.size})") }
+                    items(results.albumArtists, key = { "aa_${it.id}_${it.name}" }, contentType = { "album_artist_row" }) { albumArtist ->
+                        Surface(
+                            onClick = {
+                                onCommitQuery(query)
+                                onOpenArtist(albumArtist.id)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (albumArtist.representativeSong != null) {
+                                    TrackArtwork(song = albumArtist.representativeSong, modifier = Modifier.size(42.dp))
+                                } else {
+                                    Icon(MikaIcons.User, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(albumArtist.name, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        "${albumArtist.albumCount} albums · ${albumArtist.songCount} tracks",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

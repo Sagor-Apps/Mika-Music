@@ -92,6 +92,7 @@ object MediaScanner {
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 add(MediaStore.Audio.Media.GENRE)
+                add(MediaStore.MediaColumns.IS_TRASHED)
             }
         }.toTypedArray()
 
@@ -158,11 +159,18 @@ object MediaScanner {
             val genreCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
             } else -1
+            val isTrashedCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED)
+            } else -1
 
             while (cursor.moveToNext()) {
+                if (isTrashedCol >= 0 && cursor.getInt(isTrashedCol) == 1) continue
                 val id = cursor.getLong(idCol)
                 val displayName = cursor.getString(displayNameCol) ?: ""
                 val filePath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                val relPath = if (relPathCol >= 0) cursor.getString(relPathCol) ?: "" else ""
+                if (isTrashedPathOrName(filePath, displayName, relPath)) continue
+
                 val ext = (filePath.substringAfterLast('.', "")
                     .ifBlank { displayName.substringAfterLast('.', "") })
                     .lowercase()
@@ -192,7 +200,6 @@ object MediaScanner {
                     continue
                 }
 
-                val relPath = if (relPathCol >= 0) cursor.getString(relPathCol) ?: "" else ""
                 val folderPath = when {
                     filePath.isNotBlank() -> File(filePath).parent ?: "/Music"
                     relPath.isNotBlank() -> "/" + relPath.trimEnd('/')
@@ -230,7 +237,6 @@ object MediaScanner {
                 val genreRaw = if (genreCol >= 0) cursor.getString(genreCol) else genreFallbackMap[id]
                 val genre = normalizeGenre(genreRaw)
 
-                val isOsManagedTrash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                 results.add(
                     SongEntity(
                         id = id,
@@ -255,8 +261,8 @@ object MediaScanner {
                         lastPlayedAt = existing?.lastPlayedAt ?: 0L,
                         isFavorite = existing?.isFavorite ?: false,
                         hasLyrics = hasLyrics,
-                        isTrashed = if (isOsManagedTrash) false else (existing?.isTrashed ?: false),
-                        trashedAt = if (isOsManagedTrash) 0L else (existing?.trashedAt ?: 0L),
+                        isTrashed = existing?.isTrashed ?: false,
+                        trashedAt = existing?.trashedAt ?: 0L,
                         isHidden = existing?.isHidden ?: false,
                         mood = existing?.mood ?: "",
                         rating = existing?.rating ?: 0,
@@ -294,6 +300,26 @@ object MediaScanner {
             }
             ids
         }.getOrNull()
+    }
+
+    private fun isTrashedPathOrName(filePath: String, displayName: String, relPath: String = ""): Boolean {
+        val cleanName = displayName.trim()
+        if (cleanName.startsWith(".trashed", ignoreCase = true) || cleanName.startsWith(".trash", ignoreCase = true)) {
+            return true
+        }
+        val fileName = if (filePath.isNotBlank()) File(filePath).name else ""
+        if (fileName.startsWith(".trashed", ignoreCase = true) || fileName.startsWith(".trash", ignoreCase = true)) {
+            return true
+        }
+        val lowerPath = filePath.replace('\\', '/').lowercase()
+        if (lowerPath.contains("/.trashed") || lowerPath.contains("/.trash") || lowerPath.contains("/trash/")) {
+            return true
+        }
+        val lowerRel = relPath.replace('\\', '/').lowercase()
+        if (lowerRel.contains(".trashed") || lowerRel.contains(".trash") || lowerRel.contains("/trash/")) {
+            return true
+        }
+        return false
     }
 
     private fun normalizeGenre(raw: String?): String {
@@ -349,10 +375,14 @@ object MediaScanner {
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             }
             val projection = buildList {
+                add(MediaStore.Audio.Media.DISPLAY_NAME)
                 @Suppress("DEPRECATION")
                 add(MediaStore.Audio.Media.DATA)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     add(MediaStore.Audio.Media.RELATIVE_PATH)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    add(MediaStore.MediaColumns.IS_TRASHED)
                 }
             }.toTypedArray()
 
@@ -363,14 +393,21 @@ object MediaScanner {
                 null,
                 null
             )?.use { cursor ->
+                val nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
                 @Suppress("DEPRECATION")
                 val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
                 val relCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
                 } else -1
+                val trashedCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    cursor.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED)
+                } else -1
                 while (cursor.moveToNext()) {
+                    if (trashedCol >= 0 && cursor.getInt(trashedCol) == 1) continue
+                    val disp = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
                     val filePath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
                     val relPath = if (relCol >= 0) cursor.getString(relCol) ?: "" else ""
+                    if (isTrashedPathOrName(filePath, disp, relPath)) continue
                     val folderPath = when {
                         filePath.isNotBlank() -> File(filePath).parent ?: "/Music"
                         relPath.isNotBlank() -> "/" + relPath.trimEnd('/')
@@ -489,9 +526,13 @@ object MediaScanner {
                             continue
                         }
 
+                        if (displayName.startsWith(".")) continue
                         if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                            dirs.add(childDocId to displayName)
+                            if (!displayName.equals("Trash", ignoreCase = true)) {
+                                dirs.add(childDocId to displayName)
+                            }
                         } else {
+                            if (isTrashedPathOrName(folderDisplayPath, displayName)) continue
                             files.add(Triple(childDocId, displayName, mime))
                             sizes[childDocId] = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
                             mods[childDocId] = if (modIdx >= 0) cursor.getLong(modIdx) / 1000L else System.currentTimeMillis() / 1000L

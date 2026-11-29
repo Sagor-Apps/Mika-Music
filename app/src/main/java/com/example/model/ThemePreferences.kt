@@ -247,11 +247,13 @@ data class AppSettings(
     val playerBackgroundBlurDp: Int = 20,
     val playerBackgroundDimAlpha: Float = 0.40f,
     val playerBackgroundIntensity: Float = 1.0f,
-    // Home Screen & Optional Statistics
+    // Home Screen, Status Bar, Pinned Folders & Optional Statistics
     val showHomeGreeting: Boolean = true,
     val homeSectionOrder: List<HomeSectionId> = HomeSectionId.entries,
     val hiddenHomeSections: Set<HomeSectionId> = emptySet(),
     val showStatisticsFeature: Boolean = false,
+    val hideStatusBar: Boolean = false,
+    val pinnedFolders: Set<String> = emptySet(),
     // Color & Theme Extras
     val pickColorsFromWallpaper: Boolean = false,
     val forceMiniPlayerTrackColors: Boolean = false,

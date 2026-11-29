@@ -218,7 +218,6 @@ fun SongRow(
         }
 
         val startPad = when {
-            isCurrentTrack -> 6.dp
             tileStyle == SongTileStyle.ELEVATED_CARD || tileStyle == SongTileStyle.GLASS_TILE || tileStyle == SongTileStyle.SHOWCASE_META -> 12.dp
             else -> 10.dp
         }
@@ -307,17 +306,6 @@ fun SongRow(
                 .testTag("song_row_${song.id}"),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (isCurrentTrack && !isSelectionMode && highlightStyle != PlayingTrackHighlightStyle.SUBTLE_TINT) {
-                Box(
-                    modifier = Modifier
-                        .padding(end = 7.dp)
-                        .width(if (highlightStyle == PlayingTrackHighlightStyle.LEFT_ACCENT_BAR) 4.dp else 3.5.dp)
-                        .height(if (tileStyle == SongTileStyle.COMPACT_DENSE) 28.dp else 36.dp)
-                        .clip(CircleShape)
-                        .background(leftBarBrush)
-                )
-            }
-
             if (isSelectionMode) {
                 Box(
                     modifier = Modifier

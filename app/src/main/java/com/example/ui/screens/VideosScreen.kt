@@ -89,6 +89,8 @@ fun VideosScreen(
     onRefresh: () -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
+    onPickVideos: () -> Unit = {},
+    onPickVideoFolder: () -> Unit = {},
     isGridView: Boolean = false,
     onToggleGridView: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -327,6 +329,24 @@ fun VideosScreen(
                     modifier = Modifier.testTag("videos_view_mode_toggle")
                 )
             }
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = onPickVideos,
+                    leadingIcon = { Icon(MikaIcons.VideoLinear, null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Pick Videos", fontWeight = FontWeight.Bold) },
+                    modifier = Modifier.testTag("videos_pick_chip")
+                )
+            }
+            item {
+                FilterChip(
+                    selected = false,
+                    onClick = onPickVideoFolder,
+                    leadingIcon = { Icon(MikaIcons.FolderAdd, null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Add Folder", fontWeight = FontWeight.Bold) },
+                    modifier = Modifier.testTag("videos_pick_folder_chip")
+                )
+            }
             if (folderGroups.size > 1) {
                 item {
                     FilterChip(
@@ -392,7 +412,7 @@ fun VideosScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Mika automatically scans all videos available on your device. Pull down or tap Rescan to check for new videos.",
+                        text = "Mika scans public video folders automatically. You can also select videos or grant a video folder cleanly.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -404,6 +424,21 @@ fun VideosScreen(
                         Icon(MikaIcons.Refresh, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Rescan Videos", fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FilterChip(
+                            selected = false,
+                            onClick = onPickVideos,
+                            leadingIcon = { Icon(MikaIcons.VideoLinear, null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("Pick Videos", fontWeight = FontWeight.Bold) }
+                        )
+                        FilterChip(
+                            selected = false,
+                            onClick = onPickVideoFolder,
+                            leadingIcon = { Icon(MikaIcons.FolderAdd, null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("Add Folder", fontWeight = FontWeight.Bold) }
+                        )
                     }
                 }
             } else if (filteredVideos.isEmpty()) {

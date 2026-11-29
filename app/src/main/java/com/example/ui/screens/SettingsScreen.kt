@@ -242,7 +242,6 @@ fun SettingsScreen(
     onOpenTrash: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenAbout: () -> Unit,
-    onAddFolder: () -> Unit = {},
     onOpenWidgetSettings: () -> Unit = {},
     onOpenPlayerBackground: () -> Unit = {},
     onOpenPlayerStyleStudio: () -> Unit = {},
@@ -289,6 +288,8 @@ fun SettingsScreen(
     onMoveHomeSection: (HomeSectionId, Int) -> Unit = { _, _ -> },
     onResetHomeSectionLayout: () -> Unit = {},
     onSetFoldersHierarchy: (Boolean, Boolean) -> Unit = { _, _ -> },
+    onSetShowStatisticsFeature: (Boolean) -> Unit = {},
+    onSetHideStatusBar: (Boolean) -> Unit = {},
     onResetAllSettings: () -> Unit = {},
     onClearAllAppData: () -> Unit = {},
     isDrawerOpen: Boolean = false,
@@ -615,15 +616,15 @@ fun SettingsScreen(
                         SettingsSearchEntry("Seek Bar Styles", "Capsule, waveform, live flow, wavy or ruler", "seek bar slider style waveform live flow wavy pulse tick ruler", MikaIcons.SliderHorizontal, SettingsCategory.CUSTOMIZATION, sectionKey = "seek_bar_style"),
                         SettingsSearchEntry("Track List & Swipe Gestures", "Enable swipe gestures, swipe actions, artwork & like button", "swipe left right enable track gesture action like button actual artwork ratio lists drawer", MikaIcons.SwapHorizontal, SettingsCategory.CUSTOMIZATION, sectionKey = "list_swipe"),
                         SettingsSearchEntry("Home Screen Layout", "Greeting banner, show/hide & reorder Home sections", "home greeting sections videos mixes layout reorder hide", MikaIcons.HomeLinear, SettingsCategory.CUSTOMIZATION, sectionKey = "home_customization"),
-                        SettingsSearchEntry("Statistics Layout", "Show, hide or reorder Statistics page cards", "statistics stats layout hide reorder visibility cards", MikaIcons.Chart, SettingsCategory.CUSTOMIZATION, sectionKey = "statistics_layout"),
-                        SettingsSearchEntry("Visual Effects & Gestures", "Blur, glow, parallax, seasonal effects & artwork gestures", "blur glow parallax snow sakura artwork tap gesture customization", MikaIcons.Star, SettingsCategory.CUSTOMIZATION, sectionKey = "visual_effects"),
+                        SettingsSearchEntry("Statistics Layout", "Toggle header Statistics button, show, hide or reorder cards", "statistics stats layout header button hide reorder visibility cards", MikaIcons.Chart, SettingsCategory.CUSTOMIZATION, sectionKey = "statistics_layout"),
+                        SettingsSearchEntry("Visual Effects, Status Bar & Gestures", "Blur, glow, parallax, hide status bar & seasonal effects", "blur glow parallax snow sakura status bar hide fullscreen artwork tap gesture customization", MikaIcons.Star, SettingsCategory.CUSTOMIZATION, sectionKey = "visual_effects"),
                         SettingsSearchEntry("Artwork Gestures", "Double-tap lyrics, tap & long-press artwork actions", "artwork gestures double tap lyrics long press", MikaIcons.Disc, SettingsCategory.CUSTOMIZATION, sectionKey = "artwork_gestures"),
                         SettingsSearchEntry("Bottom Navigation Bar", "Toggle bottom bar, destinations vs library tabs & dock style", "bottom navigation bar library tabs style capsule pill classic minimal video home folders", MikaIcons.Category, SettingsCategory.NAVIGATION, sectionKey = "bottom_nav"),
                         SettingsSearchEntry("Visible Tabs & Top Bar", "Hide top tabs, reorder tabs & default startup tab", "tabs order visible hide top startup tab", MikaIcons.Category, SettingsCategory.NAVIGATION, sectionKey = "visible_tabs"),
                         SettingsSearchEntry("Tab Interaction Actions", "Configure tab tap & long-press actions", "tab tap long press shuffle scroll top customize", MikaIcons.Category, SettingsCategory.NAVIGATION, sectionKey = "tab_actions"),
                         SettingsSearchEntry("Gapless, Crossfade & Mixing", "Skip silence, fade curve, play/pause fade & seek step", "gapless crossfade fade play pause skip interval silence remember", MikaIcons.Equalizer, SettingsCategory.PLAYBACK, sectionKey = "playback_audio"),
                         SettingsSearchEntry("Session & Audio Focus", "Remember last position & simultaneous playback", "remember last position audio focus simultaneous other apps", MikaIcons.MusicNote, SettingsCategory.PLAYBACK, sectionKey = "session_focus"),
-                        SettingsSearchEntry("Auto-Scan & Folders", "Startup scan, audio/video auto-scan, folder hierarchy & .nomedia", "auto scan startup audio video hierarchy subfolder nomedia album artwork local folder", MikaIcons.Folder, SettingsCategory.LIBRARY, sectionKey = "auto_scan_folders"),
+                        SettingsSearchEntry("Auto-Scan & Folders", "Startup scan, audio/video auto-scan, folder hierarchy & .nomedia", "auto scan startup audio video hierarchy subfolder nomedia album artwork", MikaIcons.Folder, SettingsCategory.LIBRARY, sectionKey = "auto_scan_folders"),
                         SettingsSearchEntry("Library Filters & Excluded Folders", "Rescan, excluded folders, min duration & file size", "exclude folder rescan duration file size lyrics badges", MikaIcons.Filter, SettingsCategory.LIBRARY, sectionKey = "indexing_filters"),
                         SettingsSearchEntry("Extension Blacklist", "Exclude specific audio extensions from library scans", "extension blacklist amr 3gp mid wma ogg filter ignore", MikaIcons.FolderExclude, SettingsCategory.LIBRARY, sectionKey = "extension_blacklist"),
                         SettingsSearchEntry("Duplicate File Detector", "Find and remove duplicate tracks", "duplicate file detector clean storage", MikaIcons.Copy, SettingsCategory.LIBRARY, sectionKey = "duplicate_detector"),
@@ -661,7 +662,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("settings_search_page"),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 120.dp),
+                            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 120.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             item(key = "quick_chips") {
@@ -725,7 +726,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("settings_hub_list"),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 120.dp),
+                            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 120.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             item {
@@ -902,7 +903,7 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("settings_category_detail"),
-                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 120.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         when (activeCategory) {
@@ -2083,6 +2084,14 @@ fun SettingsScreen(
                                         title = "Statistics Layout",
                                         highlighted = activeHighlightKey == "statistics_layout"
                                     ) {
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Show Statistics in App Header",
+                                            subtitle = "Add a Statistics shortcut button to the Home and Library top bars",
+                                            checked = settings.showStatisticsFeature,
+                                            onCheckedChange = onSetShowStatisticsFeature,
+                                            modifier = Modifier.testTag("setting_show_statistics_switch")
+                                        )
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2217,7 +2226,8 @@ fun SettingsScreen(
                                             onSelectBackgroundEffect = { onSetVisualEffects(null, null, null, it) },
                                             onOpenPlayerBackground = onOpenPlayerBackground,
                                             onOpenWidgetSettings = onOpenWidgetSettings,
-                                            showStudioLinks = false
+                                            showStudioLinks = false,
+                                            onToggleHideStatusBar = onSetHideStatusBar
                                         )
                                     }
                                 }
@@ -2648,7 +2658,7 @@ fun SettingsScreen(
                                             },
                                             modifier = Modifier.testTag("enable_folders_hierarchy_switch")
                                         )
-                                        AnimatedVisibility(visible = settings.enableFoldersHierarchy) {
+                                            AnimatedVisibility(visible = settings.enableFoldersHierarchy) {
                                             SettingsSwitchRowWithSubtitle(
                                                 title = "Skip folders with a single subfolder",
                                                 subtitle = "Automatically flatten intermediate folders containing only one subfolder",
@@ -2659,12 +2669,6 @@ fun SettingsScreen(
                                                 modifier = Modifier.testTag("skip_single_subfolder_switch")
                                             )
                                         }
-                                        SettingsActionRow(
-                                            icon = MikaIcons.FolderAdd,
-                                            title = "Add Local Folder",
-                                            subtitle = "Pick a custom folder from device storage",
-                                            onClick = onAddFolder
-                                        )
                                     }
                                 }
                                 item {
@@ -3095,7 +3099,7 @@ private fun SettingsHubRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 14.dp)
+            .padding(horizontal = 10.dp, vertical = 13.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -3560,7 +3564,7 @@ private fun SettingsSectionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+            .padding(horizontal = 12.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
