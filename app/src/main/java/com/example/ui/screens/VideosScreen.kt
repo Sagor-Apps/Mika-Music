@@ -580,6 +580,20 @@ private fun VideoGridCard(
                 } else {
                     Icon(MikaIcons.VideoBold, null, tint = accent, modifier = Modifier.size(30.dp))
                 }
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.45f),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = MikaIcons.PlayBold,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
                 if (video.durationMs > 0L) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -718,6 +732,21 @@ private fun VideoListCard(
                         tint = accent,
                         modifier = Modifier.size(28.dp)
                     )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.45f),
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = MikaIcons.PlayBold,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
 
                 if (video.durationMs > 0L) {

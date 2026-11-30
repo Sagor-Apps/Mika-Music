@@ -11,4 +11,5 @@
     <string name="widget_action_stop">Stop playback</string>
     <string name="widget_compact_description">Compact 2x1 mini player widget</string>
     <string name="widget_expanded_description">Expanded 4x2 album art player widget</string>
+    <string name="widget_square_description">Square 2x2 album art and quick controls widget</string>
 </resources>

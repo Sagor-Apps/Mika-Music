@@ -4,11 +4,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.view.SurfaceView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.example.data.repository.MusicRepository
@@ -61,8 +63,12 @@ class PlaybackController(
     private val _sleepTimerState = MutableStateFlow(SleepTimerState())
     val sleepTimerState: StateFlow<SleepTimerState> = _sleepTimerState.asStateFlow()
 
+    private val _videoAspectRatio = MutableStateFlow(16f / 9f)
+    val videoAspectRatio: StateFlow<Float> = _videoAspectRatio.asStateFlow()
+
     val equalizerState: StateFlow<EqualizerState> = audioEffectsController.state
 
+    private var attachedVideoSurfaceView: SurfaceView? = null
     private var queueSongs: MutableList<Song> = mutableListOf()
     private var positionTickerJob: Job? = null
     private var sleepTimerJob: Job? = null
@@ -354,6 +360,9 @@ class PlaybackController(
             }
             mediaController = controller
             attachPlayerListener(controller)
+            attachedVideoSurfaceView?.let { surface ->
+                runCatching { controller.setVideoSurfaceView(surface) }
+            }
             syncStateFromPlayer()
 
             val pending = pendingQueueRequest
@@ -481,6 +490,15 @@ class PlaybackController(
                 )
             }
 
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    val ratio = (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
+                    if (ratio > 0.1f) {
+                        _videoAspectRatio.value = ratio
+                    }
+                }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 _playbackState.value = _playbackState.value.copy(
                     errorMessage = error.localizedMessage ?: "Unable to play this audio file"
@@ -489,6 +507,22 @@ class PlaybackController(
         })
         if (player.isPlaying) {
             startPositionTicker()
+        }
+    }
+
+    fun attachVideoSurfaceView(surfaceView: SurfaceView) {
+        attachedVideoSurfaceView = surfaceView
+        mediaController?.let { controller ->
+            runCatching { controller.setVideoSurfaceView(surfaceView) }
+        }
+    }
+
+    fun detachVideoSurfaceView(surfaceView: SurfaceView) {
+        if (attachedVideoSurfaceView === surfaceView) {
+            mediaController?.let { controller ->
+                runCatching { controller.clearVideoSurfaceView(surfaceView) }
+            }
+            attachedVideoSurfaceView = null
         }
     }
 

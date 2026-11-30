@@ -159,6 +159,7 @@ fun FoldersScreen(
     onBulkEditTags: () -> Unit = {},
     onBulkAddToQueue: () -> Unit = {},
     onBulkAddToPlaylist: () -> Unit = {},
+    onBulkCopyOrMove: () -> Unit = {},
     onBulkHide: () -> Unit = {},
     onBulkMoveToTrash: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -312,6 +313,7 @@ fun FoldersScreen(
                 onBulkEditTags = onBulkEditTags,
                 onBulkAddToQueue = onBulkAddToQueue,
                 onBulkAddToPlaylist = onBulkAddToPlaylist,
+                onBulkCopyOrMove = onBulkCopyOrMove,
                 onBulkHide = onBulkHide,
                 onBulkMoveToTrash = onBulkMoveToTrash,
                 applyStatusBarsPadding = false
@@ -610,12 +612,12 @@ fun FoldersScreen(
                     .fillMaxSize()
                     .testTag("folders_screen"),
                 contentPadding = PaddingValues(
-                    start = 14.dp,
-                    end = 14.dp,
+                    start = 10.dp,
+                    end = 10.dp,
                     top = 4.dp,
-                    bottom = if (bottomNavVisible) 184.dp else 124.dp
+                    bottom = if (bottomNavVisible) 180.dp else 120.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // Breadcrumbs inside audio folder
                 if (isInsideAudioFolder && selectedVideoFolder == null) {
@@ -753,25 +755,25 @@ fun FoldersScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         FolderSilhouetteArtBox(
                                             frameColor = if (isPinned) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                            modifier = Modifier.size(62.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             if (folder.representativeSong != null) {
                                                 TrackArtwork(
                                                     song = folder.representativeSong,
-                                                    cornerRadius = 12.dp,
-                                                    bitmapSizePx = 150,
+                                                    cornerRadius = 9.dp,
+                                                    bitmapSizePx = 140,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             } else {
                                                 Box(
                                                     modifier = Modifier
                                                         .fillMaxSize()
-                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .clip(RoundedCornerShape(9.dp))
                                                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                                     contentAlignment = Alignment.Center
                                                 ) {
@@ -779,15 +781,15 @@ fun FoldersScreen(
                                                         imageVector = MikaIcons.MusicNote,
                                                         contentDescription = folder.name,
                                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(22.dp)
+                                                        modifier = Modifier.size(18.dp)
                                                     )
                                                 }
                                             }
                                         }
-                                        Spacer(Modifier.width(14.dp))
+                                        Spacer(Modifier.width(12.dp))
                                         Column(
                                             modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -911,12 +913,12 @@ fun FoldersScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         FolderSilhouetteArtBox(
                                             frameColor = if (isPinned) secondary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                            modifier = Modifier.size(62.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             FolderVideoThumbnailBox(
                                                 video = previewVideo,
@@ -924,10 +926,10 @@ fun FoldersScreen(
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                         }
-                                        Spacer(Modifier.width(14.dp))
+                                        Spacer(Modifier.width(12.dp))
                                         Column(
                                             modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -1064,21 +1066,21 @@ private fun FolderSilhouetteArtBox(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokePx = 2.6.dp.toPx()
+            val strokePx = 2.1.dp.toPx()
             val inset = strokePx / 2f
             val w = size.width - strokePx
             val h = size.height - strokePx
-            val r = 13.dp.toPx()
+            val r = 10.dp.toPx()
             val tabWidth = w * 0.36f
-            val tabDrop = 4.dp.toPx()
+            val tabDrop = 3.2.dp.toPx()
 
             val folderPath = Path().apply {
                 moveTo(inset + r, inset)
                 lineTo(inset + tabWidth, inset)
                 cubicTo(
-                    inset + tabWidth + 3.dp.toPx(), inset,
-                    inset + tabWidth + 3.dp.toPx(), inset + tabDrop,
-                    inset + tabWidth + 8.dp.toPx(), inset + tabDrop
+                    inset + tabWidth + 2.5.dp.toPx(), inset,
+                    inset + tabWidth + 2.5.dp.toPx(), inset + tabDrop,
+                    inset + tabWidth + 6.5.dp.toPx(), inset + tabDrop
                 )
                 lineTo(inset + w - r, inset + tabDrop)
                 cubicTo(
@@ -1110,20 +1112,20 @@ private fun FolderSilhouetteArtBox(
                 color = frameColor,
                 style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
-            val innerPad = 5.5.dp.toPx()
+            val innerPad = 4.5.dp.toPx()
             drawRoundRect(
                 color = frameColor.copy(alpha = 0.16f),
-                topLeft = Offset(innerPad, innerPad + 2.dp.toPx()),
-                size = Size(size.width - innerPad * 2f, size.height - innerPad * 2f - 2.dp.toPx()),
-                cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
+                topLeft = Offset(innerPad, innerPad + 1.5.dp.toPx()),
+                size = Size(size.width - innerPad * 2f, size.height - innerPad * 2f - 1.5.dp.toPx()),
+                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
                 style = Stroke(width = 1.dp.toPx())
             )
         }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 7.dp, end = 7.dp, top = 9.dp, bottom = 7.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .padding(start = 5.5.dp, end = 5.5.dp, top = 7.dp, bottom = 5.5.dp)
+                .clip(RoundedCornerShape(8.dp))
         ) {
             content()
         }

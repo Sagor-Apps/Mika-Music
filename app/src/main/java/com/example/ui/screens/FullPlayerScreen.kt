@@ -60,7 +60,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.view.SurfaceView
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -106,11 +108,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.rememberAsyncImagePainter
+import coil.request.ImageRequest
+import coil.size.Size as CoilSize
 import com.example.media.ArtworkDetails
 import com.example.media.ArtworkManager
+import com.example.media.toArtworkRequest
 import com.example.model.AppSettings
 import com.example.model.ArtworkGestureAction
 import com.example.model.FullPlayerConfig
@@ -123,6 +130,7 @@ import com.example.model.SeekBarStyle
 import com.example.model.SleepTimerState
 import com.example.model.Song
 import com.example.model.VisualizerStyle
+import com.example.model.isVideoTrack
 import com.example.playback.AudioSpectrumAnalyzer
 import com.example.ui.components.MikaIconTooltip
 import com.example.ui.components.MikaSeekBar
@@ -195,6 +203,11 @@ fun FullPlayerScreen(
     onShareSong: (Song) -> Unit = {},
     onOpenSoundControl: () -> Unit = onOpenSpeedPitch,
     onUpdateFullPlayerConfig: (FullPlayerConfig) -> Unit = {},
+    playbackVideoAspectRatio: Float = 16f / 9f,
+    onAttachVideoSurface: (SurfaceView) -> Unit = {},
+    onDetachVideoSurface: (SurfaceView) -> Unit = {},
+    onExpandVideoPlayer: (Song) -> Unit = {},
+    onCopyOrMoveTrack: (Song) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val song = playbackState.currentSong ?: return
@@ -235,6 +248,11 @@ fun FullPlayerScreen(
             ArtworkGestureAction.OPEN_LYRICS -> showLyricsMode = !showLyricsMode
             ArtworkGestureAction.ARTWORK_OPEN -> showArtworkPreviewDialog = true
             ArtworkGestureAction.NEXT_TRACK -> onSkipNext()
+            ArtworkGestureAction.PREVIOUS_TRACK -> onSkipPrevious()
+            ArtworkGestureAction.OPEN_QUEUE -> onOpenQueue()
+            ArtworkGestureAction.SLEEP_TIMER -> onOpenSleepTimer()
+            ArtworkGestureAction.SPEED_PITCH -> onOpenSoundControl()
+            ArtworkGestureAction.COPY_OR_MOVE -> onCopyOrMoveTrack(targetSong)
             ArtworkGestureAction.INFO -> onShowSongInfo(targetSong)
             ArtworkGestureAction.EQUALIZER -> onOpenEqualizer()
             ArtworkGestureAction.FAVORITE -> onToggleFavorite(targetSong.id)
@@ -881,6 +899,8 @@ fun FullPlayerScreen(
                     )
                 } else {
                     var horizontalDrag by remember { mutableFloatStateOf(0f) }
+                    val containerMaxWidth = maxWidth
+                    val containerMaxHeight = maxHeight
 
                     Box(
                         contentAlignment = Alignment.Center,
@@ -985,33 +1005,31 @@ fun FullPlayerScreen(
                                         )
                                     }
                                 }
-                            } else {
-                                val useActualRatio = settings.showActualArtworkRatio
-                                val frameModifier = if (useActualRatio) {
-                                    Modifier.fillMaxSize((0.90f * artworkScale).coerceIn(0.54f, 0.98f))
+                            } else if (activeSong.isVideoTrack()) {
+                                val safeRatio = playbackVideoAspectRatio.coerceIn(0.45f, 2.4f)
+                                val availW = containerMaxWidth * 0.92f * artworkScale
+                                val availH = containerMaxHeight * 0.92f * artworkScale
+                                val (fitW, fitH) = if (availW / safeRatio <= availH) {
+                                    availW to (availW / safeRatio)
                                 } else {
-                                    Modifier
-                                        .size(maxSquareSize)
-                                        .aspectRatio(1f)
+                                    (availH * safeRatio) to availH
                                 }
+                                val videoCorner = (minOf(fitW, fitH) * 0.10f).coerceAtLeast(6.dp)
+                                val videoShape = RoundedCornerShape(videoCorner)
+                                var heldSurface by remember(activeSong.id) { mutableStateOf<SurfaceView?>(null) }
+
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = frameModifier
+                                    modifier = Modifier
+                                        .size(width = fitW, height = fitH)
                                         .graphicsLayer {
                                             val parallaxOffset = parallaxOffsetState.value
                                             translationX = parallaxOffset.x
                                             translationY = parallaxOffset.y
                                         }
-                                        .then(
-                                            if (!useActualRatio) {
-                                                Modifier
-                                                    .shadow(22.dp, RoundedCornerShape(artCorner))
-                                                    .clip(RoundedCornerShape(artCorner))
-                                                    .border(artworkBorderWidth, borderColor.copy(alpha = 0.9f), RoundedCornerShape(artCorner))
-                                            } else {
-                                                Modifier.clip(RoundedCornerShape(artCorner))
-                                            }
-                                        )
+                                        .shadow(22.dp, videoShape)
+                                        .clip(videoShape)
+                                        .border(artworkBorderWidth, borderColor.copy(alpha = 0.9f), videoShape)
                                         .pointerInput(activeSong.id) {
                                             detectHorizontalDragGestures(
                                                 onDragEnd = {
@@ -1023,35 +1041,195 @@ fun FullPlayerScreen(
                                                 onHorizontalDrag = { _, dragAmount -> horizontalDrag += dragAmount }
                                             )
                                         }
-                                        .pointerInput(
-                                            activeSong.id,
-                                            settings.doubleTapToToggleLyrics,
-                                            settings.artworkTapAction,
-                                            settings.artworkLongPressAction
-                                        ) {
+                                        .pointerInput(activeSong.id, settings.artworkTapAction, settings.artworkLongPressAction) {
                                             detectTapGestures(
-                                                onDoubleTap = if (settings.doubleTapToToggleLyrics) {
-                                                    { showLyricsMode = !showLyricsMode }
-                                                } else null,
-                                                onTap = {
-                                                    executeArtworkGesture(settings.artworkTapAction, activeSong)
-                                                },
+                                                onDoubleTap = { onExpandVideoPlayer(activeSong) },
+                                                onTap = { executeArtworkGesture(settings.artworkTapAction, activeSong) },
                                                 onLongPress = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     executeArtworkGesture(settings.artworkLongPressAction, activeSong)
                                                 }
                                             )
                                         }
-                                        .testTag("full_player_artwork")
+                                        .testTag("full_player_video_surface")
                                 ) {
-                                    TrackArtwork(
-                                        song = activeSong,
-                                        cornerRadius = artCorner,
-                                        crossfade = true,
-                                        bitmapSizePx = 640,
-                                        preserveAspectRatio = useActualRatio,
+                                    AndroidView(
+                                        factory = { ctx ->
+                                            SurfaceView(ctx).apply {
+                                                setZOrderMediaOverlay(true)
+                                                holder.setKeepScreenOn(true)
+                                                heldSurface = this
+                                            }
+                                        },
                                         modifier = Modifier.fillMaxSize()
                                     )
+                                    DisposableEffect(heldSurface, activeSong.id) {
+                                        heldSurface?.let(onAttachVideoSurface)
+                                        onDispose {
+                                            heldSurface?.let(onDetachVideoSurface)
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = { onExpandVideoPlayer(activeSong) },
+                                        shape = RoundedCornerShape(50),
+                                        color = Color.Black.copy(alpha = 0.52f),
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(10.dp)
+                                            .testTag("full_player_expand_video_btn")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.Fullscreen,
+                                                contentDescription = "Expand video",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "Double-tap",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                val useActualRatio = settings.showActualArtworkRatio
+                                if (useActualRatio) {
+                                    val context = LocalContext.current
+                                    val imageRequest = remember(activeSong.id, activeSong.dateModifiedSec, activeSong.tagRevision) {
+                                        ImageRequest.Builder(context)
+                                            .data(activeSong.toArtworkRequest())
+                                            .size(CoilSize.ORIGINAL)
+                                            .crossfade(true)
+                                            .build()
+                                    }
+                                    val painter = rememberAsyncImagePainter(model = imageRequest)
+                                    val intrinsic = painter.intrinsicSize
+                                    val ratio = if (intrinsic.width.isFinite() && intrinsic.height.isFinite() && intrinsic.width > 1f && intrinsic.height > 1f) {
+                                        (intrinsic.width / intrinsic.height).coerceIn(0.35f, 3.0f)
+                                    } else {
+                                        1f
+                                    }
+                                    val availW = containerMaxWidth * 0.90f * artworkScale
+                                    val availH = containerMaxHeight * 0.90f * artworkScale
+                                    val (fitW, fitH) = if (availW / ratio <= availH) {
+                                        availW to (availW / ratio)
+                                    } else {
+                                        (availH * ratio) to availH
+                                    }
+                                    val adaptiveCorner = (minOf(fitW, fitH) * 0.10f).coerceAtLeast(4.dp)
+                                    val fittedShape = RoundedCornerShape(adaptiveCorner)
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(width = fitW, height = fitH)
+                                            .graphicsLayer {
+                                                val parallaxOffset = parallaxOffsetState.value
+                                                translationX = parallaxOffset.x
+                                                translationY = parallaxOffset.y
+                                            }
+                                            .shadow(22.dp, fittedShape)
+                                            .clip(fittedShape)
+                                            .border(artworkBorderWidth, borderColor.copy(alpha = 0.9f), fittedShape)
+                                            .pointerInput(activeSong.id) {
+                                                detectHorizontalDragGestures(
+                                                    onDragEnd = {
+                                                        if (horizontalDrag < -90f) latestSkipNext()
+                                                        else if (horizontalDrag > 90f) latestSkipPrevious()
+                                                        horizontalDrag = 0f
+                                                    },
+                                                    onDragCancel = { horizontalDrag = 0f },
+                                                    onHorizontalDrag = { _, dragAmount -> horizontalDrag += dragAmount }
+                                                )
+                                            }
+                                            .pointerInput(
+                                                activeSong.id,
+                                                settings.doubleTapToToggleLyrics,
+                                                settings.artworkTapAction,
+                                                settings.artworkLongPressAction
+                                            ) {
+                                                detectTapGestures(
+                                                    onDoubleTap = if (settings.doubleTapToToggleLyrics) {
+                                                        { showLyricsMode = !showLyricsMode }
+                                                    } else null,
+                                                    onTap = {
+                                                        executeArtworkGesture(settings.artworkTapAction, activeSong)
+                                                    },
+                                                    onLongPress = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        executeArtworkGesture(settings.artworkLongPressAction, activeSong)
+                                                    }
+                                                )
+                                            }
+                                            .testTag("full_player_artwork")
+                                    ) {
+                                        Image(
+                                            painter = painter,
+                                            contentDescription = "${activeSong.title} artwork",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                } else {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(maxSquareSize)
+                                            .aspectRatio(1f)
+                                            .graphicsLayer {
+                                                val parallaxOffset = parallaxOffsetState.value
+                                                translationX = parallaxOffset.x
+                                                translationY = parallaxOffset.y
+                                            }
+                                            .shadow(22.dp, RoundedCornerShape(artCorner))
+                                            .clip(RoundedCornerShape(artCorner))
+                                            .border(artworkBorderWidth, borderColor.copy(alpha = 0.9f), RoundedCornerShape(artCorner))
+                                            .pointerInput(activeSong.id) {
+                                                detectHorizontalDragGestures(
+                                                    onDragEnd = {
+                                                        if (horizontalDrag < -90f) latestSkipNext()
+                                                        else if (horizontalDrag > 90f) latestSkipPrevious()
+                                                        horizontalDrag = 0f
+                                                    },
+                                                    onDragCancel = { horizontalDrag = 0f },
+                                                    onHorizontalDrag = { _, dragAmount -> horizontalDrag += dragAmount }
+                                                )
+                                            }
+                                            .pointerInput(
+                                                activeSong.id,
+                                                settings.doubleTapToToggleLyrics,
+                                                settings.artworkTapAction,
+                                                settings.artworkLongPressAction
+                                            ) {
+                                                detectTapGestures(
+                                                    onDoubleTap = if (settings.doubleTapToToggleLyrics) {
+                                                        { showLyricsMode = !showLyricsMode }
+                                                    } else null,
+                                                    onTap = {
+                                                        executeArtworkGesture(settings.artworkTapAction, activeSong)
+                                                    },
+                                                    onLongPress = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        executeArtworkGesture(settings.artworkLongPressAction, activeSong)
+                                                    }
+                                                )
+                                            }
+                                            .testTag("full_player_artwork")
+                                    ) {
+                                        TrackArtwork(
+                                            song = activeSong,
+                                            cornerRadius = artCorner,
+                                            crossfade = true,
+                                            bitmapSizePx = 640,
+                                            preserveAspectRatio = false,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
                                 }
                             }
                         }

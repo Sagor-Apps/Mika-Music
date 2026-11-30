@@ -144,6 +144,7 @@ class SettingsDataStore(private val context: Context) {
         val SHOW_ACTUAL_ARTWORK_LISTS = booleanPreferencesKey("show_actual_artwork_lists")
         val SHOW_LIKE_BUTTON_IN_LIST = booleanPreferencesKey("show_like_button_in_list")
         val TRACK_SWIPE_ENABLED = booleanPreferencesKey("track_swipe_enabled")
+        val QUEUE_SWIPE_ENABLED = booleanPreferencesKey("queue_swipe_enabled")
         val SWIPE_LEFT_ACTION = stringPreferencesKey("swipe_left_action")
         val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
         val LIBRARY_TAB_STYLE = stringPreferencesKey("library_tab_style")
@@ -159,6 +160,7 @@ class SettingsDataStore(private val context: Context) {
 
         val AUTO_SCAN_AUDIO = booleanPreferencesKey("auto_scan_audio")
         val AUTO_SCAN_VIDEO = booleanPreferencesKey("auto_scan_video")
+        val INCLUDE_VIDEOS_IN_LIBRARY = booleanPreferencesKey("include_videos_in_library")
         val VIDEO_GRID_VIEW = booleanPreferencesKey("video_grid_view")
 
         val ENABLE_BLUR_EFFECT = booleanPreferencesKey("enable_blur_effect")
@@ -331,8 +333,8 @@ class SettingsDataStore(private val context: Context) {
             crossfadeStyle = prefs[Keys.CROSSFADE_STYLE]?.let { runCatching { CrossfadeStyle.valueOf(it) }.getOrNull() }
                 ?: CrossfadeStyle.DEFAULT,
             playPauseFadeEnabled = prefs[Keys.PLAY_PAUSE_FADE_ENABLED] ?: false,
-            playFadeDurationMs = (prefs[Keys.PLAY_FADE_MS] ?: 500).coerceIn(0, 3000),
-            pauseFadeDurationMs = (prefs[Keys.PAUSE_FADE_MS] ?: 500).coerceIn(0, 3000),
+            playFadeDurationMs = (prefs[Keys.PLAY_FADE_MS] ?: 800).coerceIn(0, 3000),
+            pauseFadeDurationMs = (prefs[Keys.PAUSE_FADE_MS] ?: 200).coerceIn(0, 3000),
             jumpToFirstAfterQueue = prefs[Keys.JUMP_TO_FIRST_AFTER_QUEUE] ?: true,
             previousButtonReplays = prefs[Keys.PREVIOUS_BUTTON_REPLAYS] ?: false,
             restorePositionMinDurationMin = (prefs[Keys.RESTORE_MIN_DURATION_MIN] ?: 10).coerceIn(0, 60),
@@ -341,15 +343,18 @@ class SettingsDataStore(private val context: Context) {
             skipIntervalSec = (prefs[Keys.SKIP_INTERVAL_SEC] ?: 10).coerceIn(3, 60),
             rememberLastPosition = prefs[Keys.REMEMBER_LAST_POSITION] ?: true,
             showLyricsBadges = prefs[Keys.SHOW_LYRICS_BADGES] ?: true,
-            fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.30f),
+            fontScale = (prefs[Keys.FONT_SCALE] ?: 0.95f).coerceIn(0.85f, 1.30f),
             generalFont = prefs[Keys.GENERAL_FONT]?.let { runCatching { MikaFontOption.valueOf(it) }.getOrNull() }
                 ?: MikaFontOption.LEXEND_DECA,
             headingFont = prefs[Keys.HEADING_FONT]?.let { runCatching { MikaFontOption.valueOf(it) }.getOrNull() }
                 ?: MikaFontOption.LEXEND_DECA,
-            appIconScale = (prefs[Keys.APP_ICON_SCALE] ?: 1.0f).coerceIn(0.80f, 1.30f),
+            appIconScale = (prefs[Keys.APP_ICON_SCALE] ?: 0.95f).coerceIn(0.80f, 1.30f),
             cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 16).coerceIn(4, 28),
             seekBarStyle = prefs[Keys.SEEK_BAR_STYLE]
-                ?.let { runCatching { SeekBarStyle.valueOf(it) }.getOrNull() }
+                ?.let { raw ->
+                    if (raw == "TICK_RULER") SeekBarStyle.SLEEK_CAPSULE
+                    else runCatching { SeekBarStyle.valueOf(raw) }.getOrNull()
+                }
                 ?: parsedFullPlayerConfig.seekBarStyle,
             showActualWaveformSeekbar = prefs[Keys.SHOW_ACTUAL_WAVEFORM] ?: false,
             showLiveWaveformSeekbar = prefs[Keys.SHOW_LIVE_WAVEFORM] ?: false,
@@ -377,6 +382,7 @@ class SettingsDataStore(private val context: Context) {
             showActualArtworkInLists = prefs[Keys.SHOW_ACTUAL_ARTWORK_LISTS] ?: false,
             showLikeButtonInList = prefs[Keys.SHOW_LIKE_BUTTON_IN_LIST] ?: false,
             trackSwipeEnabled = prefs[Keys.TRACK_SWIPE_ENABLED] ?: false,
+            queueSwipeEnabled = prefs[Keys.QUEUE_SWIPE_ENABLED] ?: true,
             swipeLeftAction = prefs[Keys.SWIPE_LEFT_ACTION]?.let { runCatching { TrackSwipeAction.valueOf(it) }.getOrNull() }
                 ?: TrackSwipeAction.ADD_TO_QUEUE,
             swipeRightAction = prefs[Keys.SWIPE_RIGHT_ACTION]?.let { runCatching { TrackSwipeAction.valueOf(it) }.getOrNull() }
@@ -392,6 +398,7 @@ class SettingsDataStore(private val context: Context) {
             swipeToOpenDrawer = prefs[Keys.SWIPE_TO_OPEN_DRAWER] ?: true,
             autoScanAudio = prefs[Keys.AUTO_SCAN_AUDIO] ?: true,
             autoScanVideo = prefs[Keys.AUTO_SCAN_VIDEO] ?: true,
+            includeVideosInLibrary = prefs[Keys.INCLUDE_VIDEOS_IN_LIBRARY] ?: false,
             videoGridView = prefs[Keys.VIDEO_GRID_VIEW] ?: false,
             enableBlurEffect = prefs[Keys.ENABLE_BLUR_EFFECT] ?: false,
             enableGlowEffect = prefs[Keys.ENABLE_GLOW_EFFECT] ?: true,
@@ -451,10 +458,10 @@ class SettingsDataStore(private val context: Context) {
             },
             appIconPreset = prefs[Keys.APP_ICON_PRESET]?.let { raw ->
                 when (raw) {
-                    "CLASSIC", "PRISM_PULSE" -> AppIconPreset.VIOLET_LINE
+                    "CLASSIC", "PRISM_PULSE" -> AppIconPreset.HEADPHONE_M
                     else -> runCatching { AppIconPreset.valueOf(raw) }.getOrNull()
                 }
-            } ?: AppIconPreset.VIOLET_LINE,
+            } ?: AppIconPreset.HEADPHONE_M,
             customAppIconPath = prefs[Keys.CUSTOM_APP_ICON_PATH] ?: "",
             widgetConfig = parsedWidgetConfig,
             miniPlayerConfig = parsedMiniPlayerConfig,
@@ -852,6 +859,12 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateIncludeVideosInLibrary(include: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.INCLUDE_VIDEOS_IN_LIBRARY] = include
+        }
+    }
+
     suspend fun updateVideoGridView(grid: Boolean) {
         context.mikaDataStore.edit {
             it[Keys.VIDEO_GRID_VIEW] = grid
@@ -912,6 +925,10 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun updateTrackSwipeEnabled(enabled: Boolean) {
         context.mikaDataStore.edit { it[Keys.TRACK_SWIPE_ENABLED] = enabled }
+    }
+
+    suspend fun updateQueueSwipeEnabled(enabled: Boolean) {
+        context.mikaDataStore.edit { it[Keys.QUEUE_SWIPE_ENABLED] = enabled }
     }
 
     suspend fun updateTrackSwipeActions(left: TrackSwipeAction? = null, right: TrackSwipeAction? = null) {
@@ -1149,6 +1166,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.SHOW_ACTUAL_ARTWORK_LISTS] = restored.showActualArtworkInLists
             it[Keys.SHOW_LIKE_BUTTON_IN_LIST] = restored.showLikeButtonInList
             it[Keys.TRACK_SWIPE_ENABLED] = restored.trackSwipeEnabled
+            it[Keys.QUEUE_SWIPE_ENABLED] = restored.queueSwipeEnabled
             it[Keys.SWIPE_LEFT_ACTION] = restored.swipeLeftAction.name
             it[Keys.SWIPE_RIGHT_ACTION] = restored.swipeRightAction.name
             it[Keys.LIBRARY_TAB_STYLE] = restored.libraryTabStyle.name
@@ -1159,6 +1177,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.SWIPE_TO_OPEN_DRAWER] = restored.swipeToOpenDrawer
             it[Keys.AUTO_SCAN_AUDIO] = restored.autoScanAudio
             it[Keys.AUTO_SCAN_VIDEO] = restored.autoScanVideo
+            it[Keys.INCLUDE_VIDEOS_IN_LIBRARY] = restored.includeVideosInLibrary
             it[Keys.VIDEO_GRID_VIEW] = restored.videoGridView
             it[Keys.ENABLE_BLUR_EFFECT] = restored.enableBlurEffect
             it[Keys.ENABLE_GLOW_EFFECT] = restored.enableGlowEffect

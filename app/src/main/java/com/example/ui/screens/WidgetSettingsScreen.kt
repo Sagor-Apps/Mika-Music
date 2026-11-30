@@ -499,10 +499,12 @@ private fun LiveWidgetPreviewCard(
     val widthMod = when (config.previewSize) {
         WidgetPreviewSize.WIDE -> Modifier.fillMaxWidth()
         WidgetPreviewSize.LARGE -> Modifier.fillMaxWidth(0.92f)
+        WidgetPreviewSize.SQUARE_2X2 -> Modifier.width(172.dp)
         WidgetPreviewSize.SMALL -> Modifier.width(210.dp)
     }
     val isCardLayout = config.arrangement == WidgetArrangement.CARD ||
-        (config.arrangement == WidgetArrangement.AUTO && config.previewSize == WidgetPreviewSize.LARGE)
+        (config.arrangement == WidgetArrangement.AUTO &&
+            (config.previewSize == WidgetPreviewSize.LARGE || config.previewSize == WidgetPreviewSize.SQUARE_2X2))
     val artSize = (58f * (config.artworkSizePct / 100f)).dp
     val artCorner = artSize * (config.artworkRoundingPct / 100f)
     val borderMod = if (config.showBorder) {

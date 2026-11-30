@@ -88,14 +88,13 @@ fun MikaSleekSlider(
 }
 
 /**
- * Multi-style interactive seek bar supporting 7 distinct visual designs:
+ * Multi-style interactive seek bar supporting 6 distinct visual designs:
  * 1. SLEEK_CAPSULE (default)
  * 2. WAVEFORM_BARS
  * 3. REAL_WAVEFORM (extracted track peaks; collapsed until new track extraction finishes)
  * 4. LIVE_FLOW_WAVEFORM (live FFT amplitude bars flowing right to left synced to playback)
  * 5. WAVY_PULSE (smooth harmonic wave synced with playback & beat energy)
  * 6. MINIMAL_GLOW
- * 7. TICK_RULER
  */
 @Composable
 fun MikaSeekBar(
@@ -539,36 +538,6 @@ fun MikaSeekBar(
                         radius = rPx * 0.92f,
                         center = Offset(thumbX, centerY),
                         style = Stroke(width = 2.2.dp.toPx())
-                    )
-                }
-
-                SeekBarStyle.TICK_RULER -> {
-                    val tickCount = 33
-                    val step = usableW / (tickCount - 1).toFloat()
-                    for (i in 0 until tickCount) {
-                        val tx = startX + i * step
-                        val tickFrac = i.toFloat() / (tickCount - 1).toFloat()
-                        val isMajor = i % 4 == 0
-                        val tickH = if (isMajor) 12.dp.toPx() else 6.5.dp.toPx()
-                        val isActive = tickFrac <= fraction
-                        drawLine(
-                            color = if (isActive) {
-                                if (isMajor) secondaryColor else accentColor
-                            } else {
-                                inactiveTrackColor
-                            },
-                            start = Offset(tx, centerY - tickH / 2f),
-                            end = Offset(tx, centerY + tickH / 2f),
-                            strokeWidth = if (isMajor) 2.2.dp.toPx() else 1.4.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
-                    val indicatorH = if (isPressed) 20.dp.toPx() else 16.dp.toPx()
-                    drawRoundRect(
-                        brush = activeVerticalBrush,
-                        topLeft = Offset(thumbX - 2.5.dp.toPx(), centerY - indicatorH / 2f),
-                        size = Size(5.dp.toPx(), indicatorH),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                     )
                 }
             }

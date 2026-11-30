@@ -173,7 +173,8 @@ fun MikaNavigationDrawerContent(
     onSetThemeMode: (ThemeMode) -> Unit,
     hiddenCount: Int = 0,
     onOpenHidden: () -> Unit = {},
-    onOpenPlayerStyleStudio: () -> Unit = {}
+    onOpenPlayerStyleStudio: () -> Unit = {},
+    onOpenListeningAnalytics: () -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val mikaColors = LocalMikaColors.current
@@ -228,6 +229,7 @@ fun MikaNavigationDrawerContent(
                             modifier = Modifier.size(42.dp)
                         ) {
                             val drawerIconRes = when (settings.appIconPreset) {
+                                AppIconPreset.HEADPHONE_M -> R.drawable.ic_launcher_fg_headphone
                                 AppIconPreset.AURORA_GLASS -> R.drawable.ic_launcher_fg_aurora
                                 AppIconPreset.MONO_OUTLINE -> R.drawable.ic_launcher_fg_mono
                                 AppIconPreset.MIKA_GIRL -> R.drawable.ic_launcher_fg_mika_girl
@@ -451,6 +453,17 @@ fun MikaNavigationDrawerContent(
                     testTag = "drawer_stats_item"
                 )
                 DrawerMenuRow(
+                    label = "Listening Analytics",
+                    icon = MikaIcons.PresentionChart,
+                    selected = false,
+                    badgeText = null,
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenListeningAnalytics()
+                    },
+                    testTag = "drawer_listening_analytics_item"
+                )
+                DrawerMenuRow(
                     label = "Equalizer",
                     icon = MikaIcons.Equalizer,
                     selected = false,
@@ -650,6 +663,7 @@ fun MainLibraryScreen(
     hasAudioPermission: Boolean,
     isScanning: Boolean,
     allSongs: List<Song>,
+    librarySongs: List<Song> = allSongs,
     recentlyPlayed: List<Song>,
     recentlyAdded: List<Song>,
     mostPlayed: List<Song>,
@@ -728,6 +742,7 @@ fun MainLibraryScreen(
     onToggleFavorite: (Song) -> Unit = {},
     onExecuteSwipeAction: (Song, TrackSwipeAction) -> Unit = { _, _ -> },
     onRateAndMood: (Song) -> Unit = {},
+    onBulkCopyOrMove: () -> Unit = {},
     externalTabRetapTrigger: Int = 0
 ) {
     val tabs = if (visibleTabs.isEmpty()) MainTab.entries else visibleTabs
@@ -847,6 +862,7 @@ fun MainLibraryScreen(
             when (settings.tabTapAction) {
                 TabTapAction.SHUFFLE_PLAY -> {
                     val listForTab = when (selectedTab) {
+                        MainTab.SONGS -> librarySongs
                         MainTab.FAVORITES -> favorites
                         MainTab.MOST_PLAYED -> mostPlayed
                         MainTab.RECENTLY_PLAYED -> recentlyPlayed
@@ -924,6 +940,7 @@ fun MainLibraryScreen(
                             onBulkEditTags = onBulkEditTags,
                             onBulkAddToQueue = onBulkAddToQueue,
                             onBulkAddToPlaylist = onBulkAddToPlaylist,
+                            onBulkCopyOrMove = onBulkCopyOrMove,
                             onBulkHide = onBulkHide,
                             onBulkMoveToTrash = onBulkMoveToTrash
                         )
@@ -1097,6 +1114,7 @@ fun MainLibraryScreen(
                                                 when (settings.tabTapAction) {
                                                     TabTapAction.SHUFFLE_PLAY -> {
                                                         val listForTab = when (tab) {
+                                                            MainTab.SONGS -> librarySongs
                                                             MainTab.FAVORITES -> favorites
                                                             MainTab.MOST_PLAYED -> mostPlayed
                                                             MainTab.RECENTLY_PLAYED -> recentlyPlayed
@@ -1199,8 +1217,9 @@ fun MainLibraryScreen(
                 }
 
                 // Unified Sub-Tab Action Strip matching visual reference: [Shuffle] [Play]  ( N Items )  ( SortField ^/v )
-                if (hasAudioPermission || allSongs.isNotEmpty()) {
+                if (hasAudioPermission || allSongs.isNotEmpty() || librarySongs.isNotEmpty()) {
                     val activeTracksForBar = when (selectedTab) {
+                        MainTab.SONGS -> librarySongs
                         MainTab.FAVORITES -> favorites
                         MainTab.MOST_PLAYED -> mostPlayed
                         MainTab.RECENTLY_PLAYED -> recentlyPlayed
@@ -1214,7 +1233,7 @@ fun MainLibraryScreen(
                         settings = settings,
                         genreSortField = genreSortField,
                         genreSortDirection = genreSortDirection,
-                        songsCount = allSongs.size,
+                        songsCount = librarySongs.size,
                         playlistsCount = playlists.size,
                         albumsCount = albums.size,
                         artistsCount = artists.size,
@@ -1252,7 +1271,7 @@ fun MainLibraryScreen(
                 }
             }
 
-            if (!hasAudioPermission && allSongs.isEmpty()) {
+            if (!hasAudioPermission && allSongs.isEmpty() && librarySongs.isEmpty()) {
                 PermissionBanner(
                     onRequestPermission = onRequestPermission,
                     onImportAudio = onImportAudio,
@@ -1278,7 +1297,7 @@ fun MainLibraryScreen(
                     ) {
                         when (tabForPage) {
                             MainTab.SONGS -> SongsScreen(
-                                songs = allSongs,
+                                songs = librarySongs,
                                 currentSongId = playbackState.currentSong?.id,
                                 isPlaying = playbackState.isPlaying,
                                 isRefreshing = isScanning,
@@ -1288,7 +1307,7 @@ fun MainLibraryScreen(
                                     if (selectedSongIds.isNotEmpty()) {
                                         onToggleSongSelection(song.id)
                                     } else {
-                                        onPlaySong(song, allSongs)
+                                        onPlaySong(song, librarySongs)
                                     }
                                 },
                                 onSongLongClick = { song -> onToggleSongSelection(song.id) },

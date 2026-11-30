@@ -63,7 +63,8 @@ data class TrackArtworkRequest(
     val title: String,
     val artist: String,
     val albumId: Long = -1L,
-    val tagRevision: Long = 0L
+    val tagRevision: Long = 0L,
+    val mimeType: String = ""
 )
 
 fun Song.toArtworkRequest(): TrackArtworkRequest = TrackArtworkRequest(
@@ -74,7 +75,8 @@ fun Song.toArtworkRequest(): TrackArtworkRequest = TrackArtworkRequest(
     title = title,
     artist = artist,
     albumId = albumId,
-    tagRevision = tagRevision
+    tagRevision = tagRevision,
+    mimeType = mimeType
 )
 
 data class ArtworkDetails(
@@ -248,6 +250,14 @@ object ArtworkManager {
             isEmbeddedOrCustom = true
             decodeFileSampled(customFile.absolutePath, 600)
                 ?: SongFallbackArtworkGenerator.generate(req, 320)
+        } else if (req.mimeType.startsWith("video/", ignoreCase = true)) {
+            val frame = extractVideoFrameBitmap(context, req.contentUri, req.filePath)
+            if (frame != null) {
+                isEmbeddedOrCustom = true
+                frame
+            } else {
+                SongFallbackArtworkGenerator.generate(req, 320)
+            }
         } else {
             val embeddedBytes = extractEmbeddedPictureBytes(context, req.contentUri, req.filePath)
             if (embeddedBytes != null && embeddedBytes.isNotEmpty()) {
@@ -318,6 +328,43 @@ object ArtworkManager {
                 }.isSuccess
             }
             if (setOk) retriever.embeddedPicture else null
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private fun extractVideoFrameBitmap(
+        context: Context,
+        contentUri: String,
+        filePath: String
+    ): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            var setOk = false
+            if (contentUri.isNotBlank()) {
+                setOk = runCatching {
+                    retriever.setDataSource(context, Uri.parse(contentUri))
+                }.isSuccess
+            }
+            if (!setOk && filePath.isNotBlank() && File(filePath).exists()) {
+                setOk = runCatching {
+                    retriever.setDataSource(filePath)
+                }.isSuccess
+            }
+            if (!setOk) return null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                retriever.getScaledFrameAtTime(
+                    1_500_000L,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    512,
+                    512
+                ) ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            } else {
+                retriever.getFrameAtTime(1_500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }
         } catch (_: Throwable) {
             null
         } finally {

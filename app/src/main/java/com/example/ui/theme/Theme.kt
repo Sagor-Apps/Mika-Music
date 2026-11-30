@@ -28,7 +28,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -123,7 +125,7 @@ val LocalMikaColors = compositionLocalOf {
     )
 }
 
-val LocalMikaIconScale = compositionLocalOf { 1.0f }
+val LocalMikaIconScale = compositionLocalOf { 0.95f }
 
 val LocalMikaActualArtworkInLists = compositionLocalOf { false }
 
@@ -337,11 +339,18 @@ fun MikaTheme(
         resolveMikaFontFamily(settings.headingFont)
     }
 
-    val typography = remember(settings.fontScale, settings.generalFont, settings.headingFont) {
+    val typography = remember(settings.generalFont, settings.headingFont) {
         mikaTypography(
-            scale = settings.fontScale,
+            scale = 1.0f,
             generalFont = settings.generalFont,
             headingFont = settings.headingFont
+        )
+    }
+    val baseDensity = LocalDensity.current
+    val scaledDensity = remember(baseDensity, settings.fontScale) {
+        Density(
+            density = baseDensity.density,
+            fontScale = baseDensity.fontScale * settings.fontScale.coerceIn(0.85f, 1.30f)
         )
     }
 
@@ -365,6 +374,7 @@ fun MikaTheme(
     }
 
     CompositionLocalProvider(
+        LocalDensity provides scaledDensity,
         LocalMikaColors provides extended,
         LocalMikaIconScale provides settings.appIconScale.coerceIn(0.80f, 1.30f),
         LocalMikaActualArtworkInLists provides settings.showActualArtworkInLists,

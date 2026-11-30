@@ -24,6 +24,7 @@ object AppIconManager {
     private const val CUSTOM_ICON_FILE = "custom_app_icon.png"
 
     private val presetAliases: Map<AppIconPreset, String> = mapOf(
+        AppIconPreset.HEADPHONE_M to "com.example.MainLauncherHeadphone",
         AppIconPreset.AURORA_GLASS to "com.example.MainLauncherAurora",
         AppIconPreset.MONO_OUTLINE to "com.example.MainLauncherMono",
         AppIconPreset.VIOLET_LINE to "com.example.MainLauncherViolet",
@@ -33,7 +34,7 @@ object AppIconManager {
     fun customIconFile(context: Context): File = File(context.filesDir, CUSTOM_ICON_FILE)
 
     fun applyLauncherPreset(context: Context, preset: AppIconPreset): Boolean {
-        val targetPreset = if (preset == AppIconPreset.CUSTOM) AppIconPreset.VIOLET_LINE else preset
+        val targetPreset = if (preset == AppIconPreset.CUSTOM) AppIconPreset.HEADPHONE_M else preset
         val targetAlias = presetAliases[targetPreset] ?: return false
         return runCatching {
             val pm = context.packageManager

@@ -35,6 +35,7 @@ fun MikaSelectionTopBar(
     onBulkEditTags: () -> Unit,
     onBulkAddToQueue: () -> Unit,
     onBulkAddToPlaylist: () -> Unit,
+    onBulkCopyOrMove: (() -> Unit)? = null,
     onBulkHide: () -> Unit,
     onBulkMoveToTrash: () -> Unit,
     applyStatusBarsPadding: Boolean = false,
@@ -120,6 +121,17 @@ fun MikaSelectionTopBar(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(MikaIcons.PlaylistAdd, contentDescription = "Add selected to playlist", modifier = Modifier.size(22.dp))
+                }
+                if (onBulkCopyOrMove != null) {
+                    MikaTooltipIconButton(
+                        description = "Copy or move to folder",
+                        onClick = onBulkCopyOrMove,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("bulk_copy_move_button")
+                    ) {
+                        Icon(MikaIcons.FolderAdd, contentDescription = "Copy or move selected to folder", modifier = Modifier.size(22.dp))
+                    }
                 }
                 MikaTooltipIconButton(
                     description = "Hide selected",

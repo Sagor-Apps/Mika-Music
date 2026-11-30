@@ -243,3 +243,49 @@ data class LibraryStats(
     val formatBreakdown: List<FormatStat> = emptyList(),
     val topGenres: List<GenreItem> = emptyList()
 )
+
+fun Song.isVideoTrack(): Boolean = mimeType.startsWith("video/", ignoreCase = true)
+
+@Immutable
+data class DailyListeningStat(
+    val dayLabel: String,
+    val playCount: Int,
+    val minutesPlayed: Long
+)
+
+@Immutable
+data class CodecEfficiencyStat(
+    val codec: String,
+    val trackCount: Int,
+    val totalSizeBytes: Long,
+    val totalDurationMs: Long,
+    val mbPerMinute: Float
+)
+
+@Immutable
+data class AnalyticsLeaderRow(
+    val title: String,
+    val subtitle: String,
+    val playCount: Int,
+    val durationMs: Long,
+    val representativeSong: Song? = null
+)
+
+@Immutable
+data class ListeningAnalyticsData(
+    val totalEventsLast7Days: Int = 0,
+    val activeDaysLast7: Int = 0,
+    val currentStreakDays: Int = 0,
+    val avgDailyMinutes: Long = 0L,
+    val discoveryCoveragePct: Int = 0,
+    val unplayedTrackCount: Int = 0,
+    val repeatLoyaltyRatio: Float = 0f,
+    val ratedTracksCount: Int = 0,
+    val moodTaggedCount: Int = 0,
+    val dailyActivity: List<DailyListeningStat> = emptyList(),
+    val codecEfficiency: List<CodecEfficiencyStat> = emptyList(),
+    val topArtistsTable: List<AnalyticsLeaderRow> = emptyList(),
+    val topAlbumsTable: List<AnalyticsLeaderRow> = emptyList(),
+    val topTracksTable: List<AnalyticsLeaderRow> = emptyList()
+)
+

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -122,6 +123,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.example.data.repository.MusicRepository
 import com.example.media.MediaScanner
 import com.example.media.VideoScanner
 import com.example.model.AlbumSortField
@@ -141,6 +143,7 @@ import com.example.model.TrackSwipeAction
 import com.example.ui.components.AddToPlaylistSheet
 import com.example.ui.components.BottomNavCustomizationSheet
 import com.example.ui.components.FloatingVideoPipOverlay
+import com.example.ui.components.FolderTransferDialog
 import com.example.ui.components.MiniPlayer
 import com.example.ui.components.PlayerBackgroundDialog
 import com.example.ui.components.RateAndMoodDialog
@@ -154,6 +157,7 @@ import com.example.ui.components.TypedSortBottomSheet
 import com.example.ui.navigation.MikaRoute
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AlbumDetailScreen
+import com.example.ui.screens.AnalyticsStatisticsScreen
 import com.example.ui.screens.ArtistDetailScreen
 import com.example.ui.screens.BackupScreen
 import com.example.ui.screens.CollectionScreen
@@ -285,6 +289,7 @@ fun MikaAppRoot(
     val hasAudioPermission by viewModel.hasAudioPermission.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
     val allSongs by viewModel.sortedSongs.collectAsStateWithLifecycle()
+    val librarySongs by viewModel.librarySongs.collectAsStateWithLifecycle()
     val rawSongs by viewModel.rawSongs.collectAsStateWithLifecycle()
     val recentlyPlayed by viewModel.recentlyPlayed.collectAsStateWithLifecycle()
     val recentlyAdded by viewModel.recentlyAdded.collectAsStateWithLifecycle()
@@ -298,6 +303,7 @@ fun MikaAppRoot(
     val trashedSongs by viewModel.trashedSongs.collectAsStateWithLifecycle()
     val hiddenSongs by viewModel.hiddenSongs.collectAsStateWithLifecycle()
     val libraryStats by viewModel.libraryStats.collectAsStateWithLifecycle()
+    val listeningAnalytics by viewModel.listeningAnalytics.collectAsStateWithLifecycle()
     val playHistory by viewModel.playHistory.collectAsStateWithLifecycle()
     val albums by viewModel.albums.collectAsStateWithLifecycle()
     val artists by viewModel.artists.collectAsStateWithLifecycle()
@@ -321,6 +327,7 @@ fun MikaAppRoot(
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val videoState by viewModel.videoState.collectAsStateWithLifecycle()
     val videoAspectRatio by viewModel.videoAspectRatio.collectAsStateWithLifecycle()
+    val playbackVideoAspectRatio by viewModel.playbackVideoAspectRatio.collectAsStateWithLifecycle()
     val videos by viewModel.videos.collectAsStateWithLifecycle()
     val isLoadingVideos by viewModel.isLoadingVideos.collectAsStateWithLifecycle()
     val videoSortField by viewModel.videoSortField.collectAsStateWithLifecycle()
@@ -576,6 +583,37 @@ fun MikaAppRoot(
     var tagEditorSongs by remember { mutableStateOf<List<Song>?>(null) }
     var renameTargetSong by remember { mutableStateOf<Song?>(null) }
     var playlistSongIdsToAdd by remember { mutableStateOf<List<Long>?>(null) }
+    var folderTransferSongs by remember { mutableStateOf<List<Song>?>(null) }
+    var folderTransferInitialMove by remember { mutableStateOf(false) }
+    var customTransferTreeUri by remember { mutableStateOf<String?>(null) }
+    var customTransferTreeLabel by remember { mutableStateOf<String?>(null) }
+    var returnToFullPlayerAfterVideoExit by remember { mutableStateOf(false) }
+
+    LaunchedEffect(videoState.currentVideo) {
+        if (videoState.currentVideo == null) {
+            returnToFullPlayerAfterVideoExit = false
+        }
+    }
+
+    val pickTransferFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    treeUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            customTransferTreeUri = treeUri.toString()
+            val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: ""
+            customTransferTreeLabel = if (docId.startsWith("primary:")) {
+                "/storage/emulated/0/" + docId.removePrefix("primary:").trim('/')
+            } else {
+                treeUri.lastPathSegment?.replace(':', '/') ?: "Selected Folder"
+            }
+        }
+    }
 
     val executeSwipeAction: (Song, TrackSwipeAction) -> Unit = { song, action ->
         when (action) {
@@ -585,6 +623,13 @@ fun MikaAppRoot(
             TrackSwipeAction.FAVORITE -> viewModel.toggleFavorite(song.id)
             TrackSwipeAction.ADD_TO_PLAYLIST -> playlistSongIdsToAdd = listOf(song.id)
             TrackSwipeAction.RATE_MOOD -> rateMoodSong = song
+            TrackSwipeAction.COPY_OR_MOVE -> {
+                viewModel.refreshDeviceFolders()
+                folderTransferInitialMove = false
+                folderTransferSongs = listOf(song)
+            }
+            TrackSwipeAction.SLEEP_TIMER -> showSleepTimerSheet = true
+            TrackSwipeAction.SPEED_PITCH -> showSpeedPitchSheet = true
             TrackSwipeAction.HIDE -> viewModel.hideSongs(listOf(song.id))
             TrackSwipeAction.TRASH -> viewModel.moveSongToTrash(song)
         }
@@ -657,7 +702,8 @@ fun MikaAppRoot(
         rateMoodSong != null ||
         tagEditorSongs != null ||
         renameTargetSong != null ||
-        playlistSongIdsToAdd != null
+        playlistSongIdsToAdd != null ||
+        folderTransferSongs != null
 
     BackHandler(enabled = drawerState.isOpen) {
         coroutineScope.launch { drawerState.close() }
@@ -769,13 +815,14 @@ fun MikaAppRoot(
                         onSetThemeMode = viewModel::setThemeMode,
                         hiddenCount = hiddenSongs.size,
                         onOpenHidden = { navController.navigate(MikaRoute.Hidden) },
-                        onOpenPlayerStyleStudio = { navController.navigate(MikaRoute.PlayerStyleSettings) }
+                        onOpenPlayerStyleStudio = { navController.navigate(MikaRoute.PlayerStyleSettings) },
+                        onOpenListeningAnalytics = { navController.navigate(MikaRoute.ListeningAnalytics) }
                     )
                 }
             ) {
                 Scaffold { _ ->
                     val onBulkEditSelectedTags = {
-                        val selected = allSongs.filter { it.id in selectedSongIds }
+                        val selected = (allSongs + librarySongs).distinctBy { it.id }.filter { it.id in selectedSongIds }
                         if (selected.isNotEmpty()) {
                             tagEditorSongs = selected
                         }
@@ -783,6 +830,14 @@ fun MikaAppRoot(
                     val onBulkAddSelectedToPlaylist = {
                         playlistSongIdsToAdd = selectedSongIds.toList()
                         viewModel.clearSelection()
+                    }
+                    val onBulkCopyOrMoveSelected = {
+                        val selected = (allSongs + librarySongs).distinctBy { it.id }.filter { it.id in selectedSongIds }
+                        if (selected.isNotEmpty()) {
+                            viewModel.refreshDeviceFolders()
+                            folderTransferInitialMove = false
+                            folderTransferSongs = selected
+                        }
                     }
                     val onBulkHideSelected = {
                         viewModel.hideSongs(selectedSongIds.toList())
@@ -879,6 +934,7 @@ fun MikaAppRoot(
                                     onBulkAddToPlaylist = onBulkAddSelectedToPlaylist,
                                     onBulkHide = onBulkHideSelected,
                                     onBulkMoveToTrash = viewModel::bulkMoveToTrash,
+                                    onBulkCopyOrMove = onBulkCopyOrMoveSelected,
                                     settings = settings
                                 )
                             }
@@ -942,7 +998,8 @@ fun MikaAppRoot(
                                     onBulkAddToQueue = viewModel::bulkAddToQueue,
                                     onBulkAddToPlaylist = onBulkAddSelectedToPlaylist,
                                     onBulkHide = onBulkHideSelected,
-                                    onBulkMoveToTrash = viewModel::bulkMoveToTrash
+                                    onBulkMoveToTrash = viewModel::bulkMoveToTrash,
+                                    onBulkCopyOrMove = onBulkCopyOrMoveSelected
                                 )
                             }
 
@@ -955,6 +1012,7 @@ fun MikaAppRoot(
                                     hasAudioPermission = hasAudioPermission,
                                     isScanning = isScanning,
                                     allSongs = allSongs,
+                                    librarySongs = librarySongs,
                                     recentlyPlayed = recentlyPlayed,
                                     recentlyAdded = recentlyAdded,
                                     mostPlayed = mostPlayed,
@@ -1011,7 +1069,9 @@ fun MikaAppRoot(
                                     onPlayCollection = playCollection,
                                     onOpenFullLyricsForSong = openFullLyricsForSong,
                                     onToggleSongSelection = viewModel::toggleSongSelection,
-                                    onSelectAllVisible = { viewModel.selectAllVisible(allSongs) },
+                                    onSelectAllVisible = {
+                                        viewModel.selectAllVisible(if (selectedTab == MainTab.SONGS) librarySongs else allSongs)
+                                    },
                                     onClearSelection = viewModel::clearSelection,
                                     onBulkAddToQueue = viewModel::bulkAddToQueue,
                                     onBulkAddToPlaylist = {
@@ -1019,12 +1079,8 @@ fun MikaAppRoot(
                                         viewModel.clearSelection()
                                     },
                                     onBulkFavorite = { viewModel.bulkFavorite(true) },
-                                    onBulkEditTags = {
-                                        val selected = allSongs.filter { it.id in selectedSongIds }
-                                        if (selected.isNotEmpty()) {
-                                            tagEditorSongs = selected
-                                        }
-                                    },
+                                    onBulkEditTags = onBulkEditSelectedTags,
+                                    onBulkCopyOrMove = onBulkCopyOrMoveSelected,
                                     onBulkMoveToTrash = viewModel::bulkMoveToTrash,
                                     onSongMoreClick = { actionSong = it },
                                     onCreatePlaylist = { viewModel.createPlaylist(it) },
@@ -1118,7 +1174,8 @@ fun MikaAppRoot(
                                 onBulkAddToQueue = viewModel::bulkAddToQueue,
                                 onBulkAddToPlaylist = onBulkAddSelectedToPlaylist,
                                 onBulkHide = onBulkHideSelected,
-                                onBulkMoveToTrash = viewModel::bulkMoveToTrash
+                                onBulkMoveToTrash = viewModel::bulkMoveToTrash,
+                                onBulkCopyOrMove = onBulkCopyOrMoveSelected
                             )
                         }
 
@@ -1245,6 +1302,9 @@ fun MikaAppRoot(
                                 onResetHomeSectionLayout = viewModel::resetHomeSectionLayout,
                                 onSetFoldersHierarchy = viewModel::setFoldersHierarchy,
                                 onSetShowStatisticsFeature = viewModel::setShowStatisticsFeature,
+                                onOpenListeningAnalytics = { navController.navigate(MikaRoute.ListeningAnalytics) },
+                                onSetIncludeVideosInLibrary = viewModel::setIncludeVideosInLibrary,
+                                onSetQueueSwipeEnabled = viewModel::setQueueSwipeEnabled,
                                 onSetHideStatusBar = viewModel::setHideStatusBar,
                                 onResetAllSettings = viewModel::resetAllSettings,
                                 onClearAllAppData = viewModel::clearAllAppData
@@ -1276,6 +1336,17 @@ fun MikaAppRoot(
                                 onToggleSectionHidden = viewModel::toggleStatsSectionHidden,
                                 onMoveSection = viewModel::moveStatsSection,
                                 onResetSectionLayout = viewModel::resetStatsSectionLayout
+                            )
+                        }
+
+                        composable<MikaRoute.ListeningAnalytics> {
+                            AnalyticsStatisticsScreen(
+                                analytics = listeningAnalytics,
+                                onBack = { navController.popBackStack() },
+                                onOpenClassicStatistics = {
+                                    navController.navigate(MikaRoute.Statistics) { launchSingleTop = true }
+                                },
+                                onPlaySong = { song -> viewModel.playSong(song, allSongs) }
                             )
                         }
 
@@ -1419,7 +1490,8 @@ fun MikaAppRoot(
                                 onBulkAddToQueue = viewModel::bulkAddToQueue,
                                 onBulkAddToPlaylist = onBulkAddSelectedToPlaylist,
                                 onBulkHide = onBulkHideSelected,
-                                onBulkMoveToTrash = viewModel::bulkMoveToTrash
+                                onBulkMoveToTrash = viewModel::bulkMoveToTrash,
+                                onBulkCopyOrMove = onBulkCopyOrMoveSelected
                             )
                         }
 
@@ -1461,7 +1533,8 @@ fun MikaAppRoot(
                                 onBulkAddToQueue = viewModel::bulkAddToQueue,
                                 onBulkAddToPlaylist = onBulkAddSelectedToPlaylist,
                                 onBulkHide = onBulkHideSelected,
-                                onBulkMoveToTrash = viewModel::bulkMoveToTrash
+                                onBulkMoveToTrash = viewModel::bulkMoveToTrash,
+                                onBulkCopyOrMove = onBulkCopyOrMoveSelected
                             )
                         }
 
@@ -1520,7 +1593,8 @@ fun MikaAppRoot(
                                 onBulkAddToQueue = viewModel::bulkAddToQueue,
                                 onBulkAddToPlaylist = onBulkAddSelectedToPlaylist,
                                 onBulkHide = onBulkHideSelected,
-                                onBulkMoveToTrash = viewModel::bulkMoveToTrash
+                                onBulkMoveToTrash = viewModel::bulkMoveToTrash,
+                                onBulkCopyOrMove = onBulkCopyOrMoveSelected
                             )
                         }
 
@@ -1567,7 +1641,8 @@ fun MikaAppRoot(
                                 onBulkAddToQueue = viewModel::bulkAddToQueue,
                                 onBulkAddToPlaylist = onBulkAddSelectedToPlaylist,
                                 onBulkHide = onBulkHideSelected,
-                                onBulkMoveToTrash = viewModel::bulkMoveToTrash
+                                onBulkMoveToTrash = viewModel::bulkMoveToTrash,
+                                onBulkCopyOrMove = onBulkCopyOrMoveSelected
                             )
                         }
 
@@ -1622,7 +1697,8 @@ fun MikaAppRoot(
                                 onBulkAddToQueue = viewModel::bulkAddToQueue,
                                 onBulkAddToPlaylist = onBulkAddSelectedToPlaylist,
                                 onBulkHide = onBulkHideSelected,
-                                onBulkMoveToTrash = viewModel::bulkMoveToTrash
+                                onBulkMoveToTrash = viewModel::bulkMoveToTrash,
+                                onBulkCopyOrMove = onBulkCopyOrMoveSelected
                             )
                         }
                         composable<MikaRoute.Videos> {
@@ -2089,7 +2165,20 @@ fun MikaAppRoot(
                         onOpenPlayerBackground = { showPlayerBackgroundDialog = true },
                         onShareSong = { viewModel.shareSong(context, it) },
                         onOpenSoundControl = { showSoundControlSheet = true },
-                        onUpdateFullPlayerConfig = viewModel::saveFullPlayerConfig
+                        onUpdateFullPlayerConfig = viewModel::saveFullPlayerConfig,
+                        playbackVideoAspectRatio = playbackVideoAspectRatio,
+                        onAttachVideoSurface = viewModel.playbackController::attachVideoSurfaceView,
+                        onDetachVideoSurface = viewModel.playbackController::detachVideoSurfaceView,
+                        onExpandVideoPlayer = { s ->
+                            returnToFullPlayerAfterVideoExit = true
+                            minimizeFullPlayer()
+                            viewModel.expandLibraryVideoToFullVideo(s)
+                        },
+                        onCopyOrMoveTrack = { s ->
+                            viewModel.refreshDeviceFolders()
+                            folderTransferInitialMove = false
+                            folderTransferSongs = listOf(s)
+                        }
                     )
                 }
             }
@@ -2099,7 +2188,15 @@ fun MikaAppRoot(
                 FullVideoPlayerScreen(
                     videoState = videoState,
                     videoAspectRatio = videoAspectRatio,
-                    onMinimize = { viewModel.videoPlaybackController.setFullScreen(false) },
+                    onMinimize = {
+                        if (returnToFullPlayerAfterVideoExit) {
+                            returnToFullPlayerAfterVideoExit = false
+                            viewModel.videoPlaybackController.stopAndDismiss()
+                            openFullPlayer()
+                        } else {
+                            viewModel.videoPlaybackController.setFullScreen(false)
+                        }
+                    },
                     onAttachSurface = viewModel.videoPlaybackController::attachSurfaceView,
                     onDetachSurface = viewModel.videoPlaybackController::detachSurfaceView,
                     onTogglePlayPause = viewModel.videoPlaybackController::togglePlayPause,
@@ -2255,7 +2352,17 @@ fun MikaAppRoot(
                     onDeletePermanently = { triggerPermanentDelete(listOf(resolvedSong)) },
                     onHideSong = { viewModel.hideSongs(listOf(resolvedSong.id)) },
                     onRateAndMood = { rateMoodSong = resolvedSong },
-                    onRenameFile = { renameTargetSong = resolvedSong }
+                    onRenameFile = { renameTargetSong = resolvedSong },
+                    onCopyToFolder = {
+                        viewModel.refreshDeviceFolders()
+                        folderTransferInitialMove = false
+                        folderTransferSongs = listOf(resolvedSong)
+                    },
+                    onMoveToFolder = {
+                        viewModel.refreshDeviceFolders()
+                        folderTransferInitialMove = true
+                        folderTransferSongs = listOf(resolvedSong)
+                    }
                 )
             }
 
@@ -2327,6 +2434,26 @@ fun MikaAppRoot(
                 )
             }
 
+            folderTransferSongs?.let { targets ->
+                FolderTransferDialog(
+                    songs = targets,
+                    availableFolders = availableFolders,
+                    initialMoveMode = folderTransferInitialMove,
+                    customTreeUri = customTransferTreeUri,
+                    customTreeLabel = customTransferTreeLabel,
+                    onPickCustomFolder = { pickTransferFolderLauncher.launch(null) },
+                    onConfirmTransfer = { target, move, subfolder ->
+                        viewModel.copyOrMoveSongsToFolder(
+                            songs = targets,
+                            target = target,
+                            move = move,
+                            subfolderName = subfolder
+                        )
+                    },
+                    onDismiss = { folderTransferSongs = null }
+                )
+            }
+
             if (showQueueSheet) {
                 QueueSheet(
                     playbackState = playbackState,
@@ -2340,7 +2467,8 @@ fun MikaAppRoot(
                     onToggleFavorite = viewModel::toggleFavorite,
                     onToggleShuffle = viewModel.playbackController::toggleShuffle,
                     onAddSongsToQueue = { songs -> viewModel.addToQueue(songs) },
-                    onOpenEqualizer = { showEqualizerSheet = true }
+                    onOpenEqualizer = { showEqualizerSheet = true },
+                    queueSwipeEnabled = settings.queueSwipeEnabled
                 )
             }
 

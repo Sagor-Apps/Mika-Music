@@ -116,12 +116,18 @@ class VideoPlaybackController(
         }
     }
 
-    fun playVideo(video: VideoItem, queue: List<VideoItem> = listOf(video), openFullScreen: Boolean = true) {
+    fun playVideo(
+        video: VideoItem,
+        queue: List<VideoItem> = listOf(video),
+        openFullScreen: Boolean = true,
+        startPositionMs: Long = 0L
+    ) {
         onBeforeVideoPlay?.invoke()
         val list = if (queue.isEmpty()) listOf(video) else queue
         val startIndex = list.indexOfFirst { it.id == video.id }.coerceAtLeast(0)
         val player = ensurePlayer()
         val mediaItems = list.map { MediaItem.fromUri(Uri.parse(it.contentUri)) }
+        val safeStartPos = startPositionMs.coerceAtLeast(0L)
 
         if (video.width > 0 && video.height > 0) {
             _videoAspectRatio.value = video.width.toFloat() / video.height.toFloat()
@@ -131,12 +137,12 @@ class VideoPlaybackController(
             currentVideo = video,
             queue = list,
             currentIndex = startIndex,
-            positionMs = 0L,
+            positionMs = safeStartPos,
             durationMs = video.durationMs,
             isFullScreenOpen = openFullScreen,
             isControlsLocked = false
         )
-        player.setMediaItems(mediaItems, startIndex, 0L)
+        player.setMediaItems(mediaItems, startIndex, safeStartPos)
         player.playbackParameters = PlaybackParameters(_state.value.playbackSpeed)
         player.volume = if (_state.value.isMuted) 0f else 1f
         player.repeatMode = if (_state.value.isLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF

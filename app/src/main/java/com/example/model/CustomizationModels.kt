@@ -36,6 +36,11 @@ enum class ArtworkGestureAction(val label: String) {
     OPEN_LYRICS("Lyrics"),
     ARTWORK_OPEN("Artwork (Open)"),
     NEXT_TRACK("Next Track"),
+    PREVIOUS_TRACK("Previous Track"),
+    OPEN_QUEUE("Queue"),
+    SLEEP_TIMER("Sleep Timer"),
+    SPEED_PITCH("Speed & Pitch"),
+    COPY_OR_MOVE("Copy / Move"),
     INFO("Info"),
     EQUALIZER("Equalizer"),
     FAVORITE("Favorite"),
@@ -104,6 +109,7 @@ data class SoundControlSettings(
 enum class WidgetPreviewSize(val label: String) {
     WIDE("Wide"),
     LARGE("Large"),
+    SQUARE_2X2("Square 2×2"),
     SMALL("Small")
 }
 
@@ -222,8 +228,7 @@ enum class SeekBarStyle(val label: String, val description: String) {
     REAL_WAVEFORM("Track Waveform", "Actual audio peaks rendered across track"),
     LIVE_FLOW_WAVEFORM("Live Flow Bars", "Poweramp-style bars flowing right to left"),
     WAVY_PULSE("Wavy Pulse", "Flowing sinusoidal progress wave & capsule thumb"),
-    MINIMAL_GLOW("Minimal Glow", "Razor-thin neon beam with crisp ring handle"),
-    TICK_RULER("Tick Ruler", "Precision graduated ruler ticks & indicator pill")
+    MINIMAL_GLOW("Minimal Glow", "Razor-thin neon beam with crisp ring handle")
 }
 
 enum class PlaybackIconStyle(val label: String) {
@@ -276,6 +281,9 @@ enum class TrackSwipeAction(val label: String) {
     FAVORITE("Like / Unlike"),
     ADD_TO_PLAYLIST("Add to Playlist"),
     RATE_MOOD("Mood & Rating"),
+    COPY_OR_MOVE("Copy / Move"),
+    SLEEP_TIMER("Sleep Timer"),
+    SPEED_PITCH("Speed & Pitch"),
     HIDE("Hide Track"),
     TRASH("Move to Trash")
 }
@@ -294,9 +302,10 @@ enum class TabLongPressAction(val label: String) {
 }
 
 enum class AppIconPreset(val label: String, val subtitle: String) {
+    HEADPHONE_M("Mika Headphone", "Glowing violet M"),
     AURORA_GLASS("Aurora Glass", "Glowing cyan M"),
     MONO_OUTLINE("Mono Minimal", "Clean monochrome"),
-    VIOLET_LINE("Violet Line", "Deep navy violet"),
+    VIOLET_LINE("Violet Line", "Ice blue crest"),
     MIKA_GIRL("Mika Girl", "Anime headphones"),
     CUSTOM("From Storage", "Pick your own")
 }
@@ -326,7 +335,7 @@ data class FullPlayerConfig(
     val seekBarStyle: SeekBarStyle = SeekBarStyle.SLEEK_CAPSULE,
     val showSimpleLyricsInVisualizer: Boolean = false,
     val artworkCornerDp: Int = 24,
-    val artworkBorderDp: Int = 3,
+    val artworkBorderDp: Int = 2,
     val artworkScale: Float = 1.0f,
     val showQueuePosition: Boolean = true,
     val showArtistInTopBar: Boolean = true,

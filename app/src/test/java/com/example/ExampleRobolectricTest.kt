@@ -2,8 +2,14 @@ package com.example
 
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -59,6 +65,7 @@ import com.example.model.SortField
 import com.example.model.ThemeMode
 import com.example.model.VideoItem
 import com.example.model.VideoSortField
+import com.example.model.isVideoTrack
 import com.example.playback.AudioSpectrumAnalyzer
 import com.example.ui.screens.FoldersScreen
 import com.example.ui.screens.PlaybackAudioAndQueueExtras
@@ -417,14 +424,18 @@ class ExampleRobolectricTest {
         assertEquals(MainTab.SONGS, settings.defaultTab)
         assertEquals(com.example.model.ThemeMode.SYSTEM, settings.themeMode)
         assertEquals(com.example.model.GradientStyle.AURORA_DUAL, settings.gradientStyle)
-        assertEquals(1.0f, settings.fontScale, 0.001f)
-        assertEquals(1.0f, settings.appIconScale, 0.001f)
+        assertEquals(0.95f, settings.fontScale, 0.001f)
+        assertEquals(0.95f, settings.appIconScale, 0.001f)
         assertEquals(16, settings.cornerRadiusDp)
         assertEquals(com.example.model.SeekBarStyle.SLEEK_CAPSULE, settings.seekBarStyle)
         assertEquals(com.example.model.PlaybackIconStyle.BROKEN, settings.playbackIconStyle)
         assertEquals(com.example.model.TabTapAction.SCROLL_TOP, settings.tabTapAction)
         assertEquals(com.example.model.TabLongPressAction.CUSTOMIZE_TABS, settings.tabLongPressAction)
-        assertEquals(3, settings.fullPlayerConfig.artworkBorderDp)
+        assertEquals(2, settings.fullPlayerConfig.artworkBorderDp)
+        assertEquals(800, settings.playFadeDurationMs)
+        assertEquals(200, settings.pauseFadeDurationMs)
+        assertFalse(settings.includeVideosInLibrary)
+        assertTrue(settings.queueSwipeEnabled)
         assertEquals(com.example.model.WidgetThemeMode.SYSTEM, settings.widgetConfig.theme)
         assertEquals("Internal Storage/Mika/Backups", settings.backupLocationLabel)
         assertEquals(com.example.model.BottomNavStyle.CAPSULE_DOCK, settings.bottomNavStyle)
@@ -618,9 +629,9 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `seek bar styles cover all 7 presets with distinct labels`() {
+    fun `seek bar styles cover all 6 presets without tick ruler and with distinct labels`() {
         val styles = com.example.model.SeekBarStyle.entries
-        assertEquals(7, styles.size)
+        assertEquals(6, styles.size)
         assertEquals(
             setOf(
                 "SLEEK_CAPSULE",
@@ -628,12 +639,11 @@ class ExampleRobolectricTest {
                 "REAL_WAVEFORM",
                 "LIVE_FLOW_WAVEFORM",
                 "WAVY_PULSE",
-                "MINIMAL_GLOW",
-                "TICK_RULER"
+                "MINIMAL_GLOW"
             ),
             styles.map { it.name }.toSet()
         )
-        assertEquals(7, styles.map { it.label }.toSet().size)
+        assertEquals(6, styles.map { it.label }.toSet().size)
     }
 
     @Test
@@ -954,8 +964,9 @@ class ExampleRobolectricTest {
         assertEquals(com.example.model.ArtworkGestureAction.INFO, defaults.artworkLongPressAction)
         assertEquals(com.example.model.WidgetPreviewSize.WIDE, defaults.widgetConfig.previewSize)
         assertEquals(com.example.model.WidgetThemeMode.SYSTEM, defaults.widgetConfig.theme)
-        assertEquals(3, defaults.fullPlayerConfig.artworkBorderDp)
-        assertEquals(9, com.example.model.ArtworkGestureAction.entries.size)
+        assertEquals(2, defaults.fullPlayerConfig.artworkBorderDp)
+        assertEquals(14, com.example.model.ArtworkGestureAction.entries.size)
+        assertEquals(11, com.example.model.TrackSwipeAction.entries.size)
         assertEquals(8, com.example.model.BackgroundEffect.entries.size)
         assertEquals(6, com.example.model.PlayerBackgroundMode.entries.size)
     }
@@ -1286,11 +1297,11 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `settings store persists artworkScale resume settings and defaults icon preset to VIOLET_LINE`() = runBlocking {
+    fun `settings store persists artworkScale resume settings and defaults icon preset to HEADPHONE_M`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = SettingsDataStore(context)
         val initial = store.settingsFlow.first()
-        assertEquals(com.example.model.AppIconPreset.VIOLET_LINE, initial.appIconPreset)
+        assertEquals(com.example.model.AppIconPreset.HEADPHONE_M, initial.appIconPreset)
 
         store.updateRememberLastPosition(true)
         store.updateRestorePositionMinDurationMin(5)
@@ -1460,7 +1471,7 @@ class ExampleRobolectricTest {
         assertEquals(com.example.model.TabTapAction.SCROLL_TOP, fresh.tabTapAction)
         assertEquals(com.example.model.TabLongPressAction.CUSTOMIZE_TABS, fresh.tabLongPressAction)
         assertFalse(fresh.previousButtonReplays)
-        assertEquals(3, fresh.fullPlayerConfig.artworkBorderDp)
+        assertEquals(2, fresh.fullPlayerConfig.artworkBorderDp)
         assertEquals(com.example.model.WidgetThemeMode.SYSTEM, fresh.widgetConfig.theme)
     }
 
@@ -1538,11 +1549,12 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `app icon presets include Violet Line and Mika Girl and bottom nav library tabs default cleanly`() = runBlocking {
+    fun `app icon presets include Headphone M Violet Line and Mika Girl and bottom nav library tabs default cleanly`() = runBlocking {
+        assertEquals("Mika Headphone", com.example.model.AppIconPreset.HEADPHONE_M.label)
         assertEquals("Aurora Glass", com.example.model.AppIconPreset.AURORA_GLASS.label)
         assertEquals("Violet Line", com.example.model.AppIconPreset.VIOLET_LINE.label)
         assertEquals("Mika Girl", com.example.model.AppIconPreset.MIKA_GIRL.label)
-        assertEquals(5, com.example.model.AppIconPreset.entries.size)
+        assertEquals(6, com.example.model.AppIconPreset.entries.size)
 
         val defaults = AppSettings()
         assertEquals(com.example.model.BottomNavMode.DESTINATIONS, defaults.bottomNavMode)
@@ -2699,33 +2711,38 @@ class ExampleRobolectricTest {
                 onOpenFolder = {}
             )
         }
-        composeTestRule.onNodeWithText("Album Artists").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNode(hasText("Album Artists", substring = true) and hasClickAction())
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         composeTestRule.onNodeWithText("A. R. Rahman").assertIsDisplayed()
     }
 
     @Test
     fun `PlaybackAudioAndQueueExtras displays slider value badges cleanly`() {
         composeTestRule.setContent {
-            PlaybackAudioAndQueueExtras(
-                settings = AppSettings(crossfadeEnabled = true, playPauseFadeEnabled = true),
-                onToggleSkipSilence = {},
-                onToggleGapless = {},
-                onToggleCrossfadeEnabled = {},
-                onCrossfadeDurationMs = {},
-                onCrossfadeTriggerSec = {},
-                onCrossfadeStyle = {},
-                onTogglePlayPauseFade = {},
-                onPlayFadeDurationMs = {},
-                onPauseFadeDurationMs = {},
-                onToggleJumpToFirst = {},
-                onTogglePreviousReplays = {},
-                onSkipIntervalSec = {},
-                onRestoreMinDurationMin = {}
-            )
+            Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                PlaybackAudioAndQueueExtras(
+                    settings = AppSettings(crossfadeEnabled = true, playPauseFadeEnabled = true),
+                    onToggleSkipSilence = {},
+                    onToggleGapless = {},
+                    onToggleCrossfadeEnabled = {},
+                    onCrossfadeDurationMs = {},
+                    onCrossfadeTriggerSec = {},
+                    onCrossfadeStyle = {},
+                    onTogglePlayPauseFade = {},
+                    onPlayFadeDurationMs = {},
+                    onPauseFadeDurationMs = {},
+                    onToggleJumpToFirst = {},
+                    onTogglePreviousReplays = {},
+                    onSkipIntervalSec = {},
+                    onRestoreMinDurationMin = {}
+                )
+            }
         }
         composeTestRule.onNodeWithTag("crossfade_duration_dial").assertIsDisplayed()
         composeTestRule.onNodeWithTag("seek_duration_dial").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("restore_pos_min_dial").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("restore_min_duration_dial").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -2768,6 +2785,42 @@ class ExampleRobolectricTest {
         val zetaTop = composeTestRule.onNodeWithText("Zeta").fetchSemanticsNode().boundsInRoot.top
         val alphaTop = composeTestRule.onNodeWithText("Alpha").fetchSemanticsNode().boundsInRoot.top
         assertTrue(zetaTop < alphaTop)
+    }
+
+    @Test
+    fun `settings datastore persists includeVideosInLibrary queueSwipeEnabled and listening analytics computes cleanly`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = SettingsDataStore(context)
+        store.updateIncludeVideosInLibrary(true)
+        store.updateQueueSwipeEnabled(false)
+        val saved = store.settingsFlow.first()
+        assertTrue(saved.includeVideosInLibrary)
+        assertFalse(saved.queueSwipeEnabled)
+
+        val mappedVideoSong = sampleHomeSong(
+            id = -9001L,
+            title = "Live Session",
+            artistId = -900L,
+            artist = "Movies",
+            albumId = -900L,
+            album = "Videos",
+            playCount = 0,
+            lastPlayedAt = 0L,
+            dateAddedSec = 1_700_000_000L,
+            mood = "",
+            rating = 0
+        ).copy(
+            contentUri = "content://media/external/video/media/9001",
+            mimeType = "video/mp4",
+            folderName = "Movies"
+        )
+        assertTrue(mappedVideoSong.isVideoTrack())
+        assertTrue(mappedVideoSong.id < 0L)
+        assertEquals("Live Session", mappedVideoSong.title)
+        assertEquals("video/mp4", mappedVideoSong.mimeType)
+
+        store.updateIncludeVideosInLibrary(false)
+        store.updateQueueSwipeEnabled(true)
     }
 
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {

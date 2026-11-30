@@ -170,6 +170,7 @@ private data class FontScalePreset(
 
 private val fontScalePresets = listOf(
     FontScalePreset("Compact", 0.90f),
+    FontScalePreset("Default", 0.95f),
     FontScalePreset("Normal", 1.00f),
     FontScalePreset("Large", 1.12f),
     FontScalePreset("Extra Large", 1.22f)
@@ -289,6 +290,9 @@ fun SettingsScreen(
     onResetHomeSectionLayout: () -> Unit = {},
     onSetFoldersHierarchy: (Boolean, Boolean) -> Unit = { _, _ -> },
     onSetShowStatisticsFeature: (Boolean) -> Unit = {},
+    onOpenListeningAnalytics: () -> Unit = {},
+    onSetIncludeVideosInLibrary: (Boolean) -> Unit = {},
+    onSetQueueSwipeEnabled: (Boolean) -> Unit = {},
     onSetHideStatusBar: (Boolean) -> Unit = {},
     onResetAllSettings: () -> Unit = {},
     onClearAllAppData: () -> Unit = {},
@@ -613,8 +617,8 @@ fun SettingsScreen(
                         SettingsSearchEntry("Now Playing Highlight Style", "Aurora glow, accent bar, frosted pill, neon or tint", "now playing highlight track style active song glow bar neon tint", MikaIcons.MusicPlay, SettingsCategory.CUSTOMIZATION, sectionKey = "playing_highlight_style"),
                         SettingsSearchEntry("Song Tile Style", "Classic list, elevated card, glass capsule, compact & showcase", "song tile track row layout card glass compact dense showcase style", MikaIcons.MusicNote, SettingsCategory.CUSTOMIZATION, sectionKey = "song_tile_style"),
                         SettingsSearchEntry("Playback Control Icons", "Normal, broken, outline, capsule & minimal", "playback icon style normal broken outline capsule play pause", MikaIcons.PlayLinear, SettingsCategory.CUSTOMIZATION, sectionKey = "playback_icons"),
-                        SettingsSearchEntry("Seek Bar Styles", "Capsule, waveform, live flow, wavy or ruler", "seek bar slider style waveform live flow wavy pulse tick ruler", MikaIcons.SliderHorizontal, SettingsCategory.CUSTOMIZATION, sectionKey = "seek_bar_style"),
-                        SettingsSearchEntry("Track List & Swipe Gestures", "Enable swipe gestures, swipe actions, artwork & like button", "swipe left right enable track gesture action like button actual artwork ratio lists drawer", MikaIcons.SwapHorizontal, SettingsCategory.CUSTOMIZATION, sectionKey = "list_swipe"),
+                        SettingsSearchEntry("Seek Bar Styles", "Capsule, waveform, live flow, wavy or minimal glow", "seek bar slider style waveform live flow wavy pulse minimal glow", MikaIcons.SliderHorizontal, SettingsCategory.CUSTOMIZATION, sectionKey = "seek_bar_style"),
+                        SettingsSearchEntry("Track List & Swipe Gestures", "Enable swipe gestures, queue swipe, artwork & like button", "swipe left right enable track queue gesture action like button actual artwork ratio lists drawer", MikaIcons.SwapHorizontal, SettingsCategory.CUSTOMIZATION, sectionKey = "list_swipe"),
                         SettingsSearchEntry("Home Screen Layout", "Greeting banner, show/hide & reorder Home sections", "home greeting sections videos mixes layout reorder hide", MikaIcons.HomeLinear, SettingsCategory.CUSTOMIZATION, sectionKey = "home_customization"),
                         SettingsSearchEntry("Statistics Layout", "Toggle header Statistics button, show, hide or reorder cards", "statistics stats layout header button hide reorder visibility cards", MikaIcons.Chart, SettingsCategory.CUSTOMIZATION, sectionKey = "statistics_layout"),
                         SettingsSearchEntry("Visual Effects, Status Bar & Gestures", "Blur, glow, parallax, hide status bar & seasonal effects", "blur glow parallax snow sakura status bar hide fullscreen artwork tap gesture customization", MikaIcons.Star, SettingsCategory.CUSTOMIZATION, sectionKey = "visual_effects"),
@@ -624,7 +628,7 @@ fun SettingsScreen(
                         SettingsSearchEntry("Tab Interaction Actions", "Configure tab tap & long-press actions", "tab tap long press shuffle scroll top customize", MikaIcons.Category, SettingsCategory.NAVIGATION, sectionKey = "tab_actions"),
                         SettingsSearchEntry("Gapless, Crossfade & Mixing", "Skip silence, fade curve, play/pause fade & seek step", "gapless crossfade fade play pause skip interval silence remember", MikaIcons.Equalizer, SettingsCategory.PLAYBACK, sectionKey = "playback_audio"),
                         SettingsSearchEntry("Session & Audio Focus", "Remember last position & simultaneous playback", "remember last position audio focus simultaneous other apps", MikaIcons.MusicNote, SettingsCategory.PLAYBACK, sectionKey = "session_focus"),
-                        SettingsSearchEntry("Auto-Scan & Folders", "Startup scan, audio/video auto-scan, folder hierarchy & .nomedia", "auto scan startup audio video hierarchy subfolder nomedia album artwork", MikaIcons.Folder, SettingsCategory.LIBRARY, sectionKey = "auto_scan_folders"),
+                        SettingsSearchEntry("Auto-Scan & Folders", "Startup scan, audio/video auto-scan, library videos & .nomedia", "auto scan startup audio video include videos library hierarchy subfolder nomedia album artwork", MikaIcons.Folder, SettingsCategory.LIBRARY, sectionKey = "auto_scan_folders"),
                         SettingsSearchEntry("Library Filters & Excluded Folders", "Rescan, excluded folders, min duration & file size", "exclude folder rescan duration file size lyrics badges", MikaIcons.Filter, SettingsCategory.LIBRARY, sectionKey = "indexing_filters"),
                         SettingsSearchEntry("Extension Blacklist", "Exclude specific audio extensions from library scans", "extension blacklist amr 3gp mid wma ogg filter ignore", MikaIcons.FolderExclude, SettingsCategory.LIBRARY, sectionKey = "extension_blacklist"),
                         SettingsSearchEntry("Duplicate File Detector", "Find and remove duplicate tracks", "duplicate file detector clean storage", MikaIcons.Copy, SettingsCategory.LIBRARY, sectionKey = "duplicate_detector"),
@@ -635,6 +639,7 @@ fun SettingsScreen(
                         SettingsSearchEntry("Player Background", "Mesh gradient, ambient lights, bokeh or photo", "player background mesh bokeh vignette custom photo", MikaIcons.Palette, actionKey = "player_bg"),
                         SettingsSearchEntry("Backup & Restore", "ZIP backups in Internal Storage/Mika/Backups", "backup restore export import location zip", MikaIcons.BackupUpload, actionKey = "backup"),
                         SettingsSearchEntry("Statistics", "Listening insights & breakdown", "statistics stats top tracks", MikaIcons.Chart, actionKey = "stats"),
+                        SettingsSearchEntry("Listening Analytics", "7-day pulse, codec efficiency & leaderboards", "listening analytics 7 day streak codec efficiency leaderboard", MikaIcons.PresentionChart, actionKey = "listening_analytics"),
                         SettingsSearchEntry("About", "Support, app info, share logs & version", "about developer sagor support email github share logs app info", MikaIcons.InfoCircle, actionKey = "about")
                     )
                 }
@@ -706,6 +711,7 @@ fun SettingsScreen(
                                                 entry.actionKey == "player_bg" -> onOpenPlayerBackground()
                                                 entry.actionKey == "backup" -> onOpenBackup()
                                                 entry.actionKey == "stats" -> onOpenStatistics()
+                                                entry.actionKey == "listening_analytics" -> onOpenListeningAnalytics()
                                                 entry.actionKey == "about" -> onOpenAbout()
                                             }
                                         },
@@ -822,6 +828,15 @@ fun SettingsScreen(
                                     title = "Statistics",
                                     onClick = onOpenStatistics,
                                     testTag = "settings_hub_stats"
+                                )
+                            }
+                            item {
+                                SettingsHubRow(
+                                    icon = MikaIcons.PresentionChart,
+                                    title = "Listening Analytics",
+                                    subtitle = "7-day pulse, codec efficiency & leaderboards",
+                                    onClick = onOpenListeningAnalytics,
+                                    testTag = "settings_hub_listening_analytics"
                                 )
                             }
                             item {
@@ -1236,11 +1251,12 @@ fun SettingsScreen(
                                             items(AppIconPreset.entries, key = { it.name }) { preset ->
                                                 val selected = settings.appIconPreset == preset
                                                 val previewRes = when (preset) {
+                                                    AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
                                                     AppIconPreset.AURORA_GLASS -> R.drawable.ic_app_preset_aurora
                                                     AppIconPreset.MONO_OUTLINE -> R.drawable.ic_app_preset_mono
                                                     AppIconPreset.VIOLET_LINE -> R.drawable.ic_app_preset_violet
                                                     AppIconPreset.MIKA_GIRL -> R.drawable.ic_app_preset_mika_girl
-                                                    AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_violet
+                                                    AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_headphone
                                                 }
                                                 Surface(
                                                     onClick = {
@@ -1533,6 +1549,7 @@ fun SettingsScreen(
                                         }
                                         val iconPresets = listOf(
                                             "Compact" to 0.85f,
+                                            "Default" to 0.95f,
                                             "Normal" to 1.00f,
                                             "Large" to 1.15f,
                                             "XL" to 1.25f
@@ -1942,6 +1959,14 @@ fun SettingsScreen(
                                             modifier = Modifier.testTag("track_swipe_enabled_switch")
                                         )
 
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Queue Swipe Gestures",
+                                            subtitle = "Swipe tracks horizontally in Queue to favorite or remove",
+                                            checked = settings.queueSwipeEnabled,
+                                            onCheckedChange = onSetQueueSwipeEnabled,
+                                            modifier = Modifier.testTag("queue_swipe_enabled_switch")
+                                        )
+
                                         AnimatedVisibility(visible = settings.trackSwipeEnabled) {
                                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 Text("Swipe Track Right Action", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -2090,6 +2115,12 @@ fun SettingsScreen(
                                             checked = settings.showStatisticsFeature,
                                             onCheckedChange = onSetShowStatisticsFeature,
                                             modifier = Modifier.testTag("setting_show_statistics_switch")
+                                        )
+                                        SettingsActionRow(
+                                            icon = MikaIcons.PresentionChart,
+                                            title = "Open Listening Analytics",
+                                            subtitle = "Dedicated 7-day insights, codec breakdown & leaderboards",
+                                            onClick = onOpenListeningAnalytics
                                         )
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                                         Row(
@@ -2633,6 +2664,13 @@ fun SettingsScreen(
                                             checked = settings.autoScanVideo,
                                             onCheckedChange = { onSetAutoScan(null, it) },
                                             modifier = Modifier.testTag("auto_scan_video_switch")
+                                        )
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Include Videos in Library",
+                                            subtitle = "Show supported device videos inside the Library songs list",
+                                            checked = settings.includeVideosInLibrary,
+                                            onCheckedChange = onSetIncludeVideosInLibrary,
+                                            modifier = Modifier.testTag("include_videos_in_library_switch")
                                         )
                                         SettingsSwitchRowWithSubtitle(
                                             title = "Obey .nomedia Files",

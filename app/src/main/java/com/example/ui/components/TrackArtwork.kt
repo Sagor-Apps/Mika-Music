@@ -52,6 +52,51 @@ fun TrackArtwork(
     preserveAspectRatio: Boolean = false
 ) {
     val context = LocalContext.current
+    if (preserveAspectRatio && song != null) {
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            modifier = modifier,
+            contentAlignment = Alignment.Center
+        ) {
+            val imageRequest = remember(song.id, song.dateModifiedSec, song.tagRevision, crossfade, bitmapSizePx) {
+                ImageRequest.Builder(context)
+                    .data(song.toArtworkRequest())
+                    .size(Size.ORIGINAL)
+                    .crossfade(crossfade)
+                    .build()
+            }
+            val painter = coil.compose.rememberAsyncImagePainter(model = imageRequest)
+            val intrinsic = painter.intrinsicSize
+            val ratio = if (intrinsic.width.isFinite() && intrinsic.height.isFinite() && intrinsic.width > 1f && intrinsic.height > 1f) {
+                (intrinsic.width / intrinsic.height).coerceIn(0.35f, 3.0f)
+            } else {
+                1f
+            }
+            val availW = maxWidth
+            val availH = maxHeight
+            val (fitW, fitH) = if (availW / ratio <= availH) {
+                availW to (availW / ratio)
+            } else {
+                (availH * ratio) to availH
+            }
+            val adaptiveCorner = (minOf(fitW, fitH) * 0.10f).coerceAtLeast(2.dp)
+            Box(
+                modifier = Modifier
+                    .size(width = fitW, height = fitH)
+                    .clip(RoundedCornerShape(adaptiveCorner))
+                    .background(Color.Transparent),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.foundation.Image(
+                    painter = painter,
+                    contentDescription = "${song.title} artwork",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        return
+    }
+
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))

@@ -20,6 +20,7 @@ import com.example.media.VideoScanner
 import com.example.media.WaveformExtractor
 import com.example.model.Album
 import com.example.model.AlbumSortField
+import com.example.model.AnalyticsLeaderRow
 import com.example.model.AppIconPreset
 import com.example.model.AppSettings
 import com.example.model.Artist
@@ -30,7 +31,9 @@ import com.example.model.BackgroundEffect
 import com.example.model.BottomNavDest
 import com.example.model.BottomNavMode
 import com.example.model.BottomNavStyle
+import com.example.model.CodecEfficiencyStat
 import com.example.model.CrossfadeStyle
+import com.example.model.DailyListeningStat
 import com.example.model.SoundControlSettings
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
@@ -43,6 +46,7 @@ import com.example.model.GradientStyle
 import com.example.model.HomeSectionId
 import com.example.model.LibraryStats
 import com.example.model.LibraryTabStyle
+import com.example.model.ListeningAnalyticsData
 import com.example.model.LyricsData
 import com.example.model.MainTab
 import com.example.model.MikaFontOption
@@ -222,6 +226,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     val sleepTimerState: StateFlow<SleepTimerState> = playbackController.sleepTimerState
     val videoState: StateFlow<VideoPlaybackUiState> = videoPlaybackController.state
     val videoAspectRatio: StateFlow<Float> = videoPlaybackController.videoAspectRatio
+    val playbackVideoAspectRatio: StateFlow<Float> = playbackController.videoAspectRatio
     val liveWaveformHistory: StateFlow<FloatArray> = AudioSpectrumAnalyzer.waveformHistoryFlow
 
     private val _pendingSystemTrashRequest = MutableStateFlow<SystemTrashRequest?>(null)
@@ -306,6 +311,26 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val includeVideosInLibraryPref = settings
+        .map { it.includeVideosInLibrary }
+        .distinctUntilChanged()
+
+    val librarySongs: StateFlow<List<Song>> = combine(
+        sortedSongs,
+        videos,
+        includeVideosInLibraryPref,
+        songSortPrefs
+    ) { audioList, videoList, includeVideos, (sortField, sortDir) ->
+        if (!includeVideos || videoList.isEmpty()) {
+            audioList
+        } else {
+            val mappedVideos = videoList.map { it.toLibrarySong() }
+            sortSongs(audioList + mappedVideos, sortField, sortDir)
+        }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val favorites: StateFlow<List<Song>> = repository.favoritesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -354,6 +379,15 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     val playHistory: StateFlow<List<com.example.data.db.PlayHistoryEntity>> = repository.playHistoryFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val listeningAnalytics: StateFlow<ListeningAnalyticsData> = combine(
+        libraryStructuralSongs,
+        playHistory
+    ) { songs, history ->
+        computeListeningAnalytics(songs, history)
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ListeningAnalyticsData())
 
     val playHistorySongs: StateFlow<List<Song>> = combine(
         repository.playHistoryFlow,
@@ -771,6 +805,34 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         videoPlaybackController.playVideo(video, currentList, openFullScreen = true)
     }
 
+    fun expandLibraryVideoToFullVideo(song: Song) {
+        val currentPosMs = playbackProgress.value.positionMs.coerceAtLeast(0L)
+        playbackController.pausePlayback()
+        val matched = _rawVideos.value.firstOrNull {
+            it.contentUri == song.contentUri ||
+                (it.title == song.title && it.durationMs == song.durationMs && it.sizeBytes == song.sizeBytes)
+        }
+        val targetVideo = matched ?: VideoItem(
+            id = song.id.toString(),
+            contentUri = song.contentUri,
+            title = song.title,
+            durationMs = song.durationMs,
+            width = 0,
+            height = 0,
+            sizeBytes = song.sizeBytes,
+            mimeType = song.mimeType.ifBlank { "video/mp4" },
+            folderName = song.folderName,
+            dateAddedSec = song.dateAddedSec
+        )
+        val queue = if (matched != null) videos.value.ifEmpty { listOf(targetVideo) } else listOf(targetVideo)
+        videoPlaybackController.playVideo(
+            video = targetVideo,
+            queue = queue,
+            openFullScreen = true,
+            startPositionMs = currentPosMs
+        )
+    }
+
     fun removeVideoFromList(video: VideoItem) {
         VideoScanner.removePersistedVideoUri(app, video.contentUri)
         _rawVideos.value = _rawVideos.value.filterNot { it.contentUri == video.contentUri }
@@ -943,7 +1005,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun bulkAddToQueue() {
         val ids = _selectedSongIds.value
-        val songs = sortedSongs.value.filter { it.id in ids }
+        val combined = (librarySongs.value + sortedSongs.value).distinctBy { it.id }
+        val songs = combined.filter { it.id in ids }
         if (songs.isNotEmpty()) {
             addToQueue(songs)
         }
@@ -1709,6 +1772,57 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun setShowStatisticsFeature(enabled: Boolean) {
         viewModelScope.launch {
             repository.settingsDataStore.updateShowStatisticsFeature(enabled)
+        }
+    }
+
+    fun setIncludeVideosInLibrary(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateIncludeVideosInLibrary(enabled)
+            if (enabled && _rawVideos.value.isEmpty()) {
+                refreshVideos()
+            }
+        }
+    }
+
+    fun setQueueSwipeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateQueueSwipeEnabled(enabled)
+        }
+    }
+
+    fun copyOrMoveSongsToFolder(
+        songs: List<Song>,
+        target: MusicRepository.FolderTransferTarget,
+        move: Boolean,
+        subfolderName: String? = null
+    ) {
+        if (songs.isEmpty()) return
+        viewModelScope.launch {
+            val result = repository.copyOrMoveSongsToFolder(songs, target, move, subfolderName)
+            when (result) {
+                is MusicRepository.TransferResult.Transferred -> {
+                    if (result.moved && result.updatedSongs.isNotEmpty()) {
+                        playbackController.refreshUpdatedSongs(result.updatedSongs)
+                    }
+                    runCatching { repository.scanLibrary() }
+                    refreshDeviceFolders()
+                    clearSelection()
+                    val verb = if (result.moved) "Moved" else "Copied"
+                    val baseMsg = if (result.succeeded == 1) {
+                        "$verb 1 file to ${result.destinationLabel}"
+                    } else {
+                        "$verb ${result.succeeded} files to ${result.destinationLabel}"
+                    }
+                    _statusMessage.value = if (result.failed > 0) {
+                        "$baseMsg (${result.failed} skipped)"
+                    } else {
+                        baseMsg
+                    }
+                }
+                is MusicRepository.TransferResult.Failure -> {
+                    _statusMessage.value = result.message
+                }
+            }
         }
     }
 
@@ -2481,6 +2595,166 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             topArtists = topArtists,
             formatBreakdown = formatBreakdown,
             topGenres = topGenres
+        )
+    }
+
+    private fun VideoItem.toLibrarySong(): Song {
+        val rawHash = ((id.hashCode().toLong() shl 16) xor contentUri.hashCode().toLong())
+        val hashKey = rawHash and 0x0FFF_FFFF_FFFFL
+        val libraryId = -(0x4000_0000_0000L + hashKey)
+        val resolvedFolder = folderName.ifBlank { "Videos" }
+        val resolvedFolderPath = "/Videos/$resolvedFolder"
+        return Song(
+            id = libraryId,
+            title = title,
+            artist = resolvedFolder,
+            album = "Videos",
+            albumId = -900L,
+            artistId = -900L,
+            durationMs = durationMs,
+            contentUri = contentUri,
+            filePath = "",
+            folderPath = resolvedFolderPath,
+            folderName = resolvedFolder,
+            mimeType = mimeType.ifBlank { "video/mp4" },
+            sizeBytes = sizeBytes,
+            dateAddedSec = dateAddedSec,
+            dateModifiedSec = dateAddedSec
+        )
+    }
+
+    private fun computeListeningAnalytics(
+        songs: List<Song>,
+        history: List<com.example.data.db.PlayHistoryEntity>
+    ): ListeningAnalyticsData {
+        if (songs.isEmpty() && history.isEmpty()) return ListeningAnalyticsData()
+
+        val songById = songs.associateBy { it.id }
+        val cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        val todayStartMs = cal.timeInMillis
+        val dayFormat = java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault())
+
+        val last7Days = (6 downTo 0).map { offset ->
+            val start = todayStartMs - offset * 86_400_000L
+            val end = start + 86_400_000L
+            val events = history.filter { it.playedAt in start until end }
+            val mins = events.sumOf { (songById[it.songId]?.durationMs ?: 0L) } / 60_000L
+            DailyListeningStat(
+                dayLabel = dayFormat.format(java.util.Date(start)),
+                playCount = events.size,
+                minutesPlayed = mins
+            )
+        }
+
+        val totalEvents7d = last7Days.sumOf { it.playCount }
+        val activeDays7 = last7Days.count { it.playCount > 0 }
+        val avgDailyMinutes = if (activeDays7 > 0) {
+            last7Days.sumOf { it.minutesPlayed } / activeDays7
+        } else {
+            val totalEstMins = songs.sumOf { it.playCount.toLong() * it.durationMs } / 60_000L
+            if (totalEstMins > 0L) (totalEstMins / 7L).coerceAtLeast(1L) else 0L
+        }
+
+        val activeDayBuckets = history.mapTo(HashSet()) { it.playedAt / 86_400_000L }
+        var streak = 0
+        var cursorDay = System.currentTimeMillis() / 86_400_000L
+        if (cursorDay !in activeDayBuckets && (cursorDay - 1L) in activeDayBuckets) {
+            cursorDay -= 1L
+        }
+        while (cursorDay in activeDayBuckets && streak < 365) {
+            streak++
+            cursorDay--
+        }
+
+        val playedCount = songs.count { it.playCount > 0 }
+        val unplayedCount = (songs.size - playedCount).coerceAtLeast(0)
+        val coveragePct = if (songs.isNotEmpty()) ((playedCount * 100f) / songs.size).toInt().coerceIn(0, 100) else 0
+        val totalPlays = songs.sumOf { it.playCount }
+        val repeatLoyalty = if (playedCount > 0) totalPlays.toFloat() / playedCount.toFloat() else 0f
+        val ratedCount = songs.count { it.rating > 0 }
+        val moodCount = songs.count { it.mood.isNotBlank() }
+
+        val codecStats = songs.groupBy { s ->
+            val ext = s.filePath.substringAfterLast('.', "").uppercase()
+            if (ext.isNotBlank() && ext.length <= 5) ext
+            else s.mimeType.substringAfterLast('/', "AUDIO").uppercase().replace("MPEG", "MP3")
+        }.map { (codec, list) ->
+            val totalBytes = list.sumOf { it.sizeBytes }
+            val totalDur = list.sumOf { it.durationMs }
+            val minutes = (totalDur / 60_000f).coerceAtLeast(0.1f)
+            val mbPerMin = (totalBytes / (1024f * 1024f)) / minutes
+            CodecEfficiencyStat(
+                codec = codec,
+                trackCount = list.size,
+                totalSizeBytes = totalBytes,
+                totalDurationMs = totalDur,
+                mbPerMinute = mbPerMin
+            )
+        }.sortedByDescending { it.totalSizeBytes }
+
+        val topArtistsTable = songs.groupBy { it.artist.ifBlank { "Unknown Artist" } }
+            .map { (artist, list) ->
+                val plays = list.sumOf { it.playCount }
+                val dur = list.sumOf { it.playCount.toLong().coerceAtLeast(0L) * it.durationMs }
+                AnalyticsLeaderRow(
+                    title = artist,
+                    subtitle = "${list.size} tracks",
+                    playCount = plays,
+                    durationMs = dur,
+                    representativeSong = list.maxByOrNull { it.playCount } ?: list.firstOrNull()
+                )
+            }
+            .sortedWith(compareByDescending<AnalyticsLeaderRow> { it.playCount }.thenByDescending { it.durationMs })
+            .take(8)
+
+        val topAlbumsTable = songs.groupBy { it.album.ifBlank { "Unknown Album" } }
+            .map { (album, list) ->
+                val plays = list.sumOf { it.playCount }
+                val dur = list.sumOf { it.playCount.toLong().coerceAtLeast(0L) * it.durationMs }
+                val primaryArtist = list.firstOrNull()?.artist ?: "Unknown Artist"
+                AnalyticsLeaderRow(
+                    title = album,
+                    subtitle = "$primaryArtist · ${list.size} tracks",
+                    playCount = plays,
+                    durationMs = dur,
+                    representativeSong = list.maxByOrNull { it.playCount } ?: list.firstOrNull()
+                )
+            }
+            .sortedWith(compareByDescending<AnalyticsLeaderRow> { it.playCount }.thenByDescending { it.durationMs })
+            .take(8)
+
+        val topTracksTable = songs
+            .sortedWith(compareByDescending<Song> { it.playCount }.thenByDescending { it.lastPlayedAt })
+            .take(8)
+            .map { song ->
+                AnalyticsLeaderRow(
+                    title = song.title,
+                    subtitle = "${song.artist} · ${song.album}",
+                    playCount = song.playCount,
+                    durationMs = song.playCount.toLong().coerceAtLeast(1L) * song.durationMs,
+                    representativeSong = song
+                )
+            }
+
+        return ListeningAnalyticsData(
+            totalEventsLast7Days = totalEvents7d,
+            activeDaysLast7 = activeDays7,
+            currentStreakDays = streak,
+            avgDailyMinutes = avgDailyMinutes,
+            discoveryCoveragePct = coveragePct,
+            unplayedTrackCount = unplayedCount,
+            repeatLoyaltyRatio = repeatLoyalty,
+            ratedTracksCount = ratedCount,
+            moodTaggedCount = moodCount,
+            dailyActivity = last7Days,
+            codecEfficiency = codecStats,
+            topArtistsTable = topArtistsTable,
+            topAlbumsTable = topAlbumsTable,
+            topTracksTable = topTracksTable
         )
     }
 }

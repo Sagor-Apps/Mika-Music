@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -448,13 +449,13 @@ fun PlaybackAudioAndQueueExtras(
 ) {
     var showStyleMenu by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Skip Silence + Gapless + Crossfade Card
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
-            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            Column(modifier = Modifier.padding(vertical = 4.dp)) {
                 ExtrasSwitchRow(
                     icon = MikaIcons.NextBold,
                     title = "Skip Silence",
@@ -471,7 +472,7 @@ fun PlaybackAudioAndQueueExtras(
                     onCheckedChange = onToggleGapless,
                     testTag = "gapless_playback_switch"
                 )
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
                 ExtrasSwitchRow(
                     icon = MikaIcons.PlaylistAdd,
                     title = "Enable Crossfade Effect",
@@ -486,7 +487,7 @@ fun PlaybackAudioAndQueueExtras(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .padding(start = 20.dp, end = 12.dp, bottom = 10.dp)
+                        .padding(start = 18.dp, end = 10.dp, bottom = 8.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -494,16 +495,16 @@ fun PlaybackAudioAndQueueExtras(
                             .fillMaxHeight()
                             .background(MaterialTheme.colorScheme.outlineVariant)
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(MikaIcons.Disc, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Text("Crossfade duration", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                Icon(MikaIcons.Disc, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Crossfade duration", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                 PlaybackValueBadge(
                                     text = "${settings.crossfadeDurationMs}ms",
                                     testTag = "crossfade_duration_dial"
@@ -531,17 +532,17 @@ fun PlaybackAudioAndQueueExtras(
                             }
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(MikaIcons.Clock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(10.dp))
+                                Icon(MikaIcons.Clock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = "Trigger in last ${settings.crossfadeTriggerLastSec} seconds",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f)
                                 )
                                 PlaybackValueBadge(
@@ -571,13 +572,14 @@ fun PlaybackAudioAndQueueExtras(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 40.dp)
                                     .clickable { showStyleMenu = true }
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(MikaIcons.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Text("Style", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                Icon(MikaIcons.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Style", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                 Text(
                                     text = settings.crossfadeStyle.label,
                                     style = MaterialTheme.typography.labelLarge,
@@ -605,10 +607,10 @@ fun PlaybackAudioAndQueueExtras(
 
         // Play/Pause Fade Card
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
-            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            Column(modifier = Modifier.padding(vertical = 4.dp)) {
                 ExtrasSwitchRow(
                     icon = MikaIcons.PauseBold,
                     title = "Enable Fade Effect on Play/Pause",
@@ -622,7 +624,7 @@ fun PlaybackAudioAndQueueExtras(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .padding(start = 20.dp, end = 12.dp, bottom = 10.dp)
+                        .padding(start = 18.dp, end = 10.dp, bottom = 8.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -630,16 +632,16 @@ fun PlaybackAudioAndQueueExtras(
                             .fillMaxHeight()
                             .background(MaterialTheme.colorScheme.outlineVariant)
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(MikaIcons.PlayBold, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Text("Play Fade Duration", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                Icon(MikaIcons.PlayBold, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Play Fade Duration", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                 PlaybackValueBadge(
                                     text = "${settings.playFadeDurationMs}ms",
                                     testTag = "play_fade_dial"
@@ -653,8 +655,11 @@ fun PlaybackAudioAndQueueExtras(
                                 },
                                 valueRange = 0f..3000f
                             )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(0 to "Off", 250 to "250ms", 500 to "500ms", 1000 to "1s", 2000 to "2s").forEach { (ms, label) ->
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf(0 to "Off", 200 to "200ms", 500 to "500ms", 800 to "800ms", 1500 to "1.5s").forEach { (ms, label) ->
                                     FilterChip(
                                         selected = settings.playFadeDurationMs == ms,
                                         onClick = { onPlayFadeDurationMs(ms) },
@@ -664,14 +669,14 @@ fun PlaybackAudioAndQueueExtras(
                             }
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(MikaIcons.PauseBold, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Text("Pause Fade Duration", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                                Icon(MikaIcons.PauseBold, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Pause Fade Duration", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                 PlaybackValueBadge(
                                     text = "${settings.pauseFadeDurationMs}ms",
                                     testTag = "pause_fade_dial"
@@ -685,8 +690,11 @@ fun PlaybackAudioAndQueueExtras(
                                 },
                                 valueRange = 0f..3000f
                             )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(0 to "Off", 250 to "250ms", 500 to "500ms", 1000 to "1s", 2000 to "2s").forEach { (ms, label) ->
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf(0 to "Off", 200 to "200ms", 500 to "500ms", 800 to "800ms", 1500 to "1.5s").forEach { (ms, label) ->
                                     FilterChip(
                                         selected = settings.pauseFadeDurationMs == ms,
                                         onClick = { onPauseFadeDurationMs(ms) },

@@ -114,7 +114,7 @@ fun SongsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("songs_list"),
-                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 172.dp),
+                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 172.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     items(

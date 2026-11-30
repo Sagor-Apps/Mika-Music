@@ -70,6 +70,7 @@ fun CollectionScreen(
     onBulkEditTags: () -> Unit = {},
     onBulkAddToQueue: () -> Unit = {},
     onBulkAddToPlaylist: () -> Unit = {},
+    onBulkCopyOrMove: () -> Unit = {},
     onBulkHide: () -> Unit = {},
     onBulkMoveToTrash: () -> Unit = {}
 ) {
@@ -96,6 +97,7 @@ fun CollectionScreen(
                     onBulkEditTags = onBulkEditTags,
                     onBulkAddToQueue = onBulkAddToQueue,
                     onBulkAddToPlaylist = onBulkAddToPlaylist,
+                    onBulkCopyOrMove = onBulkCopyOrMove,
                     onBulkHide = onBulkHide,
                     onBulkMoveToTrash = onBulkMoveToTrash,
                     applyStatusBarsPadding = true

@@ -115,6 +115,7 @@ fun SearchScreen(
     onBulkEditTags: () -> Unit = {},
     onBulkAddToQueue: () -> Unit = {},
     onBulkAddToPlaylist: () -> Unit = {},
+    onBulkCopyOrMove: () -> Unit = {},
     onBulkHide: () -> Unit = {},
     onBulkMoveToTrash: () -> Unit = {},
     onShuffleSongs: ((List<Song>) -> Unit)? = null,
@@ -179,6 +180,7 @@ fun SearchScreen(
                     onBulkEditTags = onBulkEditTags,
                     onBulkAddToQueue = onBulkAddToQueue,
                     onBulkAddToPlaylist = onBulkAddToPlaylist,
+                    onBulkCopyOrMove = onBulkCopyOrMove,
                     onBulkHide = onBulkHide,
                     onBulkMoveToTrash = onBulkMoveToTrash,
                     applyStatusBarsPadding = true

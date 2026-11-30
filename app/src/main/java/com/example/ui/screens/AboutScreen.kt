@@ -264,6 +264,7 @@ fun AboutScreen(
             Build.SUPPORTED_ABIS.joinToString(", ").ifBlank { "arm64-v8a" }
         }
         val aboutIconRes = when (appIconPreset) {
+            AppIconPreset.HEADPHONE_M -> R.drawable.ic_launcher_fg_headphone
             AppIconPreset.AURORA_GLASS -> R.drawable.ic_launcher_fg_aurora
             AppIconPreset.MONO_OUTLINE -> R.drawable.ic_launcher_fg_mono
             AppIconPreset.MIKA_GIRL -> R.drawable.ic_launcher_fg_mika_girl
@@ -684,6 +685,7 @@ fun AboutScreen(
                             modifier = Modifier.size(88.dp)
                         ) {
                             val aboutIconRes = when (appIconPreset) {
+                                AppIconPreset.HEADPHONE_M -> R.drawable.ic_launcher_fg_headphone
                                 AppIconPreset.AURORA_GLASS -> R.drawable.ic_launcher_fg_aurora
                                 AppIconPreset.MONO_OUTLINE -> R.drawable.ic_launcher_fg_mono
                                 AppIconPreset.MIKA_GIRL -> R.drawable.ic_launcher_fg_mika_girl

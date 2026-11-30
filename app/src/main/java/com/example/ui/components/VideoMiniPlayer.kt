@@ -120,13 +120,16 @@ fun FloatingVideoPipOverlay(
             offsetY.snapTo(offsetY.value.coerceIn(minY, maxY))
         }
 
-        val shape = RoundedCornerShape(16.dp)
+        val shape = RoundedCornerShape(18.dp)
         Surface(
             shape = shape,
-            shadowElevation = 18.dp,
+            shadowElevation = 20.dp,
             tonalElevation = 10.dp,
             color = Color.Black,
-            border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.24f)),
+            border = BorderStroke(
+                width = 1.4.dp,
+                color = if (videoState.isPlaying) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.24f)
+            ),
             modifier = Modifier
                 .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
                 .width(pipWidthDp)
@@ -207,32 +210,32 @@ fun FloatingVideoPipOverlay(
                                 description = "Expand video",
                                 onClick = onExpand,
                                 modifier = Modifier
-                                    .size(30.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .background(Color.Black.copy(alpha = 0.52f))
                                     .testTag("video_pip_expand")
                             ) {
                                 Icon(
                                     imageVector = MikaIcons.Fullscreen,
                                     contentDescription = "Expand video",
                                     tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
                             MikaTooltipIconButton(
                                 description = "Close video",
                                 onClick = onDismiss,
                                 modifier = Modifier
-                                    .size(30.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .background(Color.Black.copy(alpha = 0.52f))
                                     .testTag("video_pip_close")
                             ) {
                                 Icon(
                                     imageVector = MikaIcons.Close,
                                     contentDescription = "Close video",
                                     tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
                         }

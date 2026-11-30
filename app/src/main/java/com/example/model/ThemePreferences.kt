@@ -147,10 +147,10 @@ data class AppSettings(
     val skipIntervalSec: Int = 5,
     val rememberLastPosition: Boolean = true,
     val showLyricsBadges: Boolean = true,
-    val fontScale: Float = 1.0f,
+    val fontScale: Float = 0.95f,
     val generalFont: MikaFontOption = MikaFontOption.LEXEND_DECA,
     val headingFont: MikaFontOption = MikaFontOption.LEXEND_DECA,
-    val appIconScale: Float = 1.0f,
+    val appIconScale: Float = 0.95f,
     val cornerRadiusDp: Int = 16,
     val seekBarStyle: SeekBarStyle = SeekBarStyle.SLEEK_CAPSULE,
     val showActualWaveformSeekbar: Boolean = false,
@@ -176,6 +176,7 @@ data class AppSettings(
     val showActualArtworkInLists: Boolean = false,
     val showLikeButtonInList: Boolean = false,
     val trackSwipeEnabled: Boolean = false,
+    val queueSwipeEnabled: Boolean = true,
     val swipeLeftAction: TrackSwipeAction = TrackSwipeAction.ADD_TO_QUEUE,
     val swipeRightAction: TrackSwipeAction = TrackSwipeAction.FAVORITE,
     val libraryTabStyle: LibraryTabStyle = LibraryTabStyle.PILLS,
@@ -205,6 +206,7 @@ data class AppSettings(
     // Auto Scan & Manual Folder additions
     val autoScanAudio: Boolean = true,
     val autoScanVideo: Boolean = true,
+    val includeVideosInLibrary: Boolean = false,
     val videoGridView: Boolean = false,
     // Backup & Restore schedule & default location
     val autoBackupIntervalDays: Int = 0,
@@ -212,7 +214,7 @@ data class AppSettings(
     val backupLocationUri: String = "",
     val backupLocationLabel: String = "Internal Storage/Mika/Backups",
     // App Icon Customization
-    val appIconPreset: AppIconPreset = AppIconPreset.VIOLET_LINE,
+    val appIconPreset: AppIconPreset = AppIconPreset.HEADPHONE_M,
     val customAppIconPath: String = "",
     // Included SAF audio & video folder URIs
     val includedFolderUris: Set<String> = emptySet(),
@@ -227,8 +229,8 @@ data class AppSettings(
     val crossfadeTriggerLastSec: Int = 5,
     val crossfadeStyle: CrossfadeStyle = CrossfadeStyle.DEFAULT,
     val playPauseFadeEnabled: Boolean = false,
-    val playFadeDurationMs: Int = 500,
-    val pauseFadeDurationMs: Int = 500,
+    val playFadeDurationMs: Int = 800,
+    val pauseFadeDurationMs: Int = 200,
     val soundControl: SoundControlSettings = SoundControlSettings(),
     // Queue & Seek Behavior
     val jumpToFirstAfterQueue: Boolean = true,

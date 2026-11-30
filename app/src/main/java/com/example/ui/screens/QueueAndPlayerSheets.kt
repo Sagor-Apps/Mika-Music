@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -7,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -71,9 +76,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -124,12 +131,14 @@ fun QueueSheet(
     onToggleFavorite: (Long) -> Unit = {},
     onToggleShuffle: () -> Unit = {},
     onAddSongsToQueue: (List<Song>) -> Unit = {},
-    onOpenEqualizer: () -> Unit = {}
+    onOpenEqualizer: () -> Unit = {},
+    queueSwipeEnabled: Boolean = true
 ) {
     val mikaColors = LocalMikaColors.current
     val accent = MaterialTheme.colorScheme.primary
     val secondaryAccent = mikaColors.accentSecondary
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
@@ -532,118 +541,196 @@ fun QueueSheet(
                                         else -> Modifier
                                     }
 
-                                    Row(
+                                    val itemKey = stableKeys.getOrElse(index) { index.toString() }
+                                    val swipeOffsetX = remember(itemKey) { Animatable(0f) }
+                                    val swipeThresholdPx = with(density) { 76.dp.toPx() }
+                                    val maxSwipePx = with(density) { 108.dp.toPx() }
+
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .zIndex(if (isDragging) 1f else 0f)
-                                            .graphicsLayer {
-                                                if (isDragging) {
-                                                    translationY = dragOffsetY
-                                                    scaleX = 1.02f
-                                                    scaleY = 1.02f
-                                                    shadowElevation = 14f
-                                                }
-                                            }
-                                            .onSizeChanged { size ->
-                                                if (size.height > 0) {
-                                                    itemHeightPx = size.height.toFloat()
-                                                }
-                                            }
                                             .clip(rowShape)
-                                            .then(bgModifier)
-                                            .clickable { onSelectIndex(index) }
-                                            .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp)
-                                            .testTag("queue_item_${song.id}"),
-                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        TrackArtwork(
-                                            song = song,
-                                            cornerRadius = 10.dp,
-                                            isCurrentTrack = isCurrent,
-                                            isPlaying = playbackState.isPlaying,
-                                            preserveAspectRatio = LocalMikaActualArtworkInLists.current,
-                                            modifier = Modifier.size(48.dp)
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = song.title,
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = if (isCurrent) accent else MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = song.artist.ifBlank { song.album.ifBlank { "Unknown Artist" } },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        if (!isFiltered) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
+                                        if (queueSwipeEnabled && !isDragging && abs(swipeOffsetX.value) > 4f) {
+                                            val swipingRight = swipeOffsetX.value > 0f
+                                            val swipeTint = if (swipingRight) accent else MaterialTheme.colorScheme.error
+                                            Row(
                                                 modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .pointerInput(stableKeys.getOrElse(index) { index }, isFiltered) {
-                                                        detectVerticalDragGestures(
-                                                            onDragStart = {
-                                                                if (!isFiltered) {
-                                                                    draggingIndex = latestIndex
-                                                                    dragOffsetY = 0f
-                                                                }
-                                                            },
-                                                            onDragEnd = {
-                                                                draggingIndex = null
-                                                                dragOffsetY = 0f
-                                                            },
-                                                            onDragCancel = {
-                                                                draggingIndex = null
-                                                                dragOffsetY = 0f
-                                                            },
-                                                            onVerticalDrag = { change, dragAmount ->
-                                                                if (isFiltered) return@detectVerticalDragGestures
-                                                                change.consume()
-                                                                val cur = latestDraggingIndex ?: return@detectVerticalDragGestures
-                                                                dragOffsetY += dragAmount
-                                                                val step = (itemHeightPx * 0.72f).coerceAtLeast(48f)
-                                                                if (dragOffsetY > step && cur < latestQueueSize - 1) {
-                                                                    val next = cur + 1
-                                                                    onMoveItem(cur, next)
-                                                                    draggingIndex = next
-                                                                    dragOffsetY -= itemHeightPx
-                                                                } else if (dragOffsetY < -step && cur > 0) {
-                                                                    val prev = cur - 1
-                                                                    onMoveItem(cur, prev)
-                                                                    draggingIndex = prev
-                                                                    dragOffsetY += itemHeightPx
-                                                                }
-                                                            }
-                                                        )
-                                                    }
-                                                    .testTag("queue_drag_handle_$index")
+                                                    .matchParentSize()
+                                                    .background(swipeTint.copy(alpha = 0.20f), rowShape)
+                                                    .padding(horizontal = 16.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = if (swipingRight) Arrangement.Start else Arrangement.End
                                             ) {
                                                 Icon(
-                                                    imageVector = MikaIcons.DragHandle,
-                                                    contentDescription = "Drag to reorder",
-                                                    tint = if (isDragging || isCurrent) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(mikaScaledIcon(18.dp))
+                                                    imageVector = if (swipingRight) {
+                                                        if (song.isFavorite) MikaIcons.HeartLinear else MikaIcons.HeartBold
+                                                    } else {
+                                                        MikaIcons.Trash
+                                                    },
+                                                    contentDescription = if (swipingRight) "Toggle favorite" else "Remove from queue",
+                                                    tint = swipeTint,
+                                                    modifier = Modifier.size(mikaScaledIcon(20.dp))
                                                 )
                                             }
                                         }
-                                        MikaTooltipIconButton(
-                                            description = "Remove from queue",
-                                            onClick = { onRemoveIndex(index) },
-                                            modifier = Modifier.size(42.dp)
+
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .offset { IntOffset(swipeOffsetX.value.roundToInt(), 0) }
+                                                .graphicsLayer {
+                                                    if (isDragging) {
+                                                        translationY = dragOffsetY
+                                                        scaleX = 1.02f
+                                                        scaleY = 1.02f
+                                                        shadowElevation = 14f
+                                                    }
+                                                }
+                                                .onSizeChanged { size ->
+                                                    if (size.height > 0) {
+                                                        itemHeightPx = size.height.toFloat()
+                                                    }
+                                                }
+                                                .clip(rowShape)
+                                                .then(bgModifier)
+                                                .then(
+                                                    if (queueSwipeEnabled && !isDragging) {
+                                                        Modifier.pointerInput(itemKey, queueSwipeEnabled, isDragging) {
+                                                            detectHorizontalDragGestures(
+                                                                onDragEnd = {
+                                                                    val x = swipeOffsetX.value
+                                                                    if (x >= swipeThresholdPx) {
+                                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                        onToggleFavorite(song.id)
+                                                                    } else if (x <= -swipeThresholdPx) {
+                                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                        onRemoveIndex(latestIndex)
+                                                                    }
+                                                                    coroutineScope.launch {
+                                                                        swipeOffsetX.animateTo(
+                                                                            0f,
+                                                                            spring(
+                                                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                                                stiffness = Spring.StiffnessMediumLow
+                                                                            )
+                                                                        )
+                                                                    }
+                                                                },
+                                                                onDragCancel = {
+                                                                    coroutineScope.launch {
+                                                                        swipeOffsetX.animateTo(
+                                                                            0f,
+                                                                            spring(
+                                                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                                                stiffness = Spring.StiffnessMediumLow
+                                                                            )
+                                                                        )
+                                                                    }
+                                                                },
+                                                                onHorizontalDrag = { _, dragAmount ->
+                                                                    val nextX = (swipeOffsetX.value + dragAmount).coerceIn(-maxSwipePx, maxSwipePx)
+                                                                    coroutineScope.launch { swipeOffsetX.snapTo(nextX) }
+                                                                }
+                                                            )
+                                                        }
+                                                    } else Modifier
+                                                )
+                                                .clickable { onSelectIndex(index) }
+                                                .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp)
+                                                .testTag("queue_item_${song.id}"),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(
-                                                MikaIcons.Close,
-                                                contentDescription = "Remove from queue",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(mikaScaledIcon(16.dp))
+                                            TrackArtwork(
+                                                song = song,
+                                                cornerRadius = 10.dp,
+                                                isCurrentTrack = isCurrent,
+                                                isPlaying = playbackState.isPlaying,
+                                                preserveAspectRatio = LocalMikaActualArtworkInLists.current,
+                                                modifier = Modifier.size(48.dp)
                                             )
+                                            Spacer(Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = song.title,
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = if (isCurrent) accent else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = song.artist.ifBlank { song.album.ifBlank { "Unknown Artist" } },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (!isFiltered) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(38.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .pointerInput(itemKey, isFiltered) {
+                                                            detectVerticalDragGestures(
+                                                                onDragStart = {
+                                                                    if (!isFiltered) {
+                                                                        draggingIndex = latestIndex
+                                                                        dragOffsetY = 0f
+                                                                    }
+                                                                },
+                                                                onDragEnd = {
+                                                                    draggingIndex = null
+                                                                    dragOffsetY = 0f
+                                                                },
+                                                                onDragCancel = {
+                                                                    draggingIndex = null
+                                                                    dragOffsetY = 0f
+                                                                },
+                                                                onVerticalDrag = { change, dragAmount ->
+                                                                    if (isFiltered) return@detectVerticalDragGestures
+                                                                    change.consume()
+                                                                    val cur = latestDraggingIndex ?: return@detectVerticalDragGestures
+                                                                    dragOffsetY += dragAmount
+                                                                    val step = (itemHeightPx * 0.72f).coerceAtLeast(48f)
+                                                                    if (dragOffsetY > step && cur < latestQueueSize - 1) {
+                                                                        val next = cur + 1
+                                                                        onMoveItem(cur, next)
+                                                                        draggingIndex = next
+                                                                        dragOffsetY -= itemHeightPx
+                                                                    } else if (dragOffsetY < -step && cur > 0) {
+                                                                        val prev = cur - 1
+                                                                        onMoveItem(cur, prev)
+                                                                        draggingIndex = prev
+                                                                        dragOffsetY += itemHeightPx
+                                                                    }
+                                                                }
+                                                            )
+                                                        }
+                                                        .testTag("queue_drag_handle_$index")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.DragHandle,
+                                                        contentDescription = "Drag to reorder",
+                                                        tint = if (isDragging || isCurrent) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(mikaScaledIcon(18.dp))
+                                                    )
+                                                }
+                                            }
+                                            MikaTooltipIconButton(
+                                                description = "Remove from queue",
+                                                onClick = { onRemoveIndex(index) },
+                                                modifier = Modifier.size(42.dp)
+                                            ) {
+                                                Icon(
+                                                    MikaIcons.Close,
+                                                    contentDescription = "Remove from queue",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(mikaScaledIcon(16.dp))
+                                                )
+                                            }
                                         }
                                     }
                                 }

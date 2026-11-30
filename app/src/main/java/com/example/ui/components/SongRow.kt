@@ -53,6 +53,7 @@ import com.example.model.PlayingTrackHighlightStyle
 import com.example.model.Song
 import com.example.model.SongTileStyle
 import com.example.model.TrackSwipeAction
+import com.example.model.isVideoTrack
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.LocalMikaActualArtworkInLists
 import com.example.ui.theme.LocalMikaColors
@@ -218,13 +219,10 @@ fun SongRow(
         }
 
         val startPad = when {
-            tileStyle == SongTileStyle.ELEVATED_CARD || tileStyle == SongTileStyle.GLASS_TILE || tileStyle == SongTileStyle.SHOWCASE_META -> 12.dp
-            else -> 10.dp
+            tileStyle == SongTileStyle.ELEVATED_CARD || tileStyle == SongTileStyle.GLASS_TILE || tileStyle == SongTileStyle.SHOWCASE_META -> 10.dp
+            else -> 8.dp
         }
-        val endPad = when (tileStyle) {
-            SongTileStyle.ELEVATED_CARD, SongTileStyle.GLASS_TILE, SongTileStyle.SHOWCASE_META -> 6.dp
-            else -> 2.dp
-        }
+        val endPad = 0.dp
         val verticalPad = when (tileStyle) {
             SongTileStyle.COMPACT_DENSE -> 5.dp
             SongTileStyle.ELEVATED_CARD, SongTileStyle.GLASS_TILE -> 9.dp
@@ -361,6 +359,21 @@ fun SongRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
+                    if (song.isVideoTrack()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(badgeShape4)
+                                .background(accent.copy(alpha = 0.14f))
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = "VID",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
+                                color = accent
+                            )
+                        }
+                    }
+
                     if (showLyricsBadge && song.hasLyrics) {
                         val badgeMod = Modifier
                             .clip(badgeShape4)
@@ -501,7 +514,8 @@ fun SongRow(
                     description = "More options",
                     onClick = onMoreClick,
                     modifier = Modifier
-                        .size(48.dp)
+                        .width(44.dp)
+                        .height(48.dp)
                         .testTag("song_more_${song.id}")
                 ) {
                     Icon(
@@ -546,6 +560,9 @@ private fun SongRowSwipeBackdrop(
         TrackSwipeAction.FAVORITE -> if (isFavorite) MikaIcons.HeartLinear else MikaIcons.HeartBold
         TrackSwipeAction.ADD_TO_PLAYLIST -> MikaIcons.PlaylistAdd
         TrackSwipeAction.RATE_MOOD -> MikaIcons.Mood
+        TrackSwipeAction.COPY_OR_MOVE -> MikaIcons.FolderAdd
+        TrackSwipeAction.SLEEP_TIMER -> MikaIcons.SleepTimer
+        TrackSwipeAction.SPEED_PITCH -> MikaIcons.Speedometer
         TrackSwipeAction.HIDE -> MikaIcons.EyeSlash
         TrackSwipeAction.TRASH -> MikaIcons.Trash
         TrackSwipeAction.NONE -> MikaIcons.Check
