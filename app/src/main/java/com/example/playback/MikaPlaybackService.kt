@@ -26,6 +26,8 @@ import com.example.R
 import com.example.model.CrossfadeStyle
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.example.util.MikaLogManager
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,7 +51,10 @@ class MikaPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private lateinit var player: ExoPlayer
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val serviceExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        MikaLogManager.log("PlaybackService", "Unhandled service coroutine error", throwable)
+    }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + serviceExceptionHandler)
     private var crossfadeJob: Job? = null
     private var tailWatcherJob: Job? = null
     private var idleDismissJob: Job? = null

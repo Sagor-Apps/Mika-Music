@@ -13,6 +13,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.example.model.VideoItem
 import com.example.model.VideoPlaybackUiState
 import com.example.model.VideoResizeMode
+import com.example.util.MikaLogManager
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,7 +29,10 @@ import kotlinx.coroutines.launch
 class VideoPlaybackController(
     private val context: Context
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val videoExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        MikaLogManager.log("VideoPlayback", "Unhandled video coroutine error", throwable)
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + videoExceptionHandler)
     private var exoPlayer: ExoPlayer? = null
     private var attachedSurfaceView: SurfaceView? = null
     private var positionTickerJob: Job? = null

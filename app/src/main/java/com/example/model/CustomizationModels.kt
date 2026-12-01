@@ -44,7 +44,8 @@ enum class ArtworkGestureAction(val label: String) {
     INFO("Info"),
     EQUALIZER("Equalizer"),
     FAVORITE("Favorite"),
-    SHARE("Share")
+    SHARE("Share"),
+    SWITCH_TRACK("Switch Track (Prev / Next)")
 }
 
 enum class VisualizerStyle(val label: String) {
@@ -278,14 +279,20 @@ enum class TrackSwipeAction(val label: String) {
     NONE("Off"),
     PLAY_NEXT("Play Next"),
     ADD_TO_QUEUE("Add to Queue"),
-    FAVORITE("Like / Unlike"),
     ADD_TO_PLAYLIST("Add to Playlist"),
+    FAVORITE("Like / Unlike"),
+    SHARE("Share"),
+    TRASH("Delete (Move to Trash)"),
+    SONG_INFO("Song Info"),
+    EDIT_TAGS("Edit Tags"),
+    SET_AS_RINGTONE("Set as Ringtone"),
+    HIDE("Hide Track"),
+    GO_TO_ALBUM("Go to Album"),
+    GO_TO_ARTIST("Go to Artist"),
     RATE_MOOD("Mood & Rating"),
     COPY_OR_MOVE("Copy / Move"),
     SLEEP_TIMER("Sleep Timer"),
-    SPEED_PITCH("Speed & Pitch"),
-    HIDE("Hide Track"),
-    TRASH("Move to Trash")
+    SPEED_PITCH("Speed & Pitch")
 }
 
 enum class TabTapAction(val label: String) {

@@ -1070,7 +1070,7 @@ class MusicRepository(
         val existingRefs = dao.getPlaylistSongRefsOnce(playlistId)
         val existingIds = existingRefs.map { it.songId }.toSet()
         var nextOrder = (existingRefs.maxOfOrNull { it.sortOrder } ?: -1) + 1
-        val toAdd = songIds.filter { it !in existingIds }.map { songId ->
+        val toAdd = songIds.distinct().filter { it !in existingIds }.map { songId ->
             PlaylistSongCrossRef(playlistId = playlistId, songId = songId, sortOrder = nextOrder++)
         }
         if (toAdd.isNotEmpty()) {

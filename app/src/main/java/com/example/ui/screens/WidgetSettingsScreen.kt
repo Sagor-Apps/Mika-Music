@@ -496,16 +496,18 @@ private fun LiveWidgetPreviewCard(
         previewScheme.onSurface
     }
 
+    val isSquarePreview = config.previewSize == WidgetPreviewSize.SQUARE_2X2
     val widthMod = when (config.previewSize) {
         WidgetPreviewSize.WIDE -> Modifier.fillMaxWidth()
         WidgetPreviewSize.LARGE -> Modifier.fillMaxWidth(0.92f)
-        WidgetPreviewSize.SQUARE_2X2 -> Modifier.width(172.dp)
-        WidgetPreviewSize.SMALL -> Modifier.width(210.dp)
+        WidgetPreviewSize.SQUARE_2X2 -> Modifier.size(168.dp)
+        WidgetPreviewSize.SMALL -> Modifier.width(216.dp)
     }
-    val isCardLayout = config.arrangement == WidgetArrangement.CARD ||
-        (config.arrangement == WidgetArrangement.AUTO &&
-            (config.previewSize == WidgetPreviewSize.LARGE || config.previewSize == WidgetPreviewSize.SQUARE_2X2))
-    val artSize = (58f * (config.artworkSizePct / 100f)).dp
+    val isCardLayout = isSquarePreview ||
+        config.arrangement == WidgetArrangement.CARD ||
+        (config.arrangement == WidgetArrangement.AUTO && config.previewSize == WidgetPreviewSize.LARGE)
+    val baseArtDp = if (isSquarePreview) 48f else 58f
+    val artSize = (baseArtDp * (config.artworkSizePct / 100f)).dp
     val artCorner = artSize * (config.artworkRoundingPct / 100f)
     val borderMod = if (config.showBorder) {
         Modifier.border(
@@ -536,42 +538,67 @@ private fun LiveWidgetPreviewCard(
                 modifier = Modifier
                     .matchParentSize()
                     .alpha(0.38f * config.backgroundOpacity)
-                    .blur(18.dp)
+                    .then(
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            Modifier.blur(18.dp)
+                        } else Modifier
+                    )
             )
         }
 
         val contentScale = config.contentSizePct / 100f
         if (isCardLayout) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
+                modifier = if (isSquarePreview) {
+                    Modifier
+                        .fillMaxSize()
+                        .padding(12.dp)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp)
+                },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = if (isSquarePreview) {
+                    Arrangement.SpaceBetween
+                } else {
+                    Arrangement.spacedBy(8.dp)
+                }
             ) {
-                if (config.showArtwork) {
-                    PreviewArtworkBox(song, artSize, artCorner, config.artworkEffect, config.showBorder, endCol, fgColor)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(if (isSquarePreview) 4.dp else 6.dp)
+                ) {
+                    if (config.showArtwork) {
+                        PreviewArtworkBox(song, artSize, artCorner, config.artworkEffect, config.showBorder, endCol, fgColor)
+                    }
+                    if (config.showTitle) {
+                        Text(
+                            text = song?.title ?: "Mika Player",
+                            color = fgColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = ((if (isSquarePreview) 13.5f else 15f) * contentScale).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (config.showSubtitle) {
+                        Text(
+                            text = song?.artist ?: "Ready to play",
+                            color = fgColor.copy(alpha = 0.78f),
+                            fontSize = ((if (isSquarePreview) 11f else 12f) * contentScale).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                if (config.showTitle) {
-                    Text(
-                        text = song?.title ?: "Mika Player",
-                        color = fgColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = (15f * contentScale).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (config.showSubtitle) {
-                    Text(
-                        text = song?.artist ?: "Ready to play",
-                        color = fgColor.copy(alpha = 0.78f),
-                        fontSize = (12f * contentScale).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                PreviewControlsRow(config, isPlaying, song?.isFavorite == true, fgColor)
+                PreviewControlsRow(
+                    config = config,
+                    isPlaying = isPlaying,
+                    isFavorite = song?.isFavorite == true,
+                    fgColor = fgColor,
+                    threeButtonOnly = isSquarePreview
+                )
             }
         } else {
             Row(
@@ -661,11 +688,68 @@ private fun PreviewControlsRow(
     config: WidgetConfig,
     isPlaying: Boolean,
     isFavorite: Boolean,
-    fgColor: Color
+    fgColor: Color,
+    threeButtonOnly: Boolean = false
 ) {
+    if (threeButtonOnly) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("widget_square_preview_controls"),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = MikaIcons.PreviousBold,
+                contentDescription = "Previous",
+                tint = fgColor,
+                modifier = Modifier
+                    .size(20.dp)
+                    .testTag("widget_square_preview_btn_prev")
+            )
+            if (config.pillButtons) {
+                Box(
+                    modifier = Modifier
+                        .width(44.dp)
+                        .height(34.dp)
+                        .clip(CircleShape)
+                        .background(fgColor.copy(alpha = 0.18f))
+                        .border(0.75.dp, fgColor.copy(alpha = 0.25f), CircleShape)
+                        .testTag("widget_square_preview_btn_play"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
+                        contentDescription = "Play/Pause",
+                        tint = fgColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = if (isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
+                    contentDescription = "Play/Pause",
+                    tint = fgColor,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .testTag("widget_square_preview_btn_play")
+                )
+            }
+            Icon(
+                imageVector = MikaIcons.NextBold,
+                contentDescription = "Next",
+                tint = fgColor,
+                modifier = Modifier
+                    .size(20.dp)
+                    .testTag("widget_square_preview_btn_next")
+            )
+        }
+        return
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (config.showFavourite) {

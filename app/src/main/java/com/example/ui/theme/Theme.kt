@@ -16,7 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,8 +41,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.model.AccentPalette
 import com.example.model.AppSettings
+import com.example.model.ArtworkGestureAction
 import com.example.model.GradientStyle
 import com.example.model.PlayingTrackHighlightStyle
+import com.example.model.Song
 import com.example.model.SongTileStyle
 import com.example.model.ThemeMode
 
@@ -136,6 +138,18 @@ val LocalMikaPlayingHighlightStyle = compositionLocalOf { PlayingTrackHighlightS
 val LocalMikaSongTileStyle = compositionLocalOf { SongTileStyle.CLASSIC_ROW }
 
 val LocalMikaHeadingFontFamily = compositionLocalOf { LexendDecaFontFamily }
+
+@Immutable
+data class MikaListArtworkGestures(
+    val tapAction: ArtworkGestureAction = ArtworkGestureAction.NONE,
+    val doubleTapAction: ArtworkGestureAction = ArtworkGestureAction.NONE,
+    val longPressAction: ArtworkGestureAction = ArtworkGestureAction.ARTWORK_OPEN,
+    val swipeAction: ArtworkGestureAction = ArtworkGestureAction.NONE
+)
+
+val LocalMikaListArtworkGestures = compositionLocalOf { MikaListArtworkGestures() }
+
+val LocalMikaOnListArtworkGesture = compositionLocalOf<(Song, ArtworkGestureAction, Int) -> Unit> { { _, _, _ -> } }
 
 @Composable
 fun rememberIsAppForeground(): Boolean {
@@ -356,21 +370,37 @@ fun MikaTheme(
 
     val view = LocalView.current
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window
-            if (window != null) {
-                val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !isDark
-                controller.isAppearanceLightNavigationBars = !isDark
-                controller.systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                if (settings.hideStatusBar) {
-                    controller.hide(WindowInsetsCompat.Type.statusBars())
-                } else {
-                    controller.show(WindowInsetsCompat.Type.statusBars())
+        LaunchedEffect(view, isDark, settings.hideStatusBar) {
+            runCatching {
+                val window = (view.context as? Activity)?.window
+                if (window != null && view.isAttachedToWindow) {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = !isDark
+                    controller.isAppearanceLightNavigationBars = !isDark
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    if (settings.hideStatusBar) {
+                        controller.hide(WindowInsetsCompat.Type.statusBars())
+                    } else {
+                        controller.show(WindowInsetsCompat.Type.statusBars())
+                    }
                 }
             }
         }
+    }
+
+    val listArtworkGestures = remember(
+        settings.listArtworkTapAction,
+        settings.listArtworkDoubleTapAction,
+        settings.listArtworkLongPressAction,
+        settings.listArtworkSwipeAction
+    ) {
+        MikaListArtworkGestures(
+            tapAction = settings.listArtworkTapAction,
+            doubleTapAction = settings.listArtworkDoubleTapAction,
+            longPressAction = settings.listArtworkLongPressAction,
+            swipeAction = settings.listArtworkSwipeAction
+        )
     }
 
     CompositionLocalProvider(
@@ -381,7 +411,8 @@ fun MikaTheme(
         LocalMikaTrackSwipeEnabled provides settings.trackSwipeEnabled,
         LocalMikaPlayingHighlightStyle provides settings.playingTrackHighlightStyle,
         LocalMikaSongTileStyle provides settings.songTileStyle,
-        LocalMikaHeadingFontFamily provides headingFontFamily
+        LocalMikaHeadingFontFamily provides headingFontFamily,
+        LocalMikaListArtworkGestures provides listArtworkGestures
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

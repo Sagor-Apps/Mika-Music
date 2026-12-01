@@ -475,7 +475,7 @@ fun VideosScreen(
                 ) {
                     gridItems(
                         items = filteredVideos,
-                        key = { it.id },
+                        key = { "${it.id}_${it.contentUri}" },
                         contentType = { "video_grid_card" }
                     ) { video ->
                         val isActive = video.id == currentVideoId
@@ -510,7 +510,7 @@ fun VideosScreen(
                     ) {
                         items(
                             items = filteredVideos,
-                            key = { it.id },
+                            key = { "${it.id}_${it.contentUri}" },
                             contentType = { "video_list_card" }
                         ) { video ->
                             val isActive = video.id == currentVideoId

@@ -261,10 +261,21 @@ data class AppSettings(
     val forceMiniPlayerTrackColors: Boolean = false,
     val usePitchBlack: Boolean = false,
     val customDarkAccentArgb: Long = 0L,
-    // Artwork Gestures
+    // Artwork Gestures (legacy fields kept synced + separate Player vs Song List contexts)
     val doubleTapToToggleLyrics: Boolean = true,
     val artworkTapAction: ArtworkGestureAction = ArtworkGestureAction.ARTWORK_OPEN,
     val artworkLongPressAction: ArtworkGestureAction = ArtworkGestureAction.INFO,
+    val playerArtworkTapAction: ArtworkGestureAction = ArtworkGestureAction.ARTWORK_OPEN,
+    val playerArtworkDoubleTapAction: ArtworkGestureAction = ArtworkGestureAction.OPEN_LYRICS,
+    val playerArtworkLongPressAction: ArtworkGestureAction = ArtworkGestureAction.INFO,
+    val playerArtworkSwipeAction: ArtworkGestureAction = ArtworkGestureAction.SWITCH_TRACK,
+    val listArtworkTapAction: ArtworkGestureAction = ArtworkGestureAction.NONE,
+    val listArtworkDoubleTapAction: ArtworkGestureAction = ArtworkGestureAction.NONE,
+    val listArtworkLongPressAction: ArtworkGestureAction = ArtworkGestureAction.ARTWORK_OPEN,
+    val listArtworkSwipeAction: ArtworkGestureAction = ArtworkGestureAction.NONE,
+    // Queue Swipe Actions (separate left/right configurable actions)
+    val queueSwipeLeftAction: TrackSwipeAction = TrackSwipeAction.TRASH,
+    val queueSwipeRightAction: TrackSwipeAction = TrackSwipeAction.FAVORITE,
     // Home Screen Widget Configuration
     val widgetConfig: WidgetConfig = WidgetConfig(),
     // Mini Player & Full Screen Player Customization

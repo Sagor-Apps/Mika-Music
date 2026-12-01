@@ -108,14 +108,17 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.model.Song
+import com.example.model.TrackSwipeAction
+import com.example.ui.components.swipeIcon
+import com.example.ui.components.swipeTint
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -132,7 +135,10 @@ fun QueueSheet(
     onToggleShuffle: () -> Unit = {},
     onAddSongsToQueue: (List<Song>) -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
-    queueSwipeEnabled: Boolean = true
+    queueSwipeEnabled: Boolean = true,
+    queueSwipeLeftAction: TrackSwipeAction = TrackSwipeAction.TRASH,
+    queueSwipeRightAction: TrackSwipeAction = TrackSwipeAction.FAVORITE,
+    onExecuteQueueSwipeAction: ((Song, Int, TrackSwipeAction) -> Unit)? = null
 ) {
     val mikaColors = LocalMikaColors.current
     val accent = MaterialTheme.colorScheme.primary
@@ -228,54 +234,60 @@ fun QueueSheet(
         )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        val swipeDismissPx = with(density) { 40.dp.toPx() }
-        val swipeHeaderModifier = Modifier.pointerInput(Unit) {
-            detectVerticalDragGestures(
-                onDragStart = { headerDismissDragPx = 0f },
-                onVerticalDrag = { _, dragAmount ->
-                    headerDismissDragPx = (headerDismissDragPx + dragAmount).coerceAtLeast(0f)
-                    if (headerDismissDragPx >= swipeDismissPx) {
-                        headerDismissDragPx = 0f
-                        latestDismiss()
-                    }
-                },
-                onDragEnd = { headerDismissDragPx = 0f },
-                onDragCancel = { headerDismissDragPx = 0f }
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            mikaColors.gradientStart,
-                            MaterialTheme.colorScheme.background,
-                            mikaColors.gradientEnd
-                        )
+    BackHandler(enabled = !showAddTracksDialog) {
+        onDismiss()
+    }
+
+    val swipeDismissPx = with(density) { 40.dp.toPx() }
+    val swipeHeaderModifier = Modifier.pointerInput(Unit) {
+        detectVerticalDragGestures(
+            onDragStart = { headerDismissDragPx = 0f },
+            onVerticalDrag = { _, dragAmount ->
+                headerDismissDragPx = (headerDismissDragPx + dragAmount).coerceAtLeast(0f)
+                if (headerDismissDragPx >= swipeDismissPx) {
+                    headerDismissDragPx = 0f
+                    latestDismiss()
+                }
+            },
+            onDragEnd = { headerDismissDragPx = 0f },
+            onDragCancel = { headerDismissDragPx = 0f }
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        mikaColors.gradientStart,
+                        MaterialTheme.colorScheme.background,
+                        mikaColors.gradientEnd
                     )
                 )
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .testTag("queue_sheet")
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Top Floating Now-Playing Card (swipe downward or tap to minimize)
-                playbackState.currentSong?.let { currentSong ->
-                    Surface(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(22.dp),
-                        color = mikaColors.glassSurface,
-                        border = BorderStroke(1.dp, mikaColors.glassBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(swipeHeaderModifier)
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+            .testTag("queue_sheet")
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top Floating Now-Playing Card (swipe downward or tap to minimize)
+            playbackState.currentSong?.let { currentSong ->
+                Surface(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(22.dp),
+                    color = mikaColors.glassSurface,
+                    border = BorderStroke(1.dp, mikaColors.glassBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(swipeHeaderModifier)
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -495,7 +507,7 @@ fun QueueSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth(),
-                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 124.dp),
+                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 92.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 items(
@@ -552,27 +564,53 @@ fun QueueSheet(
                                             .zIndex(if (isDragging) 1f else 0f)
                                             .clip(rowShape)
                                     ) {
-                                        if (queueSwipeEnabled && !isDragging && abs(swipeOffsetX.value) > 4f) {
+                                        val canSwipeRow = queueSwipeEnabled &&
+                                            !isDragging &&
+                                            (queueSwipeLeftAction != TrackSwipeAction.NONE || queueSwipeRightAction != TrackSwipeAction.NONE)
+                                        if (canSwipeRow && abs(swipeOffsetX.value) > 4f) {
                                             val swipingRight = swipeOffsetX.value > 0f
-                                            val swipeTint = if (swipingRight) accent else MaterialTheme.colorScheme.error
-                                            Row(
-                                                modifier = Modifier
-                                                    .matchParentSize()
-                                                    .background(swipeTint.copy(alpha = 0.20f), rowShape)
-                                                    .padding(horizontal = 16.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = if (swipingRight) Arrangement.Start else Arrangement.End
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (swipingRight) {
-                                                        if (song.isFavorite) MikaIcons.HeartLinear else MikaIcons.HeartBold
+                                            val activeAction = if (swipingRight) queueSwipeRightAction else queueSwipeLeftAction
+                                            if (activeAction != TrackSwipeAction.NONE) {
+                                                val swipeTint = activeAction.swipeTint(accent, MaterialTheme.colorScheme.error)
+                                                val swipeLabel = if (activeAction == TrackSwipeAction.TRASH) "Remove" else activeAction.label
+                                                Row(
+                                                    modifier = Modifier
+                                                        .matchParentSize()
+                                                        .background(swipeTint.copy(alpha = 0.20f), rowShape)
+                                                        .padding(horizontal = 16.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = if (swipingRight) Arrangement.Start else Arrangement.End
+                                                ) {
+                                                    if (swipingRight) {
+                                                        Icon(
+                                                            imageVector = activeAction.swipeIcon(song.isFavorite),
+                                                            contentDescription = swipeLabel,
+                                                            tint = swipeTint,
+                                                            modifier = Modifier.size(mikaScaledIcon(20.dp))
+                                                        )
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text(
+                                                            text = swipeLabel,
+                                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                            color = swipeTint,
+                                                            maxLines = 1
+                                                        )
                                                     } else {
-                                                        MikaIcons.Trash
-                                                    },
-                                                    contentDescription = if (swipingRight) "Toggle favorite" else "Remove from queue",
-                                                    tint = swipeTint,
-                                                    modifier = Modifier.size(mikaScaledIcon(20.dp))
-                                                )
+                                                        Text(
+                                                            text = swipeLabel,
+                                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                            color = swipeTint,
+                                                            maxLines = 1
+                                                        )
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Icon(
+                                                            imageVector = activeAction.swipeIcon(song.isFavorite),
+                                                            contentDescription = swipeLabel,
+                                                            tint = swipeTint,
+                                                            modifier = Modifier.size(mikaScaledIcon(20.dp))
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
 
@@ -596,17 +634,32 @@ fun QueueSheet(
                                                 .clip(rowShape)
                                                 .then(bgModifier)
                                                 .then(
-                                                    if (queueSwipeEnabled && !isDragging) {
-                                                        Modifier.pointerInput(itemKey, queueSwipeEnabled, isDragging) {
+                                                    if (canSwipeRow) {
+                                                        Modifier.pointerInput(
+                                                            itemKey,
+                                                            canSwipeRow,
+                                                            queueSwipeLeftAction,
+                                                            queueSwipeRightAction
+                                                        ) {
                                                             detectHorizontalDragGestures(
                                                                 onDragEnd = {
                                                                     val x = swipeOffsetX.value
-                                                                    if (x >= swipeThresholdPx) {
+                                                                    val triggered = when {
+                                                                        x >= swipeThresholdPx && queueSwipeRightAction != TrackSwipeAction.NONE -> queueSwipeRightAction
+                                                                        x <= -swipeThresholdPx && queueSwipeLeftAction != TrackSwipeAction.NONE -> queueSwipeLeftAction
+                                                                        else -> null
+                                                                    }
+                                                                    if (triggered != null) {
                                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                        onToggleFavorite(song.id)
-                                                                    } else if (x <= -swipeThresholdPx) {
-                                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                        onRemoveIndex(latestIndex)
+                                                                        if (onExecuteQueueSwipeAction != null) {
+                                                                            onExecuteQueueSwipeAction(song, latestIndex, triggered)
+                                                                        } else {
+                                                                            when (triggered) {
+                                                                                TrackSwipeAction.TRASH -> onRemoveIndex(latestIndex)
+                                                                                TrackSwipeAction.FAVORITE -> onToggleFavorite(song.id)
+                                                                                else -> onToggleFavorite(song.id)
+                                                                            }
+                                                                        }
                                                                     }
                                                                     coroutineScope.launch {
                                                                         swipeOffsetX.animateTo(
@@ -630,7 +683,9 @@ fun QueueSheet(
                                                                     }
                                                                 },
                                                                 onHorizontalDrag = { _, dragAmount ->
-                                                                    val nextX = (swipeOffsetX.value + dragAmount).coerceIn(-maxSwipePx, maxSwipePx)
+                                                                    val minX = if (queueSwipeLeftAction == TrackSwipeAction.NONE) 0f else -maxSwipePx
+                                                                    val maxX = if (queueSwipeRightAction == TrackSwipeAction.NONE) 0f else maxSwipePx
+                                                                    val nextX = (swipeOffsetX.value + dragAmount).coerceIn(minX, maxX)
                                                                     coroutineScope.launch { swipeOffsetX.snapTo(nextX) }
                                                                 }
                                                             )
@@ -757,7 +812,7 @@ fun QueueSheet(
                             1.0f to dockFadeBase.copy(alpha = 0.96f)
                         )
                     )
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
@@ -768,6 +823,7 @@ fun QueueSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 520.dp)
+                        .testTag("queue_bottom_dock")
                 ) {
                     Row(
                         modifier = Modifier
@@ -891,7 +947,6 @@ fun QueueSheet(
                         }
                     }
                 }
-            }
         }
     }
 }

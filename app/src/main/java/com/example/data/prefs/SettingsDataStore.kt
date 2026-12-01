@@ -147,6 +147,8 @@ class SettingsDataStore(private val context: Context) {
         val QUEUE_SWIPE_ENABLED = booleanPreferencesKey("queue_swipe_enabled")
         val SWIPE_LEFT_ACTION = stringPreferencesKey("swipe_left_action")
         val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
+        val QUEUE_SWIPE_LEFT_ACTION = stringPreferencesKey("queue_swipe_left_action")
+        val QUEUE_SWIPE_RIGHT_ACTION = stringPreferencesKey("queue_swipe_right_action")
         val LIBRARY_TAB_STYLE = stringPreferencesKey("library_tab_style")
         val PLAYING_TRACK_HIGHLIGHT_STYLE = stringPreferencesKey("playing_track_highlight_style")
         val SONG_TILE_STYLE = stringPreferencesKey("song_tile_style")
@@ -186,6 +188,14 @@ class SettingsDataStore(private val context: Context) {
         val DOUBLE_TAP_LYRICS = booleanPreferencesKey("double_tap_lyrics")
         val ARTWORK_TAP_ACTION = stringPreferencesKey("artwork_tap_action")
         val ARTWORK_LONG_PRESS_ACTION = stringPreferencesKey("artwork_long_press_action")
+        val PLAYER_ARTWORK_TAP_ACTION = stringPreferencesKey("player_artwork_tap_action")
+        val PLAYER_ARTWORK_DOUBLE_TAP_ACTION = stringPreferencesKey("player_artwork_double_tap_action")
+        val PLAYER_ARTWORK_LONG_PRESS_ACTION = stringPreferencesKey("player_artwork_long_press_action")
+        val PLAYER_ARTWORK_SWIPE_ACTION = stringPreferencesKey("player_artwork_swipe_action")
+        val LIST_ARTWORK_TAP_ACTION = stringPreferencesKey("list_artwork_tap_action")
+        val LIST_ARTWORK_DOUBLE_TAP_ACTION = stringPreferencesKey("list_artwork_double_tap_action")
+        val LIST_ARTWORK_LONG_PRESS_ACTION = stringPreferencesKey("list_artwork_long_press_action")
+        val LIST_ARTWORK_SWIPE_ACTION = stringPreferencesKey("list_artwork_swipe_action")
 
         val PLAYLIST_SORT_FIELD = stringPreferencesKey("playlist_sort_field")
         val PLAYLIST_SORT_DIRECTION = stringPreferencesKey("playlist_sort_direction")
@@ -387,6 +397,10 @@ class SettingsDataStore(private val context: Context) {
                 ?: TrackSwipeAction.ADD_TO_QUEUE,
             swipeRightAction = prefs[Keys.SWIPE_RIGHT_ACTION]?.let { runCatching { TrackSwipeAction.valueOf(it) }.getOrNull() }
                 ?: TrackSwipeAction.FAVORITE,
+            queueSwipeLeftAction = prefs[Keys.QUEUE_SWIPE_LEFT_ACTION]?.let { runCatching { TrackSwipeAction.valueOf(it) }.getOrNull() }
+                ?: TrackSwipeAction.TRASH,
+            queueSwipeRightAction = prefs[Keys.QUEUE_SWIPE_RIGHT_ACTION]?.let { runCatching { TrackSwipeAction.valueOf(it) }.getOrNull() }
+                ?: TrackSwipeAction.FAVORITE,
             libraryTabStyle = prefs[Keys.LIBRARY_TAB_STYLE]?.let { runCatching { LibraryTabStyle.valueOf(it) }.getOrNull() }
                 ?: LibraryTabStyle.PILLS,
             playingTrackHighlightStyle = prefs[Keys.PLAYING_TRACK_HIGHLIGHT_STYLE]?.let { runCatching { PlayingTrackHighlightStyle.valueOf(it) }.getOrNull() }
@@ -425,6 +439,22 @@ class SettingsDataStore(private val context: Context) {
                 ?: ArtworkGestureAction.ARTWORK_OPEN,
             artworkLongPressAction = prefs[Keys.ARTWORK_LONG_PRESS_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() }
                 ?: ArtworkGestureAction.INFO,
+            playerArtworkTapAction = prefs[Keys.PLAYER_ARTWORK_TAP_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() }
+                ?: (prefs[Keys.ARTWORK_TAP_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() } ?: ArtworkGestureAction.ARTWORK_OPEN),
+            playerArtworkDoubleTapAction = prefs[Keys.PLAYER_ARTWORK_DOUBLE_TAP_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() }
+                ?: if (prefs[Keys.DOUBLE_TAP_LYRICS] != false) ArtworkGestureAction.OPEN_LYRICS else ArtworkGestureAction.NONE,
+            playerArtworkLongPressAction = prefs[Keys.PLAYER_ARTWORK_LONG_PRESS_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() }
+                ?: (prefs[Keys.ARTWORK_LONG_PRESS_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() } ?: ArtworkGestureAction.INFO),
+            playerArtworkSwipeAction = prefs[Keys.PLAYER_ARTWORK_SWIPE_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() }
+                ?: ArtworkGestureAction.SWITCH_TRACK,
+            listArtworkTapAction = prefs[Keys.LIST_ARTWORK_TAP_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() }
+                ?: ArtworkGestureAction.NONE,
+            listArtworkDoubleTapAction = prefs[Keys.LIST_ARTWORK_DOUBLE_TAP_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() }
+                ?: ArtworkGestureAction.NONE,
+            listArtworkLongPressAction = prefs[Keys.LIST_ARTWORK_LONG_PRESS_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() }
+                ?: ArtworkGestureAction.ARTWORK_OPEN,
+            listArtworkSwipeAction = prefs[Keys.LIST_ARTWORK_SWIPE_ACTION]?.let { runCatching { ArtworkGestureAction.valueOf(it) }.getOrNull() }
+                ?: ArtworkGestureAction.NONE,
             playlistSortField = prefs[Keys.PLAYLIST_SORT_FIELD]?.let { runCatching { PlaylistSortField.valueOf(it) }.getOrNull() }
                 ?: PlaylistSortField.CREATED_AT,
             playlistSortDirection = prefs[Keys.PLAYLIST_SORT_DIRECTION]?.let { runCatching { SortDirection.valueOf(it) }.getOrNull() }
@@ -710,9 +740,57 @@ class SettingsDataStore(private val context: Context) {
         longPressAction: ArtworkGestureAction? = null
     ) {
         context.mikaDataStore.edit { prefs ->
-            doubleTapToToggleLyrics?.let { prefs[Keys.DOUBLE_TAP_LYRICS] = it }
-            tapAction?.let { prefs[Keys.ARTWORK_TAP_ACTION] = it.name }
-            longPressAction?.let { prefs[Keys.ARTWORK_LONG_PRESS_ACTION] = it.name }
+            doubleTapToToggleLyrics?.let {
+                prefs[Keys.DOUBLE_TAP_LYRICS] = it
+                prefs[Keys.PLAYER_ARTWORK_DOUBLE_TAP_ACTION] = if (it) ArtworkGestureAction.OPEN_LYRICS.name else ArtworkGestureAction.NONE.name
+            }
+            tapAction?.let {
+                prefs[Keys.ARTWORK_TAP_ACTION] = it.name
+                prefs[Keys.PLAYER_ARTWORK_TAP_ACTION] = it.name
+            }
+            longPressAction?.let {
+                prefs[Keys.ARTWORK_LONG_PRESS_ACTION] = it.name
+                prefs[Keys.PLAYER_ARTWORK_LONG_PRESS_ACTION] = it.name
+            }
+        }
+    }
+
+    suspend fun updatePlayerArtworkGestures(
+        tapAction: ArtworkGestureAction? = null,
+        doubleTapAction: ArtworkGestureAction? = null,
+        longPressAction: ArtworkGestureAction? = null,
+        swipeAction: ArtworkGestureAction? = null
+    ) {
+        context.mikaDataStore.edit { prefs ->
+            tapAction?.let {
+                prefs[Keys.PLAYER_ARTWORK_TAP_ACTION] = it.name
+                prefs[Keys.ARTWORK_TAP_ACTION] = it.name
+            }
+            doubleTapAction?.let {
+                prefs[Keys.PLAYER_ARTWORK_DOUBLE_TAP_ACTION] = it.name
+                prefs[Keys.DOUBLE_TAP_LYRICS] = (it == ArtworkGestureAction.OPEN_LYRICS)
+            }
+            longPressAction?.let {
+                prefs[Keys.PLAYER_ARTWORK_LONG_PRESS_ACTION] = it.name
+                prefs[Keys.ARTWORK_LONG_PRESS_ACTION] = it.name
+            }
+            swipeAction?.let {
+                prefs[Keys.PLAYER_ARTWORK_SWIPE_ACTION] = it.name
+            }
+        }
+    }
+
+    suspend fun updateListArtworkGestures(
+        tapAction: ArtworkGestureAction? = null,
+        doubleTapAction: ArtworkGestureAction? = null,
+        longPressAction: ArtworkGestureAction? = null,
+        swipeAction: ArtworkGestureAction? = null
+    ) {
+        context.mikaDataStore.edit { prefs ->
+            tapAction?.let { prefs[Keys.LIST_ARTWORK_TAP_ACTION] = it.name }
+            doubleTapAction?.let { prefs[Keys.LIST_ARTWORK_DOUBLE_TAP_ACTION] = it.name }
+            longPressAction?.let { prefs[Keys.LIST_ARTWORK_LONG_PRESS_ACTION] = it.name }
+            swipeAction?.let { prefs[Keys.LIST_ARTWORK_SWIPE_ACTION] = it.name }
         }
     }
 
@@ -935,6 +1013,13 @@ class SettingsDataStore(private val context: Context) {
         context.mikaDataStore.edit { prefs ->
             left?.let { prefs[Keys.SWIPE_LEFT_ACTION] = it.name }
             right?.let { prefs[Keys.SWIPE_RIGHT_ACTION] = it.name }
+        }
+    }
+
+    suspend fun updateQueueSwipeActions(left: TrackSwipeAction? = null, right: TrackSwipeAction? = null) {
+        context.mikaDataStore.edit { prefs ->
+            left?.let { prefs[Keys.QUEUE_SWIPE_LEFT_ACTION] = it.name }
+            right?.let { prefs[Keys.QUEUE_SWIPE_RIGHT_ACTION] = it.name }
         }
     }
 
@@ -1169,6 +1254,8 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.QUEUE_SWIPE_ENABLED] = restored.queueSwipeEnabled
             it[Keys.SWIPE_LEFT_ACTION] = restored.swipeLeftAction.name
             it[Keys.SWIPE_RIGHT_ACTION] = restored.swipeRightAction.name
+            it[Keys.QUEUE_SWIPE_LEFT_ACTION] = restored.queueSwipeLeftAction.name
+            it[Keys.QUEUE_SWIPE_RIGHT_ACTION] = restored.queueSwipeRightAction.name
             it[Keys.LIBRARY_TAB_STYLE] = restored.libraryTabStyle.name
             it[Keys.PLAYING_TRACK_HIGHLIGHT_STYLE] = restored.playingTrackHighlightStyle.name
             it[Keys.SONG_TILE_STYLE] = restored.songTileStyle.name
@@ -1199,6 +1286,14 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.DOUBLE_TAP_LYRICS] = restored.doubleTapToToggleLyrics
             it[Keys.ARTWORK_TAP_ACTION] = restored.artworkTapAction.name
             it[Keys.ARTWORK_LONG_PRESS_ACTION] = restored.artworkLongPressAction.name
+            it[Keys.PLAYER_ARTWORK_TAP_ACTION] = restored.playerArtworkTapAction.name
+            it[Keys.PLAYER_ARTWORK_DOUBLE_TAP_ACTION] = restored.playerArtworkDoubleTapAction.name
+            it[Keys.PLAYER_ARTWORK_LONG_PRESS_ACTION] = restored.playerArtworkLongPressAction.name
+            it[Keys.PLAYER_ARTWORK_SWIPE_ACTION] = restored.playerArtworkSwipeAction.name
+            it[Keys.LIST_ARTWORK_TAP_ACTION] = restored.listArtworkTapAction.name
+            it[Keys.LIST_ARTWORK_DOUBLE_TAP_ACTION] = restored.listArtworkDoubleTapAction.name
+            it[Keys.LIST_ARTWORK_LONG_PRESS_ACTION] = restored.listArtworkLongPressAction.name
+            it[Keys.LIST_ARTWORK_SWIPE_ACTION] = restored.listArtworkSwipeAction.name
             it[Keys.PLAYLIST_SORT_FIELD] = restored.playlistSortField.name
             it[Keys.PLAYLIST_SORT_DIRECTION] = restored.playlistSortDirection.name
             it[Keys.FOLDER_LIST_SORT_FIELD] = restored.folderListSortField.name

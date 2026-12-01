@@ -617,7 +617,13 @@ fun PlaylistDetailScreen(
                     }
                 }
             } else {
-                itemsIndexed(playlist.songs, key = { _, song -> song.id }, contentType = { _, _ -> "playlist_song_row" }) { index, song ->
+                val songKeyOccurrence = HashMap<Long, Int>(playlist.songs.size)
+                val disambiguatedKeys = playlist.songs.map { song ->
+                    val count = (songKeyOccurrence[song.id] ?: 0) + 1
+                    songKeyOccurrence[song.id] = count
+                    "${song.id}_$count"
+                }
+                itemsIndexed(playlist.songs, key = { idx, _ -> disambiguatedKeys[idx] }, contentType = { _, _ -> "playlist_song_row" }) { index, song ->
                     val isCurrent = song.id == currentSongId
                     val isSelected = song.id in selectedSongIds
                     Row(

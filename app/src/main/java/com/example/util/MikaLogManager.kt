@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentLinkedDeque
 object MikaLogManager {
 
     private const val MAX_ENTRIES = 300
+    private const val CRASH_FILE_NAME = "last_crash.txt"
     private val entries = ConcurrentLinkedDeque<String>()
     private val timeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
 
@@ -29,6 +30,32 @@ object MikaLogManager {
             entries.pollFirst()
         }
     }
+
+    fun persistCrashTrace(context: Context, threadName: String, throwable: Throwable) {
+        runCatching {
+            val stamp = synchronized(timeFormat) { timeFormat.format(Date()) }
+            val stack = android.util.Log.getStackTraceString(throwable)
+            val dir = File(context.cacheDir, "logs").apply { mkdirs() }
+            val file = File(dir, CRASH_FILE_NAME)
+            val body = buildString {
+                appendLine("Timestamp: $stamp")
+                appendLine("Thread   : $threadName")
+                appendLine("Error    : ${throwable.javaClass.name}: ${throwable.message}")
+                appendLine()
+                appendLine(stack)
+                if (entries.isNotEmpty()) {
+                    appendLine("=== Last Breadcrumbs ===")
+                    entries.toList().takeLast(30).forEach { appendLine(it) }
+                }
+            }
+            file.writeText(body)
+        }
+    }
+
+    fun readLastCrashTrace(context: Context): String? = runCatching {
+        val file = File(File(context.cacheDir, "logs"), CRASH_FILE_NAME)
+        if (file.exists() && file.length() > 0L) file.readText() else null
+    }.getOrNull()
 
     fun recentCount(): Int = entries.size
 
@@ -48,6 +75,11 @@ object MikaLogManager {
         }
         if (settings != null) {
             sb.appendLine("Preferences : theme=${settings.themeMode}, tabStyle=${settings.libraryTabStyle}, highlight=${settings.playingTrackHighlightStyle}, autoScanStartup=${settings.autoScanOnStartup}, trackSwipe=${settings.trackSwipeEnabled}")
+        }
+        readLastCrashTrace(context)?.let { crashTrace ->
+            sb.appendLine()
+            sb.appendLine("=== Previous Crash Trace ===")
+            sb.appendLine(crashTrace.trimEnd())
         }
         sb.appendLine()
         sb.appendLine("=== Runtime Breadcrumbs (${entries.size}) ===")

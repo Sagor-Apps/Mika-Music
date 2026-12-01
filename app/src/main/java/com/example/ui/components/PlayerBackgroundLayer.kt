@@ -159,7 +159,7 @@ fun PlayerBackgroundLayer(
         remember { mutableFloatStateOf(0.2f) }
     }
 
-    val blurDp = settings.playerBackgroundBlurDp.coerceIn(0, 40)
+    val blurDp = settings.playerBackgroundBlurDp.coerceIn(0, 28)
     val dimAlpha = settings.playerBackgroundDimAlpha.coerceIn(0.15f, 0.75f)
     val intensity = settings.playerBackgroundIntensity.coerceIn(0.4f, 1.6f)
 
@@ -204,9 +204,14 @@ fun PlayerBackgroundLayer(
                         .fillMaxSize()
                         .background(baseBackgroundBrush)
                 )
-                if (settings.playerBackgroundCustomUri.isNotBlank()) {
+                val parsedCustomUri = remember(settings.playerBackgroundCustomUri) {
+                    settings.playerBackgroundCustomUri.takeIf { it.isNotBlank() }?.let { raw ->
+                        runCatching { Uri.parse(raw) }.getOrNull()
+                    }
+                }
+                if (parsedCustomUri != null) {
                     AsyncImage(
-                        model = Uri.parse(settings.playerBackgroundCustomUri),
+                        model = parsedCustomUri,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

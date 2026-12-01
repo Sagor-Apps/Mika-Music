@@ -57,10 +57,11 @@ fun TrackArtwork(
             modifier = modifier,
             contentAlignment = Alignment.Center
         ) {
-            val imageRequest = remember(song.id, song.dateModifiedSec, song.tagRevision, crossfade, bitmapSizePx) {
+            val boundedDim = if (bitmapSizePx <= 240) 360 else 768
+            val imageRequest = remember(song.id, song.dateModifiedSec, song.tagRevision, crossfade, boundedDim) {
                 ImageRequest.Builder(context)
                     .data(song.toArtworkRequest())
-                    .size(Size.ORIGINAL)
+                    .size(Size(boundedDim, boundedDim))
                     .crossfade(crossfade)
                     .build()
             }
@@ -71,12 +72,12 @@ fun TrackArtwork(
             } else {
                 1f
             }
-            val availW = maxWidth
-            val availH = maxHeight
+            val availW = if (maxWidth.value.isFinite() && maxWidth > 0.dp) maxWidth else 240.dp
+            val availH = if (maxHeight.value.isFinite() && maxHeight > 0.dp) maxHeight else availW
             val (fitW, fitH) = if (availW / ratio <= availH) {
-                availW to (availW / ratio)
+                availW to (availW / ratio).coerceAtLeast(1.dp)
             } else {
-                (availH * ratio) to availH
+                (availH * ratio).coerceAtLeast(1.dp) to availH
             }
             val adaptiveCorner = (minOf(fitW, fitH) * 0.10f).coerceAtLeast(2.dp)
             Box(
@@ -105,9 +106,10 @@ fun TrackArtwork(
     ) {
         if (song != null) {
             val imageRequest = remember(song.id, song.dateModifiedSec, song.tagRevision, crossfade, bitmapSizePx, preserveAspectRatio) {
+                val safeDim = bitmapSizePx.coerceIn(64, 768)
                 ImageRequest.Builder(context)
                     .data(song.toArtworkRequest())
-                    .size(if (preserveAspectRatio) Size.ORIGINAL else Size(bitmapSizePx, bitmapSizePx))
+                    .size(if (preserveAspectRatio) Size(768, 768) else Size(safeDim, safeDim))
                     .crossfade(crossfade)
                     .build()
             }

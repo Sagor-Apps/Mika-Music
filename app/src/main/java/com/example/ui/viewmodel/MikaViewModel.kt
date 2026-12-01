@@ -325,7 +325,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             audioList
         } else {
             val mappedVideos = videoList.map { it.toLibrarySong() }
-            sortSongs(audioList + mappedVideos, sortField, sortDir)
+            sortSongs((audioList + mappedVideos).distinctBy { it.id }, sortField, sortDir)
         }
     }
         .flowOn(Dispatchers.Default)
@@ -1670,6 +1670,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.settingsDataStore.updateTrackSwipeActions(left, right) }
     }
 
+    fun setQueueSwipeActions(left: TrackSwipeAction? = null, right: TrackSwipeAction? = null) {
+        viewModelScope.launch { repository.settingsDataStore.updateQueueSwipeActions(left, right) }
+    }
+
     fun setLibraryTabStyle(style: LibraryTabStyle) {
         viewModelScope.launch { repository.settingsDataStore.updateLibraryTabStyle(style) }
     }
@@ -2024,6 +2028,108 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             tapAction = ArtworkGestureAction.ARTWORK_OPEN,
             longPressAction = ArtworkGestureAction.INFO
         )
+    }
+
+    fun setPlayerArtworkGestures(
+        tapAction: ArtworkGestureAction? = null,
+        doubleTapAction: ArtworkGestureAction? = null,
+        longPressAction: ArtworkGestureAction? = null,
+        swipeAction: ArtworkGestureAction? = null
+    ) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updatePlayerArtworkGestures(
+                tapAction = tapAction,
+                doubleTapAction = doubleTapAction,
+                longPressAction = longPressAction,
+                swipeAction = swipeAction
+            )
+        }
+    }
+
+    fun resetPlayerArtworkGestures() {
+        setPlayerArtworkGestures(
+            tapAction = ArtworkGestureAction.ARTWORK_OPEN,
+            doubleTapAction = ArtworkGestureAction.OPEN_LYRICS,
+            longPressAction = ArtworkGestureAction.INFO,
+            swipeAction = ArtworkGestureAction.SWITCH_TRACK
+        )
+    }
+
+    fun setListArtworkGestures(
+        tapAction: ArtworkGestureAction? = null,
+        doubleTapAction: ArtworkGestureAction? = null,
+        longPressAction: ArtworkGestureAction? = null,
+        swipeAction: ArtworkGestureAction? = null
+    ) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateListArtworkGestures(
+                tapAction = tapAction,
+                doubleTapAction = doubleTapAction,
+                longPressAction = longPressAction,
+                swipeAction = swipeAction
+            )
+        }
+    }
+
+    fun resetListArtworkGestures() {
+        setListArtworkGestures(
+            tapAction = ArtworkGestureAction.NONE,
+            doubleTapAction = ArtworkGestureAction.NONE,
+            longPressAction = ArtworkGestureAction.ARTWORK_OPEN,
+            swipeAction = ArtworkGestureAction.NONE
+        )
+    }
+
+    fun setAsRingtone(song: Song, onNeedWritePermission: () -> Unit) {
+        if (song.isVideo) {
+            _statusMessage.value = "Video files cannot be set as a ringtone"
+            return
+        }
+        val canWrite = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            runCatching { android.provider.Settings.System.canWrite(app) }.getOrDefault(false)
+        } else true
+        if (!canWrite) {
+            onNeedWritePermission()
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                val parsed = runCatching { Uri.parse(song.contentUri) }.getOrNull()
+                val ringtoneUri = if (parsed != null && parsed.scheme == "content") {
+                    parsed
+                } else {
+                    // Fallback MediaStore lookup by DATA path
+                    val resolved = app.contentResolver.query(
+                        android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        arrayOf(android.provider.MediaStore.Audio.Media._ID),
+                        "${android.provider.MediaStore.Audio.Media.DATA}=?",
+                        arrayOf(song.filePath),
+                        null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val id = cursor.getLong(0)
+                            android.content.ContentUris.withAppendedId(
+                                android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                                id
+                            )
+                        } else null
+                    }
+                    resolved ?: parsed ?: error("Audio URI unavailable")
+                }
+                android.media.RingtoneManager.setActualDefaultRingtoneUri(
+                    app,
+                    android.media.RingtoneManager.TYPE_RINGTONE,
+                    ringtoneUri
+                )
+            }
+            withContext(Dispatchers.Main) {
+                if (result.isSuccess) {
+                    _statusMessage.value = "Set \"${song.title}\" as ringtone"
+                } else {
+                    _statusMessage.value = "Could not set ringtone on this device"
+                }
+            }
+        }
     }
 
     fun saveWidgetConfig(config: WidgetConfig) {

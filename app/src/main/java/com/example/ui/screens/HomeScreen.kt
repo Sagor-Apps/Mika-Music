@@ -1271,7 +1271,7 @@ fun HomeScreen(
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             modifier = Modifier.testTag("home_videos_carousel")
                                         ) {
-                                            items(videos.take(16), key = { "vid_${it.id}" }, contentType = { "home_video_card" }) { video ->
+                                            items(videos.take(16), key = { "vid_${it.id}_${it.contentUri}" }, contentType = { "home_video_card" }) { video ->
                                                 HomeVideoTileCard(
                                                     video = video,
                                                     isActive = currentVideo?.id == video.id,

@@ -675,7 +675,7 @@ fun FoldersScreen(
                 val activeVidFolder = selectedVideoFolder
                 if (activeVidFolder != null) {
                     val activeVideos = videoFolders.firstOrNull { it.folderName == activeVidFolder }?.videos.orEmpty()
-                    items(activeVideos, key = { "v_${it.id}" }, contentType = { "video_item" }) { video ->
+                    items(activeVideos, key = { "v_${it.id}_${it.contentUri}" }, contentType = { "video_item" }) { video ->
                         MikaGlassSurface(
                             shape = RoundedCornerShape(18.dp),
                             tintColor = secondary,

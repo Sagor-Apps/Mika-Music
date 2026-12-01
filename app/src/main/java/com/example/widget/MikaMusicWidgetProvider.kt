@@ -32,13 +32,16 @@ import com.example.model.WidgetBackgroundStyle
 import com.example.model.WidgetConfig
 import com.example.model.WidgetTapAction
 import com.example.model.WidgetThemeMode
+import com.example.util.MikaLogManager
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
-enum class WidgetLayoutPreset(@LayoutRes val layoutRes: Int) {
+enum class WidgetLayoutPreset(@param:LayoutRes val layoutRes: Int) {
     CLASSIC(R.layout.widget_mika_player),
     COMPACT(R.layout.widget_mika_compact),
     SQUARE(R.layout.widget_mika_2x2),
@@ -58,20 +61,36 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
         const val ACTION_REPEAT = "dev.sagor.mika.WIDGET_REPEAT"
         const val ACTION_SHUFFLE = "dev.sagor.mika.WIDGET_SHUFFLE"
 
-        private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val widgetExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+            MikaLogManager.log("Widget", "Unhandled widget coroutine failure", throwable)
+        }
+
+        private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + widgetExceptionHandler)
 
         fun requestWidgetUpdate(context: Context) {
             widgetScope.launch {
-                updateAllWidgetsInternal(context.applicationContext)
+                runCatching {
+                    updateAllWidgetsInternal(context.applicationContext)
+                }.onFailure { throwable ->
+                    MikaLogManager.log("Widget", "Failed to update widgets", throwable)
+                }
             }
         }
 
         private suspend fun updateAllWidgetsInternal(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
-            val classicIds = manager.getAppWidgetIds(ComponentName(context, MikaMusicWidgetProvider::class.java))
-            val compactIds = manager.getAppWidgetIds(ComponentName(context, MikaCompactWidgetProvider::class.java))
-            val squareIds = manager.getAppWidgetIds(ComponentName(context, MikaSquareWidgetProvider::class.java))
-            val expandedIds = manager.getAppWidgetIds(ComponentName(context, MikaExpandedWidgetProvider::class.java))
+            val classicIds = runCatching {
+                manager.getAppWidgetIds(ComponentName(context, MikaMusicWidgetProvider::class.java))
+            }.getOrDefault(intArrayOf())
+            val compactIds = runCatching {
+                manager.getAppWidgetIds(ComponentName(context, MikaCompactWidgetProvider::class.java))
+            }.getOrDefault(intArrayOf())
+            val squareIds = runCatching {
+                manager.getAppWidgetIds(ComponentName(context, MikaSquareWidgetProvider::class.java))
+            }.getOrDefault(intArrayOf())
+            val expandedIds = runCatching {
+                manager.getAppWidgetIds(ComponentName(context, MikaExpandedWidgetProvider::class.java))
+            }.getOrDefault(intArrayOf())
             if (classicIds.isEmpty() && compactIds.isEmpty() && squareIds.isEmpty() && expandedIds.isEmpty()) return
 
             val app = context.applicationContext as? MikaApplication ?: return
@@ -82,7 +101,9 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             val config = settings.widgetConfig
 
             val rawArt = song?.let {
-                runCatching { ArtworkManager.getOrExtractBitmap(context, it, maxDimension = 256) }.getOrNull()
+                runCatching { ArtworkManager.getOrExtractBitmap(context, it, maxDimension = 192) }
+                    .getOrNull()
+                    ?.takeIf { bmp -> !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 }
             }
             val colorBundle = song?.let {
                 runCatching { ArtworkManager.extractArtworkColorBundle(context, it) }.getOrNull()
@@ -90,25 +111,29 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
 
             fun updateGroup(ids: IntArray, preset: WidgetLayoutPreset, defaultW: Int, defaultH: Int) {
                 ids.forEach { appWidgetId ->
-                    val options = manager.getAppWidgetOptions(appWidgetId)
-                    val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, defaultW).coerceAtLeast(110)
-                    val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, defaultH).coerceAtLeast(52)
-                    val views = buildRemoteViews(
-                        context = context,
-                        preset = preset,
-                        config = config,
-                        song = song,
-                        isPlaying = playback.isPlaying,
-                        shuffleEnabled = playback.shuffleEnabled,
-                        repeatMode = playback.repeatMode,
-                        rawArt = rawArt,
-                        artStartArgb = colorBundle?.deepPair?.first?.toArgb(),
-                        artEndArgb = colorBundle?.deepPair?.second?.toArgb(),
-                        accentArgb = colorBundle?.brightPair?.first?.toArgb(),
-                        minWidthDp = minWidthDp,
-                        minHeightDp = minHeightDp
-                    )
-                    manager.updateAppWidget(appWidgetId, views)
+                    runCatching {
+                        val options = manager.getAppWidgetOptions(appWidgetId)
+                        val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, defaultW).coerceAtLeast(110)
+                        val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, defaultH).coerceAtLeast(52)
+                        val views = buildRemoteViews(
+                            context = context,
+                            preset = preset,
+                            config = config,
+                            song = song,
+                            isPlaying = playback.isPlaying,
+                            shuffleEnabled = playback.shuffleEnabled,
+                            repeatMode = playback.repeatMode,
+                            rawArt = rawArt,
+                            artStartArgb = colorBundle?.deepPair?.first?.toArgb(),
+                            artEndArgb = colorBundle?.deepPair?.second?.toArgb(),
+                            accentArgb = colorBundle?.brightPair?.first?.toArgb(),
+                            minWidthDp = minWidthDp,
+                            minHeightDp = minHeightDp
+                        )
+                        manager.updateAppWidget(appWidgetId, views)
+                    }.onFailure { throwable ->
+                        MikaLogManager.log("Widget", "Failed updating widget $appWidgetId ($preset)", throwable)
+                    }
                 }
             }
 
@@ -118,7 +143,7 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             updateGroup(expandedIds, WidgetLayoutPreset.EXPANDED, 280, 150)
         }
 
-        private fun buildRemoteViews(
+        internal fun buildRemoteViews(
             context: Context,
             preset: WidgetLayoutPreset,
             config: WidgetConfig,
@@ -159,14 +184,17 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 else -> Color.rgb(220, 230, 242)
             }
 
+            val safeRawArt = rawArt?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+            val bgWidthPx = (minWidthDp * 1.25f).roundToInt().coerceIn(136, 256)
+            val bgHeightPx = (minHeightDp * 1.25f).roundToInt().coerceIn(84, 156)
             val bgBitmap = renderBackgroundBitmap(
                 config = config,
                 isDark = isDark,
                 startColor = baseStart,
                 endColor = baseEnd,
-                rawArt = rawArt,
-                targetWidthPx = (minWidthDp * 2).coerceIn(220, 720),
-                targetHeightPx = (minHeightDp * 2).coerceIn(104, 420)
+                rawArt = safeRawArt,
+                targetWidthPx = bgWidthPx,
+                targetHeightPx = bgHeightPx
             )
             views.setImageViewBitmap(R.id.widget_bg_image, bgBitmap)
 
@@ -189,14 +217,16 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_artwork, View.VISIBLE)
                 val artScale = (config.artworkSizePct / 100f).coerceIn(0.6f, 1.3f)
                 val basePx = when {
-                    isExpandedWidget -> 188f
-                    isSquareWidget -> 136f
-                    isCompactWidget -> 120f
-                    isShortHeight -> 110f
-                    else -> 160f
+                    isExpandedWidget -> 124f
+                    isSquareWidget -> minOf(minWidthDp, minHeightDp).let { dim ->
+                        if (dim < 126) 84f else 104f
+                    }
+                    isCompactWidget -> 92f
+                    isShortHeight -> 88f
+                    else -> 112f
                 }
-                val artBitmapPx = (basePx * artScale).toInt().coerceIn(88, 230)
-                val artBmp = renderRoundedArtworkBitmap(config, rawArt, baseEnd, artBitmapPx)
+                val artBitmapPx = (basePx * artScale).roundToInt().coerceIn(72, 136)
+                val artBmp = renderRoundedArtworkBitmap(config, safeRawArt, baseEnd, artBitmapPx)
                 views.setImageViewBitmap(R.id.widget_artwork, artBmp)
             } else {
                 views.setViewVisibility(R.id.widget_artwork, View.GONE)
@@ -213,7 +243,8 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_title, title)
             val showSub = when {
                 !config.showSubtitle -> false
-                isExpandedWidget || isCompactWidget || isSquareWidget -> true
+                isSquareWidget -> minHeightDp >= 132
+                isExpandedWidget || isCompactWidget -> true
                 else -> !isShortHeight && !isUltraCompact
             }
             views.setViewVisibility(R.id.widget_subtitle, if (showSub) View.VISIBLE else View.GONE)
@@ -225,7 +256,7 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 android.util.TypedValue.COMPLEX_UNIT_SP,
                 (when {
                     isExpandedWidget -> 16f
-                    isSquareWidget -> 13.5f
+                    isSquareWidget -> if (minHeightDp < 126) 12.2f else 13.2f
                     else -> 15f
                 }) * contentScale
             )
@@ -234,7 +265,7 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 android.util.TypedValue.COMPLEX_UNIT_SP,
                 (when {
                     isExpandedWidget -> 13f
-                    isSquareWidget -> 11.2f
+                    isSquareWidget -> 10.5f
                     else -> 12f
                 }) * contentScale
             )
@@ -256,50 +287,61 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_btn_play_pause, broadcastIntent(context, ACTION_PLAY_PAUSE, 104))
             views.setOnClickPendingIntent(R.id.widget_btn_next, broadcastIntent(context, ACTION_NEXT, 105))
 
-            if (isCompactWidget) {
-                views.setViewVisibility(R.id.widget_btn_play_pause, if (config.showPlayPause) View.VISIBLE else View.GONE)
-                views.setViewVisibility(R.id.widget_btn_next, if (config.showNext) View.VISIBLE else View.GONE)
-            } else {
-                views.setViewVisibility(R.id.widget_btn_favorite, if (config.showFavourite && !isSquareWidget && (!isCompactWidth || isExpandedWidget)) View.VISIBLE else View.GONE)
-                views.setViewVisibility(R.id.widget_btn_shuffle, if (config.showShuffle && !isSquareWidget && (!isCompactWidth || isExpandedWidget)) View.VISIBLE else View.GONE)
-                views.setViewVisibility(R.id.widget_btn_prev, if (config.showPrevious) View.VISIBLE else View.GONE)
-                views.setViewVisibility(R.id.widget_btn_play_pause, if (config.showPlayPause) View.VISIBLE else View.GONE)
-                views.setViewVisibility(R.id.widget_btn_next, if (config.showNext) View.VISIBLE else View.GONE)
-                views.setViewVisibility(R.id.widget_btn_repeat, if (config.showRepeat && !isSquareWidget && (!isCompactWidth || isExpandedWidget)) View.VISIBLE else View.GONE)
-                views.setViewVisibility(R.id.widget_btn_stop, if (config.showStop && (!isUltraCompact || isExpandedWidget || isSquareWidget)) View.VISIBLE else View.GONE)
+            when {
+                isCompactWidget -> {
+                    views.setViewVisibility(R.id.widget_btn_play_pause, if (config.showPlayPause) View.VISIBLE else View.GONE)
+                    views.setViewVisibility(R.id.widget_btn_next, if (config.showNext) View.VISIBLE else View.GONE)
+                }
+                isSquareWidget -> {
+                    // Square 2x2 widget always displays strictly 3 centered transport buttons: Prev, Play/Pause, Next
+                    views.setViewVisibility(R.id.widget_btn_prev, View.VISIBLE)
+                    views.setViewVisibility(R.id.widget_btn_play_pause, View.VISIBLE)
+                    views.setViewVisibility(R.id.widget_btn_next, View.VISIBLE)
+                    views.setInt(R.id.widget_btn_prev, "setColorFilter", fgColor)
+                    views.setOnClickPendingIntent(R.id.widget_btn_prev, broadcastIntent(context, ACTION_PREV, 103))
+                }
+                else -> {
+                    views.setViewVisibility(R.id.widget_btn_favorite, if (config.showFavourite && (!isCompactWidth || isExpandedWidget)) View.VISIBLE else View.GONE)
+                    views.setViewVisibility(R.id.widget_btn_shuffle, if (config.showShuffle && (!isCompactWidth || isExpandedWidget)) View.VISIBLE else View.GONE)
+                    views.setViewVisibility(R.id.widget_btn_prev, if (config.showPrevious) View.VISIBLE else View.GONE)
+                    views.setViewVisibility(R.id.widget_btn_play_pause, if (config.showPlayPause) View.VISIBLE else View.GONE)
+                    views.setViewVisibility(R.id.widget_btn_next, if (config.showNext) View.VISIBLE else View.GONE)
+                    views.setViewVisibility(R.id.widget_btn_repeat, if (config.showRepeat && (!isCompactWidth || isExpandedWidget)) View.VISIBLE else View.GONE)
+                    views.setViewVisibility(R.id.widget_btn_stop, if (config.showStop && (!isUltraCompact || isExpandedWidget)) View.VISIBLE else View.GONE)
 
-                views.setImageViewResource(
-                    R.id.widget_btn_favorite,
-                    if (song?.isFavorite == true) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline
-                )
-                views.setImageViewResource(
-                    R.id.widget_btn_repeat,
-                    if (repeatMode == RepeatMode.ONE) R.drawable.ic_widget_repeat_one else R.drawable.ic_widget_repeat
-                )
+                    views.setImageViewResource(
+                        R.id.widget_btn_favorite,
+                        if (song?.isFavorite == true) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline
+                    )
+                    views.setImageViewResource(
+                        R.id.widget_btn_repeat,
+                        if (repeatMode == RepeatMode.ONE) R.drawable.ic_widget_repeat_one else R.drawable.ic_widget_repeat
+                    )
 
-                views.setInt(
-                    R.id.widget_btn_favorite,
-                    "setColorFilter",
-                    if (song?.isFavorite == true) accentColor else mutedFg
-                )
-                views.setInt(
-                    R.id.widget_btn_shuffle,
-                    "setColorFilter",
-                    if (shuffleEnabled) accentColor else mutedFg
-                )
-                views.setInt(R.id.widget_btn_prev, "setColorFilter", fgColor)
-                views.setInt(
-                    R.id.widget_btn_repeat,
-                    "setColorFilter",
-                    if (repeatMode != RepeatMode.OFF) accentColor else mutedFg
-                )
-                views.setInt(R.id.widget_btn_stop, "setColorFilter", mutedFg)
+                    views.setInt(
+                        R.id.widget_btn_favorite,
+                        "setColorFilter",
+                        if (song?.isFavorite == true) accentColor else mutedFg
+                    )
+                    views.setInt(
+                        R.id.widget_btn_shuffle,
+                        "setColorFilter",
+                        if (shuffleEnabled) accentColor else mutedFg
+                    )
+                    views.setInt(R.id.widget_btn_prev, "setColorFilter", fgColor)
+                    views.setInt(
+                        R.id.widget_btn_repeat,
+                        "setColorFilter",
+                        if (repeatMode != RepeatMode.OFF) accentColor else mutedFg
+                    )
+                    views.setInt(R.id.widget_btn_stop, "setColorFilter", mutedFg)
 
-                views.setOnClickPendingIntent(R.id.widget_btn_favorite, broadcastIntent(context, ACTION_FAVORITE, 101))
-                views.setOnClickPendingIntent(R.id.widget_btn_shuffle, broadcastIntent(context, ACTION_SHUFFLE, 102))
-                views.setOnClickPendingIntent(R.id.widget_btn_prev, broadcastIntent(context, ACTION_PREV, 103))
-                views.setOnClickPendingIntent(R.id.widget_btn_repeat, broadcastIntent(context, ACTION_REPEAT, 106))
-                views.setOnClickPendingIntent(R.id.widget_btn_stop, broadcastIntent(context, ACTION_STOP, 107))
+                    views.setOnClickPendingIntent(R.id.widget_btn_favorite, broadcastIntent(context, ACTION_FAVORITE, 101))
+                    views.setOnClickPendingIntent(R.id.widget_btn_shuffle, broadcastIntent(context, ACTION_SHUFFLE, 102))
+                    views.setOnClickPendingIntent(R.id.widget_btn_prev, broadcastIntent(context, ACTION_PREV, 103))
+                    views.setOnClickPendingIntent(R.id.widget_btn_repeat, broadcastIntent(context, ACTION_REPEAT, 106))
+                    views.setOnClickPendingIntent(R.id.widget_btn_stop, broadcastIntent(context, ACTION_STOP, 107))
+                }
             }
 
             applyTapAction(context, views, R.id.widget_root, config.widgetTapAction, 201)
@@ -386,17 +428,34 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                     canvas.drawRect(rect, p)
                 }
                 WidgetBackgroundStyle.BLURRED_ART -> {
-                    if (rawArt != null) {
-                        val tiny = Bitmap.createScaledBitmap(rawArt, 24, 12, true)
-                        val blurred = Bitmap.createScaledBitmap(tiny, width, height, true)
-                        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                            this.alpha = alpha
-                            colorFilter = PorterDuffColorFilter(
-                                if (isDark) Color.argb(120, 10, 12, 18) else Color.argb(90, 255, 255, 255),
-                                PorterDuff.Mode.SRC_ATOP
-                            )
+                    val safeArt = rawArt?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+                    if (safeArt != null) {
+                        val blurredDrawn = runCatching {
+                            val tiny = Bitmap.createScaledBitmap(safeArt, 24, 14, true)
+                            val blurred = Bitmap.createScaledBitmap(tiny, width, height, true)
+                            if (tiny !== blurred && tiny !== safeArt && !tiny.isRecycled) {
+                                tiny.recycle()
+                            }
+                            val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                                this.alpha = alpha
+                                colorFilter = PorterDuffColorFilter(
+                                    if (isDark) Color.argb(120, 10, 12, 18) else Color.argb(90, 255, 255, 255),
+                                    PorterDuff.Mode.SRC_ATOP
+                                )
+                            }
+                            canvas.drawBitmap(blurred, 0f, 0f, p)
+                            if (blurred !== safeArt && !blurred.isRecycled) {
+                                blurred.recycle()
+                            }
+                            true
+                        }.getOrDefault(false)
+                        if (!blurredDrawn) {
+                            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), startColor, endColor, Shader.TileMode.CLAMP)
+                                this.alpha = alpha
+                            }
+                            canvas.drawRect(rect, p)
                         }
-                        canvas.drawBitmap(blurred, 0f, 0f, p)
                     } else {
                         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                             shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), startColor, endColor, Shader.TileMode.CLAMP)
@@ -439,12 +498,12 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             config: WidgetConfig,
             rawArt: Bitmap?,
             accentColor: Int,
-            targetSizePx: Int = 160
+            targetSizePx: Int = 128
         ): Bitmap {
-            val size = targetSizePx
+            val size = targetSizePx.coerceIn(48, 160)
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
-            val pad = if (config.artworkEffect != WidgetArtworkEffect.NONE) 8f else 0f
+            val pad = if (config.artworkEffect != WidgetArtworkEffect.NONE) (size * 0.06f).coerceIn(4f, 8f) else 0f
             val rect = RectF(pad, pad, size - pad, size - pad)
             val radius = rect.width() * (config.artworkRoundingPct.coerceIn(0, 50) / 100f)
 
@@ -452,13 +511,13 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = accentColor
                     alpha = 140
-                    setShadowLayer(12f, 0f, 0f, accentColor)
+                    setShadowLayer(10f, 0f, 0f, accentColor)
                 }
                 canvas.drawRoundRect(rect, radius, radius, glowPaint)
             } else if (config.artworkEffect == WidgetArtworkEffect.SHADOW) {
                 val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.argb(110, 0, 0, 0)
-                    setShadowLayer(10f, 0f, 5f, Color.argb(150, 0, 0, 0))
+                    setShadowLayer(8f, 0f, 4f, Color.argb(150, 0, 0, 0))
                 }
                 canvas.drawRoundRect(rect, radius, radius, shadowPaint)
             }
@@ -468,8 +527,9 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             }
             canvas.save()
             canvas.clipPath(clipPath)
-            if (rawArt != null) {
-                canvas.drawBitmap(rawArt, null, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            val safeArt = rawArt?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+            if (safeArt != null) {
+                canvas.drawBitmap(safeArt, null, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
             } else {
                 val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = LinearGradient(
@@ -480,16 +540,16 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 canvas.drawRect(rect, bgPaint)
                 val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.argb(200, 255, 255, 255)
-                    textSize = 58f
+                    textSize = (size * 0.38f).coerceIn(22f, 52f)
                     textAlign = Paint.Align.CENTER
                 }
-                canvas.drawText("♪", size / 2f, size / 2f + 20f, notePaint)
+                canvas.drawText("♪", size / 2f, size / 2f + notePaint.textSize * 0.34f, notePaint)
             }
             canvas.restore()
             if (config.showBorder) {
                 val artBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
-                    strokeWidth = 2.2f
+                    strokeWidth = 2.0f
                     color = Color.argb(95, 255, 255, 255)
                 }
                 canvas.drawRoundRect(rect, radius, radius, artBorder)
@@ -513,32 +573,36 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        val app = context.applicationContext as? MikaApplication ?: return
-        val controller = app.playbackController
-        when (intent.action) {
-            ACTION_PLAY_PAUSE -> controller.togglePlayPause()
-            ACTION_NEXT -> controller.skipNext()
-            ACTION_PREV -> controller.skipPrevious()
-            ACTION_STOP -> controller.stopPlaybackAndClear()
-            ACTION_REPEAT -> controller.cycleRepeatMode()
-            ACTION_SHUFFLE -> controller.toggleShuffle()
-            ACTION_FAVORITE -> {
-                val song = controller.playbackState.value.currentSong ?: return
-                val nextFav = !song.isFavorite
-                controller.updateSongFavoriteInQueue(song.id, nextFav)
-                widgetScope.launch {
-                    app.repository.setFavorite(song.id, nextFav)
-                    updateAllWidgetsInternal(context.applicationContext)
+        runCatching {
+            super.onReceive(context, intent)
+            val app = context.applicationContext as? MikaApplication ?: return
+            val controller = app.playbackController
+            when (intent.action) {
+                ACTION_PLAY_PAUSE -> controller.togglePlayPause()
+                ACTION_NEXT -> controller.skipNext()
+                ACTION_PREV -> controller.skipPrevious()
+                ACTION_STOP -> controller.stopPlaybackAndClear()
+                ACTION_REPEAT -> controller.cycleRepeatMode()
+                ACTION_SHUFFLE -> controller.toggleShuffle()
+                ACTION_FAVORITE -> {
+                    val song = controller.playbackState.value.currentSong ?: return
+                    val nextFav = !song.isFavorite
+                    controller.updateSongFavoriteInQueue(song.id, nextFav)
+                    widgetScope.launch {
+                        app.repository.setFavorite(song.id, nextFav)
+                        updateAllWidgetsInternal(context.applicationContext)
+                    }
                 }
             }
-        }
-        if (intent.action in setOf(
-                ACTION_PLAY_PAUSE, ACTION_NEXT, ACTION_PREV, ACTION_STOP,
-                ACTION_REPEAT, ACTION_SHUFFLE
-            )
-        ) {
-            requestWidgetUpdate(context)
+            if (intent.action in setOf(
+                    ACTION_PLAY_PAUSE, ACTION_NEXT, ACTION_PREV, ACTION_STOP,
+                    ACTION_REPEAT, ACTION_SHUFFLE
+                )
+            ) {
+                requestWidgetUpdate(context)
+            }
+        }.onFailure { throwable ->
+            MikaLogManager.log("Widget", "onReceive failed for ${intent.action}", throwable)
         }
     }
 }

@@ -33,6 +33,11 @@ class MikaApplication : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            com.example.util.MikaLogManager.persistCrashTrace(this, thread.name, throwable)
+            previousHandler?.uncaughtException(thread, throwable)
+        }
         database = MikaDatabase.getInstance(this)
         settingsDataStore = SettingsDataStore(this)
         repository = MusicRepository(this, database.mikaDao(), settingsDataStore)

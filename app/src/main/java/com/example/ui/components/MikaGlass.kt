@@ -28,8 +28,8 @@ import com.example.ui.theme.LocalMikaColors
 fun Modifier.mikaFrostedBlur(
     radius: Dp = 18.dp,
     enabled: Boolean = true
-): Modifier = if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-    this.blur(radius = radius)
+): Modifier = if (enabled && radius > 0.dp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    this.blur(radius = radius.coerceAtMost(28.dp))
 } else {
     this
 }

@@ -57,6 +57,11 @@ import com.example.model.isVideoTrack
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.LocalMikaActualArtworkInLists
 import com.example.ui.theme.LocalMikaColors
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.model.ArtworkGestureAction
+import com.example.ui.theme.LocalMikaListArtworkGestures
+import com.example.ui.theme.LocalMikaOnListArtworkGesture
 import com.example.ui.theme.LocalMikaPlayingHighlightStyle
 import com.example.ui.theme.LocalMikaSongTileStyle
 import com.example.ui.theme.LocalMikaTrackSwipeEnabled
@@ -329,14 +334,87 @@ fun SongRow(
                 }
             }
 
-            TrackArtwork(
-                song = song,
-                cornerRadius = artCorner,
-                isCurrentTrack = isCurrentTrack,
-                isPlaying = isPlaying,
-                preserveAspectRatio = LocalMikaActualArtworkInLists.current,
-                modifier = Modifier.size(artSize)
-            )
+            val listArtworkGestures = LocalMikaListArtworkGestures.current
+            val latestOnListArtworkGesture by rememberUpdatedState(LocalMikaOnListArtworkGesture.current)
+            val hasListArtworkGestures = !isSelectionMode && (
+                listArtworkGestures.tapAction != ArtworkGestureAction.NONE ||
+                    listArtworkGestures.doubleTapAction != ArtworkGestureAction.NONE ||
+                    listArtworkGestures.longPressAction != ArtworkGestureAction.NONE ||
+                    listArtworkGestures.swipeAction != ArtworkGestureAction.NONE
+                )
+            Box(
+                modifier = Modifier
+                    .size(artSize)
+                    .then(
+                        if (hasListArtworkGestures && listArtworkGestures.swipeAction != ArtworkGestureAction.NONE) {
+                            Modifier.pointerInput(song.id, listArtworkGestures.swipeAction) {
+                                var dragAccum = 0f
+                                detectHorizontalDragGestures(
+                                    onDragStart = { dragAccum = 0f },
+                                    onDragCancel = { dragAccum = 0f },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        dragAccum += dragAmount
+                                        if (abs(dragAccum) > 12f) change.consume()
+                                    },
+                                    onDragEnd = {
+                                        if (abs(dragAccum) >= 42f) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            latestOnListArtworkGesture(
+                                                latestSong,
+                                                listArtworkGestures.swipeAction,
+                                                if (dragAccum > 0f) 1 else -1
+                                            )
+                                        }
+                                        dragAccum = 0f
+                                    }
+                                )
+                            }
+                        } else Modifier
+                    )
+                    .then(
+                        if (hasListArtworkGestures) {
+                            Modifier.pointerInput(
+                                song.id,
+                                listArtworkGestures.tapAction,
+                                listArtworkGestures.doubleTapAction,
+                                listArtworkGestures.longPressAction
+                            ) {
+                                detectTapGestures(
+                                    onTap = {
+                                        if (listArtworkGestures.tapAction != ArtworkGestureAction.NONE) {
+                                            latestOnListArtworkGesture(latestSong, listArtworkGestures.tapAction, 0)
+                                        } else {
+                                            onClick()
+                                        }
+                                    },
+                                    onDoubleTap = if (listArtworkGestures.doubleTapAction != ArtworkGestureAction.NONE) {
+                                        {
+                                            latestOnListArtworkGesture(latestSong, listArtworkGestures.doubleTapAction, 0)
+                                        }
+                                    } else null,
+                                    onLongPress = {
+                                        if (listArtworkGestures.longPressAction != ArtworkGestureAction.NONE) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            latestOnListArtworkGesture(latestSong, listArtworkGestures.longPressAction, 0)
+                                        } else {
+                                            onLongClick()
+                                        }
+                                    }
+                                )
+                            }
+                        } else Modifier
+                    )
+                    .testTag("song_artwork_${song.id}")
+            ) {
+                TrackArtwork(
+                    song = song,
+                    cornerRadius = artCorner,
+                    isCurrentTrack = isCurrentTrack,
+                    isPlaying = isPlaying,
+                    preserveAspectRatio = LocalMikaActualArtworkInLists.current,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             Spacer(modifier = Modifier.width(if (tileStyle == SongTileStyle.COMPACT_DENSE) 10.dp else 12.dp))
 
@@ -549,24 +627,8 @@ private fun SongRowSwipeBackdrop(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "swipe_icon_scale"
     )
-    val badgeTint = if (activeSwipeAction == TrackSwipeAction.TRASH) {
-        MaterialTheme.colorScheme.error
-    } else {
-        accent
-    }
-    val actionIcon = when (activeSwipeAction) {
-        TrackSwipeAction.PLAY_NEXT -> MikaIcons.PlayNext
-        TrackSwipeAction.ADD_TO_QUEUE -> MikaIcons.Queue
-        TrackSwipeAction.FAVORITE -> if (isFavorite) MikaIcons.HeartLinear else MikaIcons.HeartBold
-        TrackSwipeAction.ADD_TO_PLAYLIST -> MikaIcons.PlaylistAdd
-        TrackSwipeAction.RATE_MOOD -> MikaIcons.Mood
-        TrackSwipeAction.COPY_OR_MOVE -> MikaIcons.FolderAdd
-        TrackSwipeAction.SLEEP_TIMER -> MikaIcons.SleepTimer
-        TrackSwipeAction.SPEED_PITCH -> MikaIcons.Speedometer
-        TrackSwipeAction.HIDE -> MikaIcons.EyeSlash
-        TrackSwipeAction.TRASH -> MikaIcons.Trash
-        TrackSwipeAction.NONE -> MikaIcons.Check
-    }
+    val badgeTint = activeSwipeAction.swipeTint(accent, MaterialTheme.colorScheme.error)
+    val actionIcon = activeSwipeAction.swipeIcon(isFavorite)
     val backdropBrush = remember(badgeTint, isRight) {
         Brush.horizontalGradient(
             if (isRight) {
@@ -639,4 +701,29 @@ private fun SongRowSwipeBackdrop(
             }
         }
     }
+}
+
+internal fun TrackSwipeAction.swipeIcon(isFavorite: Boolean): ImageVector = when (this) {
+    TrackSwipeAction.PLAY_NEXT -> MikaIcons.PlayNext
+    TrackSwipeAction.ADD_TO_QUEUE -> MikaIcons.Queue
+    TrackSwipeAction.FAVORITE -> if (isFavorite) MikaIcons.HeartLinear else MikaIcons.HeartBold
+    TrackSwipeAction.ADD_TO_PLAYLIST -> MikaIcons.PlaylistAdd
+    TrackSwipeAction.SHARE -> MikaIcons.Share
+    TrackSwipeAction.TRASH -> MikaIcons.Trash
+    TrackSwipeAction.SONG_INFO -> MikaIcons.InfoCircle
+    TrackSwipeAction.EDIT_TAGS -> MikaIcons.TagEdit
+    TrackSwipeAction.SET_AS_RINGTONE -> MikaIcons.VolumeHigh
+    TrackSwipeAction.HIDE -> MikaIcons.EyeSlash
+    TrackSwipeAction.GO_TO_ALBUM -> MikaIcons.Disc
+    TrackSwipeAction.GO_TO_ARTIST -> MikaIcons.User
+    TrackSwipeAction.RATE_MOOD -> MikaIcons.Mood
+    TrackSwipeAction.COPY_OR_MOVE -> MikaIcons.FolderAdd
+    TrackSwipeAction.SLEEP_TIMER -> MikaIcons.SleepTimer
+    TrackSwipeAction.SPEED_PITCH -> MikaIcons.Speedometer
+    TrackSwipeAction.NONE -> MikaIcons.Check
+}
+
+internal fun TrackSwipeAction.swipeTint(accent: Color, errorColor: Color): Color = when (this) {
+    TrackSwipeAction.TRASH -> errorColor
+    else -> accent
 }
