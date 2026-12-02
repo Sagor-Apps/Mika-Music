@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedQueueEntity::class,
         TrackTagOverrideEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class MikaDatabase : RoomDatabase() {
@@ -102,6 +102,22 @@ abstract class MikaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE songs ADD COLUMN trackKey TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE songs ADD COLUMN albumArtist TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE songs ADD COLUMN bitrate INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE songs ADD COLUMN hasArtwork INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE songs ADD COLUMN artworkExtracted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE songs ADD COLUMN extractedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_title` ON `songs` (`title`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_artist` ON `songs` (`artist`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_album` ON `songs` (`album`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_trackKey` ON `songs` (`trackKey`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_artworkExtracted` ON `songs` (`artworkExtracted`)")
+            }
+        }
+
         fun getInstance(context: Context): MikaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -117,7 +133,8 @@ abstract class MikaDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()

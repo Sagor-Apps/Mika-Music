@@ -13,6 +13,26 @@ data class PlaylistSongOrderRow(
     val sortOrder: Int
 )
 
+data class TrackKeyRecord(
+    val id: Long,
+    val trackKey: String,
+    val filePath: String,
+    val contentUri: String
+)
+
+data class TrackExtractionResult(
+    val songId: Long,
+    val trackKey: String,
+    val albumArtist: String,
+    val bitrate: Int,
+    val genre: String,
+    val year: Int,
+    val trackNumber: Int,
+    val hasArtwork: Boolean,
+    val artworkExtracted: Boolean,
+    val extractedAt: Long
+)
+
 @Dao
 interface MikaDao {
 
@@ -316,6 +336,74 @@ interface MikaDao {
         folderPath: String,
         folderName: String,
         dateModifiedSec: Long
+    )
+
+    // Per-Track Persistent Cache & Extraction
+    @Query("SELECT * FROM songs WHERE artworkExtracted = 0 AND isTrashed = 0 ORDER BY dateAddedSec DESC LIMIT :limit")
+    suspend fun getTracksNeedingExtraction(limit: Int = 50): List<SongEntity>
+
+    @Query("SELECT COUNT(*) FROM songs WHERE artworkExtracted = 0 AND isTrashed = 0")
+    suspend fun countTracksNeedingExtraction(): Int
+
+    @Query("SELECT id, trackKey, filePath, contentUri FROM songs WHERE id IN (:ids)")
+    suspend fun getTrackKeyRecordsByIds(ids: List<Long>): List<TrackKeyRecord>
+
+    @Query(
+        "UPDATE songs SET trackKey = :trackKey, " +
+            "albumArtist = CASE WHEN :albumArtist != '' THEN :albumArtist ELSE albumArtist END, " +
+            "bitrate = CASE WHEN :bitrate > 0 THEN :bitrate ELSE bitrate END, " +
+            "genre = CASE WHEN genre = '' AND :genre != '' THEN :genre ELSE genre END, " +
+            "year = CASE WHEN year = 0 AND :year > 0 THEN :year ELSE year END, " +
+            "trackNumber = CASE WHEN trackNumber = 0 AND :trackNumber > 0 THEN :trackNumber ELSE trackNumber END, " +
+            "hasArtwork = :hasArtwork, " +
+            "artworkExtracted = :artworkExtracted, " +
+            "extractedAt = :extractedAt " +
+            "WHERE id = :songId"
+    )
+    suspend fun updateTrackExtractionMetadata(
+        songId: Long,
+        trackKey: String,
+        albumArtist: String,
+        bitrate: Int,
+        genre: String,
+        year: Int,
+        trackNumber: Int,
+        hasArtwork: Boolean,
+        artworkExtracted: Boolean,
+        extractedAt: Long
+    )
+
+    @Transaction
+    suspend fun applyExtractionBatch(updates: List<TrackExtractionResult>) {
+        for (u in updates) {
+            updateTrackExtractionMetadata(
+                songId = u.songId,
+                trackKey = u.trackKey,
+                albumArtist = u.albumArtist,
+                bitrate = u.bitrate,
+                genre = u.genre,
+                year = u.year,
+                trackNumber = u.trackNumber,
+                hasArtwork = u.hasArtwork,
+                artworkExtracted = u.artworkExtracted,
+                extractedAt = u.extractedAt
+            )
+        }
+    }
+
+    @Query("UPDATE songs SET hasArtwork = 0, artworkExtracted = 0, extractedAt = 0")
+    suspend fun resetArtworkExtractionFlags()
+
+    @Query(
+        "UPDATE songs SET trackKey = :trackKey, hasArtwork = :hasArtwork, " +
+            "artworkExtracted = :artworkExtracted, extractedAt = :extractedAt WHERE id = :songId"
+    )
+    suspend fun markTrackExtractionState(
+        songId: Long,
+        trackKey: String,
+        hasArtwork: Boolean,
+        artworkExtracted: Boolean,
+        extractedAt: Long
     )
 }
 

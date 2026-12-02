@@ -7,6 +7,7 @@ import androidx.room.Junction
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 import com.example.model.Song
+import com.example.model.computeTrackKey
 
 @Entity(
     tableName = "songs",
@@ -15,6 +16,11 @@ import com.example.model.Song
         Index(value = ["albumId"]),
         Index(value = ["artistId"]),
         Index(value = ["folderPath"]),
+        Index(value = ["title"]),
+        Index(value = ["artist"]),
+        Index(value = ["album"]),
+        Index(value = ["trackKey"]),
+        Index(value = ["artworkExtracted"]),
         Index(value = ["isTrashed"]),
         Index(value = ["isHidden"]),
         Index(value = ["isFavorite"]),
@@ -55,7 +61,13 @@ data class SongEntity(
     val isHidden: Boolean = false,
     val mood: String = "",
     val rating: Int = 0,
-    val lastPlaybackPositionMs: Long = 0L
+    val lastPlaybackPositionMs: Long = 0L,
+    val trackKey: String = "",
+    val albumArtist: String = "",
+    val bitrate: Int = 0,
+    val hasArtwork: Boolean = false,
+    val artworkExtracted: Boolean = false,
+    val extractedAt: Long = 0L
 ) {
     fun toDomain(): Song = Song(
         id = id,
@@ -85,7 +97,13 @@ data class SongEntity(
         isHidden = isHidden,
         mood = mood,
         rating = rating,
-        lastPlaybackPositionMs = lastPlaybackPositionMs
+        lastPlaybackPositionMs = lastPlaybackPositionMs,
+        trackKey = trackKey.ifBlank { computeTrackKey(filePath = filePath, contentUri = contentUri, id = id) },
+        albumArtist = albumArtist,
+        bitrate = bitrate,
+        hasArtwork = hasArtwork,
+        artworkExtracted = artworkExtracted,
+        extractedAt = extractedAt
     )
 }
 

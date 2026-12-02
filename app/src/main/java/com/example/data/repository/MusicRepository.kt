@@ -12,6 +12,8 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
 import com.example.cache.MikaPersistentCache
+import com.example.cache.PerTrackArtworkCache
+import com.example.cache.TrackCacheExtractionManager
 import com.example.data.db.MikaDao
 import com.example.data.db.PlayHistoryEntity
 import com.example.data.db.PlaylistEntity
@@ -33,6 +35,7 @@ import com.example.model.LyricsData
 import com.example.model.Playlist
 import com.example.model.RepeatMode
 import com.example.model.Song
+import com.example.model.computeTrackKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -251,7 +254,36 @@ class MusicRepository(
         }
 
         if (deletedIds.isNotEmpty() || changedOrNew.isNotEmpty()) {
+            deletedIds.forEach { delId ->
+                existingById[delId]?.let { rec ->
+                    PerTrackArtworkCache.deleteTrackArtwork(
+                        context = context,
+                        trackKey = rec.trackKey,
+                        filePath = rec.filePath,
+                        contentUri = rec.contentUri,
+                        songId = rec.id
+                    )
+                }
+            }
+            if (deletedIds.isNotEmpty()) {
+                ArtworkManager.clearCustomArtworkForSongs(context, deletedIds)
+            }
+            changedOrNew.forEach { entity ->
+                val old = existingById[entity.id]
+                if (old != null && (old.dateModifiedSec != entity.dateModifiedSec || old.sizeBytes != entity.sizeBytes)) {
+                    PerTrackArtworkCache.deleteTrackArtwork(
+                        context = context,
+                        trackKey = old.trackKey,
+                        filePath = old.filePath,
+                        contentUri = old.contentUri,
+                        songId = old.id
+                    )
+                }
+            }
             dao.syncLibrary(deletedIds = deletedIds, upsertedSongs = changedOrNew)
+        }
+        if (changedOrNew.isNotEmpty() || dao.countTracksNeedingExtraction() > 0) {
+            TrackCacheExtractionManager.enqueueBackgroundSync(context)
         }
         return scanned.size
     }
@@ -369,6 +401,33 @@ class MusicRepository(
                     trackNumber = finalTrack,
                     dateModifiedSec = finalModified
                 )
+
+                val resolvedTrackKey = entity.trackKey.ifBlank {
+                    computeTrackKey(entity.filePath, entity.contentUri, entity.id)
+                }
+                if (clearArtwork) {
+                    PerTrackArtworkCache.deleteTrackArtwork(context, resolvedTrackKey)
+                    dao.markTrackExtractionState(
+                        songId = id,
+                        trackKey = resolvedTrackKey,
+                        hasArtwork = false,
+                        artworkExtracted = true,
+                        extractedAt = nowMs
+                    )
+                } else if (savedArtworkPaths.containsKey(id) && sharedArtBytes != null && sharedArtBytes.isNotEmpty()) {
+                    val wroteCustom = PerTrackArtworkCache.writeCustomArtworkForTrack(
+                        context = context,
+                        trackKey = resolvedTrackKey,
+                        imageBytes = sharedArtBytes
+                    )
+                    dao.markTrackExtractionState(
+                        songId = id,
+                        trackKey = resolvedTrackKey,
+                        hasArtwork = wroteCustom,
+                        artworkExtracted = true,
+                        extractedAt = nowMs
+                    )
+                }
 
                 val tagRequest = AudioTagWriter.TagWriteRequest(
                     title = if (isSingle && !title.isNullOrBlank()) finalTitle else null,
@@ -1178,12 +1237,17 @@ class MusicRepository(
         return dao.getPlaybackPosition(songId) ?: 0L
     }
 
-    fun clearArtworkCache(): Long = ArtworkManager.clearCache(context)
+    suspend fun clearArtworkCache(): Long {
+        val freed = ArtworkManager.clearCache(context)
+        dao.resetArtworkExtractionFlags()
+        return freed
+    }
 
     fun getArtworkCacheSizeBytes(): Long = ArtworkManager.getCacheSizeBytes(context)
 
-    fun clearAllAppCaches(): Long {
+    suspend fun clearAllAppCaches(): Long {
         var freed = ArtworkManager.clearCache(context)
+        dao.resetArtworkExtractionFlags()
         freed += WaveformExtractor.clearCache(context)
         freed += VideoScanner.clearCache(context)
         freed += MikaPersistentCache.clearAll(context)
@@ -1198,7 +1262,8 @@ class MusicRepository(
     }
 
     fun getTotalCacheSizeBytes(): Long {
-        return MikaPersistentCache.calculateTotalSizeBytes(context)
+        return MikaPersistentCache.calculateTotalSizeBytes(context) +
+            PerTrackArtworkCache.getCacheSizeBytes(context)
     }
 
     suspend fun clearPlaybackHistory() {
@@ -1255,5 +1320,14 @@ class MusicRepository(
         dao.deleteSongsPermanently(songs.map { it.id })
         dao.deleteTagOverrides(songs.map { it.id })
         ArtworkManager.clearCustomArtworkForSongs(context, songs.map { it.id })
+        songs.forEach { song ->
+            PerTrackArtworkCache.deleteTrackArtwork(
+                context = context,
+                trackKey = song.trackKey,
+                filePath = song.filePath,
+                contentUri = song.contentUri,
+                songId = song.id
+            )
+        }
     }
 }

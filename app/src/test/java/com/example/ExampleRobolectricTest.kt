@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.text.font.FontWeight
+import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -768,7 +769,8 @@ class ExampleRobolectricTest {
                 MikaDatabase.MIGRATION_5_6,
                 MikaDatabase.MIGRATION_6_7,
                 MikaDatabase.MIGRATION_7_8,
-                MikaDatabase.MIGRATION_8_9
+                MikaDatabase.MIGRATION_8_9,
+                MikaDatabase.MIGRATION_9_10
             )
             .allowMainThreadQueries()
             .build()
@@ -960,13 +962,23 @@ class ExampleRobolectricTest {
         assertEquals(com.example.model.CrossfadeStyle.DEFAULT, defaults.crossfadeStyle)
         assertEquals(com.example.model.BackgroundEffect.NONE, defaults.backgroundEffect)
         assertEquals(com.example.model.PlayerBackgroundMode.NONE, defaults.playerBackgroundMode)
-        assertEquals(com.example.model.ArtworkGestureAction.ARTWORK_OPEN, defaults.artworkTapAction)
-        assertEquals(com.example.model.ArtworkGestureAction.INFO, defaults.artworkLongPressAction)
+        assertEquals(com.example.model.ArtworkGestureAction.ARTWORK_OPEN, defaults.playerArtworkTapAction)
+        assertEquals(com.example.model.ArtworkGestureAction.OPEN_LYRICS, defaults.playerArtworkDoubleTapAction)
+        assertEquals(com.example.model.ArtworkGestureAction.INFO, defaults.playerArtworkLongPressAction)
+        assertEquals(com.example.model.ArtworkGestureAction.SWITCH_TRACK, defaults.playerArtworkSwipeAction)
+        assertEquals(com.example.model.ArtworkGestureAction.NONE, defaults.listArtworkTapAction)
+        assertEquals(com.example.model.ArtworkGestureAction.NONE, defaults.listArtworkDoubleTapAction)
+        assertEquals(com.example.model.ArtworkGestureAction.ARTWORK_OPEN, defaults.listArtworkLongPressAction)
+        assertEquals(com.example.model.ArtworkGestureAction.NONE, defaults.listArtworkSwipeAction)
+        assertEquals(com.example.model.TrackSwipeAction.ADD_TO_QUEUE, defaults.swipeLeftAction)
+        assertEquals(com.example.model.TrackSwipeAction.FAVORITE, defaults.swipeRightAction)
+        assertEquals(com.example.model.TrackSwipeAction.TRASH, defaults.queueSwipeLeftAction)
+        assertEquals(com.example.model.TrackSwipeAction.FAVORITE, defaults.queueSwipeRightAction)
         assertEquals(com.example.model.WidgetPreviewSize.WIDE, defaults.widgetConfig.previewSize)
         assertEquals(com.example.model.WidgetThemeMode.SYSTEM, defaults.widgetConfig.theme)
         assertEquals(2, defaults.fullPlayerConfig.artworkBorderDp)
-        assertEquals(14, com.example.model.ArtworkGestureAction.entries.size)
-        assertEquals(11, com.example.model.TrackSwipeAction.entries.size)
+        assertEquals(15, com.example.model.ArtworkGestureAction.entries.size)
+        assertEquals(17, com.example.model.TrackSwipeAction.entries.size)
         assertEquals(8, com.example.model.BackgroundEffect.entries.size)
         assertEquals(6, com.example.model.PlayerBackgroundMode.entries.size)
     }
@@ -1279,7 +1291,7 @@ class ExampleRobolectricTest {
         v7Helper.close()
 
         val roomDb = androidx.room.Room.databaseBuilder(context, MikaDatabase::class.java, dbName)
-            .addMigrations(MikaDatabase.MIGRATION_7_8, MikaDatabase.MIGRATION_8_9)
+            .addMigrations(MikaDatabase.MIGRATION_7_8, MikaDatabase.MIGRATION_8_9, MikaDatabase.MIGRATION_9_10)
             .allowMainThreadQueries()
             .build()
         try {
@@ -2821,6 +2833,250 @@ class ExampleRobolectricTest {
 
         store.updateIncludeVideosInLibrary(false)
         store.updateQueueSwipeEnabled(true)
+    }
+
+    @Test
+    fun `per-track persistent artwork cache stores separate files per trackKey, checks cache version, and never shares or saves placeholders`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        com.example.cache.PerTrackArtworkCache.clearAll(context)
+        val db = Room.inMemoryDatabaseBuilder(context, MikaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val dao = db.mikaDao()
+
+        val keyA = com.example.model.computeTrackKey("/storage/music/AlbumX/track1.mp3", "content://media/external/audio/101", 101L)
+        val keyB = com.example.model.computeTrackKey("/storage/music/AlbumX/track2.mp3", "content://media/external/audio/102", 102L)
+        val keyNoArt = com.example.model.computeTrackKey("/storage/music/AlbumX/track3.mp3", "content://media/external/audio/103", 103L)
+        assertTrue(keyA != keyB)
+
+        val bmp = android.graphics.Bitmap.createBitmap(400, 400, android.graphics.Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(android.graphics.Color.CYAN)
+        assertTrue(com.example.cache.PerTrackArtworkCache.writeBitmapForTrack(context, keyA, bmp))
+        assertTrue(com.example.cache.PerTrackArtworkCache.writeBitmapForTrack(context, keyB, bmp))
+        bmp.recycle()
+
+        val fullA = com.example.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyA)
+        val thumbA = com.example.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, keyA)
+        val fullB = com.example.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyB)
+        val thumbB = com.example.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, keyB)
+        assertNotNull(fullA)
+        assertNotNull(thumbA)
+        assertNotNull(fullB)
+        assertNotNull(thumbB)
+        assertTrue(fullA!!.absolutePath != fullB!!.absolutePath)
+        assertTrue(thumbA!!.absolutePath != thumbB!!.absolutePath)
+        assertTrue(com.example.cache.PerTrackArtworkCache.fullDir(context).listFiles()?.none { it.name.endsWith(".tmp") } == true)
+
+        // Song without artwork must NOT create any placeholder files on disk
+        assertNull(com.example.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyNoArt))
+        assertNull(com.example.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, keyNoArt))
+
+        // Cache version mismatch wipes stale files and resets Room extraction flags
+        val s1 = com.example.data.db.SongEntity(
+            id = 101L,
+            title = "Track 1",
+            artist = "Artist",
+            artistId = 1L,
+            album = "Shared Album",
+            albumId = 99L,
+            durationMs = 180_000L,
+            trackNumber = 1,
+            year = 2025,
+            filePath = "/storage/music/AlbumX/track1.mp3",
+            folderName = "AlbumX",
+            folderPath = "/storage/music/AlbumX",
+            contentUri = "content://media/external/audio/101",
+            dateAddedSec = 100L,
+            dateModifiedSec = 100L,
+            sizeBytes = 4096L,
+            mimeType = "audio/mpeg",
+            trackKey = keyA,
+            hasArtwork = true,
+            artworkExtracted = true,
+            extractedAt = 12345L
+        )
+        dao.upsertSongs(listOf(s1))
+        com.example.cache.PerTrackArtworkCache.versionFile(context).writeText("0")
+        com.example.cache.PerTrackArtworkCache.ensureCacheVersionReady(context, dao)
+
+        assertEquals(
+            com.example.cache.PerTrackArtworkCache.CURRENT_CACHE_VERSION.toString(),
+            com.example.cache.PerTrackArtworkCache.versionFile(context).readText().trim()
+        )
+        assertNull(com.example.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyA))
+        val needing = dao.getTracksNeedingExtraction(10)
+        assertEquals(1, needing.size)
+        assertEquals(keyA, needing.first().trackKey)
+
+        // Delete cleanup
+        val bmp2 = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
+        assertTrue(com.example.cache.PerTrackArtworkCache.writeBitmapForTrack(context, keyA, bmp2))
+        bmp2.recycle()
+        assertNotNull(com.example.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyA))
+        com.example.cache.PerTrackArtworkCache.deleteTrackArtwork(context, keyA)
+        assertNull(com.example.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyA))
+        assertNull(com.example.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, keyA))
+
+        db.close()
+        com.example.cache.PerTrackArtworkCache.clearAll(context)
+    }
+
+    @Test
+    fun `database migration 9 to 10 adds per-track cache columns and preserves rows`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_9_10_test.db"
+        context.deleteDatabase(dbName)
+        val callback = object : SupportSQLiteOpenHelper.Callback(9) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS songs (id INTEGER NOT NULL PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL DEFAULT '', album TEXT NOT NULL DEFAULT '')")
+                db.execSQL("INSERT INTO songs (id, title, artist, album) VALUES (77, 'Midnight Cache', 'Mika', 'Vault')")
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(callback)
+                .build()
+        )
+        val db = helper.writableDatabase
+        MikaDatabase.MIGRATION_9_10.migrate(db)
+        val cursor = db.query(
+            "SELECT title, trackKey, albumArtist, bitrate, hasArtwork, artworkExtracted, extractedAt FROM songs WHERE id = 77"
+        )
+        assertTrue(cursor.moveToFirst())
+        assertEquals("Midnight Cache", cursor.getString(0))
+        assertEquals("", cursor.getString(1))
+        assertEquals("", cursor.getString(2))
+        assertEquals(0, cursor.getInt(3))
+        assertEquals(0, cursor.getInt(4))
+        assertEquals(0, cursor.getInt(5))
+        assertEquals(0L, cursor.getLong(6))
+        cursor.close()
+        helper.close()
+        context.deleteDatabase(dbName)
+    }
+
+    @Test
+    fun `settings search index handles fuzzy typos, aliases, and gestures category renders separate cards`() {
+        val catalog = com.example.ui.screens.buildSettingsSearchCatalog()
+        assertEquals(
+            com.example.ui.screens.SettingsCategory.APPEARANCE,
+            com.example.ui.screens.resolveSettingsCategory("CUSTOMIZATION")
+        )
+        val crossfadeHits = com.example.ui.screens.fuzzySearchSettings("crosfad", catalog)
+        assertTrue(crossfadeHits.any { it.sectionKey == "playback_audio" })
+
+        val queueSwipeHits = com.example.ui.screens.fuzzySearchSettings("queue swip", catalog)
+        assertTrue(queueSwipeHits.any { it.sectionKey == "queue_swipe" })
+
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.SettingsScreen(
+                    settings = AppSettings(),
+                    cacheSizeBytes = 0L,
+                    isScanning = false,
+                    songCount = 5,
+                    trashedCount = 0,
+                    availableFolders = emptyList(),
+                    onBack = {},
+                    onSetThemeMode = {},
+                    onSetAccentColor = {},
+                    onSetCustomAccentColor = {},
+                    onSetAutoColoring = {},
+                    onSetFontScale = {},
+                    onSetGradientStyle = {},
+                    onSetGradientTargets = { _, _, _ -> },
+                    onToggleTabEnabled = {},
+                    onMoveTab = { _, _ -> },
+                    onSetDefaultTab = {},
+                    onRefreshFolders = {},
+                    onToggleExcludedFolder = {},
+                    onClearExcludedFolders = {},
+                    onSetMinDurationSec = {},
+                    onSetMinFileSizeKb = {},
+                    onRescanLibrary = {},
+                    onSetShowLyricsBadges = {},
+                    onSetGapless = {},
+                    onSetCrossfade = {},
+                    onSetSkipInterval = {},
+                    onSetRememberLastPosition = {},
+                    onSetAllowSimultaneousPlayback = {},
+                    onClearArtworkCache = {},
+                    onClearPlaybackHistory = {},
+                    onClearSearchHistory = {},
+                    onOpenStatistics = {},
+                    onOpenTrash = {},
+                    onOpenBackup = {},
+                    onOpenAbout = {},
+                    initialCategoryName = "GESTURES"
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("player_artwork_gestures_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("list_artwork_gestures_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun `appearance reorderable home sections start collapsed and expand on click`() {
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.SettingsScreen(
+                    settings = AppSettings(),
+                    cacheSizeBytes = 0L,
+                    isScanning = false,
+                    songCount = 5,
+                    trashedCount = 0,
+                    availableFolders = emptyList(),
+                    onBack = {},
+                    onSetThemeMode = {},
+                    onSetAccentColor = {},
+                    onSetCustomAccentColor = {},
+                    onSetAutoColoring = {},
+                    onSetFontScale = {},
+                    onSetGradientStyle = {},
+                    onSetGradientTargets = { _, _, _ -> },
+                    onToggleTabEnabled = {},
+                    onMoveTab = { _, _ -> },
+                    onSetDefaultTab = {},
+                    onRefreshFolders = {},
+                    onToggleExcludedFolder = {},
+                    onClearExcludedFolders = {},
+                    onSetMinDurationSec = {},
+                    onSetMinFileSizeKb = {},
+                    onRescanLibrary = {},
+                    onSetShowLyricsBadges = {},
+                    onSetGapless = {},
+                    onSetCrossfade = {},
+                    onSetSkipInterval = {},
+                    onSetRememberLastPosition = {},
+                    onSetAllowSimultaneousPlayback = {},
+                    onClearArtworkCache = {},
+                    onClearPlaybackHistory = {},
+                    onClearSearchHistory = {},
+                    onOpenStatistics = {},
+                    onOpenTrash = {},
+                    onOpenBackup = {},
+                    onOpenAbout = {},
+                    initialCategoryName = "APPEARANCE",
+                    initialHighlightKey = null
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_category_detail")
+            .performScrollToNode(hasTestTag("home_sections_collapsible_header"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_sections_collapsible_header").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("setting_home_section_quick_access").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("home_sections_collapsible_header").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_category_detail")
+            .performScrollToNode(hasTestTag("setting_home_section_quick_access"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("setting_home_section_quick_access").assertIsDisplayed()
     }
 
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {

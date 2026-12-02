@@ -101,9 +101,16 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             val config = settings.widgetConfig
 
             val rawArt = song?.let {
-                runCatching { ArtworkManager.getOrExtractBitmap(context, it, maxDimension = 192) }
-                    .getOrNull()
-                    ?.takeIf { bmp -> !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 }
+                val trackKey = it.resolvedTrackKey()
+                val cachedWebp = com.example.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
+                    ?: com.example.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, trackKey)
+                val fromCache = cachedWebp?.let { file ->
+                    com.example.cache.PerTrackArtworkCache.decodeSampledBitmapFromFile(file, 192)
+                }
+                val resolved = fromCache ?: runCatching {
+                    ArtworkManager.getOrExtractBitmap(context, it, maxDimension = 192)
+                }.getOrNull()
+                resolved?.takeIf { bmp -> !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 }
             }
             val colorBundle = song?.let {
                 runCatching { ArtworkManager.extractArtworkColorBundle(context, it) }.getOrNull()

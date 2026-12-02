@@ -1,0 +1,661 @@
+package com.example.ui.screens
+
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.ui.icons.MikaIcons
+import kotlin.math.min
+
+enum class SettingsCategory(
+    val title: String,
+    val subtitle: String,
+    val badgeLabel: String
+) {
+    THEME(
+        title = "Theme",
+        subtitle = "Theme mode, colors & gradients",
+        badgeLabel = "Theme"
+    ),
+    APPEARANCE(
+        title = "Appearance & Styles",
+        subtitle = "App icons, typography, tabs, tiles, seek bars & layouts",
+        badgeLabel = "Appearance"
+    ),
+    PLAYER_EFFECTS(
+        title = "Player & Effects",
+        subtitle = "Blur, glow, parallax, status bar, player background & widget",
+        badgeLabel = "Effects"
+    ),
+    GESTURES(
+        title = "Gestures & Actions",
+        subtitle = "Artwork gestures (player & list), track & queue swipes",
+        badgeLabel = "Gestures"
+    ),
+    NAVIGATION(
+        title = "Navigation & Tabs",
+        subtitle = "Bottom bar, visible tabs & tap actions",
+        badgeLabel = "Navigation"
+    ),
+    PLAYBACK(
+        title = "Playback & Audio",
+        subtitle = "Gapless, crossfade, mixing & skip step",
+        badgeLabel = "Playback"
+    ),
+    LIBRARY(
+        title = "Library & Filters",
+        subtitle = "Rescan, folders, blacklist & duplicates",
+        badgeLabel = "Library"
+    ),
+    STORAGE(
+        title = "Storage & History",
+        subtitle = "Cache management & history",
+        badgeLabel = "Storage"
+    )
+}
+
+fun resolveSettingsCategory(rawName: String?): SettingsCategory? {
+    val clean = rawName?.trim()?.uppercase() ?: return null
+    if (clean == "CUSTOMIZATION") return SettingsCategory.APPEARANCE
+    return SettingsCategory.entries.firstOrNull { it.name == clean }
+}
+
+data class SettingsSearchItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val keywords: String,
+    val icon: ImageVector,
+    val category: SettingsCategory? = null,
+    val sectionKey: String = "",
+    val collapsibleGroupKey: String? = null,
+    val actionKey: String = "",
+    val testTag: String = "settings_search_result_${title.lowercase().replace(" ", "_")}"
+)
+
+fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
+    // Theme
+    SettingsSearchItem(
+        id = "theme_mode",
+        title = "Theme Mode",
+        subtitle = "Dark, Light or System",
+        keywords = "theme dark light system mode appearance",
+        icon = MikaIcons.Palette,
+        category = SettingsCategory.THEME,
+        sectionKey = "theme_colors"
+    ),
+    SettingsSearchItem(
+        id = "accent_color",
+        title = "Accent Color",
+        subtitle = "Preset or custom color picker",
+        keywords = "accent color custom picker hex hue swatch palette",
+        icon = MikaIcons.Palette,
+        category = SettingsCategory.THEME,
+        sectionKey = "theme_colors"
+    ),
+    SettingsSearchItem(
+        id = "gradients",
+        title = "Gradients",
+        subtitle = "Linear & aurora surface styles",
+        keywords = "gradient surface player mini full card linear aurora",
+        icon = MikaIcons.Palette,
+        category = SettingsCategory.THEME,
+        sectionKey = "gradients"
+    ),
+    SettingsSearchItem(
+        id = "auto_coloring",
+        title = "Auto Coloring & Color Targets",
+        subtitle = "Match artwork, wallpaper, pitch black & targets",
+        keywords = "auto coloring palette artwork tint apply app player pitch black amoled wallpaper default color",
+        icon = MikaIcons.Palette,
+        category = SettingsCategory.THEME,
+        sectionKey = "color_extras"
+    ),
+    SettingsSearchItem(
+        id = "pitch_black",
+        title = "Use Pitch Black",
+        subtitle = "Pure AMOLED black background in Dark Mode",
+        keywords = "amoled pitch black dark mode background",
+        icon = MikaIcons.Moon,
+        category = SettingsCategory.THEME,
+        sectionKey = "color_extras"
+    ),
+    SettingsSearchItem(
+        id = "wallpaper_colors",
+        title = "Pick Colors from Device Wallpaper",
+        subtitle = "Dynamic Material You wallpaper colors",
+        keywords = "wallpaper dynamic color material you monet",
+        icon = MikaIcons.SystemTheme,
+        category = SettingsCategory.THEME,
+        sectionKey = "color_extras"
+    ),
+
+    // Appearance & Styles
+    SettingsSearchItem(
+        id = "launcher_icon",
+        title = "Launcher App Icon",
+        subtitle = "Switch presets or pick icon from storage",
+        keywords = "app icon preset custom aurora violet mono crystal classic mika girl storage",
+        icon = MikaIcons.MagicPen,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "launcher_icon"
+    ),
+    SettingsSearchItem(
+        id = "general_font",
+        title = "Font Style, Size & Corners",
+        subtitle = "Change general & heading fonts, scale text, icons & corners",
+        keywords = "font style general font heading font merienda quicksand archivo rubik wallpoet nunito font size text scale typography app icon size corner border radius rounded",
+        icon = MikaIcons.Lyrics,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "typography_sizing"
+    ),
+    SettingsSearchItem(
+        id = "font_scale",
+        title = "Font Size & Text Scale",
+        subtitle = "Scale song titles, menus and labels globally",
+        keywords = "font scale text size compact large small",
+        icon = MikaIcons.Lyrics,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "typography_sizing"
+    ),
+    SettingsSearchItem(
+        id = "corner_radius",
+        title = "Corner Border Radius",
+        subtitle = "Adjust sharp, rounded or pill card corners",
+        keywords = "corner radius sharp rounded pill shape",
+        icon = MikaIcons.MagicPen,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "typography_sizing"
+    ),
+    SettingsSearchItem(
+        id = "library_tab_style",
+        title = "Library Top Tab Style",
+        subtitle = "Floating pills, underline, glass, segmented or outline tabs",
+        keywords = "library tab style pills underline glass segmented outline top tabs",
+        icon = MikaIcons.Category,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "library_tab_style"
+    ),
+    SettingsSearchItem(
+        id = "playing_highlight_style",
+        title = "Now Playing Highlight Style",
+        subtitle = "Aurora glow, accent bar, frosted pill, neon or tint",
+        keywords = "now playing highlight track style active song glow bar neon tint",
+        icon = MikaIcons.MusicPlay,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "playing_highlight_style"
+    ),
+    SettingsSearchItem(
+        id = "song_tile_style",
+        title = "Song Tile Style",
+        subtitle = "Classic list, elevated card, glass capsule, compact & showcase",
+        keywords = "song tile track row layout card glass compact dense showcase style",
+        icon = MikaIcons.MusicNote,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "song_tile_style"
+    ),
+    SettingsSearchItem(
+        id = "playback_icons",
+        title = "Playback Control Icons",
+        subtitle = "Normal, broken, outline, capsule & minimal",
+        keywords = "playback icon style normal broken outline capsule play pause",
+        icon = MikaIcons.PlayLinear,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "playback_icons"
+    ),
+    SettingsSearchItem(
+        id = "seek_bar_style",
+        title = "Seek Bar Styles",
+        subtitle = "Capsule, waveform, live flow, wavy or minimal glow",
+        keywords = "seek bar slider progress style waveform live flow wavy pulse minimal glow",
+        icon = MikaIcons.SliderHorizontal,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "seek_bar_style"
+    ),
+    SettingsSearchItem(
+        id = "list_display_options",
+        title = "Track List Display Options",
+        subtitle = "Actual artwork, artwork proportions & list favorite button",
+        keywords = "actual artwork lists ratio square like button favorite heart music list",
+        icon = MikaIcons.MusicNote,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "list_display"
+    ),
+    SettingsSearchItem(
+        id = "home_customization",
+        title = "Home Screen Layout",
+        subtitle = "Greeting banner, show/hide & reorder Home sections",
+        keywords = "home greeting sections videos mixes layout reorder hide",
+        icon = MikaIcons.HomeLinear,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "home_customization",
+        collapsibleGroupKey = "home_sections"
+    ),
+    SettingsSearchItem(
+        id = "home_sections_reorder",
+        title = "Home Sections Visibility & Order",
+        subtitle = "Show, hide, or reorder Home screen sections",
+        keywords = "home sections reorder visibility hide quick mixes recent videos",
+        icon = MikaIcons.HomeLinear,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "home_sections",
+        collapsibleGroupKey = "home_sections"
+    ),
+    SettingsSearchItem(
+        id = "statistics_layout",
+        title = "Statistics Layout",
+        subtitle = "Toggle header Statistics button, show, hide or reorder cards",
+        keywords = "statistics stats layout header button hide reorder visibility cards analytics",
+        icon = MikaIcons.Chart,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "statistics_layout",
+        collapsibleGroupKey = "stats_sections"
+    ),
+
+    // Player & Effects
+    SettingsSearchItem(
+        id = "visual_effects",
+        title = "Visual Effects & Status Bar",
+        subtitle = "Blur, glow, parallax, hide status bar & seasonal effects",
+        keywords = "blur glow parallax snow sakura status bar hide fullscreen ambient effect",
+        icon = MikaIcons.Star,
+        category = SettingsCategory.PLAYER_EFFECTS,
+        sectionKey = "visual_effects"
+    ),
+    SettingsSearchItem(
+        id = "hide_status_bar",
+        title = "Hide Status Bar",
+        subtitle = "Fullscreen immersive mode across the app",
+        keywords = "status bar hide fullscreen immersive top bar",
+        icon = MikaIcons.EyeSlash,
+        category = SettingsCategory.PLAYER_EFFECTS,
+        sectionKey = "visual_effects"
+    ),
+    SettingsSearchItem(
+        id = "studios_visual_polish",
+        title = "Player Background & Widget Studios",
+        subtitle = "Customize player background art and home screen widget",
+        keywords = "player background mesh bokeh vignette custom photo widget home screen studio",
+        icon = MikaIcons.Palette,
+        category = SettingsCategory.PLAYER_EFFECTS,
+        sectionKey = "studios"
+    ),
+
+    // Gestures & Actions
+    SettingsSearchItem(
+        id = "player_artwork_gestures",
+        title = "Full-Screen Player Artwork Gestures",
+        subtitle = "Tap, double-tap, long-press & swipe actions on player cover",
+        keywords = "player artwork gesture tap double tap long press swipe lyrics zoom",
+        icon = MikaIcons.Disc,
+        category = SettingsCategory.GESTURES,
+        sectionKey = "player_artwork_gestures",
+        collapsibleGroupKey = "player_artwork_gestures"
+    ),
+    SettingsSearchItem(
+        id = "list_artwork_gestures",
+        title = "Song List Artwork Gestures",
+        subtitle = "Tap, double-tap, long-press & swipe actions on list thumbnails",
+        keywords = "song list artwork gesture tap double tap long press swipe thumbnail cover",
+        icon = MikaIcons.MusicNote,
+        category = SettingsCategory.GESTURES,
+        sectionKey = "list_artwork_gestures",
+        collapsibleGroupKey = "list_artwork_gestures"
+    ),
+    SettingsSearchItem(
+        id = "track_swipe",
+        title = "Track Swipe Actions",
+        subtitle = "Swipe song rows left or right & drawer edge swipe",
+        keywords = "track swipe left right play next queue playlist favorite share delete ringtone hide drawer edge",
+        icon = MikaIcons.SwapHorizontal,
+        category = SettingsCategory.GESTURES,
+        sectionKey = "track_swipe"
+    ),
+    SettingsSearchItem(
+        id = "queue_swipe",
+        title = "Queue Swipe Actions",
+        subtitle = "Separate left & right swipe actions inside Play Queue",
+        keywords = "queue swipe left right remove from queue play next favorite share playlist",
+        icon = MikaIcons.SwapHorizontal,
+        category = SettingsCategory.GESTURES,
+        sectionKey = "queue_swipe"
+    ),
+
+    // Navigation & Tabs
+    SettingsSearchItem(
+        id = "bottom_nav",
+        title = "Bottom Navigation Bar",
+        subtitle = "Toggle bottom bar, destinations vs library tabs & dock style",
+        keywords = "bottom navigation bar library tabs style capsule pill classic minimal video home folders",
+        icon = MikaIcons.Category,
+        category = SettingsCategory.NAVIGATION,
+        sectionKey = "bottom_nav"
+    ),
+    SettingsSearchItem(
+        id = "bottom_destinations_list",
+        title = "Bottom Destinations Order",
+        subtitle = "Show, hide, or reorder bottom bar destinations",
+        keywords = "bottom destinations order hide reorder home folders library videos",
+        icon = MikaIcons.Category,
+        category = SettingsCategory.NAVIGATION,
+        sectionKey = "bottom_destinations",
+        collapsibleGroupKey = "bottom_destinations"
+    ),
+    SettingsSearchItem(
+        id = "visible_tabs",
+        title = "Visible Tabs & Top Bar",
+        subtitle = "Hide top tabs, reorder tabs & default startup tab",
+        keywords = "tabs order visible hide top startup tab songs albums artists playlists",
+        icon = MikaIcons.Category,
+        category = SettingsCategory.NAVIGATION,
+        sectionKey = "visible_tabs",
+        collapsibleGroupKey = "visible_tabs_list"
+    ),
+    SettingsSearchItem(
+        id = "tab_actions",
+        title = "Tab Interaction Actions",
+        subtitle = "Configure tab tap & long-press actions",
+        keywords = "tab tap long press shuffle scroll top customize",
+        icon = MikaIcons.Category,
+        category = SettingsCategory.NAVIGATION,
+        sectionKey = "tab_actions"
+    ),
+
+    // Playback & Audio
+    SettingsSearchItem(
+        id = "playback_audio",
+        title = "Gapless, Crossfade & Mixing",
+        subtitle = "Skip silence, fade curve, play/pause fade & seek step",
+        keywords = "gapless crossfade fade play pause skip interval silence queue previous replay restore",
+        icon = MikaIcons.Equalizer,
+        category = SettingsCategory.PLAYBACK,
+        sectionKey = "playback_audio"
+    ),
+    SettingsSearchItem(
+        id = "session_focus",
+        title = "Session & Audio Focus",
+        subtitle = "Remember last position & simultaneous playback",
+        keywords = "remember last position audio focus simultaneous other apps",
+        icon = MikaIcons.MusicNote,
+        category = SettingsCategory.PLAYBACK,
+        sectionKey = "session_focus"
+    ),
+
+    // Library & Filters
+    SettingsSearchItem(
+        id = "auto_scan_folders",
+        title = "Auto-Scan & Folders",
+        subtitle = "Startup scan, audio/video auto-scan, library videos & .nomedia",
+        keywords = "auto scan startup audio video include videos library hierarchy subfolder nomedia album artwork",
+        icon = MikaIcons.Folder,
+        category = SettingsCategory.LIBRARY,
+        sectionKey = "auto_scan_folders"
+    ),
+    SettingsSearchItem(
+        id = "include_videos_library",
+        title = "Include Videos in Library",
+        subtitle = "Show supported device videos inside the Library songs list",
+        keywords = "videos include library songs list mp4 mkv",
+        icon = MikaIcons.Folder,
+        category = SettingsCategory.LIBRARY,
+        sectionKey = "auto_scan_folders"
+    ),
+    SettingsSearchItem(
+        id = "indexing_filters",
+        title = "Library Filters & Excluded Folders",
+        subtitle = "Rescan, excluded folders, min duration & file size",
+        keywords = "exclude folder rescan duration file size lyrics badges",
+        icon = MikaIcons.Filter,
+        category = SettingsCategory.LIBRARY,
+        sectionKey = "indexing_filters"
+    ),
+    SettingsSearchItem(
+        id = "extension_blacklist",
+        title = "Extension Blacklist",
+        subtitle = "Exclude specific audio extensions from library scans",
+        keywords = "extension blacklist amr 3gp mid wma ogg filter ignore",
+        icon = MikaIcons.FolderExclude,
+        category = SettingsCategory.LIBRARY,
+        sectionKey = "extension_blacklist"
+    ),
+    SettingsSearchItem(
+        id = "duplicate_detector",
+        title = "Duplicate File Detector",
+        subtitle = "Find and remove duplicate tracks",
+        keywords = "duplicate file detector clean storage",
+        icon = MikaIcons.Copy,
+        category = SettingsCategory.LIBRARY,
+        sectionKey = "duplicate_detector"
+    ),
+
+    // Storage & History
+    SettingsSearchItem(
+        id = "cache_history",
+        title = "Cache & History",
+        subtitle = "Clear all app cache, artwork cache or history",
+        keywords = "cache clear all artwork history search playback",
+        icon = MikaIcons.Cleaning,
+        category = SettingsCategory.STORAGE,
+        sectionKey = "cache_history"
+    ),
+    SettingsSearchItem(
+        id = "reset_data",
+        title = "Reset & Data Management",
+        subtitle = "Reset all settings or wipe app data",
+        keywords = "reset default clear all data storage",
+        icon = MikaIcons.Refresh,
+        category = SettingsCategory.STORAGE,
+        sectionKey = "reset_data"
+    ),
+
+    // Quick Actions
+    SettingsSearchItem(
+        id = "qa_player_style",
+        title = "Player Style Studio",
+        subtitle = "Customize Mini Player, Micro Mini Player & Full Player styles",
+        keywords = "mini player micro mini player compact full player style visualizer vinyl classic",
+        icon = MikaIcons.StyleTune,
+        actionKey = "player_style"
+    ),
+    SettingsSearchItem(
+        id = "qa_widget",
+        title = "Home Screen Widget",
+        subtitle = "Customize home screen widget & preview",
+        keywords = "widget home screen style controls preview",
+        icon = MikaIcons.HomeLinear,
+        actionKey = "widget"
+    ),
+    SettingsSearchItem(
+        id = "qa_player_bg",
+        title = "Player Background",
+        subtitle = "Mesh gradient, ambient lights, bokeh or photo",
+        keywords = "player background mesh bokeh vignette custom photo",
+        icon = MikaIcons.Palette,
+        actionKey = "player_bg"
+    ),
+    SettingsSearchItem(
+        id = "qa_backup",
+        title = "Backup & Restore",
+        subtitle = "ZIP backups in Internal Storage/Mika/Backups",
+        keywords = "backup restore export import location zip",
+        icon = MikaIcons.BackupUpload,
+        actionKey = "backup"
+    ),
+    SettingsSearchItem(
+        id = "qa_stats",
+        title = "Statistics",
+        subtitle = "Listening insights & breakdown",
+        keywords = "statistics stats top tracks",
+        icon = MikaIcons.Chart,
+        actionKey = "stats"
+    ),
+    SettingsSearchItem(
+        id = "qa_listening_analytics",
+        title = "Listening Analytics",
+        subtitle = "7-day pulse, codec efficiency & leaderboards",
+        keywords = "listening analytics 7 day streak codec efficiency leaderboard",
+        icon = MikaIcons.PresentionChart,
+        actionKey = "listening_analytics"
+    ),
+    SettingsSearchItem(
+        id = "qa_about",
+        title = "About",
+        subtitle = "Support, app info, share logs & version",
+        keywords = "about developer sagor support email github share logs app info",
+        icon = MikaIcons.InfoCircle,
+        actionKey = "about"
+    )
+)
+
+fun fuzzySearchSettings(
+    query: String,
+    entries: List<SettingsSearchItem>
+): List<SettingsSearchItem> {
+    val cleanQuery = query.trim().lowercase()
+    if (cleanQuery.isEmpty()) return entries
+
+    val tokens = cleanQuery.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (tokens.isEmpty()) return entries
+
+    return entries.mapIndexedNotNull { index, entry ->
+        val score = scoreSearchEntry(cleanQuery, tokens, entry)
+        if (score > 0) ScoredSearchEntry(entry, score, index) else null
+    }
+        .sortedWith(compareByDescending<ScoredSearchEntry> { it.score }.thenBy { it.originalIndex })
+        .map { it.entry }
+}
+
+private data class ScoredSearchEntry(
+    val entry: SettingsSearchItem,
+    val score: Int,
+    val originalIndex: Int
+)
+
+private fun scoreSearchEntry(
+    cleanQuery: String,
+    tokens: List<String>,
+    entry: SettingsSearchItem
+): Int {
+    val title = entry.title.lowercase()
+    val subtitle = entry.subtitle.lowercase()
+    val keywords = entry.keywords.lowercase()
+    val categoryTitle = entry.category?.title?.lowercase().orEmpty()
+
+    var score = 0
+    when {
+        title == cleanQuery -> score += 1200
+        title.startsWith(cleanQuery) -> score += 850
+        title.contains(cleanQuery) -> score += 620
+        subtitle.contains(cleanQuery) -> score += 320
+        keywords.contains(cleanQuery) -> score += 260
+        categoryTitle.contains(cleanQuery) -> score += 200
+    }
+
+    val titleWords = title.split(Regex("[^a-z0-9.]+")).filter { it.isNotEmpty() }
+    val allWords = (
+        titleWords +
+            subtitle.split(Regex("[^a-z0-9.]+")) +
+            keywords.split(Regex("[^a-z0-9.]+")) +
+            categoryTitle.split(Regex("[^a-z0-9.]+"))
+        ).filter { it.isNotEmpty() }.distinct()
+
+    var matchedTokens = 0
+    for (token in tokens) {
+        val tokenScore = bestTokenScore(
+            token = token,
+            title = title,
+            subtitle = subtitle,
+            keywords = keywords,
+            categoryTitle = categoryTitle,
+            titleWords = titleWords,
+            allWords = allWords
+        )
+        if (tokenScore > 0) {
+            matchedTokens++
+            score += tokenScore
+        }
+    }
+
+    if (matchedTokens == tokens.size && tokens.size > 1) {
+        score += 180
+    }
+
+    if (score == 0 && cleanQuery.length >= 3 && isSubsequence(cleanQuery, title)) {
+        score = 95
+    }
+
+    val requiredTokens = if (tokens.size <= 1) 1 else (tokens.size + 1) / 2
+    return if (matchedTokens >= requiredTokens || score >= 95) score else 0
+}
+
+private fun bestTokenScore(
+    token: String,
+    title: String,
+    subtitle: String,
+    keywords: String,
+    categoryTitle: String,
+    titleWords: List<String>,
+    allWords: List<String>
+): Int {
+    var best = 0
+    if (titleWords.any { it == token }) best = maxOf(best, 160)
+    if (titleWords.any { it.startsWith(token) }) best = maxOf(best, 120)
+    if (title.contains(token)) best = maxOf(best, 95)
+    if (subtitle.contains(token)) best = maxOf(best, 70)
+    if (keywords.contains(token)) best = maxOf(best, 60)
+    if (categoryTitle.contains(token)) best = maxOf(best, 45)
+
+    if (best == 0 && token.length >= 3) {
+        val maxEdits = if (token.length >= 6) 2 else 1
+        var minDist = Int.MAX_VALUE
+        for (word in allWords) {
+            if (kotlin.math.abs(word.length - token.length) > maxEdits) continue
+            val dist = boundedLevenshtein(token, word, maxEdits)
+            if (dist < minDist) minDist = dist
+            if (minDist == 0) break
+        }
+        when (minDist) {
+            1 -> best = 52
+            2 -> best = 30
+        }
+        if (best == 0 && isSubsequence(token, title.replace(" ", ""))) {
+            best = 24
+        }
+    }
+    return best
+}
+
+private fun isSubsequence(needle: String, haystack: String): Boolean {
+    if (needle.isEmpty()) return true
+    var ni = 0
+    for (ch in haystack) {
+        if (ch == needle[ni]) {
+            ni++
+            if (ni == needle.length) return true
+        }
+    }
+    return false
+}
+
+private fun boundedLevenshtein(a: String, b: String, maxDistance: Int): Int {
+    val n = a.length
+    val m = b.length
+    if (kotlin.math.abs(n - m) > maxDistance) return maxDistance + 1
+    var prev = IntArray(m + 1) { it }
+    var curr = IntArray(m + 1)
+    for (i in 1..n) {
+        curr[0] = i
+        var rowMin = curr[0]
+        val ac = a[i - 1]
+        for (j in 1..m) {
+            val cost = if (ac == b[j - 1]) 0 else 1
+            curr[j] = min(
+                min(curr[j - 1] + 1, prev[j] + 1),
+                prev[j - 1] + cost
+            )
+            if (curr[j] < rowMin) rowMin = curr[j]
+        }
+        if (rowMin > maxDistance) return maxDistance + 1
+        val tmp = prev
+        prev = curr
+        curr = tmp
+    }
+    return prev[m]
+}

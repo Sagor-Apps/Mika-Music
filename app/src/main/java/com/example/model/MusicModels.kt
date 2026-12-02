@@ -1,6 +1,7 @@
 package com.example.model
 
 import androidx.compose.runtime.Immutable
+import java.security.MessageDigest
 
 enum class MainTab(val label: String) {
     SONGS("Songs"),
@@ -115,8 +116,29 @@ data class Song(
     val mood: String = "",
     val rating: Int = 0,
     val lastPlaybackPositionMs: Long = 0L,
-    val tagRevision: Long = 0L
-)
+    val tagRevision: Long = 0L,
+    val trackKey: String = "",
+    val albumArtist: String = "",
+    val bitrate: Int = 0,
+    val hasArtwork: Boolean = false,
+    val artworkExtracted: Boolean = false,
+    val extractedAt: Long = 0L
+) {
+    fun resolvedTrackKey(): String =
+        trackKey.ifBlank { computeTrackKey(filePath = filePath, contentUri = contentUri, id = id) }
+}
+
+fun computeTrackKey(filePath: String, contentUri: String, id: Long): String {
+    val raw = filePath.ifBlank { contentUri }.ifBlank { "id_$id" }
+    val digest = MessageDigest.getInstance("SHA-1").digest(raw.toByteArray(Charsets.UTF_8))
+    val sb = StringBuilder(digest.size * 2)
+    for (b in digest) {
+        val i = b.toInt() and 0xFF
+        if (i < 16) sb.append('0')
+        sb.append(Integer.toHexString(i))
+    }
+    return sb.toString()
+}
 
 object MoodPresets {
     val entries = listOf(

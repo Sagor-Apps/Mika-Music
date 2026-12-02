@@ -175,9 +175,11 @@ fun MikaSeekBar(
     LaunchedEffect(seekBarStyle, trackKey, isPlaying) {
         if (seekBarStyle != SeekBarStyle.LIVE_FLOW_WAVEFORM) return@LaunchedEffect
         while (true) {
+            var settledWhilePaused = false
             withFrameNanos {
                 val src = latestLiveHistory
                 val hasSamples = src.size >= 44 && src.any { it > 0.06f }
+                var maxDiff = 0f
                 for (i in 0 until 44) {
                     val target = when {
                         hasSamples -> src[i].coerceIn(0.08f, 1f)
@@ -190,9 +192,17 @@ fun MikaSeekBar(
                     }
                     val cur = smoothedLiveBars[i]
                     val rate = if (target > cur) 0.34f else 0.22f
-                    smoothedLiveBars[i] = cur + (target - cur) * rate
+                    val next = cur + (target - cur) * rate
+                    smoothedLiveBars[i] = next
+                    val diff = abs(target - next)
+                    if (diff > maxDiff) maxDiff = diff
+                }
+                if (!latestIsPlaying && !hasSamples && maxDiff < 0.002f) {
+                    for (i in 0 until 44) smoothedLiveBars[i] = 0.14f
+                    settledWhilePaused = true
                 }
             }
+            if (settledWhilePaused) break
         }
     }
 

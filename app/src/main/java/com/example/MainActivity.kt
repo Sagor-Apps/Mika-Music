@@ -34,7 +34,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -83,6 +85,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -129,6 +132,7 @@ import com.example.media.VideoScanner
 import com.example.model.AlbumSortField
 import com.example.model.AppIconPreset
 import com.example.model.ArtistSortField
+import com.example.model.ArtworkGestureAction
 import com.example.model.BottomNavDest
 import com.example.model.BottomNavMode
 import com.example.model.BottomNavStyle
@@ -144,6 +148,7 @@ import com.example.ui.components.AddToPlaylistSheet
 import com.example.ui.components.BottomNavCustomizationSheet
 import com.example.ui.components.FloatingVideoPipOverlay
 import com.example.ui.components.FolderTransferDialog
+import com.example.ui.components.FullscreenArtworkViewer
 import com.example.ui.components.MiniPlayer
 import com.example.ui.components.PlayerBackgroundDialog
 import com.example.ui.components.RateAndMoodDialog
@@ -187,6 +192,7 @@ import com.example.playback.MikaPlaybackService
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.BrandDisplayFontFamily
 import com.example.ui.theme.LocalMikaColors
+import com.example.ui.theme.LocalMikaOnListArtworkGesture
 import com.example.ui.theme.MikaTheme
 import com.example.ui.theme.mikaScaledIcon
 import com.example.ui.viewmodel.MikaViewModel
@@ -588,6 +594,7 @@ fun MikaAppRoot(
     var customTransferTreeUri by remember { mutableStateOf<String?>(null) }
     var customTransferTreeLabel by remember { mutableStateOf<String?>(null) }
     var returnToFullPlayerAfterVideoExit by remember { mutableStateOf(false) }
+    var listArtworkViewerSong by remember { mutableStateOf<Song?>(null) }
 
     LaunchedEffect(videoState.currentVideo) {
         if (videoState.currentVideo == null) {
@@ -615,13 +622,67 @@ fun MikaAppRoot(
         }
     }
 
-    val executeSwipeAction: (Song, TrackSwipeAction) -> Unit = { song, action ->
+    val navController = rememberNavController()
+
+    val openWriteSettingsForRingtone: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            runCatching {
+                val intent = Intent(
+                    android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                )
+                context.startActivity(intent)
+            }
+        }
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar("Allow Modify System Settings to set ringtones")
+        }
+    }
+
+    val executeTrackOrQueueSwipe: (Song, TrackSwipeAction, Boolean, Int) -> Unit = { song, action, isQueueContext, queueIndex ->
         when (action) {
             TrackSwipeAction.NONE -> Unit
             TrackSwipeAction.PLAY_NEXT -> viewModel.playNext(song)
             TrackSwipeAction.ADD_TO_QUEUE -> viewModel.addToQueue(listOf(song))
-            TrackSwipeAction.FAVORITE -> viewModel.toggleFavorite(song.id)
             TrackSwipeAction.ADD_TO_PLAYLIST -> playlistSongIdsToAdd = listOf(song.id)
+            TrackSwipeAction.FAVORITE -> viewModel.toggleFavorite(song.id)
+            TrackSwipeAction.SHARE -> viewModel.shareSong(context, song)
+            TrackSwipeAction.TRASH -> {
+                if (isQueueContext && queueIndex >= 0) {
+                    viewModel.playbackController.removeFromQueue(queueIndex)
+                } else {
+                    viewModel.moveSongToTrash(song)
+                }
+            }
+            TrackSwipeAction.SONG_INFO -> infoSong = song
+            TrackSwipeAction.EDIT_TAGS -> tagEditorSongs = listOf(song)
+            TrackSwipeAction.SET_AS_RINGTONE -> viewModel.setAsRingtone(song, openWriteSettingsForRingtone)
+            TrackSwipeAction.HIDE -> {
+                if (isQueueContext && queueIndex >= 0) {
+                    viewModel.playbackController.removeFromQueue(queueIndex)
+                }
+                viewModel.hideSongs(listOf(song.id))
+            }
+            TrackSwipeAction.GO_TO_ALBUM -> {
+                showQueueSheet = false
+                minimizeFullPlayer()
+                val matchAlbum = albums.firstOrNull {
+                    it.id == song.albumId || it.name.equals(song.album, ignoreCase = true)
+                }
+                navController.navigate(MikaRoute.AlbumDetail(matchAlbum?.id ?: song.albumId)) {
+                    launchSingleTop = true
+                }
+            }
+            TrackSwipeAction.GO_TO_ARTIST -> {
+                showQueueSheet = false
+                minimizeFullPlayer()
+                val matchArtist = artists.firstOrNull {
+                    it.id == song.artistId || it.name.equals(song.artist, ignoreCase = true)
+                }
+                navController.navigate(MikaRoute.ArtistDetail(matchArtist?.id ?: song.artistId)) {
+                    launchSingleTop = true
+                }
+            }
             TrackSwipeAction.RATE_MOOD -> rateMoodSong = song
             TrackSwipeAction.COPY_OR_MOVE -> {
                 viewModel.refreshDeviceFolders()
@@ -630,12 +691,12 @@ fun MikaAppRoot(
             }
             TrackSwipeAction.SLEEP_TIMER -> showSleepTimerSheet = true
             TrackSwipeAction.SPEED_PITCH -> showSpeedPitchSheet = true
-            TrackSwipeAction.HIDE -> viewModel.hideSongs(listOf(song.id))
-            TrackSwipeAction.TRASH -> viewModel.moveSongToTrash(song)
         }
     }
 
-    val navController = rememberNavController()
+    val executeSwipeAction: (Song, TrackSwipeAction) -> Unit = { song, action ->
+        executeTrackOrQueueSwipe(song, action, false, -1)
+    }
 
     val openFullLyricsForSong: (Song) -> Unit = { song ->
         if (playbackState.currentSong?.id != song.id) {
@@ -703,7 +764,8 @@ fun MikaAppRoot(
         tagEditorSongs != null ||
         renameTargetSong != null ||
         playlistSongIdsToAdd != null ||
-        folderTransferSongs != null
+        folderTransferSongs != null ||
+        listArtworkViewerSong != null
 
     BackHandler(enabled = drawerState.isOpen) {
         coroutineScope.launch { drawerState.close() }
@@ -723,6 +785,42 @@ fun MikaAppRoot(
         artworkAccentPair = artworkColors,
         autoAccentPair = brightArtworkColors
     ) {
+        val onListArtworkGesture: (Song, ArtworkGestureAction, Int) -> Unit = { song, action, swipeDirection ->
+            when (action) {
+                ArtworkGestureAction.NONE -> Unit
+                ArtworkGestureAction.PLAY_PAUSE -> {
+                    if (playbackState.currentSong?.id == song.id) {
+                        viewModel.playbackController.togglePlayPause()
+                    } else {
+                        viewModel.playSong(song, allSongs)
+                    }
+                }
+                ArtworkGestureAction.OPEN_LYRICS -> openFullLyricsForSong(song)
+                ArtworkGestureAction.ARTWORK_OPEN -> listArtworkViewerSong = song
+                ArtworkGestureAction.NEXT_TRACK -> viewModel.playbackController.skipNext()
+                ArtworkGestureAction.PREVIOUS_TRACK -> viewModel.playbackController.skipPrevious()
+                ArtworkGestureAction.OPEN_QUEUE -> showQueueSheet = true
+                ArtworkGestureAction.SLEEP_TIMER -> showSleepTimerSheet = true
+                ArtworkGestureAction.SPEED_PITCH -> showSpeedPitchSheet = true
+                ArtworkGestureAction.COPY_OR_MOVE -> {
+                    viewModel.refreshDeviceFolders()
+                    folderTransferInitialMove = false
+                    folderTransferSongs = listOf(song)
+                }
+                ArtworkGestureAction.INFO -> infoSong = song
+                ArtworkGestureAction.EQUALIZER -> showEqualizerSheet = true
+                ArtworkGestureAction.FAVORITE -> viewModel.toggleFavorite(song.id)
+                ArtworkGestureAction.SHARE -> viewModel.shareSong(context, song)
+                ArtworkGestureAction.SWITCH_TRACK -> {
+                    if (swipeDirection < 0) {
+                        viewModel.playbackController.skipNext()
+                    } else {
+                        viewModel.playbackController.skipPrevious()
+                    }
+                }
+            }
+        }
+        CompositionLocalProvider(LocalMikaOnListArtworkGesture provides onListArtworkGesture) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val maxHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
 
@@ -1271,6 +1369,10 @@ fun MikaAppRoot(
                                 onSetVisualEffects = viewModel::setVisualEffects,
                                 onSetArtworkGestures = viewModel::setArtworkGestures,
                                 onResetArtworkGestures = viewModel::resetArtworkGestures,
+                                onSetPlayerArtworkGestures = viewModel::setPlayerArtworkGestures,
+                                onResetPlayerArtworkGestures = viewModel::resetPlayerArtworkGestures,
+                                onSetListArtworkGestures = viewModel::setListArtworkGestures,
+                                onResetListArtworkGestures = viewModel::resetListArtworkGestures,
                                 onMoveBottomNavDest = viewModel::moveBottomNavDest,
                                 onToggleBottomNavDestHidden = viewModel::toggleBottomNavDestHidden,
                                 onSetAutoScan = viewModel::setAutoScan,
@@ -1305,6 +1407,7 @@ fun MikaAppRoot(
                                 onOpenListeningAnalytics = { navController.navigate(MikaRoute.ListeningAnalytics) },
                                 onSetIncludeVideosInLibrary = viewModel::setIncludeVideosInLibrary,
                                 onSetQueueSwipeEnabled = viewModel::setQueueSwipeEnabled,
+                                onSetQueueSwipeActions = viewModel::setQueueSwipeActions,
                                 onSetHideStatusBar = viewModel::setHideStatusBar,
                                 onResetAllSettings = viewModel::resetAllSettings,
                                 onClearAllAppData = viewModel::clearAllAppData
@@ -2454,7 +2557,12 @@ fun MikaAppRoot(
                 )
             }
 
-            if (showQueueSheet) {
+            AnimatedVisibility(
+                visible = showQueueSheet,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+                modifier = Modifier.zIndex(25f)
+            ) {
                 QueueSheet(
                     playbackState = playbackState,
                     onSelectIndex = viewModel.playbackController::skipToQueueIndex,
@@ -2468,7 +2576,22 @@ fun MikaAppRoot(
                     onToggleShuffle = viewModel.playbackController::toggleShuffle,
                     onAddSongsToQueue = { songs -> viewModel.addToQueue(songs) },
                     onOpenEqualizer = { showEqualizerSheet = true },
-                    queueSwipeEnabled = settings.queueSwipeEnabled
+                    queueSwipeEnabled = settings.queueSwipeEnabled,
+                    queueSwipeLeftAction = settings.queueSwipeLeftAction,
+                    queueSwipeRightAction = settings.queueSwipeRightAction,
+                    onExecuteQueueSwipeAction = { song, index, action ->
+                        executeTrackOrQueueSwipe(song, action, true, index)
+                    }
+                )
+            }
+
+            listArtworkViewerSong?.let { targetSong ->
+                FullscreenArtworkViewer(
+                    song = targetSong,
+                    cornerRadiusDp = settings.cornerRadiusDp,
+                    onSaveArtwork = viewModel::saveArtworkToMikaFolder,
+                    onInspectArtworkDetails = viewModel::inspectArtworkDetails,
+                    onDismiss = { listArtworkViewerSong = null }
                 )
             }
 
@@ -2570,6 +2693,7 @@ fun MikaAppRoot(
             ) { data ->
                 MikaTopNotificationBanner(data = data)
             }
+        }
         }
     }
 }

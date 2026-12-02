@@ -11,6 +11,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import com.example.data.db.SongEntity
+import com.example.model.computeTrackKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -219,6 +220,13 @@ object MediaScanner {
                     ?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown Album"
 
                 val existing = existingById[id]
+                val dateModSec = cursor.getLong(dateModCol)
+                val resolvedTrackKey = computeTrackKey(filePath = filePath, contentUri = contentUri, id = id)
+                val isUnchanged = existing != null &&
+                    existing.dateModifiedSec == dateModSec &&
+                    existing.sizeBytes == sizeBytes &&
+                    (existing.trackKey.isBlank() || existing.trackKey == resolvedTrackKey)
+
                 val hasSidecarLrc = if (filePath.isNotBlank()) {
                     val audioFile = File(filePath)
                     val parentDir = audioFile.parentFile
@@ -235,7 +243,10 @@ object MediaScanner {
                 val hasLyrics = hasSidecarLrc || (existing?.hasLyrics == true)
 
                 val genreRaw = if (genreCol >= 0) cursor.getString(genreCol) else genreFallbackMap[id]
-                val genre = normalizeGenre(genreRaw)
+                val cursorGenre = normalizeGenre(genreRaw)
+                val genre = if (cursorGenre.isNotBlank()) cursorGenre else if (isUnchanged) existing?.genre.orEmpty() else ""
+                val cursorTrack = cursor.getInt(trackCol)
+                val cursorYear = cursor.getInt(yearCol)
 
                 results.add(
                     SongEntity(
@@ -253,9 +264,9 @@ object MediaScanner {
                         mimeType = cursor.getString(mimeCol) ?: "audio/*",
                         sizeBytes = sizeBytes,
                         dateAddedSec = cursor.getLong(dateAddedCol),
-                        dateModifiedSec = cursor.getLong(dateModCol),
-                        trackNumber = cursor.getInt(trackCol),
-                        year = cursor.getInt(yearCol),
+                        dateModifiedSec = dateModSec,
+                        trackNumber = if (cursorTrack > 0) cursorTrack else if (isUnchanged) existing?.trackNumber ?: 0 else 0,
+                        year = if (cursorYear > 0) cursorYear else if (isUnchanged) existing?.year ?: 0 else 0,
                         genre = genre,
                         playCount = existing?.playCount ?: 0,
                         lastPlayedAt = existing?.lastPlayedAt ?: 0L,
@@ -266,7 +277,13 @@ object MediaScanner {
                         isHidden = existing?.isHidden ?: false,
                         mood = existing?.mood ?: "",
                         rating = existing?.rating ?: 0,
-                        lastPlaybackPositionMs = existing?.lastPlaybackPositionMs ?: 0L
+                        lastPlaybackPositionMs = existing?.lastPlaybackPositionMs ?: 0L,
+                        trackKey = resolvedTrackKey,
+                        albumArtist = if (isUnchanged) existing?.albumArtist.orEmpty() else "",
+                        bitrate = if (isUnchanged) existing?.bitrate ?: 0 else 0,
+                        hasArtwork = if (isUnchanged) existing?.hasArtwork ?: false else false,
+                        artworkExtracted = if (isUnchanged) existing?.artworkExtracted ?: false else false,
+                        extractedAt = if (isUnchanged) existing?.extractedAt ?: 0L else 0L
                     )
                 )
             }
@@ -464,7 +481,8 @@ object MediaScanner {
                 dateAddedSec = System.currentTimeMillis() / 1000L,
                 dateModifiedSec = System.currentTimeMillis() / 1000L,
                 genre = genre,
-                hasLyrics = false
+                hasLyrics = false,
+                trackKey = computeTrackKey("", uri.toString(), stableId)
             )
         }.also {
             runCatching { retriever.release() }
@@ -565,8 +583,13 @@ object MediaScanner {
                 val existing = existingById[stableId]
                 val lastModSec = mods[childDocId] ?: (System.currentTimeMillis() / 1000L)
 
-                if (existing != null && existing.dateModifiedSec == lastModSec && existing.durationMs >= filterConfig.minDurationMs) {
-                    results.add(existing)
+                if (existing != null &&
+                    existing.dateModifiedSec == lastModSec &&
+                    existing.sizeBytes == sizeBytes &&
+                    existing.durationMs >= filterConfig.minDurationMs
+                ) {
+                    val ensuredKey = existing.trackKey.ifBlank { computeTrackKey("", docUriStr, stableId) }
+                    results.add(if (existing.trackKey == ensuredKey) existing else existing.copy(trackKey = ensuredKey))
                     continue
                 }
 
@@ -610,7 +633,8 @@ object MediaScanner {
                         isHidden = existing?.isHidden ?: false,
                         mood = existing?.mood ?: "",
                         rating = existing?.rating ?: 0,
-                        lastPlaybackPositionMs = existing?.lastPlaybackPositionMs ?: 0L
+                        lastPlaybackPositionMs = existing?.lastPlaybackPositionMs ?: 0L,
+                        trackKey = computeTrackKey("", docUriStr, stableId)
                     )
                 }.also { runCatching { retriever.release() } }.getOrNull()
 

@@ -70,6 +70,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
@@ -83,6 +84,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -137,31 +139,11 @@ import com.example.ui.theme.LocalMikaColors
 import com.example.ui.theme.mikaScaledIcon
 import com.example.ui.theme.resolveMikaFontFamily
 import com.example.util.Formatters
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
-
-private enum class SettingsCategory(
-    val title: String,
-    val subtitle: String
-) {
-    THEME("Theme", "Theme mode, colors & gradients"),
-    CUSTOMIZATION("Customization", "App icons, text size, effects, seek bars & gestures"),
-    NAVIGATION("Navigation & Tabs", "Bottom bar, visible tabs & tap actions"),
-    PLAYBACK("Playback & Audio", "Gapless, crossfade, mixing & skip step"),
-    LIBRARY("Library & Filters", "Rescan, folders, blacklist & duplicates"),
-    STORAGE("Storage & History", "Cache management & history")
-}
-
-private data class SettingsSearchEntry(
-    val title: String,
-    val subtitle: String,
-    val keywords: String,
-    val icon: ImageVector,
-    val category: SettingsCategory? = null,
-    val actionKey: String = "",
-    val sectionKey: String = ""
-)
 
 private data class FontScalePreset(
     val label: String,
@@ -264,6 +246,20 @@ fun SettingsScreen(
     onSetVisualEffects: (Boolean?, Boolean?, Boolean?, BackgroundEffect?) -> Unit = { _, _, _, _ -> },
     onSetArtworkGestures: (Boolean?, ArtworkGestureAction?, ArtworkGestureAction?) -> Unit = { _, _, _ -> },
     onResetArtworkGestures: () -> Unit = {},
+    onSetPlayerArtworkGestures: (
+        ArtworkGestureAction?,
+        ArtworkGestureAction?,
+        ArtworkGestureAction?,
+        ArtworkGestureAction?
+    ) -> Unit = { _, _, _, _ -> },
+    onResetPlayerArtworkGestures: () -> Unit = {},
+    onSetListArtworkGestures: (
+        ArtworkGestureAction?,
+        ArtworkGestureAction?,
+        ArtworkGestureAction?,
+        ArtworkGestureAction?
+    ) -> Unit = { _, _, _, _ -> },
+    onResetListArtworkGestures: () -> Unit = {},
     onMoveBottomNavDest: (BottomNavDest, Int) -> Unit = { _, _ -> },
     onToggleBottomNavDestHidden: (BottomNavDest) -> Unit = {},
     onSetAutoScan: (Boolean?, Boolean?) -> Unit = { _, _ -> },
@@ -293,6 +289,7 @@ fun SettingsScreen(
     onOpenListeningAnalytics: () -> Unit = {},
     onSetIncludeVideosInLibrary: (Boolean) -> Unit = {},
     onSetQueueSwipeEnabled: (Boolean) -> Unit = {},
+    onSetQueueSwipeActions: (TrackSwipeAction?, TrackSwipeAction?) -> Unit = { _, _ -> },
     onSetHideStatusBar: (Boolean) -> Unit = {},
     onResetAllSettings: () -> Unit = {},
     onClearAllAppData: () -> Unit = {},
@@ -302,28 +299,28 @@ fun SettingsScreen(
     onOpenCategory: ((String, String?) -> Unit)? = null
 ) {
     val routeCategory = remember(initialCategoryName) {
-        initialCategoryName?.let { name -> SettingsCategory.entries.firstOrNull { it.name == name } }
+        resolveSettingsCategory(initialCategoryName)
     }
     var localSelectedCategory by rememberSaveable(
         initialCategoryName,
         stateSaver = Saver(
             save = { it?.name },
-            restore = { saved ->
-                saved?.let { name -> SettingsCategory.entries.firstOrNull { it.name == name } }
-            }
+            restore = { saved -> resolveSettingsCategory(saved) }
         )
     ) { mutableStateOf(routeCategory) }
     val selectedCategory = if (onOpenCategory != null) routeCategory else localSelectedCategory
     var isSearchPageOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var pendingHighlightKey by remember(initialHighlightKey) { mutableStateOf(initialHighlightKey) }
+    var pendingExpandGroupKey by remember(initialHighlightKey) { mutableStateOf(initialHighlightKey) }
     var activeHighlightKey by remember { mutableStateOf<String?>(null) }
 
-    val openCategory: (SettingsCategory, String?) -> Unit = { cat, highlightKey ->
+    val openCategory: (SettingsCategory, String?, String?) -> Unit = { cat, highlightKey, expandGroupKey ->
         if (onOpenCategory != null) {
-            onOpenCategory(cat.name, highlightKey)
+            onOpenCategory(cat.name, expandGroupKey ?: highlightKey)
         } else {
             pendingHighlightKey = highlightKey
+            pendingExpandGroupKey = expandGroupKey ?: highlightKey
             localSelectedCategory = cat
         }
     }
@@ -605,57 +602,13 @@ fun SettingsScreen(
 
             if (activeCategory == null) {
                 val hubListState = rememberLazyListState()
-                val searchableEntries = remember {
-                    listOf(
-                        SettingsSearchEntry("Theme Mode", "Dark, Light or System", "theme dark light system mode", MikaIcons.Palette, SettingsCategory.THEME, sectionKey = "theme_colors"),
-                        SettingsSearchEntry("Accent Color", "Preset or custom color picker", "accent color custom picker", MikaIcons.Palette, SettingsCategory.THEME, sectionKey = "theme_colors"),
-                        SettingsSearchEntry("Gradients", "Linear & aurora surface styles", "gradient surface player style linear aurora", MikaIcons.Palette, SettingsCategory.THEME, sectionKey = "gradients"),
-                        SettingsSearchEntry("Auto Coloring & Color Targets", "Match artwork, wallpaper, pitch black & targets", "auto coloring palette artwork tint apply app player pitch black wallpaper", MikaIcons.Palette, SettingsCategory.THEME, sectionKey = "color_extras"),
-                        SettingsSearchEntry("Launcher App Icon", "Switch presets or pick icon from storage", "app icon preset custom aurora violet mono crystal classic mika girl", MikaIcons.MagicPen, SettingsCategory.CUSTOMIZATION, sectionKey = "launcher_icon"),
-                        SettingsSearchEntry("Font Style, Size & Corners", "Change general & heading fonts, scale text, icons & corners", "font style general font heading font merienda quicksand archivo rubik wallpoet nunito font size text scale typography app icon size corner border radius rounded", MikaIcons.Lyrics, SettingsCategory.CUSTOMIZATION, sectionKey = "typography_sizing"),
-                        SettingsSearchEntry("Library Top Tab Style", "Floating pills, underline, glass, segmented or outline tabs", "library tab style pills underline glass segmented outline top tabs", MikaIcons.Category, SettingsCategory.CUSTOMIZATION, sectionKey = "library_tab_style"),
-                        SettingsSearchEntry("Now Playing Highlight Style", "Aurora glow, accent bar, frosted pill, neon or tint", "now playing highlight track style active song glow bar neon tint", MikaIcons.MusicPlay, SettingsCategory.CUSTOMIZATION, sectionKey = "playing_highlight_style"),
-                        SettingsSearchEntry("Song Tile Style", "Classic list, elevated card, glass capsule, compact & showcase", "song tile track row layout card glass compact dense showcase style", MikaIcons.MusicNote, SettingsCategory.CUSTOMIZATION, sectionKey = "song_tile_style"),
-                        SettingsSearchEntry("Playback Control Icons", "Normal, broken, outline, capsule & minimal", "playback icon style normal broken outline capsule play pause", MikaIcons.PlayLinear, SettingsCategory.CUSTOMIZATION, sectionKey = "playback_icons"),
-                        SettingsSearchEntry("Seek Bar Styles", "Capsule, waveform, live flow, wavy or minimal glow", "seek bar slider style waveform live flow wavy pulse minimal glow", MikaIcons.SliderHorizontal, SettingsCategory.CUSTOMIZATION, sectionKey = "seek_bar_style"),
-                        SettingsSearchEntry("Track List & Swipe Gestures", "Enable swipe gestures, queue swipe, artwork & like button", "swipe left right enable track queue gesture action like button actual artwork ratio lists drawer", MikaIcons.SwapHorizontal, SettingsCategory.CUSTOMIZATION, sectionKey = "list_swipe"),
-                        SettingsSearchEntry("Home Screen Layout", "Greeting banner, show/hide & reorder Home sections", "home greeting sections videos mixes layout reorder hide", MikaIcons.HomeLinear, SettingsCategory.CUSTOMIZATION, sectionKey = "home_customization"),
-                        SettingsSearchEntry("Statistics Layout", "Toggle header Statistics button, show, hide or reorder cards", "statistics stats layout header button hide reorder visibility cards", MikaIcons.Chart, SettingsCategory.CUSTOMIZATION, sectionKey = "statistics_layout"),
-                        SettingsSearchEntry("Visual Effects, Status Bar & Gestures", "Blur, glow, parallax, hide status bar & seasonal effects", "blur glow parallax snow sakura status bar hide fullscreen artwork tap gesture customization", MikaIcons.Star, SettingsCategory.CUSTOMIZATION, sectionKey = "visual_effects"),
-                        SettingsSearchEntry("Artwork Gestures", "Double-tap lyrics, tap & long-press artwork actions", "artwork gestures double tap lyrics long press", MikaIcons.Disc, SettingsCategory.CUSTOMIZATION, sectionKey = "artwork_gestures"),
-                        SettingsSearchEntry("Bottom Navigation Bar", "Toggle bottom bar, destinations vs library tabs & dock style", "bottom navigation bar library tabs style capsule pill classic minimal video home folders", MikaIcons.Category, SettingsCategory.NAVIGATION, sectionKey = "bottom_nav"),
-                        SettingsSearchEntry("Visible Tabs & Top Bar", "Hide top tabs, reorder tabs & default startup tab", "tabs order visible hide top startup tab", MikaIcons.Category, SettingsCategory.NAVIGATION, sectionKey = "visible_tabs"),
-                        SettingsSearchEntry("Tab Interaction Actions", "Configure tab tap & long-press actions", "tab tap long press shuffle scroll top customize", MikaIcons.Category, SettingsCategory.NAVIGATION, sectionKey = "tab_actions"),
-                        SettingsSearchEntry("Gapless, Crossfade & Mixing", "Skip silence, fade curve, play/pause fade & seek step", "gapless crossfade fade play pause skip interval silence remember", MikaIcons.Equalizer, SettingsCategory.PLAYBACK, sectionKey = "playback_audio"),
-                        SettingsSearchEntry("Session & Audio Focus", "Remember last position & simultaneous playback", "remember last position audio focus simultaneous other apps", MikaIcons.MusicNote, SettingsCategory.PLAYBACK, sectionKey = "session_focus"),
-                        SettingsSearchEntry("Auto-Scan & Folders", "Startup scan, audio/video auto-scan, library videos & .nomedia", "auto scan startup audio video include videos library hierarchy subfolder nomedia album artwork", MikaIcons.Folder, SettingsCategory.LIBRARY, sectionKey = "auto_scan_folders"),
-                        SettingsSearchEntry("Library Filters & Excluded Folders", "Rescan, excluded folders, min duration & file size", "exclude folder rescan duration file size lyrics badges", MikaIcons.Filter, SettingsCategory.LIBRARY, sectionKey = "indexing_filters"),
-                        SettingsSearchEntry("Extension Blacklist", "Exclude specific audio extensions from library scans", "extension blacklist amr 3gp mid wma ogg filter ignore", MikaIcons.FolderExclude, SettingsCategory.LIBRARY, sectionKey = "extension_blacklist"),
-                        SettingsSearchEntry("Duplicate File Detector", "Find and remove duplicate tracks", "duplicate file detector clean storage", MikaIcons.Copy, SettingsCategory.LIBRARY, sectionKey = "duplicate_detector"),
-                        SettingsSearchEntry("Cache & History", "Clear all app cache, artwork cache or history", "cache clear all artwork history search playback", MikaIcons.Cleaning, SettingsCategory.STORAGE, sectionKey = "cache_history"),
-                        SettingsSearchEntry("Reset & Data Management", "Reset all settings or wipe app data", "reset default clear all data storage", MikaIcons.Refresh, SettingsCategory.STORAGE, sectionKey = "reset_data"),
-                        SettingsSearchEntry("Player Style Studio", "Customize Mini Player, Micro Mini Player & Full Player styles", "mini player micro mini player compact full player style visualizer vinyl classic", MikaIcons.StyleTune, actionKey = "player_style"),
-                        SettingsSearchEntry("Home Screen Widget", "Customize home screen widget & preview", "widget home screen style controls preview", MikaIcons.HomeLinear, actionKey = "widget"),
-                        SettingsSearchEntry("Player Background", "Mesh gradient, ambient lights, bokeh or photo", "player background mesh bokeh vignette custom photo", MikaIcons.Palette, actionKey = "player_bg"),
-                        SettingsSearchEntry("Backup & Restore", "ZIP backups in Internal Storage/Mika/Backups", "backup restore export import location zip", MikaIcons.BackupUpload, actionKey = "backup"),
-                        SettingsSearchEntry("Statistics", "Listening insights & breakdown", "statistics stats top tracks", MikaIcons.Chart, actionKey = "stats"),
-                        SettingsSearchEntry("Listening Analytics", "7-day pulse, codec efficiency & leaderboards", "listening analytics 7 day streak codec efficiency leaderboard", MikaIcons.PresentionChart, actionKey = "listening_analytics"),
-                        SettingsSearchEntry("About", "Support, app info, share logs & version", "about developer sagor support email github share logs app info", MikaIcons.InfoCircle, actionKey = "about")
-                    )
-                }
+                val searchableEntries = remember { buildSettingsSearchCatalog() }
                 val filteredSearch = remember(searchQuery, searchableEntries) {
-                    val q = searchQuery.trim().lowercase()
-                    if (q.isEmpty()) searchableEntries
-                    else searchableEntries.filter {
-                        it.title.lowercase().contains(q) ||
-                            it.subtitle.lowercase().contains(q) ||
-                            it.keywords.lowercase().contains(q) ||
-                            it.category?.title?.lowercase()?.contains(q) == true
-                    }
+                    fuzzySearchSettings(searchQuery, searchableEntries)
                 }
                 if (currentStateKey == "search") {
                     val quickTags = remember {
-                        listOf("Song Tile", "Tab Style", "Highlight", "Swipe", "Blacklist", "Crossfade", "Seek Bar", "Theme")
+                        listOf("Song Tile", "Tab Style", "Artwork Gesture", "Queue Swipe", "Blacklist", "Crossfade", "Seek Bar", "Theme")
                     }
                     MikaVerticalFastScroller(
                         listState = hubListState,
@@ -695,17 +648,21 @@ fun SettingsScreen(
                                     )
                                 }
                             } else {
-                                items(filteredSearch, key = { "${it.title}_${it.sectionKey}" }) { entry ->
+                                items(filteredSearch, key = { it.id }) { entry ->
                                     SettingsHubRow(
                                         icon = entry.icon,
                                         title = entry.title,
                                         subtitle = entry.subtitle,
-                                        categoryBadge = entry.category?.title ?: "Quick Action",
+                                        categoryBadge = entry.category?.badgeLabel ?: "Quick Action",
                                         onClick = {
                                             isSearchPageOpen = false
                                             searchQuery = ""
                                             when {
-                                                entry.category != null -> openCategory(entry.category, entry.sectionKey.ifBlank { null })
+                                                entry.category != null -> openCategory(
+                                                    entry.category,
+                                                    entry.sectionKey.ifBlank { null },
+                                                    entry.collapsibleGroupKey
+                                                )
                                                 entry.actionKey == "widget" -> onOpenWidgetSettings()
                                                 entry.actionKey == "player_style" -> onOpenPlayerStyleStudio()
                                                 entry.actionKey == "player_bg" -> onOpenPlayerBackground()
@@ -715,7 +672,7 @@ fun SettingsScreen(
                                                 entry.actionKey == "about" -> onOpenAbout()
                                             }
                                         },
-                                        testTag = "settings_search_result_${entry.title.lowercase().replace(" ", "_")}"
+                                        testTag = entry.testTag
                                     )
                                 }
                             }
@@ -724,7 +681,7 @@ fun SettingsScreen(
                 } else {
                     MikaVerticalFastScroller(
                         listState = hubListState,
-                        totalItems = 12,
+                        totalItems = 15,
                         modifier = Modifier.fillMaxSize()
                     ) {
                         LazyColumn(
@@ -740,17 +697,35 @@ fun SettingsScreen(
                                     icon = MikaIcons.Palette,
                                     title = SettingsCategory.THEME.title,
                                     subtitle = SettingsCategory.THEME.subtitle,
-                                    onClick = { openCategory(SettingsCategory.THEME, null) },
+                                    onClick = { openCategory(SettingsCategory.THEME, null, null) },
                                     testTag = "settings_cat_theme"
                                 )
                             }
                             item {
                                 SettingsHubRow(
                                     icon = MikaIcons.Brush,
-                                    title = SettingsCategory.CUSTOMIZATION.title,
-                                    subtitle = SettingsCategory.CUSTOMIZATION.subtitle,
-                                    onClick = { openCategory(SettingsCategory.CUSTOMIZATION, null) },
-                                    testTag = "settings_cat_customization"
+                                    title = SettingsCategory.APPEARANCE.title,
+                                    subtitle = SettingsCategory.APPEARANCE.subtitle,
+                                    onClick = { openCategory(SettingsCategory.APPEARANCE, null, null) },
+                                    testTag = "settings_cat_appearance"
+                                )
+                            }
+                            item {
+                                SettingsHubRow(
+                                    icon = MikaIcons.Star,
+                                    title = SettingsCategory.PLAYER_EFFECTS.title,
+                                    subtitle = SettingsCategory.PLAYER_EFFECTS.subtitle,
+                                    onClick = { openCategory(SettingsCategory.PLAYER_EFFECTS, null, null) },
+                                    testTag = "settings_cat_player_effects"
+                                )
+                            }
+                            item {
+                                SettingsHubRow(
+                                    icon = MikaIcons.SwapHorizontal,
+                                    title = SettingsCategory.GESTURES.title,
+                                    subtitle = SettingsCategory.GESTURES.subtitle,
+                                    onClick = { openCategory(SettingsCategory.GESTURES, null, null) },
+                                    testTag = "settings_cat_gestures"
                                 )
                             }
                             item {
@@ -758,7 +733,7 @@ fun SettingsScreen(
                                     icon = MikaIcons.Category,
                                     title = SettingsCategory.NAVIGATION.title,
                                     subtitle = SettingsCategory.NAVIGATION.subtitle,
-                                    onClick = { openCategory(SettingsCategory.NAVIGATION, null) },
+                                    onClick = { openCategory(SettingsCategory.NAVIGATION, null, null) },
                                     testTag = "settings_cat_navigation"
                                 )
                             }
@@ -767,7 +742,7 @@ fun SettingsScreen(
                                     icon = MikaIcons.Equalizer,
                                     title = SettingsCategory.PLAYBACK.title,
                                     subtitle = SettingsCategory.PLAYBACK.subtitle,
-                                    onClick = { openCategory(SettingsCategory.PLAYBACK, null) },
+                                    onClick = { openCategory(SettingsCategory.PLAYBACK, null, null) },
                                     testTag = "settings_cat_playback"
                                 )
                             }
@@ -776,7 +751,7 @@ fun SettingsScreen(
                                     icon = MikaIcons.Folder,
                                     title = SettingsCategory.LIBRARY.title,
                                     subtitle = SettingsCategory.LIBRARY.subtitle,
-                                    onClick = { openCategory(SettingsCategory.LIBRARY, null) },
+                                    onClick = { openCategory(SettingsCategory.LIBRARY, null, null) },
                                     testTag = "settings_cat_library"
                                 )
                             }
@@ -785,7 +760,7 @@ fun SettingsScreen(
                                     icon = MikaIcons.Cleaning,
                                     title = SettingsCategory.STORAGE.title,
                                     subtitle = SettingsCategory.STORAGE.subtitle,
-                                    onClick = { openCategory(SettingsCategory.STORAGE, null) },
+                                    onClick = { openCategory(SettingsCategory.STORAGE, null, null) },
                                     testTag = "settings_cat_storage"
                                 )
                             }
@@ -859,7 +834,7 @@ fun SettingsScreen(
                             "gradients" to 1,
                             "color_extras" to 2
                         )
-                        SettingsCategory.CUSTOMIZATION -> mapOf(
+                        SettingsCategory.APPEARANCE -> mapOf(
                             "launcher_icon" to 0,
                             "typography_sizing" to 1,
                             "library_tab_style" to 2,
@@ -867,16 +842,27 @@ fun SettingsScreen(
                             "song_tile_style" to 4,
                             "playback_icons" to 5,
                             "seek_bar_style" to 6,
-                            "list_swipe" to 7,
+                            "list_display" to 7,
                             "home_customization" to 8,
+                            "home_sections" to 8,
                             "statistics_layout" to 9,
-                            "studios" to 10,
-                            "visual_effects" to 11,
-                            "artwork_gestures" to 12
+                            "stats_sections" to 9
+                        )
+                        SettingsCategory.PLAYER_EFFECTS -> mapOf(
+                            "studios" to 0,
+                            "visual_effects" to 1
+                        )
+                        SettingsCategory.GESTURES -> mapOf(
+                            "player_artwork_gestures" to 0,
+                            "list_artwork_gestures" to 1,
+                            "track_swipe" to 2,
+                            "queue_swipe" to 3
                         )
                         SettingsCategory.NAVIGATION -> mapOf(
                             "bottom_nav" to 0,
+                            "bottom_destinations" to 0,
                             "visible_tabs" to 1,
+                            "visible_tabs_list" to 1,
                             "tab_actions" to 2
                         )
                         SettingsCategory.PLAYBACK -> mapOf(
@@ -901,7 +887,13 @@ fun SettingsScreen(
                         val targetIndex = sectionIndexMap[targetKey]
                         if (targetIndex != null) {
                             detailListState.animateScrollToItem(targetIndex)
-                            activeHighlightKey = targetKey
+                            activeHighlightKey = when (targetKey) {
+                                "home_sections" -> "home_customization"
+                                "stats_sections" -> "statistics_layout"
+                                "bottom_destinations" -> "bottom_nav"
+                                "visible_tabs_list" -> "visible_tabs"
+                                else -> targetKey
+                            }
                             delay(2200L)
                             activeHighlightKey = null
                         }
@@ -1233,7 +1225,7 @@ fun SettingsScreen(
                                 }
                             }
 
-                            SettingsCategory.CUSTOMIZATION -> {
+                            SettingsCategory.APPEARANCE -> {
                                 item {
                                     SettingsSectionCard(
                                         title = "Launcher App Icon",
@@ -1288,23 +1280,30 @@ fun SettingsScreen(
                                                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                                             contentAlignment = Alignment.Center
                                                         ) {
-                                                            val customBitmap = remember(preset, settings.customAppIconPath) {
-                                                                if (preset == AppIconPreset.CUSTOM && settings.customAppIconPath.isNotBlank()) {
-                                                                    runCatching {
-                                                                        BitmapFactory.decodeFile(settings.customAppIconPath)?.asImageBitmap()
-                                                                    }.getOrNull()
-                                                                } else null
+                                                            val customBitmap by produceState<ImageBitmap?>(
+                                                                initialValue = null,
+                                                                key1 = preset,
+                                                                key2 = settings.customAppIconPath
+                                                            ) {
+                                                                value = if (preset == AppIconPreset.CUSTOM && settings.customAppIconPath.isNotBlank()) {
+                                                                    withContext(Dispatchers.IO) {
+                                                                        decodeSampledIconBitmap(settings.customAppIconPath, 192)
+                                                                    }
+                                                                } else {
+                                                                    null
+                                                                }
                                                             }
-                                                            if (preset == AppIconPreset.CUSTOM && customBitmap == null) {
+                                                            val loadedCustomBitmap = customBitmap
+                                                            if (preset == AppIconPreset.CUSTOM && loadedCustomBitmap == null) {
                                                                 Icon(
                                                                     imageVector = MikaIcons.AddCircle,
                                                                     contentDescription = "Pick custom app icon",
                                                                     tint = accent,
                                                                     modifier = Modifier.size(24.dp)
                                                                 )
-                                                            } else if (customBitmap != null) {
+                                                            } else if (loadedCustomBitmap != null) {
                                                                 Image(
-                                                                    bitmap = customBitmap,
+                                                                    bitmap = loadedCustomBitmap,
                                                                     contentDescription = preset.label,
                                                                     contentScale = ContentScale.Crop,
                                                                     modifier = Modifier.fillMaxSize()
@@ -1897,7 +1896,7 @@ fun SettingsScreen(
                                                                 onSetSeekBarStyle(style)
                                                             },
                                                             seekBarStyle = style,
-                                                            isPlaying = true,
+                                                            isPlaying = selected,
                                                             accentColor = accent,
                                                             secondaryColor = mikaColors.accentSecondary,
                                                             inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
@@ -1917,8 +1916,8 @@ fun SettingsScreen(
 
                                 item {
                                     SettingsSectionCard(
-                                        title = "Track List & Swipe Gestures",
-                                        highlighted = activeHighlightKey == "list_swipe"
+                                        title = "Track List Display Options",
+                                        highlighted = activeHighlightKey == "list_display"
                                     ) {
                                         SettingsSwitchRowWithSubtitle(
                                             title = "Display Actual Artwork in Lists",
@@ -1941,57 +1940,6 @@ fun SettingsScreen(
                                             onCheckedChange = onSetShowActualArtworkRatio,
                                             modifier = Modifier.testTag("actual_artwork_ratio_switch")
                                         )
-                                        SettingsSwitchRowWithSubtitle(
-                                            title = "Swipe Screen Edge to Open Drawer",
-                                            subtitle = "Disable if edge swipes conflict with song row swipe gestures",
-                                            checked = settings.swipeToOpenDrawer,
-                                            onCheckedChange = onSetSwipeToOpenDrawer,
-                                            modifier = Modifier.testTag("swipe_open_drawer_switch")
-                                        )
-
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-                                        SettingsSwitchRowWithSubtitle(
-                                            title = "Enable Track Swipe Gestures",
-                                            subtitle = "Swipe song rows left or right to queue, favorite, or manage tracks",
-                                            checked = settings.trackSwipeEnabled,
-                                            onCheckedChange = onSetTrackSwipeEnabled,
-                                            modifier = Modifier.testTag("track_swipe_enabled_switch")
-                                        )
-
-                                        SettingsSwitchRowWithSubtitle(
-                                            title = "Queue Swipe Gestures",
-                                            subtitle = "Swipe tracks horizontally in Queue to favorite or remove",
-                                            checked = settings.queueSwipeEnabled,
-                                            onCheckedChange = onSetQueueSwipeEnabled,
-                                            modifier = Modifier.testTag("queue_swipe_enabled_switch")
-                                        )
-
-                                        AnimatedVisibility(visible = settings.trackSwipeEnabled) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                Text("Swipe Track Right Action", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    items(TrackSwipeAction.entries, key = { "right_${it.name}" }) { action ->
-                                                        FilterChip(
-                                                            selected = settings.swipeRightAction == action,
-                                                            onClick = { onSetTrackSwipeActions(null, action) },
-                                                            label = { Text(action.label, fontWeight = FontWeight.Bold) }
-                                                        )
-                                                    }
-                                                }
-
-                                                Text("Swipe Track Left Action", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    items(TrackSwipeAction.entries, key = { "left_${it.name}" }) { action ->
-                                                        FilterChip(
-                                                            selected = settings.swipeLeftAction == action,
-                                                            onClick = { onSetTrackSwipeActions(action, null) },
-                                                            label = { Text(action.label, fontWeight = FontWeight.Bold) }
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
                                     }
                                 }
 
@@ -2011,26 +1959,24 @@ fun SettingsScreen(
                                             onCheckedChange = onSetShowHomeGreeting,
                                             modifier = Modifier.testTag("setting_home_greeting_switch")
                                         )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "Show, hide, or reorder Home sections",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            TextButton(
-                                                onClick = onResetHomeSectionLayout,
-                                                modifier = Modifier.testTag("reset_home_layout_button")
-                                            ) {
-                                                Text("Reset", fontWeight = FontWeight.Bold)
+                                        SettingsCollapsibleGroupCard(
+                                            title = "Home Sections",
+                                            subtitle = "Show, hide, or reorder Home sections",
+                                            badgeText = "$visibleHomeCount / ${orderedHome.size}",
+                                            groupKey = "home_sections",
+                                            pendingExpandGroupKey = pendingExpandGroupKey,
+                                            onConsumedExpandKey = { pendingExpandGroupKey = null },
+                                            defaultExpanded = false,
+                                            testTag = "home_sections_collapsible_header",
+                                            headerAction = {
+                                                TextButton(
+                                                    onClick = onResetHomeSectionLayout,
+                                                    modifier = Modifier.testTag("reset_home_layout_button")
+                                                ) {
+                                                    Text("Reset", fontWeight = FontWeight.Bold)
+                                                }
                                             }
-                                        }
-                                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        ) {
                                             orderedHome.forEachIndexed { idx, section ->
                                                 val isVisible = section !in settings.hiddenHomeSections
                                                 val isLastVisible = isVisible && visibleHomeCount <= 1
@@ -2122,26 +2068,24 @@ fun SettingsScreen(
                                             subtitle = "Dedicated 7-day insights, codec breakdown & leaderboards",
                                             onClick = onOpenListeningAnalytics
                                         )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "Show, hide, or reorder Statistics cards",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            TextButton(
-                                                onClick = onResetStatsSectionLayout,
-                                                modifier = Modifier.testTag("reset_stats_layout_button")
-                                            ) {
-                                                Text("Reset", fontWeight = FontWeight.Bold)
+                                        SettingsCollapsibleGroupCard(
+                                            title = "Statistics Cards",
+                                            subtitle = "Show, hide, or reorder Statistics cards",
+                                            badgeText = "$visibleStatsCount / ${orderedStats.size}",
+                                            groupKey = "stats_sections",
+                                            pendingExpandGroupKey = pendingExpandGroupKey,
+                                            onConsumedExpandKey = { pendingExpandGroupKey = null },
+                                            defaultExpanded = false,
+                                            testTag = "stats_sections_collapsible_header",
+                                            headerAction = {
+                                                TextButton(
+                                                    onClick = onResetStatsSectionLayout,
+                                                    modifier = Modifier.testTag("reset_stats_layout_button")
+                                                ) {
+                                                    Text("Reset", fontWeight = FontWeight.Bold)
+                                                }
                                             }
-                                        }
-                                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        ) {
                                             orderedStats.forEachIndexed { idx, section ->
                                                 val isVisible = section !in settings.hiddenStatsSections
                                                 val isLastVisible = isVisible && visibleStatsCount <= 1
@@ -2210,7 +2154,9 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
+                            }
 
+                            SettingsCategory.PLAYER_EFFECTS -> {
                                 item {
                                     SettingsSectionCard(
                                         title = "Studios & Visual Polish",
@@ -2262,16 +2208,109 @@ fun SettingsScreen(
                                         )
                                     }
                                 }
+                            }
+
+                            SettingsCategory.GESTURES -> {
+                                item {
+                                    HighlightableSectionWrapper(highlighted = activeHighlightKey == "player_artwork_gestures") {
+                                        PlayerArtworkGesturesCollapsibleCard(
+                                            settings = settings,
+                                            pendingExpandGroupKey = pendingExpandGroupKey,
+                                            onConsumedExpandKey = { pendingExpandGroupKey = null },
+                                            onSelectTapAction = { onSetPlayerArtworkGestures(it, null, null, null) },
+                                            onSelectDoubleTapAction = { onSetPlayerArtworkGestures(null, it, null, null) },
+                                            onSelectLongPressAction = { onSetPlayerArtworkGestures(null, null, it, null) },
+                                            onSelectSwipeAction = { onSetPlayerArtworkGestures(null, null, null, it) },
+                                            onReset = onResetPlayerArtworkGestures
+                                        )
+                                    }
+                                }
 
                                 item {
-                                    HighlightableSectionWrapper(highlighted = activeHighlightKey == "artwork_gestures") {
-                                        ArtworkGesturesCollapsibleCard(
+                                    HighlightableSectionWrapper(highlighted = activeHighlightKey == "list_artwork_gestures") {
+                                        ListArtworkGesturesCollapsibleCard(
                                             settings = settings,
-                                            onToggleDoubleTapLyrics = { onSetArtworkGestures(it, null, null) },
-                                            onSelectTapAction = { onSetArtworkGestures(null, it, null) },
-                                            onSelectLongPressAction = { onSetArtworkGestures(null, null, it) },
-                                            onReset = onResetArtworkGestures
+                                            pendingExpandGroupKey = pendingExpandGroupKey,
+                                            onConsumedExpandKey = { pendingExpandGroupKey = null },
+                                            onSelectTapAction = { onSetListArtworkGestures(it, null, null, null) },
+                                            onSelectDoubleTapAction = { onSetListArtworkGestures(null, it, null, null) },
+                                            onSelectLongPressAction = { onSetListArtworkGestures(null, null, it, null) },
+                                            onSelectSwipeAction = { onSetListArtworkGestures(null, null, null, it) },
+                                            onReset = onResetListArtworkGestures
                                         )
+                                    }
+                                }
+
+                                item {
+                                    SettingsSectionCard(
+                                        title = "Track & Drawer Swipe Gestures",
+                                        highlighted = activeHighlightKey == "track_swipe"
+                                    ) {
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Swipe Screen Edge to Open Drawer",
+                                            subtitle = "Disable if edge swipes conflict with song row swipe gestures",
+                                            checked = settings.swipeToOpenDrawer,
+                                            onCheckedChange = onSetSwipeToOpenDrawer,
+                                            modifier = Modifier.testTag("swipe_open_drawer_switch")
+                                        )
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Enable Track Swipe Gestures",
+                                            subtitle = "Swipe song rows left or right to queue, favorite, tag, or share",
+                                            checked = settings.trackSwipeEnabled,
+                                            onCheckedChange = onSetTrackSwipeEnabled,
+                                            modifier = Modifier.testTag("track_swipe_enabled_switch")
+                                        )
+                                        AnimatedVisibility(visible = settings.trackSwipeEnabled) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                SwipeActionChipSelector(
+                                                    title = "Swipe Track Right Action",
+                                                    selectedAction = settings.swipeRightAction,
+                                                    onSelectAction = { onSetTrackSwipeActions(null, it) },
+                                                    isQueueContext = false,
+                                                    tagPrefix = "track_swipe_right"
+                                                )
+                                                SwipeActionChipSelector(
+                                                    title = "Swipe Track Left Action",
+                                                    selectedAction = settings.swipeLeftAction,
+                                                    onSelectAction = { onSetTrackSwipeActions(it, null) },
+                                                    isQueueContext = false,
+                                                    tagPrefix = "track_swipe_left"
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    SettingsSectionCard(
+                                        title = "Queue Swipe Gestures",
+                                        highlighted = activeHighlightKey == "queue_swipe"
+                                    ) {
+                                        SettingsSwitchRowWithSubtitle(
+                                            title = "Queue Swipe Gestures",
+                                            subtitle = "Configure separate left and right swipe actions for tracks in the Play Queue",
+                                            checked = settings.queueSwipeEnabled,
+                                            onCheckedChange = onSetQueueSwipeEnabled,
+                                            modifier = Modifier.testTag("queue_swipe_enabled_switch")
+                                        )
+                                        AnimatedVisibility(visible = settings.queueSwipeEnabled) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                SwipeActionChipSelector(
+                                                    title = "Swipe Queue Right Action",
+                                                    selectedAction = settings.queueSwipeRightAction,
+                                                    onSelectAction = { onSetQueueSwipeActions(null, it) },
+                                                    isQueueContext = true,
+                                                    tagPrefix = "queue_swipe_right"
+                                                )
+                                                SwipeActionChipSelector(
+                                                    title = "Swipe Queue Left Action",
+                                                    selectedAction = settings.queueSwipeLeftAction,
+                                                    onSelectAction = { onSetQueueSwipeActions(it, null) },
+                                                    isQueueContext = true,
+                                                    tagPrefix = "queue_swipe_left"
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -2358,18 +2397,16 @@ fun SettingsScreen(
                                                         (settings.bottomNavOrder + BottomNavDest.entries).distinct()
                                                     }
                                                     val visibleBottomCount = orderedBottomDests.count { it !in settings.hiddenBottomNavItems }
-                                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                                    Text(
-                                                        text = "Bottom Destinations",
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                    Text(
-                                                        text = "Show, hide, or reorder items in the bottom navigation bar.",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    SettingsCollapsibleGroupCard(
+                                                        title = "Bottom Destinations",
+                                                        subtitle = "Show, hide, or reorder items in the bottom bar",
+                                                        badgeText = "$visibleBottomCount / ${orderedBottomDests.size}",
+                                                        groupKey = "bottom_destinations",
+                                                        pendingExpandGroupKey = pendingExpandGroupKey,
+                                                        onConsumedExpandKey = { pendingExpandGroupKey = null },
+                                                        defaultExpanded = false,
+                                                        testTag = "bottom_destinations_collapsible_header"
+                                                    ) {
                                                         orderedBottomDests.forEachIndexed { idx, dest ->
                                                             val isVisible = dest !in settings.hiddenBottomNavItems
                                                             val isLastVisible = isVisible && visibleBottomCount <= 1
@@ -2451,14 +2488,17 @@ fun SettingsScreen(
                                             onCheckedChange = onSetHideTopLibraryTabs,
                                             modifier = Modifier.testTag("hide_top_library_tabs_switch")
                                         )
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                                        Text(
-                                            text = "Show, hide, or reorder Library tabs (used by top bar and Library-tab bottom navigation).",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
 
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        SettingsCollapsibleGroupCard(
+                                            title = "Visible Library Tabs",
+                                            subtitle = "Show, hide, or reorder Library tabs",
+                                            badgeText = "${settings.enabledTabs.size} / ${orderedTabs.size}",
+                                            groupKey = "visible_tabs_list",
+                                            pendingExpandGroupKey = pendingExpandGroupKey,
+                                            onConsumedExpandKey = { pendingExpandGroupKey = null },
+                                            defaultExpanded = false,
+                                            testTag = "visible_tabs_collapsible_header"
+                                        ) {
                                             orderedTabs.forEach { tab ->
                                                 val isEnabled = tab in settings.enabledTabs
                                                 val isDefault = settings.defaultTab == tab
@@ -3962,3 +4002,23 @@ private fun HueSpectrumBar(
         }
     }
 }
+
+private fun decodeSampledIconBitmap(path: String, maxDimPx: Int): ImageBitmap? {
+    if (path.isBlank()) return null
+    return runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val rawW = bounds.outWidth
+        val rawH = bounds.outHeight
+        if (rawW <= 0 || rawH <= 0) return null
+        var sample = 1
+        while ((rawW / sample) > maxDimPx * 2 || (rawH / sample) > maxDimPx * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+        }
+        BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
+    }.getOrNull()
+}
+

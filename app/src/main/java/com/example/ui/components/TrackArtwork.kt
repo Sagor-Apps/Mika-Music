@@ -33,12 +33,38 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Size
+import com.example.cache.PerTrackArtworkCache
 import com.example.media.toArtworkRequest
 import com.example.model.Song
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.rememberIsAppForeground
+
+@Composable
+private fun TrackArtworkPlaceholder(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                        MaterialTheme.colorScheme.surfaceVariant
+                    )
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = MikaIcons.Disc,
+            contentDescription = "Music artwork placeholder",
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
+            modifier = Modifier.size(28.dp)
+        )
+    }
+}
 
 @Composable
 fun TrackArtwork(
@@ -52,18 +78,57 @@ fun TrackArtwork(
     preserveAspectRatio: Boolean = false
 ) {
     val context = LocalContext.current
+    val resolvedTrackKey = song?.resolvedTrackKey().orEmpty()
+    val isExtractedEmpty = song != null && song.artworkExtracted && !song.hasArtwork
+
     if (preserveAspectRatio && song != null) {
+        if (isExtractedEmpty) {
+            Box(
+                modifier = modifier
+                    .clip(RoundedCornerShape(cornerRadius))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                TrackArtworkPlaceholder()
+            }
+            return
+        }
         androidx.compose.foundation.layout.BoxWithConstraints(
             modifier = modifier,
             contentAlignment = Alignment.Center
         ) {
-            val boundedDim = if (bitmapSizePx <= 240) 360 else 768
-            val imageRequest = remember(song.id, song.dateModifiedSec, song.tagRevision, crossfade, boundedDim) {
-                ImageRequest.Builder(context)
-                    .data(song.toArtworkRequest())
-                    .size(Size(boundedDim, boundedDim))
-                    .crossfade(crossfade)
-                    .build()
+            val boundedDim = if (bitmapSizePx <= 240) 360 else 720
+            val imageRequest = remember(
+                song.id,
+                resolvedTrackKey,
+                song.dateModifiedSec,
+                song.tagRevision,
+                song.artworkExtracted,
+                song.hasArtwork,
+                crossfade,
+                boundedDim
+            ) {
+                if (song.artworkExtracted && song.hasArtwork) {
+                    val file = if (boundedDim <= 240) {
+                        PerTrackArtworkCache.thumbArtworkFile(context, resolvedTrackKey)
+                    } else {
+                        PerTrackArtworkCache.fullArtworkFile(context, resolvedTrackKey)
+                    }
+                    ImageRequest.Builder(context)
+                        .data(file)
+                        .memoryCacheKey("webp_${resolvedTrackKey}_${song.dateModifiedSec}_${song.tagRevision}_$boundedDim")
+                        .memoryCachePolicy(CachePolicy.ENABLED)
+                        .diskCachePolicy(CachePolicy.DISABLED)
+                        .size(Size(boundedDim, boundedDim))
+                        .crossfade(crossfade)
+                        .build()
+                } else {
+                    ImageRequest.Builder(context)
+                        .data(song.toArtworkRequest())
+                        .size(Size(boundedDim, boundedDim))
+                        .crossfade(crossfade)
+                        .build()
+                }
             }
             val painter = coil.compose.rememberAsyncImagePainter(model = imageRequest)
             val intrinsic = painter.intrinsicSize
@@ -87,6 +152,7 @@ fun TrackArtwork(
                     .background(Color.Transparent),
                 contentAlignment = Alignment.Center
             ) {
+                TrackArtworkPlaceholder()
                 androidx.compose.foundation.Image(
                     painter = painter,
                     contentDescription = "${song.title} artwork",
@@ -104,14 +170,43 @@ fun TrackArtwork(
             .background(if (preserveAspectRatio) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center
     ) {
-        if (song != null) {
-            val imageRequest = remember(song.id, song.dateModifiedSec, song.tagRevision, crossfade, bitmapSizePx, preserveAspectRatio) {
-                val safeDim = bitmapSizePx.coerceIn(64, 768)
-                ImageRequest.Builder(context)
-                    .data(song.toArtworkRequest())
-                    .size(if (preserveAspectRatio) Size(768, 768) else Size(safeDim, safeDim))
-                    .crossfade(crossfade)
-                    .build()
+        TrackArtworkPlaceholder()
+        if (song != null && !isExtractedEmpty) {
+            val safeDim = bitmapSizePx.coerceIn(64, 720)
+            val useThumb = safeDim <= 240
+            val imageRequest = remember(
+                song.id,
+                resolvedTrackKey,
+                song.dateModifiedSec,
+                song.tagRevision,
+                song.artworkExtracted,
+                song.hasArtwork,
+                crossfade,
+                safeDim,
+                preserveAspectRatio
+            ) {
+                val targetDim = if (preserveAspectRatio) 720 else safeDim
+                if (song.artworkExtracted && song.hasArtwork) {
+                    val file = if (useThumb && !preserveAspectRatio) {
+                        PerTrackArtworkCache.thumbArtworkFile(context, resolvedTrackKey)
+                    } else {
+                        PerTrackArtworkCache.fullArtworkFile(context, resolvedTrackKey)
+                    }
+                    ImageRequest.Builder(context)
+                        .data(file)
+                        .memoryCacheKey("webp_${resolvedTrackKey}_${song.dateModifiedSec}_${song.tagRevision}_$targetDim")
+                        .memoryCachePolicy(CachePolicy.ENABLED)
+                        .diskCachePolicy(CachePolicy.DISABLED)
+                        .size(Size(targetDim, targetDim))
+                        .crossfade(crossfade)
+                        .build()
+                } else {
+                    ImageRequest.Builder(context)
+                        .data(song.toArtworkRequest())
+                        .size(Size(targetDim, targetDim))
+                        .crossfade(crossfade)
+                        .build()
+                }
             }
             AsyncImage(
                 model = imageRequest,
@@ -119,27 +214,6 @@ fun TrackArtwork(
                 contentScale = if (preserveAspectRatio) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                MaterialTheme.colorScheme.surfaceVariant
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = MikaIcons.Disc,
-                    contentDescription = "Music artwork placeholder",
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
-                    modifier = Modifier.size(28.dp)
-                )
-            }
         }
     }
 }

@@ -9,6 +9,9 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.MikaApplication
+import com.example.cache.MediaStoreContentObserver
+import com.example.cache.PerTrackArtworkCache
+import com.example.cache.TrackCacheExtractionManager
 import com.example.data.backup.LocalBackupFileInfo
 import com.example.data.backup.MikaBackupPayload
 import com.example.data.repository.MusicRepository
@@ -40,6 +43,7 @@ import com.example.model.EqualizerState
 import com.example.model.FolderItem
 import com.example.model.FolderSortField
 import com.example.model.FormatStat
+import com.example.model.isVideoTrack
 import com.example.model.GenreItem
 import com.example.model.GenreSortField
 import com.example.model.GradientStyle
@@ -71,6 +75,7 @@ import com.example.model.VideoItem
 import com.example.model.VideoPlaybackUiState
 import com.example.model.VideoSortField
 import com.example.model.WidgetConfig
+import com.example.model.computeTrackKey
 import com.example.playback.AudioSpectrumAnalyzer
 import com.example.util.AppIconManager
 import com.example.widget.MikaMusicWidgetProvider
@@ -144,6 +149,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = app.repository
     val playbackController = app.playbackController
     val videoPlaybackController = app.videoPlaybackController
+    private var mediaStoreObserver: MediaStoreContentObserver? = null
 
     private val _selectedTab = MutableStateFlow(MainTab.SONGS)
     val selectedTab: StateFlow<MainTab> = _selectedTab.asStateFlow()
@@ -686,12 +692,29 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         observeCurrentTrackArtAndLyrics()
+        viewModelScope.launch {
+            combine(
+                playbackState.map { it.isPlaying }.distinctUntilChanged(),
+                videoState.map { it.isPlaying }.distinctUntilChanged()
+            ) { audioPlaying, videoPlaying -> audioPlaying || videoPlaying }
+                .distinctUntilChanged()
+                .collect { active ->
+                    TrackCacheExtractionManager.setPlaybackActive(active)
+                }
+        }
+        mediaStoreObserver = MediaStoreContentObserver(app) {
+            scheduleDebouncedRescan()
+        }.also { it.register() }
         viewModelScope.launch(Dispatchers.IO) {
             delay(350L)
             runCatching { com.example.data.backup.BackupManager.ensureMikaStorageFolders(app) }
+            PerTrackArtworkCache.ensureCacheVersionReady(app, app.database.mikaDao())
             com.example.cache.MikaPersistentCache.runStartupMaintenance(app)
             _cacheSizeBytes.value = repository.getTotalCacheSizeBytes()
             refreshLocalBackups()
+            if (app.database.mikaDao().countTracksNeedingExtraction() > 0) {
+                TrackCacheExtractionManager.enqueueBackgroundSync(app)
+            }
         }
         viewModelScope.launch {
             delay(1500L)
@@ -700,6 +723,12 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 refreshLocalBackups()
             }
         }
+    }
+
+    override fun onCleared() {
+        mediaStoreObserver?.unregister()
+        mediaStoreObserver = null
+        super.onCleared()
     }
 
     private fun observeCurrentTrackArtAndLyrics() {
@@ -2081,7 +2110,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAsRingtone(song: Song, onNeedWritePermission: () -> Unit) {
-        if (song.isVideo) {
+        if (song.isVideoTrack()) {
             _statusMessage.value = "Video files cannot be set as a ringtone"
             return
         }
@@ -2725,7 +2754,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             mimeType = mimeType.ifBlank { "video/mp4" },
             sizeBytes = sizeBytes,
             dateAddedSec = dateAddedSec,
-            dateModifiedSec = dateAddedSec
+            dateModifiedSec = dateAddedSec,
+            trackKey = computeTrackKey("", contentUri, libraryId)
         )
     }
 

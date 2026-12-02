@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,10 +13,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,6 +28,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -41,6 +47,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -58,15 +66,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import com.example.model.AppSettings
 import com.example.model.ArtworkGestureAction
 import com.example.model.BackgroundEffect
 import com.example.model.CrossfadeStyle
+import com.example.model.TrackSwipeAction
 import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.LocalMikaColors
@@ -301,20 +312,198 @@ fun VisualAndBackgroundEffectsCard(
 }
 
 @Composable
-fun ArtworkGesturesCollapsibleCard(
+fun SettingsCollapsibleGroupCard(
+    title: String,
+    subtitle: String? = null,
+    badgeText: String? = null,
+    groupKey: String,
+    pendingExpandGroupKey: String? = null,
+    onConsumedExpandKey: () -> Unit = {},
+    defaultExpanded: Boolean = false,
+    testTag: String = "collapsible_group_$groupKey",
+    headerAction: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by remember(groupKey) { mutableStateOf(defaultExpanded) }
+    LaunchedEffect(pendingExpandGroupKey, groupKey) {
+        if (pendingExpandGroupKey == groupKey) {
+            expanded = true
+            onConsumedExpandKey()
+        }
+    }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "collapsible_chevron_$groupKey"
+    )
+    val accent = MaterialTheme.colorScheme.primary
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag(testTag),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (!badgeText.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = accent.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                headerAction?.invoke()
+                Icon(
+                    imageVector = MikaIcons.ArrowDown,
+                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(chevronRotation)
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    content = content
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun PlayerArtworkGesturesCollapsibleCard(
     settings: AppSettings,
-    onToggleDoubleTapLyrics: (Boolean) -> Unit,
+    pendingExpandGroupKey: String? = null,
+    onConsumedExpandKey: () -> Unit = {},
     onSelectTapAction: (ArtworkGestureAction) -> Unit,
+    onSelectDoubleTapAction: (ArtworkGestureAction) -> Unit,
     onSelectLongPressAction: (ArtworkGestureAction) -> Unit,
+    onSelectSwipeAction: (ArtworkGestureAction) -> Unit,
     onReset: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(true) }
-    var showTapMenu by remember { mutableStateOf(false) }
-    var showLongPressMenu by remember { mutableStateOf(false) }
+    ContextArtworkGesturesCard(
+        title = "Full-Screen Player Artwork Gestures",
+        subtitle = "Tap, double-tap, long-press & swipe on the player cover",
+        icon = MikaIcons.Disc,
+        groupKey = "player_artwork_gestures",
+        pendingExpandGroupKey = pendingExpandGroupKey,
+        onConsumedExpandKey = onConsumedExpandKey,
+        tapAction = settings.playerArtworkTapAction,
+        doubleTapAction = settings.playerArtworkDoubleTapAction,
+        longPressAction = settings.playerArtworkLongPressAction,
+        swipeAction = settings.playerArtworkSwipeAction,
+        onSelectTapAction = onSelectTapAction,
+        onSelectDoubleTapAction = onSelectDoubleTapAction,
+        onSelectLongPressAction = onSelectLongPressAction,
+        onSelectSwipeAction = onSelectSwipeAction,
+        onReset = onReset,
+        cardTestTag = "player_artwork_gestures_card"
+    )
+}
+
+@Composable
+fun ListArtworkGesturesCollapsibleCard(
+    settings: AppSettings,
+    pendingExpandGroupKey: String? = null,
+    onConsumedExpandKey: () -> Unit = {},
+    onSelectTapAction: (ArtworkGestureAction) -> Unit,
+    onSelectDoubleTapAction: (ArtworkGestureAction) -> Unit,
+    onSelectLongPressAction: (ArtworkGestureAction) -> Unit,
+    onSelectSwipeAction: (ArtworkGestureAction) -> Unit,
+    onReset: () -> Unit
+) {
+    ContextArtworkGesturesCard(
+        title = "Song List Artwork Gestures",
+        subtitle = "Tap, double-tap, long-press & swipe on list thumbnails",
+        icon = MikaIcons.MusicNote,
+        groupKey = "list_artwork_gestures",
+        pendingExpandGroupKey = pendingExpandGroupKey,
+        onConsumedExpandKey = onConsumedExpandKey,
+        tapAction = settings.listArtworkTapAction,
+        doubleTapAction = settings.listArtworkDoubleTapAction,
+        longPressAction = settings.listArtworkLongPressAction,
+        swipeAction = settings.listArtworkSwipeAction,
+        onSelectTapAction = onSelectTapAction,
+        onSelectDoubleTapAction = onSelectDoubleTapAction,
+        onSelectLongPressAction = onSelectLongPressAction,
+        onSelectSwipeAction = onSelectSwipeAction,
+        onReset = onReset,
+        cardTestTag = "list_artwork_gestures_card"
+    )
+}
+
+@Composable
+private fun ContextArtworkGesturesCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    groupKey: String,
+    pendingExpandGroupKey: String?,
+    onConsumedExpandKey: () -> Unit,
+    tapAction: ArtworkGestureAction,
+    doubleTapAction: ArtworkGestureAction,
+    longPressAction: ArtworkGestureAction,
+    swipeAction: ArtworkGestureAction,
+    onSelectTapAction: (ArtworkGestureAction) -> Unit,
+    onSelectDoubleTapAction: (ArtworkGestureAction) -> Unit,
+    onSelectLongPressAction: (ArtworkGestureAction) -> Unit,
+    onSelectSwipeAction: (ArtworkGestureAction) -> Unit,
+    onReset: () -> Unit,
+    cardTestTag: String
+) {
+    var expanded by remember(groupKey) { mutableStateOf(true) }
+    LaunchedEffect(pendingExpandGroupKey, groupKey) {
+        if (pendingExpandGroupKey == groupKey) {
+            expanded = true
+            onConsumedExpandKey()
+        }
+    }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "artwork_gesture_chevron_$groupKey"
+    )
 
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.testTag(cardTestTag)
     ) {
         Column(modifier = Modifier.padding(vertical = 8.dp)) {
             Row(
@@ -324,21 +513,35 @@ fun ArtworkGesturesCollapsibleCard(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(MikaIcons.MusicNote, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(12.dp))
-                Text(
-                    text = "Artwork Gestures",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                MikaTooltipIconButton(description = "Reset artwork gestures", onClick = onReset, modifier = Modifier.size(36.dp)) {
-                    Icon(MikaIcons.Restore, contentDescription = "Reset artwork gestures", modifier = Modifier.size(19.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                MikaTooltipIconButton(
+                    description = "Reset $title",
+                    onClick = onReset,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(MikaIcons.Restore, contentDescription = "Reset $title", modifier = Modifier.size(19.dp))
                 }
                 Icon(
-                    imageVector = if (expanded) MikaIcons.ArrowUp else MikaIcons.ArrowDown,
+                    imageVector = MikaIcons.ArrowDown,
                     contentDescription = if (expanded) "Collapse" else "Expand",
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(chevronRotation)
                 )
             }
 
@@ -348,82 +551,122 @@ fun ArtworkGesturesCollapsibleCard(
                         .fillMaxWidth()
                         .padding(start = 12.dp, end = 12.dp, bottom = 6.dp)
                 ) {
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleDoubleTapLyrics(!settings.doubleTapToToggleLyrics) }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(MikaIcons.Lyrics, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text("Double tap to toggle lyrics", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                        Switch(checked = settings.doubleTapToToggleLyrics, onCheckedChange = onToggleDoubleTapLyrics)
-                    }
-
-                    Box {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showTapMenu = true }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(MikaIcons.Disc, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Text("Tap Action", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                            Text(
-                                text = settings.artworkTapAction.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        DropdownMenu(expanded = showTapMenu, onDismissRequest = { showTapMenu = false }) {
-                            ArtworkGestureAction.entries.forEach { action ->
-                                DropdownMenuItem(
-                                    text = { Text(action.label) },
-                                    onClick = {
-                                        showTapMenu = false
-                                        onSelectTapAction(action)
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Box {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showLongPressMenu = true }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(MikaIcons.Shield, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Text("Long-Press Action", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                            Text(
-                                text = settings.artworkLongPressAction.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        DropdownMenu(expanded = showLongPressMenu, onDismissRequest = { showLongPressMenu = false }) {
-                            ArtworkGestureAction.entries.forEach { action ->
-                                DropdownMenuItem(
-                                    text = { Text(action.label) },
-                                    onClick = {
-                                        showLongPressMenu = false
-                                        onSelectLongPressAction(action)
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    ArtworkGestureDropdownRow(
+                        icon = MikaIcons.Disc,
+                        label = "Tap Action",
+                        currentAction = tapAction,
+                        onSelect = onSelectTapAction,
+                        testTag = "${groupKey}_tap"
+                    )
+                    ArtworkGestureDropdownRow(
+                        icon = MikaIcons.Lyrics,
+                        label = "Double-Tap Action",
+                        currentAction = doubleTapAction,
+                        onSelect = onSelectDoubleTapAction,
+                        testTag = "${groupKey}_double_tap"
+                    )
+                    ArtworkGestureDropdownRow(
+                        icon = MikaIcons.Shield,
+                        label = "Long-Press Action",
+                        currentAction = longPressAction,
+                        onSelect = onSelectLongPressAction,
+                        testTag = "${groupKey}_long_press"
+                    )
+                    ArtworkGestureDropdownRow(
+                        icon = MikaIcons.SwapHorizontal,
+                        label = "Swipe Action",
+                        currentAction = swipeAction,
+                        onSelect = onSelectSwipeAction,
+                        testTag = "${groupKey}_swipe"
+                    )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtworkGestureDropdownRow(
+    icon: ImageVector,
+    label: String,
+    currentAction: ArtworkGestureAction,
+    onSelect: (ArtworkGestureAction) -> Unit,
+    testTag: String
+) {
+    var showMenu by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showMenu = true }
+                .padding(vertical = 10.dp)
+                .testTag(testTag),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = currentAction.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            ArtworkGestureAction.entries.forEach { action ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = action.label,
+                            fontWeight = if (action == currentAction) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    onClick = {
+                        showMenu = false
+                        onSelect(action)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SwipeActionChipSelector(
+    title: String,
+    selectedAction: TrackSwipeAction,
+    onSelectAction: (TrackSwipeAction) -> Unit,
+    isQueueContext: Boolean,
+    tagPrefix: String
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 2.dp)
+        ) {
+            items(TrackSwipeAction.entries, key = { "${tagPrefix}_${it.name}" }) { action ->
+                val displayLabel = if (isQueueContext && action == TrackSwipeAction.TRASH) {
+                    "Remove from Queue"
+                } else {
+                    action.label
+                }
+                FilterChip(
+                    selected = selectedAction == action,
+                    onClick = { onSelectAction(action) },
+                    label = { Text(displayLabel, fontWeight = FontWeight.Bold) },
+                    modifier = Modifier.testTag("${tagPrefix}_${action.name.lowercase()}")
+                )
             }
         }
     }

@@ -751,7 +751,7 @@ class PlaybackController(
         // Pre-cache artwork for the starting track and batch-list cached files once on IO
         val (startArtworkBytes, cachedFileNames) = withContext(Dispatchers.IO) {
             val bytes = startSong?.let { extractJpegBytes(it) }
-            val names = ArtworkManager.cacheDir(context).list()?.toHashSet().orEmpty()
+            val names = com.example.cache.PerTrackArtworkCache.thumbDir(context).list()?.toHashSet().orEmpty()
             bytes to names
         }
 
@@ -814,9 +814,11 @@ class PlaybackController(
 
     private suspend fun extractJpegBytes(song: Song): ByteArray? {
         val maxInlineIpcBytes = 160_000
-        val cachedFile = ArtworkManager.getCachedFileForTrack(context, song.id, song.dateModifiedSec)
-        if (cachedFile.exists() && cachedFile.length() in 1L..maxInlineIpcBytes.toLong()) {
-            val direct = runCatching { cachedFile.readBytes() }.getOrNull()
+        val trackKey = song.resolvedTrackKey()
+        val cachedWebp = com.example.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
+            ?: com.example.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, trackKey)
+        if (cachedWebp != null && cachedWebp.length() in 1L..maxInlineIpcBytes.toLong()) {
+            val direct = runCatching { cachedWebp.readBytes() }.getOrNull()
             if (direct != null && direct.isNotEmpty()) return direct
         }
         val bitmap = ArtworkManager.getOrExtractBitmap(context, song, maxDimension = 256)
@@ -1715,7 +1717,8 @@ class PlaybackController(
         artworkBytes: ByteArray?,
         cachedFileNames: Set<String>? = null
     ): MediaItem {
-        val cachedFile = ArtworkManager.getCachedFileForTrack(context, id, dateModifiedSec)
+        val trackKey = resolvedTrackKey()
+        val cachedFile = com.example.cache.PerTrackArtworkCache.thumbArtworkFile(context, trackKey)
         val hasCachedFile = if (cachedFileNames != null) {
             cachedFile.name in cachedFileNames
         } else {
