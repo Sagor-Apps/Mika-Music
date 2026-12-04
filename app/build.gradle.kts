@@ -165,15 +165,3 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
-
-val exportApkToOutput by tasks.registering(Copy::class) {
-  from(layout.buildDirectory.dir("outputs/apk/debug")) {
-    include("app-debug.apk")
-    rename("app-debug.apk", "MikaPlayer-debug.apk")
-  }
-  into(rootProject.layout.projectDirectory.dir("output"))
-}
-
-afterEvaluate {
-  tasks.findByName("assembleDebug")?.finalizedBy(exportApkToOutput)
-}

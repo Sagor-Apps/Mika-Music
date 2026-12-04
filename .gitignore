@@ -16,3 +16,11 @@
 local.properties
 .env
 debug.keystore
+/output/
+output/
+/public/
+public/
+/app/build/
+/.build-outputs/
+*.apk
+*.aab

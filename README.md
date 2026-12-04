@@ -1,35 +1,31 @@
-# Mika Music
+# Mika Player
 
-Mika Music is a modern Android music player built with Kotlin and Jetpack Compose. It focuses on local, offline playback with a polished interface, customizable themes, and tools for organizing and enjoying your music library.
+Mika Player (`v1.0.7`) is a modern, offline-first Android audio and video player built with Kotlin, Jetpack Compose, Material 3, and AndroidX Media3. It pairs a customizable multi-style player interface with fast persistent artwork/metadata caching, rich library management, and real-time audio controls.
 
 ## Features
 
-- Offline music playback with background playback support
-- Browse songs, albums, artists, genres, folders, and playlists
-- Search your music library and manage the playback queue
-- Track artwork and lyrics support
-- Equalizer and audio effects
-- Custom themes, gradients, and playback UI
-- Library scanning, statistics, and trash management
-- Backup and restore support
-
-## Screenshots
-
-Sample screenshots are available in [`public/assets/aistudio/`](public/assets/aistudio/).
+- **Audio & Video Library:** Browse songs, albums, artists, album artists, genres, folders, playlists, and videos, with an option to include videos directly inside the Library tab.
+- **Integrated & Full-Screen Video Playback:** Play videos inside the full-screen player artwork area and double-tap to switch seamlessly into the dedicated full-screen video player.
+- **Player & Mini Player Customization:** Dedicated **Mini Player** (including Micro Mini Player docks) and **Player** style studios with configurable artwork scale, corner radius, borders, visualizer styles, and seekbars (including configurable waveform bar count).
+- **Sound Control & Audio Effects:** Multi-band equalizer curve and presets, 432Hz pitch mode, linked or independent speed/pitch controls, skip silence, preamp/volume balance, mono audio, and sound effects.
+- **Gestures & Multi-Selection:** Independent tap, double-tap, long-press, and swipe gestures for both Full Player artwork and song lists, expanded left/right swipe actions across tracks and queue, plus multi-select with Select All and Invert Selection.
+- **File Operations & Scoped Storage Trash:** Copy and move audio tracks between folders, edit metadata tags, and safely trash or restore audio and video files (Android 11+ scoped storage compatible).
+- **Persistent Artwork & Metadata Cache:** Per-track cached artwork and metadata stored locally for near-instant cold starts and smooth scrolling.
+- **Home Screen Widgets:** Customizable 2x1 compact, 2x2 square (focused 3-button layout), and 4x2 expanded widgets.
+- **Analytics, Lyrics & Backup:** Synchronized/custom `.lrc` lyrics viewer and editor, listening statistics and analytics, ZIP backup/restore, and custom adaptive app icons.
 
 ## Technology
 
-- Kotlin
-- Jetpack Compose and Material 3
-- AndroidX Media3 / ExoPlayer
-- Room and DataStore
-- Coroutines
-- Gradle Kotlin DSL
+- Kotlin & Coroutines / Flow
+- Jetpack Compose & Material 3 (Edge-to-Edge, Navigation Compose)
+- AndroidX Media3 (ExoPlayer & MediaSession)
+- Room Database & Jetpack DataStore
+- Coil, Palette & Gradle Kotlin DSL
 
 ## Requirements
 
 - Android Studio with Android SDK 36 support
-- JDK 11 or newer
+- JDK 11 or newer (JDK 17 used in CI)
 - Android device or emulator running Android 7.0 (API 24) or newer
 
 ## Build and Run
@@ -41,40 +37,31 @@ git clone https://github.com/sagorxzx/Mika.git
 cd Mika
 ```
 
-Allow Gradle sync to finish, then run the `app` configuration on a device or emulator.
-
-To build a debug APK from the command line:
+Run the `app` configuration on an emulator or physical device, or run unit tests locally with Gradle:
 
 ```bash
-./gradlew assembleDebug
+gradle :app:testDebugUnitTest
 ```
 
-The APK is generated under `app/build/outputs/apk/debug/`.
-
-## Optional API Configuration
-
-The project includes `.env.example` for optional Gemini API configuration. If you use Gemini-related functionality, copy the example and provide a key locally:
-
-```bash
-cp .env.example .env
-```
-
-Keep secrets out of version control. The example key is a placeholder, and the API configuration is not required for local music playback.
+Release APKs are built automatically via GitHub Actions (`.github/workflows/build-release.yml`) on pushes to `main` or manual `workflow_dispatch`.
 
 ## Project Layout
 
 ```text
 app/src/main/java/com/example/
-├── data/       # Database, preferences, backup, and repository
-├── media/      # Media scanning, artwork, and lyrics
-├── model/      # Music and playback models
-├── playback/   # Playback service and audio effects
-└── ui/         # Compose screens, components, navigation, and theme
+├── cache/      # Persistent per-track artwork/metadata cache and observers
+├── data/       # Room database, DataStore preferences, backup, and repository
+├── media/      # Audio/video scanners, artwork manager, lyrics, and waveform extraction
+├── model/      # Songs, videos, playlists, theme, and player configuration models
+├── playback/   # Media3 playback service, controllers, DSP processor, and spectrum analyzer
+├── ui/         # Compose screens, reusable components, Iconsax icons, navigation, and theme
+├── util/       # Formatters, ringtone, and dynamic launcher icon utilities
+└── widget/     # Home screen AppWidget providers
 ```
 
 ## Contributing
 
-Bug reports and contributions are welcome. For substantial changes, please open an issue or pull request with a brief description of the proposed change.
+Bug reports and contributions are welcome. Please open an issue or pull request with a brief summary of your proposed change.
 
 ## License
 
