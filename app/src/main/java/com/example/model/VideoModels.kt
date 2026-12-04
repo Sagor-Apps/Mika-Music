@@ -41,6 +41,12 @@ data class VideoItem(
 )
 
 @Immutable
+data class TrashedVideoRecord(
+    val video: VideoItem,
+    val trashedAtMs: Long
+)
+
+@Immutable
 data class VideoPlaybackUiState(
     val currentVideo: VideoItem? = null,
     val queue: List<VideoItem> = emptyList(),

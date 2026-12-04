@@ -447,12 +447,20 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
 
     // Quick Actions
     SettingsSearchItem(
-        id = "qa_player_style",
-        title = "Player Style Studio",
-        subtitle = "Customize Mini Player, Micro Mini Player & Full Player styles",
-        keywords = "mini player micro mini player compact full player style visualizer vinyl classic",
+        id = "qa_mini_player",
+        title = "Mini Player",
+        subtitle = "Customize Mini Player, Micro Mini Player & dock layout",
+        keywords = "mini player micro mini player compact orb dock pill artwork",
+        icon = MikaIcons.MusicPlay,
+        actionKey = "mini_player"
+    ),
+    SettingsSearchItem(
+        id = "qa_full_player",
+        title = "Player",
+        subtitle = "Customize Full Screen Player style, visualizer, artwork & seekbar",
+        keywords = "full player style visualizer vinyl editorial zen artwork waveform bar count",
         icon = MikaIcons.StyleTune,
-        actionKey = "player_style"
+        actionKey = "full_player"
     ),
     SettingsSearchItem(
         id = "qa_widget",

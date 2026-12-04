@@ -99,7 +99,7 @@ import com.example.ui.components.MikaSleekSlider
 import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.components.TrackArtwork
 import com.example.ui.icons.MikaIcons
-import com.example.ui.theme.LocalMikaActualArtworkInLists
+import com.example.ui.theme.LocalMikaActualArtworkRatio
 import com.example.ui.theme.LocalMikaColors
 import com.example.ui.theme.LocalMikaPlayingHighlightStyle
 import com.example.ui.theme.mikaScaledIcon
@@ -110,6 +110,7 @@ import kotlin.math.roundToInt
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.DropdownMenu
@@ -151,9 +152,11 @@ fun QueueSheet(
     var draggingIndex by remember { mutableStateOf<Int?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var itemHeightPx by remember { mutableFloatStateOf(164f) }
+    val itemSpacingPx = with(density) { 4.dp.toPx() }
     var headerDismissDragPx by remember { mutableFloatStateOf(0f) }
     val latestDraggingIndex by rememberUpdatedState(draggingIndex)
     val latestQueueSize by rememberUpdatedState(playbackState.queue.size)
+    val latestMoveItem by rememberUpdatedState(onMoveItem)
     val latestDismiss by rememberUpdatedState(onDismiss)
 
     var showFilter by remember { mutableStateOf(false) }
@@ -267,6 +270,7 @@ fun QueueSheet(
                 )
             )
             .statusBarsPadding()
+            .displayCutoutPadding()
             .navigationBarsPadding()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -504,10 +508,11 @@ fun QueueSheet(
                         } else {
                             LazyColumn(
                                 state = listState,
+                                userScrollEnabled = draggingIndex == null,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth(),
-                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 92.dp),
+                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 96.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 items(
@@ -702,7 +707,7 @@ fun QueueSheet(
                                                 cornerRadius = 10.dp,
                                                 isCurrentTrack = isCurrent,
                                                 isPlaying = playbackState.isPlaying,
-                                                preserveAspectRatio = LocalMikaActualArtworkInLists.current,
+                                                preserveAspectRatio = LocalMikaActualArtworkRatio.current,
                                                 modifier = Modifier.size(48.dp)
                                             )
                                             Spacer(Modifier.width(10.dp))
@@ -726,12 +731,13 @@ fun QueueSheet(
                                                 Box(
                                                     contentAlignment = Alignment.Center,
                                                     modifier = Modifier
-                                                        .size(38.dp)
+                                                        .size(40.dp)
                                                         .clip(RoundedCornerShape(10.dp))
                                                         .pointerInput(itemKey, isFiltered) {
                                                             detectVerticalDragGestures(
                                                                 onDragStart = {
                                                                     if (!isFiltered) {
+                                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                                         draggingIndex = latestIndex
                                                                         dragOffsetY = 0f
                                                                     }
@@ -749,17 +755,20 @@ fun QueueSheet(
                                                                     change.consume()
                                                                     val cur = latestDraggingIndex ?: return@detectVerticalDragGestures
                                                                     dragOffsetY += dragAmount
-                                                                    val step = (itemHeightPx * 0.72f).coerceAtLeast(48f)
-                                                                    if (dragOffsetY > step && cur < latestQueueSize - 1) {
+                                                                    val fullStepPx = (itemHeightPx + itemSpacingPx).coerceAtLeast(48f)
+                                                                    val thresholdPx = (fullStepPx * 0.65f).coerceAtLeast(42f)
+                                                                    if (dragOffsetY > thresholdPx && cur < latestQueueSize - 1) {
                                                                         val next = cur + 1
-                                                                        onMoveItem(cur, next)
+                                                                        latestMoveItem(cur, next)
+                                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                                         draggingIndex = next
-                                                                        dragOffsetY -= itemHeightPx
-                                                                    } else if (dragOffsetY < -step && cur > 0) {
+                                                                        dragOffsetY -= fullStepPx
+                                                                    } else if (dragOffsetY < -thresholdPx && cur > 0) {
                                                                         val prev = cur - 1
-                                                                        onMoveItem(cur, prev)
+                                                                        latestMoveItem(cur, prev)
+                                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                                         draggingIndex = prev
-                                                                        dragOffsetY += itemHeightPx
+                                                                        dragOffsetY += fullStepPx
                                                                     }
                                                                 }
                                                             )
@@ -774,10 +783,9 @@ fun QueueSheet(
                                                     )
                                                 }
                                             }
-                                            MikaTooltipIconButton(
-                                                description = "Remove from queue",
+                                            IconButton(
                                                 onClick = { onRemoveIndex(index) },
-                                                modifier = Modifier.size(42.dp)
+                                                modifier = Modifier.size(44.dp)
                                             ) {
                                                 Icon(
                                                     MikaIcons.Close,

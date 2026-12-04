@@ -380,7 +380,7 @@ class SettingsDataStore(private val context: Context) {
             excludedFolders = prefs[Keys.EXCLUDED_FOLDERS] ?: emptySet(),
             includedFolderUris = prefs[Keys.INCLUDED_FOLDER_URIS] ?: emptySet(),
             videoFolderUris = prefs[Keys.VIDEO_FOLDER_URIS] ?: emptySet(),
-            enableFoldersHierarchy = prefs[Keys.ENABLE_FOLDERS_HIERARCHY] ?: true,
+            enableFoldersHierarchy = prefs[Keys.ENABLE_FOLDERS_HIERARCHY] ?: false,
             skipSingleSubfolder = prefs[Keys.SKIP_SINGLE_SUBFOLDER] ?: true,
             minDurationSec = (prefs[Keys.MIN_DURATION_SEC] ?: 0).coerceIn(0, 300),
             minFileSizeKb = (prefs[Keys.MIN_FILE_SIZE_KB] ?: 0).coerceIn(0, 10240),

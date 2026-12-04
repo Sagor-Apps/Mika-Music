@@ -131,6 +131,8 @@ val LocalMikaIconScale = compositionLocalOf { 0.95f }
 
 val LocalMikaActualArtworkInLists = compositionLocalOf { false }
 
+val LocalMikaActualArtworkRatio = compositionLocalOf { false }
+
 val LocalMikaTrackSwipeEnabled = compositionLocalOf { false }
 
 val LocalMikaPlayingHighlightStyle = compositionLocalOf { PlayingTrackHighlightStyle.AURORA_GLOW }
@@ -408,6 +410,7 @@ fun MikaTheme(
         LocalMikaColors provides extended,
         LocalMikaIconScale provides settings.appIconScale.coerceIn(0.80f, 1.30f),
         LocalMikaActualArtworkInLists provides settings.showActualArtworkInLists,
+        LocalMikaActualArtworkRatio provides settings.showActualArtworkRatio,
         LocalMikaTrackSwipeEnabled provides settings.trackSwipeEnabled,
         LocalMikaPlayingHighlightStyle provides settings.playingTrackHighlightStyle,
         LocalMikaSongTileStyle provides settings.songTileStyle,

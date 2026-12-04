@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -131,7 +132,7 @@ fun FoldersScreen(
     onSongMoreClick: (Song) -> Unit,
     onLyricsBadgeLongClick: ((Song) -> Unit)? = null,
     onShuffleFolder: ((List<Song>) -> Unit)? = null,
-    enableFoldersHierarchy: Boolean = true,
+    enableFoldersHierarchy: Boolean = false,
     skipSingleSubfolder: Boolean = true,
     onUpdateHierarchyOptions: (Boolean, Boolean) -> Unit = { _, _ -> },
     videos: List<VideoItem> = emptyList(),
@@ -154,6 +155,7 @@ fun FoldersScreen(
     selectedSongIds: Set<Long> = emptySet(),
     onToggleSongSelection: (Long) -> Unit = {},
     onSelectAllVisible: (List<Song>) -> Unit = {},
+    onInvertSelection: (List<Song>) -> Unit = {},
     onClearSelection: () -> Unit = {},
     onBulkFavorite: () -> Unit = {},
     onBulkEditTags: () -> Unit = {},
@@ -309,6 +311,7 @@ fun FoldersScreen(
                 selectedCount = selectedSongIds.size,
                 onClearSelection = onClearSelection,
                 onSelectAllVisible = { onSelectAllVisible(displayedSongs) },
+                onInvertSelection = { onInvertSelection(displayedSongs) },
                 onBulkFavorite = onBulkFavorite,
                 onBulkEditTags = onBulkEditTags,
                 onBulkAddToQueue = onBulkAddToQueue,
@@ -323,7 +326,7 @@ fun FoldersScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -832,10 +835,9 @@ fun FoldersScreen(
                                             }
                                         }
                                         Box {
-                                            MikaTooltipIconButton(
-                                                description = "Folder options",
+                                            IconButton(
                                                 onClick = { showFolderMenu = true },
-                                                modifier = Modifier.size(40.dp)
+                                                modifier = Modifier.size(44.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = MikaIcons.MoreVert,
@@ -971,10 +973,9 @@ fun FoldersScreen(
                                             }
                                         }
                                         Box {
-                                            MikaTooltipIconButton(
-                                                description = "Video folder options",
+                                            IconButton(
                                                 onClick = { showVidMenu = true },
-                                                modifier = Modifier.size(40.dp)
+                                                modifier = Modifier.size(44.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = MikaIcons.MoreVert,

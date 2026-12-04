@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -12,6 +13,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -229,6 +234,7 @@ fun FullPlayerScreen(
     var repeatMoreCount by remember(playbackState.remainingTrackRepeats) {
         mutableIntStateOf(maxOf(1, playbackState.remainingTrackRepeats))
     }
+    var swipeTransitionDirection by remember { mutableIntStateOf(0) }
     val isAppForeground = rememberIsAppForeground()
 
     BackHandler(enabled = showLyricsMode) {
@@ -252,8 +258,14 @@ fun FullPlayerScreen(
             ArtworkGestureAction.PLAY_PAUSE -> onTogglePlayPause()
             ArtworkGestureAction.OPEN_LYRICS -> showLyricsMode = !showLyricsMode
             ArtworkGestureAction.ARTWORK_OPEN -> showArtworkPreviewDialog = true
-            ArtworkGestureAction.NEXT_TRACK -> onSkipNext()
-            ArtworkGestureAction.PREVIOUS_TRACK -> onSkipPrevious()
+            ArtworkGestureAction.NEXT_TRACK -> {
+                swipeTransitionDirection = -1
+                onSkipNext()
+            }
+            ArtworkGestureAction.PREVIOUS_TRACK -> {
+                swipeTransitionDirection = 1
+                onSkipPrevious()
+            }
             ArtworkGestureAction.OPEN_QUEUE -> onOpenQueue()
             ArtworkGestureAction.SLEEP_TIMER -> onOpenSleepTimer()
             ArtworkGestureAction.SPEED_PITCH -> onOpenSoundControl()
@@ -263,6 +275,7 @@ fun FullPlayerScreen(
             ArtworkGestureAction.FAVORITE -> onToggleFavorite(targetSong.id)
             ArtworkGestureAction.SHARE -> onShareSong(targetSong)
             ArtworkGestureAction.SWITCH_TRACK -> {
+                swipeTransitionDirection = if (swipeDirection < 0) -1 else 1
                 if (swipeDirection < 0) onSkipNext() else onSkipPrevious()
             }
         }
@@ -719,6 +732,17 @@ fun FullPlayerScreen(
                     )
                 } else {
                     var horizontalDrag by remember { mutableFloatStateOf(0f) }
+                    LaunchedEffect(song.id) { horizontalDrag = 0f }
+                    val animatedDragX by animateFloatAsState(
+                        targetValue = horizontalDrag,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "full_player_artwork_drag"
+                    )
+                    val dragRotationDeg = (animatedDragX / 42f).coerceIn(-6f, 6f)
+                    val dragAlpha = (1f - (abs(animatedDragX) / 560f)).coerceIn(0.65f, 1f)
                     val containerMaxWidth = maxWidth
                     val containerMaxHeight = maxHeight
 
@@ -738,7 +762,24 @@ fun FullPlayerScreen(
                         AnimatedContent(
                             targetState = song,
                             contentKey = { it.id },
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            transitionSpec = {
+                                val dir = if (swipeTransitionDirection > 0) 1 else -1
+                                val enterAnim = slideInHorizontally(
+                                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                                    initialOffsetX = { fullWidth ->
+                                        if (dir < 0) (fullWidth * 0.45f).toInt() else -(fullWidth * 0.45f).toInt()
+                                    }
+                                ) + fadeIn(animationSpec = tween(220)) +
+                                    scaleIn(initialScale = 0.92f, animationSpec = tween(260))
+                                val exitAnim = slideOutHorizontally(
+                                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                                    targetOffsetX = { fullWidth ->
+                                        if (dir < 0) -(fullWidth * 0.45f).toInt() else (fullWidth * 0.45f).toInt()
+                                    }
+                                ) + fadeOut(animationSpec = tween(180)) +
+                                    scaleOut(targetScale = 0.92f, animationSpec = tween(240))
+                                enterAnim togetherWith exitAnim
+                            },
                             label = "full_player_artwork"
                         ) { activeSong ->
                             if (fpConfig.style == FullPlayerStyle.VINYL) {
@@ -750,14 +791,16 @@ fun FullPlayerScreen(
                                         .aspectRatio(1f)
                                         .graphicsLayer {
                                             val parallaxOffset = parallaxOffsetState.value
-                                            translationX = parallaxOffset.x
+                                            translationX = parallaxOffset.x + animatedDragX
                                             translationY = parallaxOffset.y
+                                            rotationZ = dragRotationDeg
+                                            alpha = dragAlpha
                                         }
                                         .pointerInput(activeSong.id, settings.playerArtworkSwipeAction) {
                                             if (settings.playerArtworkSwipeAction != ArtworkGestureAction.NONE) {
                                                 detectHorizontalDragGestures(
                                                     onDragEnd = {
-                                                        if (abs(horizontalDrag) > 90f) {
+                                                        if (abs(horizontalDrag) > 84f) {
                                                             executeArtworkGesture(
                                                                 settings.playerArtworkSwipeAction,
                                                                 activeSong,
@@ -767,7 +810,9 @@ fun FullPlayerScreen(
                                                         horizontalDrag = 0f
                                                     },
                                                     onDragCancel = { horizontalDrag = 0f },
-                                                    onHorizontalDrag = { _, dragAmount -> horizontalDrag += dragAmount }
+                                                    onHorizontalDrag = { _, dragAmount ->
+                                                        horizontalDrag = (horizontalDrag + dragAmount).coerceIn(-220f, 220f)
+                                                    }
                                                 )
                                             }
                                         }
@@ -856,8 +901,10 @@ fun FullPlayerScreen(
                                         .size(width = fitW, height = fitH)
                                         .graphicsLayer {
                                             val parallaxOffset = parallaxOffsetState.value
-                                            translationX = parallaxOffset.x
+                                            translationX = parallaxOffset.x + animatedDragX
                                             translationY = parallaxOffset.y
+                                            rotationZ = dragRotationDeg
+                                            alpha = dragAlpha
                                         }
                                         .shadow(22.dp, videoShape)
                                         .clip(videoShape)
@@ -866,7 +913,7 @@ fun FullPlayerScreen(
                                             if (settings.playerArtworkSwipeAction != ArtworkGestureAction.NONE) {
                                                 detectHorizontalDragGestures(
                                                     onDragEnd = {
-                                                        if (abs(horizontalDrag) > 90f) {
+                                                        if (abs(horizontalDrag) > 84f) {
                                                             executeArtworkGesture(
                                                                 settings.playerArtworkSwipeAction,
                                                                 activeSong,
@@ -876,7 +923,9 @@ fun FullPlayerScreen(
                                                         horizontalDrag = 0f
                                                     },
                                                     onDragCancel = { horizontalDrag = 0f },
-                                                    onHorizontalDrag = { _, dragAmount -> horizontalDrag += dragAmount }
+                                                    onHorizontalDrag = { _, dragAmount ->
+                                                        horizontalDrag = (horizontalDrag + dragAmount).coerceIn(-220f, 220f)
+                                                    }
                                                 )
                                             }
                                         }
@@ -973,8 +1022,10 @@ fun FullPlayerScreen(
                                             .size(width = fitW, height = fitH)
                                             .graphicsLayer {
                                                 val parallaxOffset = parallaxOffsetState.value
-                                                translationX = parallaxOffset.x
+                                                translationX = parallaxOffset.x + animatedDragX
                                                 translationY = parallaxOffset.y
+                                                rotationZ = dragRotationDeg
+                                                alpha = dragAlpha
                                             }
                                             .shadow(22.dp, fittedShape)
                                             .clip(fittedShape)
@@ -983,7 +1034,7 @@ fun FullPlayerScreen(
                                                 if (settings.playerArtworkSwipeAction != ArtworkGestureAction.NONE) {
                                                     detectHorizontalDragGestures(
                                                         onDragEnd = {
-                                                            if (abs(horizontalDrag) > 90f) {
+                                                            if (abs(horizontalDrag) > 84f) {
                                                                 executeArtworkGesture(
                                                                     settings.playerArtworkSwipeAction,
                                                                     activeSong,
@@ -993,7 +1044,9 @@ fun FullPlayerScreen(
                                                             horizontalDrag = 0f
                                                         },
                                                         onDragCancel = { horizontalDrag = 0f },
-                                                        onHorizontalDrag = { _, dragAmount -> horizontalDrag += dragAmount }
+                                                        onHorizontalDrag = { _, dragAmount ->
+                                                            horizontalDrag = (horizontalDrag + dragAmount).coerceIn(-220f, 220f)
+                                                        }
                                                     )
                                                 }
                                             }
@@ -1033,8 +1086,10 @@ fun FullPlayerScreen(
                                             .aspectRatio(1f)
                                             .graphicsLayer {
                                                 val parallaxOffset = parallaxOffsetState.value
-                                                translationX = parallaxOffset.x
+                                                translationX = parallaxOffset.x + animatedDragX
                                                 translationY = parallaxOffset.y
+                                                rotationZ = dragRotationDeg
+                                                alpha = dragAlpha
                                             }
                                             .shadow(22.dp, RoundedCornerShape(artCorner))
                                             .clip(RoundedCornerShape(artCorner))
@@ -1043,7 +1098,7 @@ fun FullPlayerScreen(
                                                 if (settings.playerArtworkSwipeAction != ArtworkGestureAction.NONE) {
                                                     detectHorizontalDragGestures(
                                                         onDragEnd = {
-                                                            if (abs(horizontalDrag) > 90f) {
+                                                            if (abs(horizontalDrag) > 84f) {
                                                                 executeArtworkGesture(
                                                                     settings.playerArtworkSwipeAction,
                                                                     activeSong,
@@ -1053,7 +1108,9 @@ fun FullPlayerScreen(
                                                             horizontalDrag = 0f
                                                         },
                                                         onDragCancel = { horizontalDrag = 0f },
-                                                        onHorizontalDrag = { _, dragAmount -> horizontalDrag += dragAmount }
+                                                        onHorizontalDrag = { _, dragAmount ->
+                                                            horizontalDrag = (horizontalDrag + dragAmount).coerceIn(-220f, 220f)
+                                                        }
                                                     )
                                                 }
                                             }
@@ -1264,6 +1321,7 @@ fun FullPlayerScreen(
                 skipIntervalSec = skipIntervalSec,
                 trackWaveform = trackWaveform,
                 liveWaveformHistoryFlow = liveWaveformHistoryFlow,
+                waveformBarCount = fpConfig.waveformBarCount,
                 accentColor = accent,
                 secondaryColor = secondaryAccent,
                 fgPrimary = fgPrimary,
@@ -1305,7 +1363,10 @@ fun FullPlayerScreen(
 
                 MikaTooltipIconButton(
                     description = "Previous track",
-                    onClick = onSkipPrevious,
+                    onClick = {
+                        swipeTransitionDirection = 1
+                        onSkipPrevious()
+                    },
                     modifier = Modifier
                         .size(58.dp)
                         .testTag("full_player_prev")
@@ -1342,7 +1403,10 @@ fun FullPlayerScreen(
 
                 MikaTooltipIconButton(
                     description = "Next track",
-                    onClick = onSkipNext,
+                    onClick = {
+                        swipeTransitionDirection = -1
+                        onSkipNext()
+                    },
                     modifier = Modifier
                         .size(58.dp)
                         .testTag("full_player_next")
@@ -1822,6 +1886,7 @@ private fun FullPlayerProgressSection(
     skipIntervalSec: Int,
     trackWaveform: FloatArray,
     liveWaveformHistoryFlow: StateFlow<FloatArray>,
+    waveformBarCount: Int,
     accentColor: Color,
     secondaryColor: Color,
     fgPrimary: Color,
@@ -1854,6 +1919,7 @@ private fun FullPlayerProgressSection(
         trackKey = trackKey,
         trackWaveform = trackWaveform,
         liveWaveformHistoryFlow = liveWaveformHistoryFlow,
+        waveformBarCount = waveformBarCount,
         accentColor = accentColor,
         secondaryColor = secondaryColor,
         fgPrimary = fgPrimary
@@ -1945,6 +2011,7 @@ private fun FullPlayerSeekBarBridge(
     trackKey: Long,
     trackWaveform: FloatArray,
     liveWaveformHistoryFlow: StateFlow<FloatArray>,
+    waveformBarCount: Int,
     accentColor: Color,
     secondaryColor: Color,
     fgPrimary: Color
@@ -1969,6 +2036,7 @@ private fun FullPlayerSeekBarBridge(
         beatEnergy = beatEnergy,
         trackWaveform = trackWaveform,
         liveWaveformHistory = liveWaveformHistory,
+        waveformBarCount = waveformBarCount,
         accentColor = accentColor,
         secondaryColor = secondaryColor,
         inactiveTrackColor = fgPrimary.copy(alpha = 0.20f),

@@ -500,13 +500,13 @@ private fun LiveWidgetPreviewCard(
     val widthMod = when (config.previewSize) {
         WidgetPreviewSize.WIDE -> Modifier.fillMaxWidth()
         WidgetPreviewSize.LARGE -> Modifier.fillMaxWidth(0.92f)
-        WidgetPreviewSize.SQUARE_2X2 -> Modifier.size(168.dp)
+        WidgetPreviewSize.SQUARE_2X2 -> Modifier.size(148.dp)
         WidgetPreviewSize.SMALL -> Modifier.width(216.dp)
     }
     val isCardLayout = isSquarePreview ||
         config.arrangement == WidgetArrangement.CARD ||
         (config.arrangement == WidgetArrangement.AUTO && config.previewSize == WidgetPreviewSize.LARGE)
-    val baseArtDp = if (isSquarePreview) 48f else 58f
+    val baseArtDp = if (isSquarePreview) 60f else 58f
     val artSize = (baseArtDp * (config.artworkSizePct / 100f)).dp
     val artCorner = artSize * (config.artworkRoundingPct / 100f)
     val borderMod = if (config.showBorder) {
@@ -552,7 +552,7 @@ private fun LiveWidgetPreviewCard(
                 modifier = if (isSquarePreview) {
                     Modifier
                         .fillMaxSize()
-                        .padding(12.dp)
+                        .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 14.dp)
                 } else {
                     Modifier
                         .fillMaxWidth()
@@ -567,7 +567,7 @@ private fun LiveWidgetPreviewCard(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (isSquarePreview) 4.dp else 6.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (isSquarePreview) 3.dp else 6.dp)
                 ) {
                     if (config.showArtwork) {
                         PreviewArtworkBox(song, artSize, artCorner, config.artworkEffect, config.showBorder, endCol, fgColor)
@@ -577,7 +577,7 @@ private fun LiveWidgetPreviewCard(
                             text = song?.title ?: "Mika Player",
                             color = fgColor,
                             fontWeight = FontWeight.Bold,
-                            fontSize = ((if (isSquarePreview) 13.5f else 15f) * contentScale).sp,
+                            fontSize = ((if (isSquarePreview) 12.2f else 15f) * contentScale).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -586,7 +586,7 @@ private fun LiveWidgetPreviewCard(
                         Text(
                             text = song?.artist ?: "Ready to play",
                             color = fgColor.copy(alpha = 0.78f),
-                            fontSize = ((if (isSquarePreview) 11f else 12f) * contentScale).sp,
+                            fontSize = ((if (isSquarePreview) 10f else 12f) * contentScale).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

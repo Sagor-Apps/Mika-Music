@@ -62,6 +62,7 @@ import com.example.model.PlayingTrackHighlightStyle
 import com.example.model.Playlist
 import com.example.model.PlaylistSortField
 import com.example.model.SleepTimerState
+import com.example.model.TrashedVideoRecord
 import com.example.model.Song
 import com.example.model.SongTileStyle
 import com.example.model.SortDirection
@@ -131,6 +132,11 @@ data class PendingBackupPreview(
 
 data class SystemTrashRequest(
     val songs: List<Song>,
+    val isTrash: Boolean
+)
+
+data class SystemVideoTrashRequest(
+    val videos: List<VideoItem>,
     val isTrash: Boolean
 )
 
@@ -237,6 +243,12 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _pendingSystemTrashRequest = MutableStateFlow<SystemTrashRequest?>(null)
     val pendingSystemTrashRequest: StateFlow<SystemTrashRequest?> = _pendingSystemTrashRequest.asStateFlow()
+
+    private val _pendingSystemVideoTrashRequest = MutableStateFlow<SystemVideoTrashRequest?>(null)
+    val pendingSystemVideoTrashRequest: StateFlow<SystemVideoTrashRequest?> = _pendingSystemVideoTrashRequest.asStateFlow()
+
+    private val _trashedVideos = MutableStateFlow<List<TrashedVideoRecord>>(emptyList())
+    val trashedVideos: StateFlow<List<TrashedVideoRecord>> = _trashedVideos.asStateFlow()
 
     private val _pendingSystemWriteRequest = MutableStateFlow<MusicRepository.RenameTrackResult.NeedsWritePermission?>(null)
     val pendingSystemWriteRequest: StateFlow<MusicRepository.RenameTrackResult.NeedsWritePermission?> = _pendingSystemWriteRequest.asStateFlow()
@@ -653,7 +665,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         playbackController.connect()
         viewModelScope.launch {
             val initial = repository.settingsFlow.first()
-            ArtworkManager.groupByAlbumEnabled = initial.groupArtworkByAlbum
+            ArtworkManager.groupByAlbumEnabled = initial.groupArtworkByAlbum && !initial.showActualArtworkInLists
+            viewModelScope.launch(Dispatchers.IO) {
+                _trashedVideos.value = VideoScanner.loadTrashedVideos(app)
+            }
             if (!hasAppliedInitialDefaultTab) {
                 hasAppliedInitialDefaultTab = true
                 val startTab = if (initial.defaultTab in initial.enabledTabs) {
@@ -687,8 +702,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
-            settings.map { it.groupArtworkByAlbum }.distinctUntilChanged().collect { enabled ->
-                ArtworkManager.groupByAlbumEnabled = enabled
+            combine(
+                settings.map { it.groupArtworkByAlbum }.distinctUntilChanged(),
+                settings.map { it.showActualArtworkInLists }.distinctUntilChanged()
+            ) { groupAlbum, showPerTrackInList ->
+                groupAlbum && !showPerTrackInList
+            }.distinctUntilChanged().collect { effectiveGroupByAlbum ->
+                ArtworkManager.groupByAlbumEnabled = effectiveGroupByAlbum
             }
         }
         observeCurrentTrackArtAndLyrics()
@@ -863,8 +883,109 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun removeVideoFromList(video: VideoItem) {
-        VideoScanner.removePersistedVideoUri(app, video.contentUri)
-        _rawVideos.value = _rawVideos.value.filterNot { it.contentUri == video.contentUri }
+        requestMoveVideosToTrash(listOf(video))
+    }
+
+    fun requestMoveVideosToTrash(videos: List<VideoItem>) {
+        if (videos.isEmpty()) return
+        val hasMediaStore = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+            videos.any { it.contentUri.startsWith("content://media/") }
+        if (hasMediaStore) {
+            _pendingSystemVideoTrashRequest.value = SystemVideoTrashRequest(videos = videos, isTrash = true)
+        } else {
+            finalizeMoveVideosToTrash(videos)
+        }
+    }
+
+    fun requestRestoreVideosFromTrash(videos: List<VideoItem>) {
+        if (videos.isEmpty()) return
+        val hasMediaStore = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+            videos.any { it.contentUri.startsWith("content://media/") }
+        if (hasMediaStore) {
+            _pendingSystemVideoTrashRequest.value = SystemVideoTrashRequest(videos = videos, isTrash = false)
+        } else {
+            finalizeRestoreVideosFromTrash(videos)
+        }
+    }
+
+    fun completeSystemVideoTrashRequest(accepted: Boolean) {
+        val req = _pendingSystemVideoTrashRequest.value ?: return
+        _pendingSystemVideoTrashRequest.value = null
+        if (!accepted) {
+            _statusMessage.value = if (req.isTrash) "Move to Trash cancelled" else "Restore cancelled"
+            return
+        }
+        if (req.isTrash) {
+            finalizeMoveVideosToTrash(req.videos)
+        } else {
+            finalizeRestoreVideosFromTrash(req.videos)
+        }
+    }
+
+    fun finalizeMoveVideosToTrash(videos: List<VideoItem>) {
+        if (videos.isEmpty()) return
+        val uris = videos.map { it.contentUri }.toSet()
+        if (videoState.value.currentVideo?.contentUri in uris) {
+            videoPlaybackController.stopAndDismiss()
+        }
+        _rawVideos.value = _rawVideos.value.filterNot { it.contentUri in uris }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                VideoScanner.addTrashedVideos(app, videos)
+                _trashedVideos.value = VideoScanner.loadTrashedVideos(app)
+            }
+            _statusMessage.value = if (videos.size == 1) {
+                "Moved \"${videos.first().title}\" to Trash"
+            } else {
+                "Moved ${videos.size} videos to Trash"
+            }
+        }
+    }
+
+    fun finalizeRestoreVideosFromTrash(videos: List<VideoItem>) {
+        if (videos.isEmpty()) return
+        val uris = videos.map { it.contentUri }.toSet()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                VideoScanner.removeTrashedVideos(app, uris)
+                _trashedVideos.value = VideoScanner.loadTrashedVideos(app)
+            }
+            refreshVideos()
+            _statusMessage.value = if (videos.size == 1) {
+                "Restored \"${videos.first().title}\""
+            } else {
+                "Restored ${videos.size} videos"
+            }
+        }
+    }
+
+    fun finalizePermanentDeleteVideos(videos: List<VideoItem>, deletedBySystemPrompt: Boolean = false) {
+        if (videos.isEmpty()) return
+        val uris = videos.map { it.contentUri }.toSet()
+        if (videoState.value.currentVideo?.contentUri in uris) {
+            videoPlaybackController.stopAndDismiss()
+        }
+        _rawVideos.value = _rawVideos.value.filterNot { it.contentUri in uris }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                videos.forEach { video ->
+                    VideoScanner.deleteVideoOnDevice(app, video, deletedBySystemPrompt = deletedBySystemPrompt)
+                }
+                _trashedVideos.value = VideoScanner.loadTrashedVideos(app)
+            }
+            _statusMessage.value = if (videos.size == 1) {
+                "Deleted \"${videos.first().title}\""
+            } else {
+                "Deleted ${videos.size} videos"
+            }
+        }
+    }
+
+    fun restoreAllVideosFromTrash() {
+        val all = _trashedVideos.value.map { it.video }
+        if (all.isNotEmpty()) {
+            requestRestoreVideosFromTrash(all)
+        }
     }
 
     fun setVideoSort(field: VideoSortField, direction: SortDirection) {
@@ -1026,6 +1147,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectAllVisible(songs: List<Song>) {
         _selectedSongIds.value = songs.map { it.id }.toSet()
+    }
+
+    fun invertSelection(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        val visibleIds = songs.map { it.id }.toSet()
+        val current = _selectedSongIds.value
+        _selectedSongIds.value = visibleIds.filterTo(LinkedHashSet()) { it !in current }
     }
 
     fun clearSelection() {

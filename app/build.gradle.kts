@@ -17,8 +17,8 @@ android {
     applicationId = "dev.sagor.mika"
     minSdk = 24
     targetSdk = 36
-    versionCode = 6
-    versionName = "1.0.6 Alpha"
+    versionCode = 7
+    versionName = "1.0.7"
 
     ndk {
       abiFilters += "arm64-v8a"

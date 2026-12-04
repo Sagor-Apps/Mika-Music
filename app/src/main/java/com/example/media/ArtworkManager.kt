@@ -171,24 +171,25 @@ object ArtworkManager {
     suspend fun loadOriginalArtworkBitmap(
         context: Context,
         song: Song,
-        maxSafeDimension: Int = 1280
+        maxSafeDimension: Int = 1024
     ): Bitmap? = withContext(Dispatchers.IO) {
-        val cappedMaxDim = maxSafeDimension.coerceIn(256, 1280)
-        runCatching {
+        val cappedMaxDim = maxSafeDimension.coerceIn(256, 1024)
+        val raw = runCatching {
             val customFile = getCustomArtworkFile(context, song.id)
             if (customFile.exists() && customFile.length() > 0L) {
                 decodeFileSampled(customFile.absolutePath, cappedMaxDim, preferRgb565 = false)
-                    ?.let { return@withContext it }
+                    ?.let { return@runCatching it }
             }
             val embedded = extractEmbeddedPictureBytes(context, song.contentUri, song.filePath)
             if (embedded != null && embedded.isNotEmpty()) {
                 decodeSampledBitmap(embedded, cappedMaxDim, preferRgb565 = false)
-                    ?.let { return@withContext it }
+                    ?.let { return@runCatching it }
             }
-            getOrExtractBitmapLocked(context, song.toArtworkRequest(), maxDimension = cappedMaxDim.coerceAtMost(900))
+            getOrExtractBitmapLocked(context, song.toArtworkRequest(), maxDimension = cappedMaxDim.coerceAtMost(840))
         }.getOrNull() ?: runCatching {
             SongFallbackArtworkGenerator.generate(song.toArtworkRequest(), 640)
         }.getOrNull()
+        raw?.let(::asSoftwareBitmap)?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
     }
 
     suspend fun loadOriginalEmbeddedOrFallbackBitmap(
@@ -294,9 +295,6 @@ object ArtworkManager {
             val tw = (safeFull.width * ratio).toInt().coerceAtLeast(1)
             val th = (safeFull.height * ratio).toInt().coerceAtLeast(1)
             val scaled = runCatching { Bitmap.createScaledBitmap(safeFull, tw, th, true) }.getOrNull()
-            if (scaled != null && scaled !== safeFull && !safeFull.isRecycled) {
-                safeFull.recycle()
-            }
             scaled ?: safeFull
         } else {
             safeFull
@@ -569,19 +567,16 @@ object ArtworkManager {
             }
         }
         if (bestSwatchArgb != null) {
-            if (safeBitmap !== bitmap && !safeBitmap.isRecycled) safeBitmap.recycle()
             return@runCatching bestSwatchArgb
         }
 
         val w = safeBitmap.width
         val h = safeBitmap.height
         if (w <= 0 || h <= 0 || safeBitmap.isRecycled) {
-            if (safeBitmap !== bitmap && !safeBitmap.isRecycled) safeBitmap.recycle()
             return@runCatching palette.vibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb ?: palette.mutedSwatch?.rgb
         }
         val pixels = IntArray(w * h)
         safeBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-        if (safeBitmap !== bitmap && !safeBitmap.isRecycled) safeBitmap.recycle()
         val stepX = (w / 12).coerceAtLeast(1)
         val stepY = (h / 12).coerceAtLeast(1)
         var fallbackArgb: Int? = null

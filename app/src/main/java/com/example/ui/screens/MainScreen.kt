@@ -173,7 +173,8 @@ fun MikaNavigationDrawerContent(
     onSetThemeMode: (ThemeMode) -> Unit,
     hiddenCount: Int = 0,
     onOpenHidden: () -> Unit = {},
-    onOpenPlayerStyleStudio: () -> Unit = {},
+    onOpenMiniPlayerSettings: () -> Unit = {},
+    onOpenPlayerSettings: () -> Unit = {},
     onOpenListeningAnalytics: () -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -475,15 +476,26 @@ fun MikaNavigationDrawerContent(
                     testTag = "drawer_eq_item"
                 )
                 DrawerMenuRow(
-                    label = "Player Styles",
+                    label = "Mini Player",
+                    icon = MikaIcons.MusicPlay,
+                    selected = false,
+                    badgeText = null,
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenMiniPlayerSettings()
+                    },
+                    testTag = "drawer_mini_player_item"
+                )
+                DrawerMenuRow(
+                    label = "Player",
                     icon = MikaIcons.StyleTune,
                     selected = false,
                     badgeText = null,
                     onClick = {
                         onCloseDrawer()
-                        onOpenPlayerStyleStudio()
+                        onOpenPlayerSettings()
                     },
-                    testTag = "drawer_player_style_item"
+                    testTag = "drawer_player_item"
                 )
                 DrawerMenuRow(
                     label = "Trash Bin",
@@ -708,6 +720,7 @@ fun MainLibraryScreen(
     onOpenFullLyricsForSong: (Song) -> Unit,
     onToggleSongSelection: (Long) -> Unit,
     onSelectAllVisible: () -> Unit,
+    onInvertSelection: () -> Unit = {},
     onClearSelection: () -> Unit,
     onBulkAddToQueue: () -> Unit,
     onBulkAddToPlaylist: () -> Unit,
@@ -729,7 +742,8 @@ fun MainLibraryScreen(
     videos: List<VideoItem> = emptyList(),
     onPlayVideo: (VideoItem) -> Unit = {},
     onOpenVideos: () -> Unit = {},
-    onOpenPlayerStyleStudio: () -> Unit = {},
+    onOpenMiniPlayerSettings: () -> Unit = {},
+    onOpenPlayerSettings: () -> Unit = {},
     onBulkHide: () -> Unit = {},
     onAddAudioFolder: (Uri) -> Unit = {},
     onAddVideoFolder: (Uri) -> Unit = {},
@@ -936,6 +950,7 @@ fun MainLibraryScreen(
                             selectedCount = selectedSongIds.size,
                             onClearSelection = onClearSelection,
                             onSelectAllVisible = onSelectAllVisible,
+                            onInvertSelection = onInvertSelection,
                             onBulkFavorite = onBulkFavorite,
                             onBulkEditTags = onBulkEditTags,
                             onBulkAddToQueue = onBulkAddToQueue,
@@ -948,14 +963,14 @@ fun MainLibraryScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                .padding(horizontal = 10.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             MikaTooltipIconButton(
                                 description = "Open navigation menu",
                                 onClick = onOpenDrawer,
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(44.dp)
                                     .testTag("drawer_menu_button")
                             ) {
                                 Icon(
@@ -970,7 +985,7 @@ fun MainLibraryScreen(
                                     .weight(1f)
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable(onClick = onOpenAbout)
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                                     .testTag("top_about_title")
                             ) {
                                 Text(
@@ -1042,7 +1057,7 @@ fun MainLibraryScreen(
                         state = tabRowState,
                         contentPadding = PaddingValues(
                             horizontal = 16.dp,
-                            vertical = if (tabStyle == LibraryTabStyle.UNDERLINE) 4.dp else 6.dp
+                            vertical = if (tabStyle == LibraryTabStyle.UNDERLINE) 2.dp else 3.dp
                         ),
                         horizontalArrangement = Arrangement.spacedBy(
                             when (tabStyle) {
@@ -1178,7 +1193,7 @@ fun MainLibraryScreen(
                                 if (tabStyle == LibraryTabStyle.UNDERLINE) {
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                                     ) {
                                         Text(
                                             text = tab.label,
@@ -1188,7 +1203,7 @@ fun MainLibraryScreen(
                                             color = textColor,
                                             maxLines = 1
                                         )
-                                        Spacer(Modifier.height(4.dp))
+                                        Spacer(Modifier.height(3.dp))
                                         Box(
                                             modifier = Modifier
                                                 .width(if (isSelected) 28.dp else 0.dp)
@@ -1206,8 +1221,8 @@ fun MainLibraryScreen(
                                         color = textColor,
                                         maxLines = 1,
                                         modifier = Modifier.padding(
-                                            horizontal = if (tabStyle == LibraryTabStyle.SEGMENTED) 14.dp else 18.dp,
-                                            vertical = 9.dp
+                                            horizontal = if (tabStyle == LibraryTabStyle.SEGMENTED) 14.dp else 16.dp,
+                                            vertical = 7.dp
                                         )
                                     )
                                 }
@@ -1586,16 +1601,16 @@ private fun UnifiedSubTabActionBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 3.dp)
+                .padding(horizontal = 10.dp, vertical = 1.dp)
                 .testTag("unified_sub_tab_bar"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             MikaTooltipIconButton(
                 description = "Shuffle tracks",
                 onClick = onShuffle,
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .testTag("unified_shuffle_button")
             ) {
                 Icon(
@@ -1610,7 +1625,7 @@ private fun UnifiedSubTabActionBar(
                 description = "Play all",
                 onClick = onPlay,
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .testTag("unified_play_button")
             ) {
                 Icon(
@@ -1637,7 +1652,7 @@ private fun UnifiedSubTabActionBar(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
                     )
                 }
             }

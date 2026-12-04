@@ -144,6 +144,7 @@ import com.example.model.PlayerBackgroundMode
 import com.example.model.PlaylistSortField
 import com.example.model.Song
 import com.example.model.TrackSwipeAction
+import com.example.model.VideoItem
 import com.example.ui.components.AddToPlaylistSheet
 import com.example.ui.components.BottomNavCustomizationSheet
 import com.example.ui.components.FloatingVideoPipOverlay
@@ -177,7 +178,8 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LyricsScreen
 import com.example.ui.screens.MainLibraryScreen
 import com.example.ui.screens.MikaNavigationDrawerContent
-import com.example.ui.screens.PlayerStyleSettingsScreen
+import com.example.ui.screens.MiniPlayerSettingsScreen
+import com.example.ui.screens.PlayerSettingsScreen
 import com.example.ui.screens.PlaylistDetailScreen
 import com.example.ui.screens.QueueSheet
 import com.example.ui.screens.SearchScreen
@@ -342,7 +344,9 @@ fun MikaAppRoot(
     val duplicateGroups by viewModel.duplicateGroups.collectAsStateWithLifecycle()
     val isScanningDuplicates by viewModel.isScanningDuplicates.collectAsStateWithLifecycle()
     val pendingSystemTrashRequest by viewModel.pendingSystemTrashRequest.collectAsStateWithLifecycle()
+    val pendingSystemVideoTrashRequest by viewModel.pendingSystemVideoTrashRequest.collectAsStateWithLifecycle()
     val pendingSystemWriteRequest by viewModel.pendingSystemWriteRequest.collectAsStateWithLifecycle()
+    val trashedVideos by viewModel.trashedVideos.collectAsStateWithLifecycle()
 
     val playHistorySongs by viewModel.playHistorySongs.collectAsStateWithLifecycle()
 
@@ -539,6 +543,67 @@ fun MikaAppRoot(
         }
     }
 
+    var pendingOsDeleteVideos by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
+    val permanentDeleteVideoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && pendingOsDeleteVideos.isNotEmpty()) {
+            viewModel.finalizePermanentDeleteVideos(pendingOsDeleteVideos, deletedBySystemPrompt = true)
+        }
+        pendingOsDeleteVideos = emptyList()
+    }
+
+    val triggerPermanentDeleteVideos: (List<VideoItem>) -> Unit = { targets ->
+        if (targets.isNotEmpty()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val mediaUris = targets
+                    .filter { it.contentUri.startsWith("content://media/") }
+                    .map { Uri.parse(it.contentUri) }
+                if (mediaUris.isNotEmpty()) {
+                    pendingOsDeleteVideos = targets
+                    runCatching {
+                        val pi = MediaStore.createDeleteRequest(context.contentResolver, mediaUris)
+                        permanentDeleteVideoLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                    }.onFailure {
+                        pendingOsDeleteVideos = emptyList()
+                        viewModel.finalizePermanentDeleteVideos(targets, deletedBySystemPrompt = false)
+                    }
+                } else {
+                    viewModel.finalizePermanentDeleteVideos(targets, deletedBySystemPrompt = false)
+                }
+            } else {
+                viewModel.finalizePermanentDeleteVideos(targets, deletedBySystemPrompt = false)
+            }
+        }
+    }
+
+    val systemVideoTrashLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        viewModel.completeSystemVideoTrashRequest(result.resultCode == Activity.RESULT_OK)
+    }
+
+    LaunchedEffect(pendingSystemVideoTrashRequest) {
+        val req = pendingSystemVideoTrashRequest ?: return@LaunchedEffect
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val mediaUris = req.videos
+                .filter { it.contentUri.startsWith("content://media/") }
+                .map { Uri.parse(it.contentUri) }
+            if (mediaUris.isNotEmpty()) {
+                runCatching {
+                    val pi = MediaStore.createTrashRequest(context.contentResolver, mediaUris, req.isTrash)
+                    systemVideoTrashLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+                }.onFailure {
+                    viewModel.completeSystemVideoTrashRequest(false)
+                }
+            } else {
+                viewModel.completeSystemVideoTrashRequest(true)
+            }
+        } else {
+            viewModel.completeSystemVideoTrashRequest(true)
+        }
+    }
+
     val systemWriteLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -730,7 +795,8 @@ fun MikaAppRoot(
     val isOnVideosRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Videos>() == true
     val isOnLyricsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Lyrics>() == true
     val isOnWidgetSettingsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.WidgetSettings>() == true
-    val isOnPlayerStyleRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.PlayerStyleSettings>() == true
+    val isOnPlayerStyleRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.MiniPlayerSettings>() == true ||
+        navBackStackEntry?.destination?.hasRoute<MikaRoute.PlayerSettings>() == true
     val isOnBackupRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Backup>() == true
     val isOnLibraryRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Library>() == true ||
         navBackStackEntry?.destination == null
@@ -913,7 +979,8 @@ fun MikaAppRoot(
                         onSetThemeMode = viewModel::setThemeMode,
                         hiddenCount = hiddenSongs.size,
                         onOpenHidden = { navController.navigate(MikaRoute.Hidden) },
-                        onOpenPlayerStyleStudio = { navController.navigate(MikaRoute.PlayerStyleSettings) },
+                        onOpenMiniPlayerSettings = { navController.navigate(MikaRoute.MiniPlayerSettings) },
+                        onOpenPlayerSettings = { navController.navigate(MikaRoute.PlayerSettings) },
                         onOpenListeningAnalytics = { navController.navigate(MikaRoute.ListeningAnalytics) }
                     )
                 }
@@ -1012,9 +1079,6 @@ fun MikaAppRoot(
                                     onOpenVideos = {
                                         navController.navigate(MikaRoute.Videos) { launchSingleTop = true }
                                     },
-                                    onOpenPlayerStyleStudio = {
-                                        navController.navigate(MikaRoute.PlayerStyleSettings)
-                                    },
                                     playHistory = playHistory,
                                     onRateAndMood = { rateMoodSong = it },
                                     albums = albums,
@@ -1025,6 +1089,7 @@ fun MikaAppRoot(
                                     selectedSongIds = selectedSongIds,
                                     onToggleSongSelection = viewModel::toggleSongSelection,
                                     onSelectAllVisible = viewModel::selectAllVisible,
+                                    onInvertSelection = viewModel::invertSelection,
                                     onClearSelection = viewModel::clearSelection,
                                     onBulkFavorite = { viewModel.bulkFavorite(true) },
                                     onBulkEditTags = onBulkEditSelectedTags,
@@ -1090,6 +1155,7 @@ fun MikaAppRoot(
                                     selectedSongIds = selectedSongIds,
                                     onToggleSongSelection = viewModel::toggleSongSelection,
                                     onSelectAllVisible = viewModel::selectAllVisible,
+                                    onInvertSelection = viewModel::invertSelection,
                                     onClearSelection = viewModel::clearSelection,
                                     onBulkFavorite = { viewModel.bulkFavorite(true) },
                                     onBulkEditTags = onBulkEditSelectedTags,
@@ -1170,6 +1236,9 @@ fun MikaAppRoot(
                                     onSelectAllVisible = {
                                         viewModel.selectAllVisible(if (selectedTab == MainTab.SONGS) librarySongs else allSongs)
                                     },
+                                    onInvertSelection = {
+                                        viewModel.invertSelection(if (selectedTab == MainTab.SONGS) librarySongs else allSongs)
+                                    },
                                     onClearSelection = viewModel::clearSelection,
                                     onBulkAddToQueue = viewModel::bulkAddToQueue,
                                     onBulkAddToPlaylist = {
@@ -1205,8 +1274,11 @@ fun MikaAppRoot(
                                             launchSingleTop = true
                                         }
                                     },
-                                    onOpenPlayerStyleStudio = {
-                                        navController.navigate(MikaRoute.PlayerStyleSettings)
+                                    onOpenMiniPlayerSettings = {
+                                        navController.navigate(MikaRoute.MiniPlayerSettings)
+                                    },
+                                    onOpenPlayerSettings = {
+                                        navController.navigate(MikaRoute.PlayerSettings)
                                     },
                                     onBulkHide = {
                                         viewModel.hideSongs(selectedSongIds.toList())
@@ -1266,6 +1338,7 @@ fun MikaAppRoot(
                                 selectedSongIds = selectedSongIds,
                                 onToggleSongSelection = viewModel::toggleSongSelection,
                                 onSelectAllVisible = viewModel::selectAllVisible,
+                                onInvertSelection = viewModel::invertSelection,
                                 onClearSelection = viewModel::clearSelection,
                                 onBulkFavorite = { viewModel.bulkFavorite(true) },
                                 onBulkEditTags = onBulkEditSelectedTags,
@@ -1350,7 +1423,8 @@ fun MikaAppRoot(
                                 onOpenAbout = { navController.navigate(MikaRoute.About) },
                                 onOpenWidgetSettings = { navController.navigate(MikaRoute.WidgetSettings) },
                                 onOpenPlayerBackground = { showPlayerBackgroundDialog = true },
-                                onOpenPlayerStyleStudio = { navController.navigate(MikaRoute.PlayerStyleSettings) },
+                                onOpenMiniPlayerSettings = { navController.navigate(MikaRoute.MiniPlayerSettings) },
+                                onOpenPlayerSettings = { navController.navigate(MikaRoute.PlayerSettings) },
                                 onSetPickColorsFromWallpaper = viewModel::setPickColorsFromWallpaper,
                                 onSetForceMiniPlayerTrackColors = viewModel::setForceMiniPlayerTrackColors,
                                 onSetUsePitchBlack = viewModel::setUsePitchBlack,
@@ -1456,10 +1530,16 @@ fun MikaAppRoot(
                         composable<MikaRoute.Trash> {
                             TrashScreen(
                                 trashedSongs = trashedSongs,
+                                trashedVideos = trashedVideos,
                                 onBack = { navController.popBackStack() },
                                 onRestoreSong = { song -> viewModel.restoreSongsFromTrash(listOf(song.id)) },
+                                onRestoreSongs = { songs -> viewModel.restoreSongsFromTrash(songs.map { it.id }) },
                                 onRestoreAll = viewModel::restoreAllFromTrash,
-                                onPermanentDeleteSongs = triggerPermanentDelete
+                                onPermanentDeleteSongs = triggerPermanentDelete,
+                                onRestoreVideo = { video -> viewModel.requestRestoreVideosFromTrash(listOf(video)) },
+                                onRestoreVideos = viewModel::requestRestoreVideosFromTrash,
+                                onRestoreAllVideos = viewModel::restoreAllVideosFromTrash,
+                                onPermanentDeleteVideos = triggerPermanentDeleteVideos
                             )
                         }
 
@@ -1532,15 +1612,24 @@ fun MikaAppRoot(
                             )
                         }
 
-                        composable<MikaRoute.PlayerStyleSettings> {
-                            PlayerStyleSettingsScreen(
+                        composable<MikaRoute.MiniPlayerSettings> {
+                            MiniPlayerSettingsScreen(
                                 settings = settings,
                                 currentSong = playbackState.currentSong,
                                 isPlaying = playbackState.isPlaying,
                                 artworkAccentPair = artworkColors,
                                 onBack = { navController.popBackStack() },
                                 onUpdateMiniPlayerConfig = viewModel::saveMiniPlayerConfig,
-                                onResetMiniPlayerConfig = viewModel::resetMiniPlayerConfig,
+                                onResetMiniPlayerConfig = viewModel::resetMiniPlayerConfig
+                            )
+                        }
+
+                        composable<MikaRoute.PlayerSettings> {
+                            PlayerSettingsScreen(
+                                settings = settings,
+                                currentSong = playbackState.currentSong,
+                                artworkAccentPair = artworkColors,
+                                onBack = { navController.popBackStack() },
                                 onUpdateFullPlayerConfig = viewModel::saveFullPlayerConfig,
                                 onResetFullPlayerConfig = viewModel::resetFullPlayerConfig
                             )
@@ -1587,6 +1676,7 @@ fun MikaAppRoot(
                                 selectedSongIds = selectedSongIds,
                                 onToggleSongSelection = viewModel::toggleSongSelection,
                                 onSelectAllVisible = viewModel::selectAllVisible,
+                                onInvertSelection = viewModel::invertSelection,
                                 onClearSelection = viewModel::clearSelection,
                                 onBulkFavorite = { viewModel.bulkFavorite(true) },
                                 onBulkEditTags = onBulkEditSelectedTags,
@@ -1630,6 +1720,7 @@ fun MikaAppRoot(
                                 selectedSongIds = selectedSongIds,
                                 onToggleSongSelection = viewModel::toggleSongSelection,
                                 onSelectAllVisible = viewModel::selectAllVisible,
+                                onInvertSelection = viewModel::invertSelection,
                                 onClearSelection = viewModel::clearSelection,
                                 onBulkFavorite = { viewModel.bulkFavorite(true) },
                                 onBulkEditTags = onBulkEditSelectedTags,
@@ -1690,6 +1781,7 @@ fun MikaAppRoot(
                                 selectedSongIds = selectedSongIds,
                                 onToggleSongSelection = viewModel::toggleSongSelection,
                                 onSelectAllVisible = viewModel::selectAllVisible,
+                                onInvertSelection = viewModel::invertSelection,
                                 onClearSelection = viewModel::clearSelection,
                                 onBulkFavorite = { viewModel.bulkFavorite(true) },
                                 onBulkEditTags = onBulkEditSelectedTags,
@@ -1738,6 +1830,7 @@ fun MikaAppRoot(
                                 selectedSongIds = selectedSongIds,
                                 onToggleSongSelection = viewModel::toggleSongSelection,
                                 onSelectAllVisible = viewModel::selectAllVisible,
+                                onInvertSelection = viewModel::invertSelection,
                                 onClearSelection = viewModel::clearSelection,
                                 onBulkFavorite = { viewModel.bulkFavorite(true) },
                                 onBulkEditTags = onBulkEditSelectedTags,
@@ -1794,6 +1887,7 @@ fun MikaAppRoot(
                                 selectedSongIds = selectedSongIds,
                                 onToggleSongSelection = viewModel::toggleSongSelection,
                                 onSelectAllVisible = viewModel::selectAllVisible,
+                                onInvertSelection = viewModel::invertSelection,
                                 onClearSelection = viewModel::clearSelection,
                                 onBulkFavorite = { viewModel.bulkFavorite(true) },
                                 onBulkEditTags = onBulkEditSelectedTags,

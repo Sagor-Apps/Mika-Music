@@ -62,7 +62,8 @@ import com.example.ui.screens.FullVideoPlayerScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LyricsScreen
 import com.example.ui.screens.MainLibraryScreen
-import com.example.ui.screens.PlayerStyleSettingsScreen
+import com.example.ui.screens.MiniPlayerSettingsScreen
+import com.example.ui.screens.PlayerSettingsScreen
 import com.example.ui.screens.PlaylistDetailScreen
 import com.example.ui.screens.QueueSheet
 import com.example.ui.screens.SearchScreen
@@ -701,14 +702,20 @@ class CrashAndWidgetAuditRobolectricTest {
                     onOpenPlaylist = {},
                     onOpenFolder = {}
                 )
-                PlayerStyleSettingsScreen(
+                MiniPlayerSettingsScreen(
                     settings = AppSettings(),
                     currentSong = songs.first(),
                     isPlaying = false,
                     artworkAccentPair = Color(0xFF1D4ED8) to Color(0xFF7C3AED),
                     onBack = {},
                     onUpdateMiniPlayerConfig = {},
-                    onResetMiniPlayerConfig = {},
+                    onResetMiniPlayerConfig = {}
+                )
+                PlayerSettingsScreen(
+                    settings = AppSettings(),
+                    currentSong = songs.first(),
+                    artworkAccentPair = Color(0xFF1D4ED8) to Color(0xFF7C3AED),
+                    onBack = {},
                     onUpdateFullPlayerConfig = {},
                     onResetFullPlayerConfig = {}
                 )

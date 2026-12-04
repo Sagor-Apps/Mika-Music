@@ -88,42 +88,19 @@ import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayerStyleSettingsScreen(
+fun MiniPlayerSettingsScreen(
     settings: AppSettings,
     currentSong: Song?,
     isPlaying: Boolean,
     artworkAccentPair: Pair<Color, Color>?,
     onBack: () -> Unit,
     onUpdateMiniPlayerConfig: (MiniPlayerConfig) -> Unit,
-    onResetMiniPlayerConfig: () -> Unit,
-    onUpdateFullPlayerConfig: (FullPlayerConfig) -> Unit,
-    onResetFullPlayerConfig: () -> Unit
+    onResetMiniPlayerConfig: () -> Unit
 ) {
-    var selectedTabIndex by remember { mutableIntStateOf(0) }
     var draftMini by remember(settings.miniPlayerConfig) { mutableStateOf(settings.miniPlayerConfig) }
-    var draftFull by remember(settings.fullPlayerConfig) { mutableStateOf(settings.fullPlayerConfig) }
     val accent = MaterialTheme.colorScheme.primary
 
-    val previewSong = remember(currentSong) {
-        currentSong ?: Song(
-            id = -99L,
-            title = "Midnight Serenade",
-            artist = "Mika Audio Engine",
-            album = "Hi-Fi Studio",
-            albumId = -1L,
-            artistId = -1L,
-            durationMs = 214_000L,
-            contentUri = "",
-            filePath = "",
-            folderPath = "",
-            folderName = "Music",
-            mimeType = "audio/flac",
-            sizeBytes = 32_000_000L,
-            dateAddedSec = 0L,
-            dateModifiedSec = 0L,
-            isFavorite = true
-        )
-    }
+    val previewSong = rememberPreviewPlayerSong(currentSong)
     val previewPlayback = remember(previewSong, isPlaying) {
         PlaybackUiState(
             currentSong = previewSong,
@@ -140,18 +117,13 @@ fun PlayerStyleSettingsScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             MikaScreenHeader(
-                title = "Player Style Studio",
+                title = "Mini Player",
                 onNavigationClick = onBack,
                 actions = {
                     TextButton(
                         onClick = {
-                            if (selectedTabIndex == 0) {
-                                draftMini = MiniPlayerConfig()
-                                onResetMiniPlayerConfig()
-                            } else {
-                                draftFull = FullPlayerConfig()
-                                onResetFullPlayerConfig()
-                            }
+                            draftMini = MiniPlayerConfig()
+                            onResetMiniPlayerConfig()
                         }
                     ) {
                         Text("Reset", fontWeight = FontWeight.Bold)
@@ -160,513 +132,564 @@ fun PlayerStyleSettingsScreen(
             )
         }
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .testTag("player_style_studio_screen")
+                .testTag("mini_player_settings_screen"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            TabRow(selectedTabIndex = selectedTabIndex) {
-                Tab(
-                    selected = selectedTabIndex == 0,
-                    onClick = { selectedTabIndex = 0 },
-                    text = { Text("Mini Player", fontWeight = FontWeight.Bold) }
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "LIVE MINI PLAYER PREVIEW",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                        MiniPlayer(
+                            playbackState = previewPlayback,
+                            progressFlow = previewProgressFlow,
+                            artworkAccentPair = artworkAccentPair,
+                            onOpenFullPlayer = {},
+                            onDragExpansionDelta = {},
+                            onDragExpansionEnd = {},
+                            onTogglePlayPause = {},
+                            onSkipNext = {},
+                            onSkipPrevious = {},
+                            onToggleFavorite = {},
+                            miniPlayerConfig = draftMini,
+                            applyNavigationBarsPadding = false,
+                            forceTrackColors = settings.forceMiniPlayerTrackColors
+                        )
+                    }
+                }
+            }
+
+            item {
+                StudioSectionHeader("MICRO MINI PLAYER", accent)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = if (draftMini.enableMicroMiniPlayer) {
+                        BorderStroke(1.5.dp, accent.copy(alpha = 0.55f))
+                    } else null
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val next = !draftMini.enableMicroMiniPlayer
+                                    draftMini = draftMini.copy(enableMicroMiniPlayer = next)
+                                    onUpdateMiniPlayerConfig(draftMini)
+                                },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Enable Micro Mini Player",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Ultra-compact dock with only artwork & play/pause",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = draftMini.enableMicroMiniPlayer,
+                                onCheckedChange = { checked ->
+                                    draftMini = draftMini.copy(enableMicroMiniPlayer = checked)
+                                    onUpdateMiniPlayerConfig(draftMini)
+                                },
+                                modifier = Modifier.testTag("micro_mini_player_switch")
+                            )
+                        }
+
+                        AnimatedVisibility(visible = draftMini.enableMicroMiniPlayer) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(MicroMiniPlayerStyle.entries, key = { it.name }) { style ->
+                                        val selected = draftMini.microStyle == style
+                                        Surface(
+                                            onClick = {
+                                                draftMini = draftMini.copy(
+                                                    enableMicroMiniPlayer = true,
+                                                    microStyle = style
+                                                )
+                                                onUpdateMiniPlayerConfig(draftMini)
+                                            },
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                                            border = BorderStroke(
+                                                width = if (selected) 1.5.dp else 1.dp,
+                                                color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                            ),
+                                            modifier = Modifier
+                                                .width(146.dp)
+                                                .testTag("micro_style_${style.name.lowercase()}")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Text(
+                                                    text = style.label,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = style.description,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "Micro Dock Position",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        MicroMiniPlayerPosition.entries.forEach { pos ->
+                                            FilterChip(
+                                                selected = draftMini.microPosition == pos,
+                                                onClick = {
+                                                    draftMini = draftMini.copy(microPosition = pos)
+                                                    onUpdateMiniPlayerConfig(draftMini)
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = pos.label,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("micro_position_${pos.name.lowercase()}")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                StudioSectionHeader("MINI PLAYER LAYOUT STYLE", accent)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(MiniPlayerStyle.entries, key = { it.name }) { style ->
+                        val selected = !draftMini.enableMicroMiniPlayer && draftMini.style == style
+                        Surface(
+                            onClick = {
+                                draftMini = draftMini.copy(
+                                    enableMicroMiniPlayer = false,
+                                    style = style
+                                )
+                                onUpdateMiniPlayerConfig(draftMini)
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier.width(152.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = style.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = style.description,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                StudioSliderCard(
+                    title = "Corner Radius",
+                    valueLabel = "${draftMini.cornerRadiusDp}dp",
+                    value = draftMini.cornerRadiusDp.toFloat(),
+                    valueRange = 0f..32f,
+                    onValueChange = {
+                        draftMini = draftMini.copy(cornerRadiusDp = it.roundToInt())
+                        onUpdateMiniPlayerConfig(draftMini)
+                    }
                 )
-                Tab(
-                    selected = selectedTabIndex == 1,
-                    onClick = { selectedTabIndex = 1 },
-                    text = { Text("Full Player", fontWeight = FontWeight.Bold) }
+            }
+            item {
+                StudioSliderCard(
+                    title = "Artwork Size",
+                    valueLabel = "${draftMini.artworkSizeDp}dp",
+                    value = draftMini.artworkSizeDp.toFloat(),
+                    valueRange = 42f..72f,
+                    onValueChange = {
+                        draftMini = draftMini.copy(artworkSizeDp = it.roundToInt())
+                        onUpdateMiniPlayerConfig(draftMini)
+                    }
+                )
+            }
+            item {
+                StudioSliderCard(
+                    title = "Artwork Corner Radius",
+                    valueLabel = "${draftMini.artworkCornerDp}dp",
+                    value = draftMini.artworkCornerDp.toFloat(),
+                    valueRange = 4f..36f,
+                    onValueChange = {
+                        draftMini = draftMini.copy(artworkCornerDp = it.roundToInt())
+                        onUpdateMiniPlayerConfig(draftMini)
+                    }
                 )
             }
 
-            AnimatedContent(targetState = selectedTabIndex, label = "player_style_tabs") { tab ->
-                if (tab == 0) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 120.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+            item {
+                StudioSectionHeader("MINI PLAYER ELEMENTS", accent)
+                StudioSwitchGroup(
+                    rows = listOf(
+                        Triple("Show Previous / Next", draftMini.showPrevNext) { v ->
+                            draftMini = draftMini.copy(showPrevNext = v)
+                            onUpdateMiniPlayerConfig(draftMini)
+                        },
+                        Triple("Show Favorite Heart", draftMini.showFavorite) { v ->
+                            draftMini = draftMini.copy(showFavorite = v)
+                            onUpdateMiniPlayerConfig(draftMini)
+                        },
+                        Triple("Show Progress Indicator", draftMini.showProgressIndicator) { v ->
+                            draftMini = draftMini.copy(showProgressIndicator = v)
+                            onUpdateMiniPlayerConfig(draftMini)
+                        },
+                        Triple("Show Artist Name", draftMini.showArtist) { v ->
+                            draftMini = draftMini.copy(showArtist = v)
+                            onUpdateMiniPlayerConfig(draftMini)
+                        },
+                        Triple("Compact Height", draftMini.compactHeight) { v ->
+                            draftMini = draftMini.copy(compactHeight = v)
+                            onUpdateMiniPlayerConfig(draftMini)
+                        },
+                        Triple("Swipe Horizontally to Skip", draftMini.swipeToChangeTrack) { v ->
+                            draftMini = draftMini.copy(swipeToChangeTrack = v)
+                            onUpdateMiniPlayerConfig(draftMini)
+                        }
+                    )
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerSettingsScreen(
+    settings: AppSettings,
+    currentSong: Song?,
+    artworkAccentPair: Pair<Color, Color>?,
+    onBack: () -> Unit,
+    onUpdateFullPlayerConfig: (FullPlayerConfig) -> Unit,
+    onResetFullPlayerConfig: () -> Unit
+) {
+    var draftFull by remember(settings.fullPlayerConfig) { mutableStateOf(settings.fullPlayerConfig) }
+    val accent = MaterialTheme.colorScheme.primary
+    val previewSong = rememberPreviewPlayerSong(currentSong)
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            MikaScreenHeader(
+                title = "Player",
+                onNavigationClick = onBack,
+                actions = {
+                    TextButton(
+                        onClick = {
+                            draftFull = FullPlayerConfig()
+                            onResetFullPlayerConfig()
+                        }
                     ) {
-                        item {
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Text("Reset", fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .testTag("player_settings_screen"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                FullPlayerStylePreviewCard(
+                    config = draftFull,
+                    song = previewSong,
+                    artworkAccentPair = artworkAccentPair
+                )
+            }
+
+            item {
+                StudioSectionHeader("FULL SCREEN PLAYER STYLE", accent)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(FullPlayerStyle.entries, key = { it.name }) { style ->
+                        val selected = draftFull.style == style
+                        Surface(
+                            onClick = {
+                                draftFull = draftFull.copy(style = style)
+                                onUpdateFullPlayerConfig(draftFull)
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier.width(156.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "LIVE MINI PLAYER PREVIEW",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = accent,
-                                        modifier = Modifier.padding(horizontal = 16.dp)
-                                    )
-                                    MiniPlayer(
-                                        playbackState = previewPlayback,
-                                        progressFlow = previewProgressFlow,
-                                        artworkAccentPair = artworkAccentPair,
-                                        onOpenFullPlayer = {},
-                                        onDragExpansionDelta = {},
-                                        onDragExpansionEnd = {},
-                                        onTogglePlayPause = {},
-                                        onSkipNext = {},
-                                        onSkipPrevious = {},
-                                        onToggleFavorite = {},
-                                        miniPlayerConfig = draftMini,
-                                        applyNavigationBarsPadding = false,
-                                        forceTrackColors = settings.forceMiniPlayerTrackColors
-                                    )
-                                }
-                            }
-                        }
-
-                        item {
-                            StudioSectionHeader("MICRO MINI PLAYER", accent)
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = if (draftMini.enableMicroMiniPlayer) {
-                                    BorderStroke(1.5.dp, accent.copy(alpha = 0.55f))
-                                } else null
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                val next = !draftMini.enableMicroMiniPlayer
-                                                draftMini = draftMini.copy(enableMicroMiniPlayer = next)
-                                                onUpdateMiniPlayerConfig(draftMini)
-                                            },
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "Enable Micro Mini Player",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "Ultra-compact dock with only artwork & play/pause",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Switch(
-                                            checked = draftMini.enableMicroMiniPlayer,
-                                            onCheckedChange = { checked ->
-                                                draftMini = draftMini.copy(enableMicroMiniPlayer = checked)
-                                                onUpdateMiniPlayerConfig(draftMini)
-                                            },
-                                            modifier = Modifier.testTag("micro_mini_player_switch")
-                                        )
-                                    }
-
-                                    AnimatedVisibility(visible = draftMini.enableMicroMiniPlayer) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                items(MicroMiniPlayerStyle.entries, key = { it.name }) { style ->
-                                                    val selected = draftMini.microStyle == style
-                                                    Surface(
-                                                        onClick = {
-                                                            draftMini = draftMini.copy(
-                                                                enableMicroMiniPlayer = true,
-                                                                microStyle = style
-                                                            )
-                                                            onUpdateMiniPlayerConfig(draftMini)
-                                                        },
-                                                        shape = RoundedCornerShape(14.dp),
-                                                        color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
-                                                        border = BorderStroke(
-                                                            width = if (selected) 1.5.dp else 1.dp,
-                                                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                                        ),
-                                                        modifier = Modifier
-                                                            .width(146.dp)
-                                                            .testTag("micro_style_${style.name.lowercase()}")
-                                                    ) {
-                                                        Column(
-                                                            modifier = Modifier.padding(10.dp),
-                                                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                                                        ) {
-                                                            Text(
-                                                                text = style.label,
-                                                                style = MaterialTheme.typography.titleSmall,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                            Text(
-                                                                text = style.description,
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                maxLines = 2,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text(
-                                                    text = "Micro Dock Position",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    MicroMiniPlayerPosition.entries.forEach { pos ->
-                                                        FilterChip(
-                                                            selected = draftMini.microPosition == pos,
-                                                            onClick = {
-                                                                draftMini = draftMini.copy(microPosition = pos)
-                                                                onUpdateMiniPlayerConfig(draftMini)
-                                                            },
-                                                            label = {
-                                                                Text(
-                                                                    text = pos.label,
-                                                                    fontWeight = FontWeight.SemiBold,
-                                                                    maxLines = 1
-                                                                )
-                                                            },
-                                                            modifier = Modifier
-                                                                .weight(1f)
-                                                                .testTag("micro_position_${pos.name.lowercase()}")
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            StudioSectionHeader("MINI PLAYER LAYOUT STYLE", accent)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(MiniPlayerStyle.entries, key = { it.name }) { style ->
-                                    val selected = !draftMini.enableMicroMiniPlayer && draftMini.style == style
-                                    Surface(
-                                        onClick = {
-                                            draftMini = draftMini.copy(
-                                                enableMicroMiniPlayer = false,
-                                                style = style
-                                            )
-                                            onUpdateMiniPlayerConfig(draftMini)
-                                        },
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
-                                        border = BorderStroke(
-                                            width = if (selected) 1.5.dp else 1.dp,
-                                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                        ),
-                                        modifier = Modifier.width(152.dp)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                text = style.label,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = style.description,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            StudioSliderCard(
-                                title = "Corner Radius",
-                                valueLabel = "${draftMini.cornerRadiusDp}dp",
-                                value = draftMini.cornerRadiusDp.toFloat(),
-                                valueRange = 0f..32f,
-                                onValueChange = {
-                                    draftMini = draftMini.copy(cornerRadiusDp = it.roundToInt())
-                                    onUpdateMiniPlayerConfig(draftMini)
-                                }
-                            )
-                        }
-                        item {
-                            StudioSliderCard(
-                                title = "Artwork Size",
-                                valueLabel = "${draftMini.artworkSizeDp}dp",
-                                value = draftMini.artworkSizeDp.toFloat(),
-                                valueRange = 42f..72f,
-                                onValueChange = {
-                                    draftMini = draftMini.copy(artworkSizeDp = it.roundToInt())
-                                    onUpdateMiniPlayerConfig(draftMini)
-                                }
-                            )
-                        }
-                        item {
-                            StudioSliderCard(
-                                title = "Artwork Corner Radius",
-                                valueLabel = "${draftMini.artworkCornerDp}dp",
-                                value = draftMini.artworkCornerDp.toFloat(),
-                                valueRange = 4f..36f,
-                                onValueChange = {
-                                    draftMini = draftMini.copy(artworkCornerDp = it.roundToInt())
-                                    onUpdateMiniPlayerConfig(draftMini)
-                                }
-                            )
-                        }
-
-                        item {
-                            StudioSectionHeader("MINI PLAYER ELEMENTS", accent)
-                            StudioSwitchGroup(
-                                rows = listOf(
-                                    Triple("Show Previous / Next", draftMini.showPrevNext) { v ->
-                                        draftMini = draftMini.copy(showPrevNext = v)
-                                        onUpdateMiniPlayerConfig(draftMini)
-                                    },
-                                    Triple("Show Favorite Heart", draftMini.showFavorite) { v ->
-                                        draftMini = draftMini.copy(showFavorite = v)
-                                        onUpdateMiniPlayerConfig(draftMini)
-                                    },
-                                    Triple("Show Progress Indicator", draftMini.showProgressIndicator) { v ->
-                                        draftMini = draftMini.copy(showProgressIndicator = v)
-                                        onUpdateMiniPlayerConfig(draftMini)
-                                    },
-                                    Triple("Show Artist Name", draftMini.showArtist) { v ->
-                                        draftMini = draftMini.copy(showArtist = v)
-                                        onUpdateMiniPlayerConfig(draftMini)
-                                    },
-                                    Triple("Compact Height", draftMini.compactHeight) { v ->
-                                        draftMini = draftMini.copy(compactHeight = v)
-                                        onUpdateMiniPlayerConfig(draftMini)
-                                    },
-                                    Triple("Swipe Horizontally to Skip", draftMini.swipeToChangeTrack) { v ->
-                                        draftMini = draftMini.copy(swipeToChangeTrack = v)
-                                        onUpdateMiniPlayerConfig(draftMini)
-                                    }
+                                Text(
+                                    text = style.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface
                                 )
-                            )
+                                Text(
+                                    text = style.description,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 120.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                }
+            }
+
+            item {
+                StudioSectionHeader("AUDIO VISUALIZER STYLE", accent)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        item {
-                            FullPlayerStylePreviewCard(
-                                config = draftFull,
-                                song = previewSong,
-                                artworkAccentPair = artworkAccentPair
-                            )
-                        }
-
-                        item {
-                            StudioSectionHeader("FULL SCREEN PLAYER STYLE", accent)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(FullPlayerStyle.entries, key = { it.name }) { style ->
-                                    val selected = draftFull.style == style
-                                    Surface(
-                                        onClick = {
-                                            draftFull = draftFull.copy(style = style)
-                                            onUpdateFullPlayerConfig(draftFull)
-                                        },
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
-                                        border = BorderStroke(
-                                            width = if (selected) 1.5.dp else 1.dp,
-                                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                        ),
-                                        modifier = Modifier.width(156.dp)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                text = style.label,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = style.description,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            StudioSectionHeader("AUDIO VISUALIZER STYLE", accent)
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surface
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        items(VisualizerStyle.entries, key = { it.name }) { vis ->
-                                            FilterChip(
-                                                selected = draftFull.visualizerStyle == vis,
-                                                onClick = {
-                                                    draftFull = draftFull.copy(visualizerStyle = vis)
-                                                    onUpdateFullPlayerConfig(draftFull)
-                                                },
-                                                label = { Text(vis.label, fontWeight = FontWeight.Bold) }
-                                            )
-                                        }
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                val next = !draftFull.showSimpleLyricsInVisualizer
-                                                draftFull = draftFull.copy(showSimpleLyricsInVisualizer = next)
-                                                onUpdateFullPlayerConfig(draftFull)
-                                            },
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Show Live Lyrics Line inside Visualizer",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Switch(
-                                            checked = draftFull.showSimpleLyricsInVisualizer,
-                                            onCheckedChange = { v ->
-                                                draftFull = draftFull.copy(showSimpleLyricsInVisualizer = v)
-                                                onUpdateFullPlayerConfig(draftFull)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            StudioSliderCard(
-                                title = "Artwork Size",
-                                valueLabel = "${(draftFull.artworkScale * 100).roundToInt()}%",
-                                value = draftFull.artworkScale,
-                                valueRange = 0.60f..1.15f,
-                                onValueChange = {
-                                    draftFull = draftFull.copy(artworkScale = (it * 20f).roundToInt() / 20f)
-                                    onUpdateFullPlayerConfig(draftFull)
-                                }
-                            )
-                        }
-                        item {
-                            StudioSliderCard(
-                                title = "Artwork Corner Radius",
-                                valueLabel = "${draftFull.artworkCornerDp}dp",
-                                value = draftFull.artworkCornerDp.toFloat(),
-                                valueRange = 0f..48f,
-                                onValueChange = {
-                                    draftFull = draftFull.copy(artworkCornerDp = it.roundToInt())
-                                    onUpdateFullPlayerConfig(draftFull)
-                                }
-                            )
-                        }
-                        item {
-                            StudioSliderCard(
-                                title = "Artwork Border Width",
-                                valueLabel = "${draftFull.artworkBorderDp}dp",
-                                value = draftFull.artworkBorderDp.toFloat(),
-                                valueRange = 0f..14f,
-                                onValueChange = {
-                                    draftFull = draftFull.copy(artworkBorderDp = it.roundToInt())
-                                    onUpdateFullPlayerConfig(draftFull)
-                                }
-                            )
-                        }
-                        item {
-                            StudioSliderCard(
-                                title = "Transport Controls Scale",
-                                valueLabel = "${(draftFull.controlsScale * 100).roundToInt()}%",
-                                value = draftFull.controlsScale,
-                                valueRange = 0.80f..1.25f,
-                                onValueChange = {
-                                    draftFull = draftFull.copy(controlsScale = (it * 20f).roundToInt() / 20f)
-                                    onUpdateFullPlayerConfig(draftFull)
-                                }
-                            )
-                        }
-
-                        item {
-                            StudioSectionHeader("FULL PLAYER ELEMENTS", accent)
-                            StudioSwitchGroup(
-                                rows = listOf(
-                                    Triple("Show Queue Position in Top Bar", draftFull.showQueuePosition) { v ->
-                                        draftFull = draftFull.copy(showQueuePosition = v)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(VisualizerStyle.entries, key = { it.name }) { vis ->
+                                FilterChip(
+                                    selected = draftFull.visualizerStyle == vis,
+                                    onClick = {
+                                        draftFull = draftFull.copy(visualizerStyle = vis)
                                         onUpdateFullPlayerConfig(draftFull)
                                     },
-                                    Triple("Show Artist in Top Bar", draftFull.showArtistInTopBar) { v ->
-                                        draftFull = draftFull.copy(showArtistInTopBar = v)
-                                        onUpdateFullPlayerConfig(draftFull)
-                                    },
-                                    Triple("Show Quick Actions Row", draftFull.showQuickActionsRow) { v ->
-                                        draftFull = draftFull.copy(showQuickActionsRow = v)
-                                        onUpdateFullPlayerConfig(draftFull)
-                                    },
-                                    Triple("Show Skip Backward / Forward Chips", draftFull.showSkipChips) { v ->
-                                        draftFull = draftFull.copy(showSkipChips = v)
-                                        onUpdateFullPlayerConfig(draftFull)
-                                    },
-                                    Triple("Show Bottom Utility Bar", draftFull.showBottomUtilityBar) { v ->
-                                        draftFull = draftFull.copy(showBottomUtilityBar = v)
-                                        onUpdateFullPlayerConfig(draftFull)
-                                    },
-                                    Triple("Show Visualizer Pill", draftFull.showVisualizerPill) { v ->
-                                        draftFull = draftFull.copy(showVisualizerPill = v)
-                                        onUpdateFullPlayerConfig(draftFull)
-                                    },
-                                    Triple("Center Song Title & Artist", draftFull.centerMetadata) { v ->
-                                        draftFull = draftFull.copy(centerMetadata = v)
-                                        onUpdateFullPlayerConfig(draftFull)
-                                    },
-                                    Triple("Show Shuffle & Repeat Buttons", draftFull.showShuffleRepeat) { v ->
-                                        draftFull = draftFull.copy(showShuffleRepeat = v)
-                                        onUpdateFullPlayerConfig(draftFull)
-                                    }
+                                    label = { Text(vis.label, fontWeight = FontWeight.Bold) }
                                 )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val next = !draftFull.showSimpleLyricsInVisualizer
+                                    draftFull = draftFull.copy(showSimpleLyricsInVisualizer = next)
+                                    onUpdateFullPlayerConfig(draftFull)
+                                },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Show Live Lyrics Line inside Visualizer",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = draftFull.showSimpleLyricsInVisualizer,
+                                onCheckedChange = { v ->
+                                    draftFull = draftFull.copy(showSimpleLyricsInVisualizer = v)
+                                    onUpdateFullPlayerConfig(draftFull)
+                                }
                             )
                         }
                     }
                 }
             }
+
+            item {
+                StudioSliderCard(
+                    title = "Artwork Size",
+                    valueLabel = "${(draftFull.artworkScale * 100).roundToInt()}%",
+                    value = draftFull.artworkScale.coerceIn(0.60f, 1.25f),
+                    valueRange = 0.60f..1.25f,
+                    onValueChange = {
+                        draftFull = draftFull.copy(artworkScale = (it * 20f).roundToInt() / 20f)
+                        onUpdateFullPlayerConfig(draftFull)
+                    }
+                )
+            }
+            item {
+                StudioSliderCard(
+                    title = "Waveform Seekbar Bar Count",
+                    valueLabel = "${draftFull.waveformBarCount} bars",
+                    value = draftFull.waveformBarCount.coerceIn(16, 80).toFloat(),
+                    valueRange = 16f..80f,
+                    onValueChange = {
+                        draftFull = draftFull.copy(waveformBarCount = it.roundToInt().coerceIn(16, 80))
+                        onUpdateFullPlayerConfig(draftFull)
+                    }
+                )
+            }
+            item {
+                StudioSliderCard(
+                    title = "Artwork Corner Radius",
+                    valueLabel = "${draftFull.artworkCornerDp}dp",
+                    value = draftFull.artworkCornerDp.toFloat(),
+                    valueRange = 0f..48f,
+                    onValueChange = {
+                        draftFull = draftFull.copy(artworkCornerDp = it.roundToInt())
+                        onUpdateFullPlayerConfig(draftFull)
+                    }
+                )
+            }
+            item {
+                StudioSliderCard(
+                    title = "Artwork Border Width",
+                    valueLabel = "${draftFull.artworkBorderDp}dp",
+                    value = draftFull.artworkBorderDp.toFloat(),
+                    valueRange = 0f..14f,
+                    onValueChange = {
+                        draftFull = draftFull.copy(artworkBorderDp = it.roundToInt())
+                        onUpdateFullPlayerConfig(draftFull)
+                    }
+                )
+            }
+            item {
+                StudioSliderCard(
+                    title = "Transport Controls Scale",
+                    valueLabel = "${(draftFull.controlsScale * 100).roundToInt()}%",
+                    value = draftFull.controlsScale,
+                    valueRange = 0.80f..1.25f,
+                    onValueChange = {
+                        draftFull = draftFull.copy(controlsScale = (it * 20f).roundToInt() / 20f)
+                        onUpdateFullPlayerConfig(draftFull)
+                    }
+                )
+            }
+
+            item {
+                StudioSectionHeader("FULL PLAYER ELEMENTS", accent)
+                StudioSwitchGroup(
+                    rows = listOf(
+                        Triple("Show Queue Position in Top Bar", draftFull.showQueuePosition) { v ->
+                            draftFull = draftFull.copy(showQueuePosition = v)
+                            onUpdateFullPlayerConfig(draftFull)
+                        },
+                        Triple("Show Artist in Top Bar", draftFull.showArtistInTopBar) { v ->
+                            draftFull = draftFull.copy(showArtistInTopBar = v)
+                            onUpdateFullPlayerConfig(draftFull)
+                        },
+                        Triple("Show Quick Actions Row", draftFull.showQuickActionsRow) { v ->
+                            draftFull = draftFull.copy(showQuickActionsRow = v)
+                            onUpdateFullPlayerConfig(draftFull)
+                        },
+                        Triple("Show Skip Backward / Forward Chips", draftFull.showSkipChips) { v ->
+                            draftFull = draftFull.copy(showSkipChips = v)
+                            onUpdateFullPlayerConfig(draftFull)
+                        },
+                        Triple("Show Bottom Utility Bar", draftFull.showBottomUtilityBar) { v ->
+                            draftFull = draftFull.copy(showBottomUtilityBar = v)
+                            onUpdateFullPlayerConfig(draftFull)
+                        },
+                        Triple("Show Visualizer Pill", draftFull.showVisualizerPill) { v ->
+                            draftFull = draftFull.copy(showVisualizerPill = v)
+                            onUpdateFullPlayerConfig(draftFull)
+                        },
+                        Triple("Center Song Title & Artist", draftFull.centerMetadata) { v ->
+                            draftFull = draftFull.copy(centerMetadata = v)
+                            onUpdateFullPlayerConfig(draftFull)
+                        },
+                        Triple("Show Shuffle & Repeat Buttons", draftFull.showShuffleRepeat) { v ->
+                            draftFull = draftFull.copy(showShuffleRepeat = v)
+                            onUpdateFullPlayerConfig(draftFull)
+                        }
+                    )
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun rememberPreviewPlayerSong(currentSong: Song?): Song = remember(currentSong) {
+    currentSong ?: Song(
+        id = -99L,
+        title = "Midnight Serenade",
+        artist = "Mika Audio Engine",
+        album = "Hi-Fi Studio",
+        albumId = -1L,
+        artistId = -1L,
+        durationMs = 214_000L,
+        contentUri = "",
+        filePath = "",
+        folderPath = "",
+        folderName = "Music",
+        mimeType = "audio/flac",
+        sizeBytes = 32_000_000L,
+        dateAddedSec = 0L,
+        dateModifiedSec = 0L,
+        isFavorite = true
+    )
 }
 
 @Composable
@@ -721,7 +744,7 @@ private fun FullPlayerStylePreviewCard(
                 }
             }
 
-            val previewArtSize = (116f * config.artworkScale.coerceIn(0.60f, 1.15f)).dp
+            val previewArtSize = (116f * config.artworkScale.coerceIn(0.60f, 1.25f)).dp
             Box(
                 modifier = Modifier
                     .size(previewArtSize)

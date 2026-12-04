@@ -120,51 +120,50 @@ fun SongActionsSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .widthIn(max = 400.dp)
+                .fillMaxWidth(0.86f)
+                .widthIn(max = 336.dp)
                 .testTag("song_actions_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp)
+                    .padding(vertical = 8.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 14.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TrackArtwork(
                         song = song,
-                        cornerRadius = 11.dp,
-                        bitmapSizePx = 150,
-                        modifier = Modifier.size(46.dp)
+                        cornerRadius = 10.dp,
+                        bitmapSizePx = 140,
+                        modifier = Modifier.size(40.dp)
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = song.title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = Formatters.formatArtistAndAlbum(song.artist, song.album),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    MikaTooltipIconButton(
-                        description = "Close dialog",
+                    IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
                             imageVector = MikaIcons.Close,
@@ -179,8 +178,8 @@ fun SongActionsSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SongDialogQuickTile(
                         icon = MikaIcons.PlayBold,
@@ -213,14 +212,14 @@ fun SongActionsSheet(
                 }
 
                 HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                 )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp)
+                        .heightIn(max = 276.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
                     if (onRateAndMood != null) {
@@ -310,20 +309,20 @@ private fun SongDialogQuickTile(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = tint.copy(alpha = 0.11f),
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
+            modifier = Modifier.padding(vertical = 7.dp, horizontal = 3.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = tint,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(17.dp)
             )
             Text(
                 text = label,
@@ -348,15 +347,15 @@ private fun ActionDialogRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 15.dp, vertical = 7.5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(19.dp)
         )
         Text(
             text = label,
@@ -431,8 +430,7 @@ fun SongInfoDialog(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    MikaTooltipIconButton(
-                        description = "Close",
+                    IconButton(
                         onClick = onDismiss,
                         modifier = Modifier.size(36.dp)
                     ) {

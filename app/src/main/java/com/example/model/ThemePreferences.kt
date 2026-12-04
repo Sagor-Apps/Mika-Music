@@ -220,7 +220,7 @@ data class AppSettings(
     val includedFolderUris: Set<String> = emptySet(),
     val videoFolderUris: Set<String> = emptySet(),
     // Folders Hierarchy options
-    val enableFoldersHierarchy: Boolean = true,
+    val enableFoldersHierarchy: Boolean = false,
     val skipSingleSubfolder: Boolean = true,
     // Playback & Audio Effects
     val skipSilence: Boolean = false,

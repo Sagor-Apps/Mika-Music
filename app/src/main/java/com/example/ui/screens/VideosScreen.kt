@@ -332,15 +332,6 @@ fun VideosScreen(
             item {
                 FilterChip(
                     selected = false,
-                    onClick = onPickVideos,
-                    leadingIcon = { Icon(MikaIcons.VideoLinear, null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Pick Videos", fontWeight = FontWeight.Bold) },
-                    modifier = Modifier.testTag("videos_pick_chip")
-                )
-            }
-            item {
-                FilterChip(
-                    selected = false,
                     onClick = onPickVideoFolder,
                     leadingIcon = { Icon(MikaIcons.FolderAdd, null, modifier = Modifier.size(16.dp)) },
                     label = { Text("Add Folder", fontWeight = FontWeight.Bold) },
@@ -412,7 +403,7 @@ fun VideosScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Mika scans public video folders automatically. You can also select videos or grant a video folder cleanly.",
+                        text = "Mika scans public video folders automatically. You can also grant a video folder or rescan.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -426,20 +417,12 @@ fun VideosScreen(
                         Text("Rescan Videos", fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FilterChip(
-                            selected = false,
-                            onClick = onPickVideos,
-                            leadingIcon = { Icon(MikaIcons.VideoLinear, null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Pick Videos", fontWeight = FontWeight.Bold) }
-                        )
-                        FilterChip(
-                            selected = false,
-                            onClick = onPickVideoFolder,
-                            leadingIcon = { Icon(MikaIcons.FolderAdd, null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Add Folder", fontWeight = FontWeight.Bold) }
-                        )
-                    }
+                    FilterChip(
+                        selected = false,
+                        onClick = onPickVideoFolder,
+                        leadingIcon = { Icon(MikaIcons.FolderAdd, null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Add Folder", fontWeight = FontWeight.Bold) }
+                    )
                 }
             } else if (filteredVideos.isEmpty()) {
                 Column(
@@ -650,12 +633,11 @@ private fun VideoGridCard(
                     )
                 }
                 Box {
-                    MikaTooltipIconButton(
-                        description = "Video options",
+                    IconButton(
                         onClick = { showMenu = true },
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(MikaIcons.MoreVert, contentDescription = "Options", modifier = Modifier.size(20.dp))
+                        Icon(MikaIcons.MoreVert, contentDescription = "Video options", modifier = Modifier.size(20.dp))
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
@@ -664,8 +646,8 @@ private fun VideoGridCard(
                             onClick = { showMenu = false; onClick() }
                         )
                         DropdownMenuItem(
-                            leadingIcon = { Icon(MikaIcons.Close, null, modifier = Modifier.size(18.dp)) },
-                            text = { Text("Remove", fontWeight = FontWeight.Bold) },
+                            leadingIcon = { Icon(MikaIcons.Trash, null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Move to Trash", fontWeight = FontWeight.Bold) },
                             onClick = { showMenu = false; onRemove() }
                         )
                     }
@@ -817,8 +799,7 @@ private fun VideoListCard(
             }
 
             Box {
-                MikaTooltipIconButton(
-                    description = "Video options",
+                IconButton(
                     onClick = { showMenu = true },
                     modifier = Modifier.size(48.dp)
                 ) {
@@ -842,8 +823,8 @@ private fun VideoListCard(
                         }
                     )
                     DropdownMenuItem(
-                        leadingIcon = { Icon(MikaIcons.Close, null, modifier = Modifier.size(18.dp)) },
-                        text = { Text("Remove from list", fontWeight = FontWeight.Bold) },
+                        leadingIcon = { Icon(MikaIcons.Trash, null, modifier = Modifier.size(18.dp)) },
+                        text = { Text("Move to Trash", fontWeight = FontWeight.Bold) },
                         onClick = {
                             showMenu = false
                             onRemove()

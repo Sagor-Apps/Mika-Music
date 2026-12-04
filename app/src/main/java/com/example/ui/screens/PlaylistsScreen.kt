@@ -162,22 +162,13 @@ fun PlaylistsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("playlists_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                Text(
-                    text = "Smart Playlists",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
-                )
-            }
-
-            // Compact 2-Column Side-by-Side Grid of Default Smart Playlists
+            // Compact 2-Column Quick Collections Grid
             item {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("default_playlists_grid")
@@ -236,16 +227,16 @@ fun PlaylistsScreen(
         }
 
         item {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${playlists.size} Custom Playlists",
+                    text = if (playlists.isEmpty()) "Your Playlists" else "${playlists.size} Playlists",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
@@ -329,21 +320,22 @@ fun PlaylistsScreen(
 
             Surface(
                 onClick = { onOpenPlaylist(pl.id) },
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PlaylistCollageArtwork(
                         songs = pl.songs,
                         cornerRadius = 14.dp,
-                        modifier = Modifier.size(60.dp)
+                        modifier = Modifier.size(56.dp)
                     )
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = pl.name,
@@ -358,8 +350,7 @@ fun PlaylistsScreen(
                         )
                     }
                     Box {
-                        MikaTooltipIconButton(
-                            description = "Playlist options",
+                        IconButton(
                             onClick = { menuExpanded = true },
                             modifier = Modifier.size(48.dp)
                         ) {
@@ -415,6 +406,7 @@ fun PlaylistDetailScreen(
     selectedSongIds: Set<Long> = emptySet(),
     onToggleSongSelection: (Long) -> Unit = {},
     onSelectAllVisible: (List<Song>) -> Unit = {},
+    onInvertSelection: (List<Song>) -> Unit = {},
     onClearSelection: () -> Unit = {},
     onBulkFavorite: () -> Unit = {},
     onBulkEditTags: () -> Unit = {},
@@ -515,6 +507,7 @@ fun PlaylistDetailScreen(
                     selectedCount = selectedSongIds.size,
                     onClearSelection = onClearSelection,
                     onSelectAllVisible = { onSelectAllVisible(playlist.songs) },
+                    onInvertSelection = { onInvertSelection(playlist.songs) },
                     onBulkFavorite = onBulkFavorite,
                     onBulkEditTags = onBulkEditTags,
                     onBulkAddToQueue = onBulkAddToQueue,
@@ -677,8 +670,7 @@ fun PlaylistDetailScreen(
                             )
                         }
                         if (isSelectionMode) {
-                            MikaTooltipIconButton(
-                                description = if (isSelected) "Deselect track" else "Select track",
+                            IconButton(
                                 onClick = { onToggleSongSelection(song.id) },
                                 modifier = Modifier.size(48.dp)
                             ) {
@@ -690,8 +682,7 @@ fun PlaylistDetailScreen(
                                 )
                             }
                         } else if (isReorderMode) {
-                            MikaTooltipIconButton(
-                                description = "Move up",
+                            IconButton(
                                 enabled = index > 0,
                                 modifier = Modifier.size(48.dp),
                                 onClick = {
@@ -703,8 +694,7 @@ fun PlaylistDetailScreen(
                             ) {
                                 Icon(MikaIcons.ArrowUp, contentDescription = "Move up", modifier = Modifier.size(20.dp))
                             }
-                            MikaTooltipIconButton(
-                                description = "Move down",
+                            IconButton(
                                 enabled = index < playlist.songs.lastIndex,
                                 modifier = Modifier.size(48.dp),
                                 onClick = {
@@ -717,7 +707,7 @@ fun PlaylistDetailScreen(
                                 Icon(MikaIcons.ArrowDown, contentDescription = "Move down", modifier = Modifier.size(20.dp))
                             }
                         } else {
-                            MikaTooltipIconButton(description = "Remove from playlist", onClick = { onRemoveSong(song.id) }, modifier = Modifier.size(48.dp)) {
+                            IconButton(onClick = { onRemoveSong(song.id) }, modifier = Modifier.size(48.dp)) {
                                 Icon(
                                     imageVector = MikaIcons.Remove,
                                     contentDescription = "Remove from playlist",

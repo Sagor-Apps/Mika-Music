@@ -128,7 +128,6 @@ fun HomeScreen(
     onToggleVideoPlayPause: () -> Unit = {},
     onExpandVideoPlayer: () -> Unit = {},
     onOpenVideos: () -> Unit = {},
-    onOpenPlayerStyleStudio: () -> Unit = {},
     playHistory: List<PlayHistoryEntity> = emptyList(),
     onRateAndMood: (Song) -> Unit = {},
     albums: List<Album> = emptyList(),
@@ -139,6 +138,7 @@ fun HomeScreen(
     selectedSongIds: Set<Long> = emptySet(),
     onToggleSongSelection: (Long) -> Unit = {},
     onSelectAllVisible: (List<Song>) -> Unit = {},
+    onInvertSelection: (List<Song>) -> Unit = {},
     onClearSelection: () -> Unit = {},
     onBulkFavorite: () -> Unit = {},
     onBulkEditTags: () -> Unit = {},
@@ -307,7 +307,7 @@ fun HomeScreen(
                     .fillMaxSize()
                     .testTag("home_screen"),
                 contentPadding = PaddingValues(top = 0.dp, bottom = bottomClearance),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Uniform top bar matching Library header (swaps to MikaSelectionTopBar when selecting)
                 item(key = "global_home_header") {
@@ -316,6 +316,7 @@ fun HomeScreen(
                             selectedCount = selectedSongIds.size,
                             onClearSelection = onClearSelection,
                             onSelectAllVisible = { onSelectAllVisible(allSongs) },
+                            onInvertSelection = { onInvertSelection(allSongs) },
                             onBulkFavorite = onBulkFavorite,
                             onBulkEditTags = onBulkEditTags,
                             onBulkAddToQueue = onBulkAddToQueue,
@@ -330,7 +331,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .statusBarsPadding()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             MikaTooltipIconButton(
@@ -477,7 +478,7 @@ fun HomeScreen(
                             else -> Triple("Good Night", MikaIcons.Moon, Color(0xFF6366F1))
                         }
                         MikaGlassSurface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(16.dp),
                             tintColor = greetingTint,
                             tintStrength = 0.09f,
                             modifier = Modifier
@@ -488,14 +489,14 @@ fun HomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(greetingTint.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -539,11 +540,11 @@ fun HomeScreen(
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp)
                                         .testTag("home_quick_grid"),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         HomeQuickActionCard(
                                             title = "Playlists",
@@ -568,7 +569,7 @@ fun HomeScreen(
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         HomeQuickActionCard(
                                             title = "Statistics",
@@ -598,7 +599,7 @@ fun HomeScreen(
                         HomeSectionId.MIXES -> {
                             if (mixes.isNotEmpty()) {
                                 item(key = "home_mixes_section") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             HomeIconSectionHeader(
                                 title = "Mixes",
                                 icon = MikaIcons.Radar,
@@ -607,14 +608,14 @@ fun HomeScreen(
                             )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(mixes, key = { it.id }, contentType = { "home_mix_card" }) { mix ->
                                     val leadSong = mix.songs.firstOrNull()
                                     Column(
                                         modifier = Modifier
-                                            .width(248.dp)
-                                            .clip(RoundedCornerShape(18.dp))
+                                            .width(214.dp)
+                                            .clip(RoundedCornerShape(16.dp))
                                             .clickable {
                                                 leadSong?.let { onPlaySong(it, mix.songs) }
                                             }
@@ -623,15 +624,15 @@ fun HomeScreen(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(138.dp)
-                                                .clip(RoundedCornerShape(18.dp))
+                                                .height(116.dp)
+                                                .clip(RoundedCornerShape(16.dp))
                                                 .background(mix.accent.copy(alpha = 0.22f))
                                         ) {
                                             if (leadSong != null) {
                                                 TrackArtwork(
                                                     song = leadSong,
-                                                    cornerRadius = 18.dp,
-                                                    bitmapSizePx = 360,
+                                                    cornerRadius = 16.dp,
+                                                    bitmapSizePx = 320,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             }
@@ -906,7 +907,7 @@ fun HomeScreen(
                         HomeSectionId.TOP_ARTISTS -> {
                             if (topArtists.isNotEmpty()) {
                                 item(key = "home_top_artists") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             HomeIconSectionHeader(
                                 title = "Top Artists",
                                 icon = MikaIcons.User,
@@ -915,21 +916,21 @@ fun HomeScreen(
                             )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(topArtists, key = { "art_${it.id}_${it.name}" }, contentType = { "home_artist_circle" }) { artist ->
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
-                                            .width(108.dp)
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .width(90.dp)
+                                            .clip(RoundedCornerShape(14.dp))
                                             .clickable { onOpenArtist(artist.id) }
                                             .padding(4.dp)
                                             .testTag("home_artist_${artist.id}")
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(96.dp)
+                                                .size(76.dp)
                                                 .clip(CircleShape)
                                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                                             contentAlignment = Alignment.Center
@@ -937,7 +938,7 @@ fun HomeScreen(
                                             if (artist.representativeSong != null) {
                                                 TrackArtwork(
                                                     song = artist.representativeSong,
-                                                    cornerRadius = 48.dp,
+                                                    cornerRadius = 38.dp,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             } else {
@@ -945,11 +946,11 @@ fun HomeScreen(
                                                     imageVector = MikaIcons.User,
                                                     contentDescription = artist.name,
                                                     tint = accent,
-                                                    modifier = Modifier.size(34.dp)
+                                                    modifier = Modifier.size(30.dp)
                                                 )
                                             }
                                         }
-                                        Spacer(Modifier.height(8.dp))
+                                        Spacer(Modifier.height(6.dp))
                                         Text(
                                             text = artist.name,
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -975,7 +976,7 @@ fun HomeScreen(
                         HomeSectionId.TOP_ALBUMS -> {
                             if (topAlbums.isNotEmpty()) {
                                 item(key = "home_top_albums") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             HomeIconSectionHeader(
                                 title = "Top Albums",
                                 icon = MikaIcons.Disc,
@@ -984,28 +985,28 @@ fun HomeScreen(
                             )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(topAlbums, key = { "alb_${it.id}_${it.name}" }, contentType = { "home_album_card" }) { album ->
                                     Column(
                                         modifier = Modifier
-                                            .width(132.dp)
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .width(106.dp)
+                                            .clip(RoundedCornerShape(14.dp))
                                             .clickable { onOpenAlbum(album.id) }
                                             .padding(bottom = 4.dp)
                                             .testTag("home_album_${album.id}")
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(132.dp)
-                                                .clip(RoundedCornerShape(16.dp))
+                                                .size(106.dp)
+                                                .clip(RoundedCornerShape(14.dp))
                                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (album.representativeSong != null) {
                                                 TrackArtwork(
                                                     song = album.representativeSong,
-                                                    cornerRadius = 16.dp,
+                                                    cornerRadius = 14.dp,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             } else {
@@ -1013,7 +1014,7 @@ fun HomeScreen(
                                                     imageVector = MikaIcons.Disc,
                                                     contentDescription = album.name,
                                                     tint = accent,
-                                                    modifier = Modifier.size(36.dp)
+                                                    modifier = Modifier.size(32.dp)
                                                 )
                                             }
                                             Surface(
@@ -1028,7 +1029,7 @@ fun HomeScreen(
                                                         fontWeight = FontWeight.SemiBold
                                                     ),
                                                     color = Color.White,
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
                                             }
                                         }
@@ -1176,7 +1177,7 @@ fun HomeScreen(
                         HomeSectionId.PLAYLISTS -> {
                             if (recentPlaylists.isNotEmpty()) {
                                 item(key = "home_playlists") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             HomeIconSectionHeader(
                                 title = "Playlists",
                                 icon = MikaIcons.Playlist,
@@ -1185,22 +1186,22 @@ fun HomeScreen(
                             )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(recentPlaylists, key = { "pl_${it.id}" }, contentType = { "home_playlist_card" }) { playlist ->
                                     Column(
                                         modifier = Modifier
-                                            .width(136.dp)
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .width(108.dp)
+                                            .clip(RoundedCornerShape(14.dp))
                                             .clickable { onOpenPlaylist(playlist.id) }
                                             .padding(bottom = 4.dp)
                                     ) {
                                         PlaylistCollageArtwork(
                                             songs = playlist.songs,
-                                            cornerRadius = 16.dp,
-                                            modifier = Modifier.size(136.dp)
+                                            cornerRadius = 14.dp,
+                                            modifier = Modifier.size(108.dp)
                                         )
-                                        Spacer(Modifier.height(8.dp))
+                                        Spacer(Modifier.height(6.dp))
                                         Text(
                                             text = playlist.name,
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -1308,20 +1309,20 @@ private fun HomeVideoTileCard(
     }
     Column(
         modifier = Modifier
-            .width(184.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .width(156.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .testTag("home_video_${video.id}")
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(106.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .height(90.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .then(
                     if (isActive) {
-                        Modifier.border(2.dp, accent, RoundedCornerShape(16.dp))
+                        Modifier.border(2.dp, accent, RoundedCornerShape(14.dp))
                     } else Modifier
                 ),
             contentAlignment = Alignment.Center
@@ -1411,25 +1412,25 @@ private fun HomeQuickActionCard(
     modifier: Modifier = Modifier
 ) {
     MikaGlassSurface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         tintColor = tint,
         tintStrength = 0.11f,
         modifier = modifier
-            .heightIn(min = 60.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .heightIn(min = 54.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 11.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(tint.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -1437,7 +1438,7 @@ private fun HomeQuickActionCard(
                     imageVector = icon,
                     contentDescription = title,
                     tint = tint,
-                    modifier = Modifier.size(mikaScaledIcon(20.dp))
+                    modifier = Modifier.size(mikaScaledIcon(18.dp))
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -1483,14 +1484,14 @@ private fun HomeIconSectionHeader(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(mikaScaledIcon(19.dp))
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(mikaScaledIcon(18.dp))
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge.copy(
+                style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
+                    fontSize = 17.sp
                 ),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
@@ -1498,10 +1499,9 @@ private fun HomeIconSectionHeader(
             )
         }
         if (actionIcon != null && onActionClick != null) {
-            MikaTooltipIconButton(
-                description = actionDescription ?: "More",
+            IconButton(
                 onClick = onActionClick,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(44.dp)
             ) {
                 Icon(
                     imageVector = actionIcon,
@@ -1530,8 +1530,8 @@ private fun HomeArtworkTileCard(
     val primary = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
-            .width(118.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .width(102.dp)
+            .clip(RoundedCornerShape(12.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -1539,29 +1539,30 @@ private fun HomeArtworkTileCard(
     ) {
         Box(
             modifier = Modifier
-                .size(118.dp)
+                .size(102.dp)
                 .then(
                     if (isSelected) {
                         Modifier.border(
                             width = 2.dp,
                             color = primary,
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(12.dp)
                         )
                     } else Modifier
                 )
         ) {
             TrackArtwork(
                 song = song,
-                cornerRadius = 14.dp,
+                cornerRadius = 12.dp,
                 isCurrentTrack = isCurrent,
                 isPlaying = isPlaying,
+                bitmapSizePx = 220,
                 modifier = Modifier.fillMaxSize()
             )
             if (isSelected) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(primary.copy(alpha = 0.22f))
                 )
             }

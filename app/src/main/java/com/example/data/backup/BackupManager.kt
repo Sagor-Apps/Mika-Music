@@ -144,7 +144,7 @@ data class BackupSettingsDto(
     val videoGridView: Boolean = false,
     val queueSwipeEnabled: Boolean = true,
     val autoBackupIntervalDays: Int = 0,
-    val enableFoldersHierarchy: Boolean = true,
+    val enableFoldersHierarchy: Boolean = false,
     val skipSingleSubfolder: Boolean = true,
     val skipSilence: Boolean = false,
     val crossfadeEnabled: Boolean = false,

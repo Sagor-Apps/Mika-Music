@@ -20,7 +20,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,100 +83,29 @@ fun TrackArtwork(
     val context = LocalContext.current
     val resolvedTrackKey = song?.resolvedTrackKey().orEmpty()
     val isExtractedEmpty = song != null && song.artworkExtracted && !song.hasArtwork
-
-    if (preserveAspectRatio && song != null) {
-        if (isExtractedEmpty) {
-            Box(
-                modifier = modifier
-                    .clip(RoundedCornerShape(cornerRadius))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                TrackArtworkPlaceholder()
-            }
-            return
-        }
-        androidx.compose.foundation.layout.BoxWithConstraints(
-            modifier = modifier,
-            contentAlignment = Alignment.Center
-        ) {
-            val boundedDim = if (bitmapSizePx <= 240) 360 else 720
-            val imageRequest = remember(
-                song.id,
-                resolvedTrackKey,
-                song.dateModifiedSec,
-                song.tagRevision,
-                song.artworkExtracted,
-                song.hasArtwork,
-                crossfade,
-                boundedDim
-            ) {
-                if (song.artworkExtracted && song.hasArtwork) {
-                    val file = if (boundedDim <= 240) {
-                        PerTrackArtworkCache.thumbArtworkFile(context, resolvedTrackKey)
-                    } else {
-                        PerTrackArtworkCache.fullArtworkFile(context, resolvedTrackKey)
-                    }
-                    ImageRequest.Builder(context)
-                        .data(file)
-                        .memoryCacheKey("webp_${resolvedTrackKey}_${song.dateModifiedSec}_${song.tagRevision}_$boundedDim")
-                        .memoryCachePolicy(CachePolicy.ENABLED)
-                        .diskCachePolicy(CachePolicy.DISABLED)
-                        .size(Size(boundedDim, boundedDim))
-                        .crossfade(crossfade)
-                        .build()
-                } else {
-                    ImageRequest.Builder(context)
-                        .data(song.toArtworkRequest())
-                        .size(Size(boundedDim, boundedDim))
-                        .crossfade(crossfade)
-                        .build()
-                }
-            }
-            val painter = coil.compose.rememberAsyncImagePainter(model = imageRequest)
-            val intrinsic = painter.intrinsicSize
-            val ratio = if (intrinsic.width.isFinite() && intrinsic.height.isFinite() && intrinsic.width > 1f && intrinsic.height > 1f) {
-                (intrinsic.width / intrinsic.height).coerceIn(0.35f, 3.0f)
-            } else {
-                1f
-            }
-            val availW = if (maxWidth.value.isFinite() && maxWidth > 0.dp) maxWidth else 240.dp
-            val availH = if (maxHeight.value.isFinite() && maxHeight > 0.dp) maxHeight else availW
-            val (fitW, fitH) = if (availW / ratio <= availH) {
-                availW to (availW / ratio).coerceAtLeast(1.dp)
-            } else {
-                (availH * ratio).coerceAtLeast(1.dp) to availH
-            }
-            val adaptiveCorner = (minOf(fitW, fitH) * 0.10f).coerceAtLeast(2.dp)
-            Box(
-                modifier = Modifier
-                    .size(width = fitW, height = fitH)
-                    .clip(RoundedCornerShape(adaptiveCorner))
-                    .background(Color.Transparent),
-                contentAlignment = Alignment.Center
-            ) {
-                TrackArtworkPlaceholder()
-                androidx.compose.foundation.Image(
-                    painter = painter,
-                    contentDescription = "${song.title} artwork",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-        return
+    var isImageLoaded by remember(song?.id, resolvedTrackKey, song?.tagRevision, preserveAspectRatio) {
+        mutableStateOf(false)
     }
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
-            .background(if (preserveAspectRatio) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant),
+            .background(
+                if (preserveAspectRatio && isImageLoaded) {
+                    Color.Transparent
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
-        TrackArtworkPlaceholder()
+        if (!preserveAspectRatio || !isImageLoaded || isExtractedEmpty) {
+            TrackArtworkPlaceholder()
+        }
         if (song != null && !isExtractedEmpty) {
             val safeDim = bitmapSizePx.coerceIn(64, 720)
-            val useThumb = safeDim <= 240
+            val targetDim = if (preserveAspectRatio) maxOf(safeDim, 360).coerceAtMost(720) else safeDim
+            val useThumb = safeDim <= 240 && !preserveAspectRatio
             val imageRequest = remember(
                 song.id,
                 resolvedTrackKey,
@@ -182,12 +114,11 @@ fun TrackArtwork(
                 song.artworkExtracted,
                 song.hasArtwork,
                 crossfade,
-                safeDim,
-                preserveAspectRatio
+                targetDim,
+                useThumb
             ) {
-                val targetDim = if (preserveAspectRatio) 720 else safeDim
                 if (song.artworkExtracted && song.hasArtwork) {
-                    val file = if (useThumb && !preserveAspectRatio) {
+                    val file = if (useThumb) {
                         PerTrackArtworkCache.thumbArtworkFile(context, resolvedTrackKey)
                     } else {
                         PerTrackArtworkCache.fullArtworkFile(context, resolvedTrackKey)
@@ -212,6 +143,8 @@ fun TrackArtwork(
                 model = imageRequest,
                 contentDescription = "${song.title} artwork",
                 contentScale = if (preserveAspectRatio) ContentScale.Fit else ContentScale.Crop,
+                onSuccess = { isImageLoaded = true },
+                onError = { isImageLoaded = false },
                 modifier = Modifier.fillMaxSize()
             )
         }

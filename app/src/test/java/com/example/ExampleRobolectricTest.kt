@@ -648,10 +648,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `application id matches dev sagor mika and version is 1_0_6_alpha`() {
+    fun `application id matches dev sagor mika and version is 1_0_7`() {
         assertEquals("dev.sagor.mika", BuildConfig.APPLICATION_ID)
-        assertEquals("1.0.6 Alpha", BuildConfig.VERSION_NAME)
-        assertEquals(6, BuildConfig.VERSION_CODE)
+        assertEquals("1.0.7", BuildConfig.VERSION_NAME)
+        assertEquals(7, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -956,9 +956,11 @@ class ExampleRobolectricTest {
     @Test
     fun `customization defaults, widget config, and gesture enums cover all screenshot options`() {
         val defaults = AppSettings()
-        assertTrue(defaults.enableFoldersHierarchy)
+        assertFalse(defaults.enableFoldersHierarchy)
         assertTrue(defaults.skipSingleSubfolder)
         assertFalse(defaults.skipSilence)
+        assertEquals(1.10f, defaults.fullPlayerConfig.artworkScale, 0.001f)
+        assertEquals(44, defaults.fullPlayerConfig.waveformBarCount)
         assertEquals(com.example.model.CrossfadeStyle.DEFAULT, defaults.crossfadeStyle)
         assertEquals(com.example.model.BackgroundEffect.NONE, defaults.backgroundEffect)
         assertEquals(com.example.model.PlayerBackgroundMode.NONE, defaults.playerBackgroundMode)
@@ -2213,7 +2215,7 @@ class ExampleRobolectricTest {
         var savedConfig: MiniPlayerConfig? = null
         composeTestRule.setContent {
             com.example.ui.theme.MikaTheme(settings = AppSettings()) {
-                com.example.ui.screens.PlayerStyleSettingsScreen(
+                com.example.ui.screens.MiniPlayerSettingsScreen(
                     settings = AppSettings(
                         miniPlayerConfig = MiniPlayerConfig(enableMicroMiniPlayer = true)
                     ),
@@ -2222,9 +2224,7 @@ class ExampleRobolectricTest {
                     artworkAccentPair = null,
                     onBack = {},
                     onUpdateMiniPlayerConfig = { savedConfig = it },
-                    onResetMiniPlayerConfig = {},
-                    onUpdateFullPlayerConfig = {},
-                    onResetFullPlayerConfig = {}
+                    onResetMiniPlayerConfig = {}
                 )
             }
         }
@@ -3077,6 +3077,65 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("setting_home_section_quick_access"))
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("setting_home_section_quick_access").assertIsDisplayed()
+    }
+
+    @Test
+    fun `track list display options, artwork viewer, invert selection, and split player hub render without crashing`() {
+        val sampleSongs = listOf(
+            sampleHomeSong(1L, "Track One", 10L, "Artist A", 100L, "Album X", 3, 1000L, 1000L, "Chill", 5),
+            sampleHomeSong(2L, "Track Two", 11L, "Artist B", 101L, "Album Y", 1, 500L, 2000L, "Focus", 4)
+        )
+        var invertClicked = false
+        val catalog = com.example.ui.screens.buildSettingsSearchCatalog()
+        assertTrue(catalog.any { it.actionKey == "mini_player" })
+        assertTrue(catalog.any { it.actionKey == "full_player" })
+
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(
+                settings = AppSettings(
+                    showActualArtworkRatio = true,
+                    showActualArtworkInLists = true,
+                    showLikeButtonInList = true
+                )
+            ) {
+                androidx.compose.foundation.layout.Column {
+                    com.example.ui.components.MikaSelectionTopBar(
+                        selectedCount = 1,
+                        onClearSelection = {},
+                        onSelectAllVisible = {},
+                        onInvertSelection = { invertClicked = true },
+                        onBulkFavorite = {},
+                        onBulkEditTags = {},
+                        onBulkAddToQueue = {},
+                        onBulkAddToPlaylist = {},
+                        onBulkHide = {},
+                        onBulkMoveToTrash = {}
+                    )
+                    com.example.ui.components.SongRow(
+                        song = sampleSongs.first(),
+                        isCurrentTrack = true,
+                        isPlaying = true,
+                        isSelectionMode = false,
+                        isSelected = false,
+                        showLyricsBadge = true,
+                        onClick = {},
+                        onLongClick = {},
+                        onMoreClick = {},
+                        showLikeButton = true
+                    )
+                    com.example.ui.components.FullscreenArtworkViewer(
+                        song = sampleSongs.first(),
+                        onSaveArtwork = {},
+                        onInspectArtworkDetails = { null },
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("selection_invert_button").performClick()
+        assertTrue(invertClicked)
+        composeTestRule.onNodeWithTag("full_player_artwork_viewer").assertIsDisplayed()
     }
 
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {

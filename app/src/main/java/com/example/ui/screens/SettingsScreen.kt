@@ -227,7 +227,8 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onOpenWidgetSettings: () -> Unit = {},
     onOpenPlayerBackground: () -> Unit = {},
-    onOpenPlayerStyleStudio: () -> Unit = {},
+    onOpenMiniPlayerSettings: () -> Unit = {},
+    onOpenPlayerSettings: () -> Unit = {},
     onSetPickColorsFromWallpaper: (Boolean) -> Unit = {},
     onSetForceMiniPlayerTrackColors: (Boolean) -> Unit = {},
     onSetUsePitchBlack: (Boolean) -> Unit = {},
@@ -664,7 +665,8 @@ fun SettingsScreen(
                                                     entry.collapsibleGroupKey
                                                 )
                                                 entry.actionKey == "widget" -> onOpenWidgetSettings()
-                                                entry.actionKey == "player_style" -> onOpenPlayerStyleStudio()
+                                                entry.actionKey == "mini_player" -> onOpenMiniPlayerSettings()
+                                                entry.actionKey == "full_player" -> onOpenPlayerSettings()
                                                 entry.actionKey == "player_bg" -> onOpenPlayerBackground()
                                                 entry.actionKey == "backup" -> onOpenBackup()
                                                 entry.actionKey == "stats" -> onOpenStatistics()
@@ -774,11 +776,24 @@ fun SettingsScreen(
 
                             item {
                                 SettingsHubRow(
+                                    icon = MikaIcons.MusicPlay,
+                                    title = "Mini Player",
+                                    subtitle = if (settings.miniPlayerConfig.enableMicroMiniPlayer) {
+                                        "Micro: ${settings.miniPlayerConfig.microStyle.label}"
+                                    } else {
+                                        settings.miniPlayerConfig.style.label
+                                    },
+                                    onClick = onOpenMiniPlayerSettings,
+                                    testTag = "settings_hub_mini_player"
+                                )
+                            }
+                            item {
+                                SettingsHubRow(
                                     icon = MikaIcons.StyleTune,
-                                    title = "Player Style Studio",
-                                    subtitle = "Mini: ${settings.miniPlayerConfig.style.label} · Full: ${settings.fullPlayerConfig.style.label}",
-                                    onClick = onOpenPlayerStyleStudio,
-                                    testTag = "settings_hub_player_style"
+                                    title = "Player",
+                                    subtitle = "${settings.fullPlayerConfig.style.label} · ${settings.fullPlayerConfig.visualizerStyle.label}",
+                                    onClick = onOpenPlayerSettings,
+                                    testTag = "settings_hub_player"
                                 )
                             }
                             item {
@@ -2013,8 +2028,7 @@ fun SettingsScreen(
                                                             overflow = TextOverflow.Ellipsis,
                                                             modifier = Modifier.weight(1f)
                                                         )
-                                                        MikaTooltipIconButton(
-                                                            description = "Move ${section.label} up",
+                                                        IconButton(
                                                             onClick = { onMoveHomeSection(section, -1) },
                                                             enabled = idx > 0,
                                                             modifier = Modifier.size(44.dp)
@@ -2026,8 +2040,7 @@ fun SettingsScreen(
                                                                 modifier = Modifier.size(16.dp)
                                                             )
                                                         }
-                                                        MikaTooltipIconButton(
-                                                            description = "Move ${section.label} down",
+                                                        IconButton(
                                                             onClick = { onMoveHomeSection(section, 1) },
                                                             enabled = idx < orderedHome.lastIndex,
                                                             modifier = Modifier.size(44.dp)
@@ -2122,8 +2135,7 @@ fun SettingsScreen(
                                                             overflow = TextOverflow.Ellipsis,
                                                             modifier = Modifier.weight(1f)
                                                         )
-                                                        MikaTooltipIconButton(
-                                                            description = "Move ${section.label} up",
+                                                        IconButton(
                                                             onClick = { onMoveStatsSection(section, -1) },
                                                             enabled = idx > 0,
                                                             modifier = Modifier.size(44.dp)
@@ -2135,8 +2147,7 @@ fun SettingsScreen(
                                                                 modifier = Modifier.size(16.dp)
                                                             )
                                                         }
-                                                        MikaTooltipIconButton(
-                                                            description = "Move ${section.label} down",
+                                                        IconButton(
                                                             onClick = { onMoveStatsSection(section, 1) },
                                                             enabled = idx < orderedStats.lastIndex,
                                                             modifier = Modifier.size(44.dp)
@@ -2438,8 +2449,7 @@ fun SettingsScreen(
                                                                         color = if (isVisible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                                                         modifier = Modifier.weight(1f)
                                                                     )
-                                                                    MikaTooltipIconButton(
-                                                                        description = "Move ${dest.label} up",
+                                                                    IconButton(
                                                                         onClick = { onMoveBottomNavDest(dest, -1) },
                                                                         enabled = idx > 0,
                                                                         modifier = Modifier.size(48.dp)
@@ -2451,8 +2461,7 @@ fun SettingsScreen(
                                                                             modifier = Modifier.size(18.dp)
                                                                         )
                                                                     }
-                                                                    MikaTooltipIconButton(
-                                                                        description = "Move ${dest.label} down",
+                                                                    IconButton(
                                                                         onClick = { onMoveBottomNavDest(dest, 1) },
                                                                         enabled = idx < orderedBottomDests.lastIndex,
                                                                         modifier = Modifier.size(48.dp)
@@ -2550,8 +2559,7 @@ fun SettingsScreen(
                                                         }
 
                                                         if (isEnabled) {
-                                                            MikaTooltipIconButton(
-                                                                description = "Move ${tab.label} up",
+                                                            IconButton(
                                                                 onClick = { onMoveTab(tab, -1) },
                                                                 enabled = enabledIdx > 0,
                                                                 modifier = Modifier
@@ -2565,8 +2573,7 @@ fun SettingsScreen(
                                                                     modifier = Modifier.size(18.dp)
                                                                 )
                                                             }
-                                                            MikaTooltipIconButton(
-                                                                description = "Move ${tab.label} down",
+                                                            IconButton(
                                                                 onClick = { onMoveTab(tab, 1) },
                                                                 enabled = enabledIdx in 0 until settings.enabledTabs.lastIndex,
                                                                 modifier = Modifier

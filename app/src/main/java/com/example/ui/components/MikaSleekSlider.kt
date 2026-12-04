@@ -109,6 +109,7 @@ fun MikaSeekBar(
     beatEnergy: Float = 0f,
     trackWaveform: FloatArray = FloatArray(0),
     liveWaveformHistory: FloatArray = FloatArray(0),
+    waveformBarCount: Int = 44,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     secondaryColor: Color = accentColor,
     inactiveTrackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
@@ -117,6 +118,7 @@ fun MikaSeekBar(
     thumbRadius: Dp = 6.5.dp,
     touchHeight: Dp = 40.dp
 ) {
+    val targetBarCount = waveformBarCount.coerceIn(16, 80)
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
     val clampedValue = value.coerceIn(valueRange.start, valueRange.endInclusive)
     val fraction = ((clampedValue - valueRange.start) / span).coerceIn(0f, 1f)
@@ -169,20 +171,31 @@ fun MikaSeekBar(
     }
 
     // Smooth per-bar interpolator for Live Flow Bar so bars glide fluidly without jitter
-    val smoothedLiveBars = remember(trackKey) { FloatArray(44) { 0.16f } }
+    val smoothedLiveBars = remember(trackKey, targetBarCount) { FloatArray(targetBarCount) { 0.16f } }
     val latestLiveHistory by rememberUpdatedState(liveWaveformHistory)
     val latestIsPlaying by rememberUpdatedState(isPlaying)
-    LaunchedEffect(seekBarStyle, trackKey, isPlaying) {
+    LaunchedEffect(
+        seekBarStyle,
+        trackKey,
+        isPlaying,
+        targetBarCount,
+        if (!isPlaying) liveWaveformHistory else null
+    ) {
         if (seekBarStyle != SeekBarStyle.LIVE_FLOW_WAVEFORM) return@LaunchedEffect
         while (true) {
             var settledWhilePaused = false
             withFrameNanos {
                 val src = latestLiveHistory
-                val hasSamples = src.size >= 44 && src.any { it > 0.06f }
+                val hasSamples = src.size >= 8 && src.any { it > 0.06f }
                 var maxDiff = 0f
-                for (i in 0 until 44) {
+                for (i in 0 until targetBarCount) {
                     val target = when {
-                        hasSamples -> src[i].coerceIn(0.08f, 1f)
+                        hasSamples -> {
+                            val mappedIdx = ((i.toFloat() / targetBarCount.coerceAtLeast(1)) * src.size)
+                                .toInt()
+                                .coerceIn(0, src.lastIndex)
+                            src[mappedIdx].coerceIn(0.08f, 1f)
+                        }
                         latestIsPlaying -> {
                             val wave = sin(i * 0.40f - effectivePhase * 1.45f) * 0.28f +
                                 sin(i * 0.82f - effectivePhase * 2.25f) * 0.16f
@@ -197,8 +210,10 @@ fun MikaSeekBar(
                     val diff = abs(target - next)
                     if (diff > maxDiff) maxDiff = diff
                 }
-                if (!latestIsPlaying && !hasSamples && maxDiff < 0.002f) {
-                    for (i in 0 until 44) smoothedLiveBars[i] = 0.14f
+                if (!latestIsPlaying && maxDiff < 0.002f) {
+                    if (!hasSamples) {
+                        for (i in 0 until targetBarCount) smoothedLiveBars[i] = 0.14f
+                    }
                     settledWhilePaused = true
                 }
             }
@@ -362,23 +377,26 @@ fun MikaSeekBar(
                             center = Offset(thumbX, centerY)
                         )
                     } else {
-                        val bars = if (isReal) {
-                            if (trackWaveform.size >= 8) trackWaveform else FloatArray(48) { 0.14f }
+                        val sourceBars = if (isReal) {
+                            if (trackWaveform.size >= 8) trackWaveform else FloatArray(targetBarCount) { 0.14f }
                         } else {
                             fallbackWaveform
                         }
-                        val barCount = bars.size
+                        val barCount = targetBarCount
                         val step = usableW / barCount.toFloat()
-                        val barW = (step * 0.58f).coerceIn(1.8.dp.toPx(), 4.2.dp.toPx())
+                        val barW = (step * 0.58f).coerceIn(1.6.dp.toPx(), 4.5.dp.toPx())
                         val maxBarH = (size.height * (if (isReal) 0.78f else 0.64f))
                             .coerceAtLeast(14.dp.toPx())
                         val reveal = if (isReal) realWaveReveal else 1f
                         val minBarH = 2.8.dp.toPx()
 
                         for (i in 0 until barCount) {
+                            val srcIndex = ((i.toFloat() / barCount.coerceAtLeast(1)) * sourceBars.size)
+                                .toInt()
+                                .coerceIn(0, sourceBars.lastIndex)
                             val barCenterX = startX + (i + 0.5f) * step
                             val barFraction = (i + 0.5f) / barCount.toFloat()
-                            val amplitude = bars[i].coerceIn(0.12f, 1.0f)
+                            val amplitude = sourceBars[srcIndex].coerceIn(0.12f, 1.0f)
                             val targetBarH = (maxBarH * amplitude).coerceAtLeast(minBarH)
                             val barH = minBarH + (targetBarH - minBarH) * reveal
                             val isPast = barFraction <= fraction
@@ -411,9 +429,9 @@ fun MikaSeekBar(
                 }
 
                 SeekBarStyle.LIVE_FLOW_WAVEFORM -> {
-                    val liveCount = 44
+                    val liveCount = minOf(targetBarCount, smoothedLiveBars.size).coerceAtLeast(1)
                     val step = usableW / liveCount.toFloat()
-                    val barW = (step * 0.62f).coerceIn(2.dp.toPx(), 4.5.dp.toPx())
+                    val barW = (step * 0.62f).coerceIn(1.8.dp.toPx(), 4.5.dp.toPx())
                     val maxBarH = (size.height * 0.80f).coerceAtLeast(16.dp.toPx())
 
                     // Subtle progress baseline underneath live flowing bars

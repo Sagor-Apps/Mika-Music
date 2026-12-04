@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -16,10 +17,8 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -27,11 +26,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,11 +55,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -98,7 +99,7 @@ fun FullscreenArtworkViewer(
     ) {
         value = withContext(Dispatchers.IO) {
             runCatching {
-                ArtworkManager.loadOriginalArtworkBitmap(context, song, maxSafeDimension = 1280)
+                ArtworkManager.loadOriginalArtworkBitmap(context, song, maxSafeDimension = 1024)
                     ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
                     ?.asImageBitmap()
             }.getOrNull()
@@ -111,10 +112,31 @@ fun FullscreenArtworkViewer(
         }
     }
 
-    val scaleAnim = remember(song.id) { Animatable(1f) }
-    val offsetXAnim = remember(song.id) { Animatable(0f) }
-    val offsetYAnim = remember(song.id) { Animatable(0f) }
+    var scale by remember(song.id) { mutableFloatStateOf(1f) }
+    var offsetX by remember(song.id) { mutableFloatStateOf(0f) }
+    var offsetY by remember(song.id) { mutableFloatStateOf(0f) }
     var dismissDragY by remember(song.id) { mutableFloatStateOf(0f) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var animJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    fun animateTransformTo(targetScale: Float, targetOffsetX: Float, targetOffsetY: Float) {
+        animJob?.cancel()
+        val startScale = scale
+        val startX = offsetX
+        val startY = offsetY
+        animJob = scope.launch {
+            val progress = Animatable(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+            ) {
+                val t = value
+                scale = startScale + (targetScale - startScale) * t
+                offsetX = startX + (targetOffsetX - startX) * t
+                offsetY = startY + (targetOffsetY - startY) * t
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -123,15 +145,18 @@ fun FullscreenArtworkViewer(
             decorFitsSystemWindows = false
         )
     ) {
+        BackHandler { onDismiss() }
+
         val backdropAlpha = (1f - (abs(dismissDragY) / 900f)).coerceIn(0.45f, 0.96f)
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = backdropAlpha))
+                .onSizeChanged { containerSize = it }
                 .testTag("full_player_artwork_viewer")
         ) {
-            val containerWidthPx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
-            val containerHeightPx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
+            val containerWidthPx = containerSize.width.toFloat().coerceAtLeast(1f)
+            val containerHeightPx = containerSize.height.toFloat().coerceAtLeast(1f)
             val dismissThresholdPx = with(density) { 120.dp.toPx() }
             val viewerCorner = cornerRadiusDp.coerceIn(4, 28).dp
 
@@ -151,45 +176,27 @@ fun FullscreenArtworkViewer(
                     .pointerInput(song.id) {
                         detectTapGestures(
                             onTap = {
-                                if (scaleAnim.value <= 1.02f) {
+                                if (scale <= 1.02f) {
                                     showChrome = !showChrome
                                 }
                             },
                             onDoubleTap = { tapOffset ->
-                                scope.launch {
-                                    val targetScale = if (scaleAnim.value > 1.25f) 1f else 2.5f
-                                    val targetOffset = if (targetScale <= 1.01f) {
-                                        Offset.Zero
-                                    } else {
-                                        val center = Offset(containerWidthPx / 2f, containerHeightPx / 2f)
-                                        val raw = (center - tapOffset) * (targetScale - 1f) * 0.65f
-                                        clampOffset(raw.x, raw.y, targetScale)
-                                    }
-                                    launch {
-                                        scaleAnim.animateTo(
-                                            targetScale,
-                                            spring(stiffness = Spring.StiffnessMediumLow)
-                                        )
-                                    }
-                                    launch {
-                                        offsetXAnim.animateTo(
-                                            targetOffset.x,
-                                            spring(stiffness = Spring.StiffnessMediumLow)
-                                        )
-                                    }
-                                    launch {
-                                        offsetYAnim.animateTo(
-                                            targetOffset.y,
-                                            spring(stiffness = Spring.StiffnessMediumLow)
-                                        )
-                                    }
+                                val targetScale = if (scale > 1.25f) 1f else 2.5f
+                                val targetOffset = if (targetScale <= 1.01f) {
+                                    Offset.Zero
+                                } else {
+                                    val center = Offset(containerWidthPx / 2f, containerHeightPx / 2f)
+                                    val raw = (center - tapOffset) * (targetScale - 1f) * 0.65f
+                                    clampOffset(raw.x, raw.y, targetScale)
                                 }
+                                animateTransformTo(targetScale, targetOffset.x, targetOffset.y)
                             }
                         )
                     }
                     .pointerInput(song.id) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
+                            animJob?.cancel()
                             var isDismissDragging = false
                             while (true) {
                                 val event = awaitPointerEvent()
@@ -202,39 +209,31 @@ fun FullscreenArtworkViewer(
                                         } else {
                                             dismissDragY = 0f
                                         }
-                                    } else if (scaleAnim.value < 1f) {
-                                        scope.launch {
-                                            scaleAnim.animateTo(1f, spring(stiffness = Spring.StiffnessMedium))
-                                            offsetXAnim.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
-                                            offsetYAnim.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
-                                        }
+                                    } else if (scale < 1f) {
+                                        animateTransformTo(1f, 0f, 0f)
                                     }
                                     break
                                 }
 
                                 val zoomChange = event.calculateZoom()
                                 val panChange = event.calculatePan()
-                                val currentScale = scaleAnim.value
 
-                                if (pressedCount >= 2 || currentScale > 1.02f || abs(zoomChange - 1f) > 0.01f) {
+                                if (pressedCount >= 2 || scale > 1.02f || abs(zoomChange - 1f) > 0.01f) {
                                     isDismissDragging = false
                                     dismissDragY = 0f
-                                    val newScale = (currentScale * zoomChange).coerceIn(1f, 5f)
+                                    val newScale = (scale * zoomChange).coerceIn(1f, 5f)
                                     val clamped = clampOffset(
-                                        rawX = offsetXAnim.value + panChange.x,
-                                        rawY = offsetYAnim.value + panChange.y,
+                                        rawX = offsetX + panChange.x,
+                                        rawY = offsetY + panChange.y,
                                         currentScale = newScale
                                     )
-                                    scope.launch {
-                                        scaleAnim.snapTo(newScale)
-                                        offsetXAnim.snapTo(clamped.x)
-                                        offsetYAnim.snapTo(clamped.y)
-                                    }
+                                    scale = newScale
+                                    offsetX = if (newScale <= 1.01f) 0f else clamped.x
+                                    offsetY = if (newScale <= 1.01f) 0f else clamped.y
                                     event.changes.forEach { change ->
                                         if (change.positionChanged()) change.consume()
                                     }
-                                } else if (pressedCount == 1 && currentScale <= 1.02f) {
-                                    // Unzoomed single-finger vertical swipe down to close
+                                } else if (pressedCount == 1 && scale <= 1.02f) {
                                     if (panChange.y > 4f || isDismissDragging) {
                                         isDismissDragging = true
                                         dismissDragY = (dismissDragY + panChange.y).coerceAtLeast(0f)
@@ -249,7 +248,7 @@ fun FullscreenArtworkViewer(
                     .padding(horizontal = 12.dp, vertical = 72.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val activeScale = scaleAnim.value
+                val activeScale = scale
                 val dismissScale = (1f - (dismissDragY / 2400f)).coerceIn(0.84f, 1f)
                 val imageModifier = Modifier
                     .fillMaxWidth()
@@ -258,8 +257,8 @@ fun FullscreenArtworkViewer(
                     .graphicsLayer {
                         scaleX = activeScale * dismissScale
                         scaleY = activeScale * dismissScale
-                        translationX = offsetXAnim.value
-                        translationY = offsetYAnim.value + dismissDragY
+                        translationX = offsetX
+                        translationY = offsetY + dismissDragY
                     }
                     .clip(RoundedCornerShape(if (activeScale > 1.05f) 4.dp else viewerCorner))
 
@@ -275,7 +274,7 @@ fun FullscreenArtworkViewer(
                     TrackArtwork(
                         song = song,
                         cornerRadius = viewerCorner,
-                        bitmapSizePx = 768,
+                        bitmapSizePx = 720,
                         preserveAspectRatio = true,
                         modifier = imageModifier
                     )
@@ -310,8 +309,7 @@ fun FullscreenArtworkViewer(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        MikaTooltipIconButton(
-                            description = "Close artwork view",
+                        IconButton(
                             onClick = onDismiss,
                             modifier = Modifier
                                 .size(48.dp)
@@ -347,8 +345,7 @@ fun FullscreenArtworkViewer(
                         }
 
                         // Icon-only Artwork Info button in top bar
-                        MikaTooltipIconButton(
-                            description = "Artwork info",
+                        IconButton(
                             onClick = { showArtworkDetails = !showArtworkDetails },
                             modifier = Modifier
                                 .size(48.dp)
@@ -363,8 +360,7 @@ fun FullscreenArtworkViewer(
                         }
 
                         // Icon-only Download Artwork button in top bar
-                        MikaTooltipIconButton(
-                            description = "Download artwork",
+                        IconButton(
                             onClick = { onSaveArtwork(song) },
                             modifier = Modifier
                                 .size(48.dp)
@@ -438,9 +434,9 @@ fun FullscreenArtworkViewer(
                     color = Color.Black.copy(alpha = 0.48f),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
                 ) {
-                    val zoomPct = (scaleAnim.value * 100).toInt()
+                    val zoomPct = (scale * 100).toInt()
                     Text(
-                        text = if (scaleAnim.value > 1.05f) "${zoomPct}% · Double-tap to reset" else "Pinch or double-tap to zoom",
+                        text = if (scale > 1.05f) "${zoomPct}% · Double-tap to reset" else "Pinch or double-tap to zoom",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.78f),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)

@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.example.cache.MikaPersistentCache
 import com.example.cache.MikaPersistentCache.CacheCategory
+import com.example.model.TrashedVideoRecord
 import com.example.model.VideoItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -26,6 +27,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -143,6 +145,143 @@ object VideoScanner {
         thumbMemoryCache.evictAll()
     }
 
+    private const val TRASHED_VIDEOS_FILE = "mika_trashed_videos.json"
+    private val trashFileLock = Any()
+
+    fun loadTrashedVideos(context: Context): List<TrashedVideoRecord> = synchronized(trashFileLock) {
+        val file = File(context.filesDir, TRASHED_VIDEOS_FILE)
+        if (!file.exists()) return emptyList()
+        return runCatching {
+            val raw = file.readText(StandardCharsets.UTF_8)
+            val arr = JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val uri = obj.optString("uri", "").trim()
+                    if (uri.isEmpty()) continue
+                    add(
+                        TrashedVideoRecord(
+                            video = VideoItem(
+                                id = obj.optString("id", uri),
+                                contentUri = uri,
+                                title = obj.optString("title", "Video"),
+                                durationMs = obj.optLong("durationMs", 0L),
+                                width = obj.optInt("width", 0),
+                                height = obj.optInt("height", 0),
+                                sizeBytes = obj.optLong("sizeBytes", 0L),
+                                mimeType = obj.optString("mimeType", "video/*"),
+                                folderName = obj.optString("folderName", "Videos"),
+                                dateAddedSec = obj.optLong("dateAddedSec", 0L),
+                                thumbnailPath = obj.optString("thumbnailPath", "").takeIf { it.isNotBlank() }
+                            ),
+                            trashedAtMs = obj.optLong("trashedAtMs", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun loadTrashedVideoUris(context: Context): Set<String> =
+        loadTrashedVideos(context).mapTo(HashSet()) { it.video.contentUri }
+
+    private fun saveTrashedVideosLocked(context: Context, records: List<TrashedVideoRecord>) {
+        runCatching {
+            val file = File(context.filesDir, TRASHED_VIDEOS_FILE)
+            val arr = JSONArray()
+            records.forEach { rec ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", rec.video.id)
+                        put("uri", rec.video.contentUri)
+                        put("title", rec.video.title)
+                        put("durationMs", rec.video.durationMs)
+                        put("width", rec.video.width)
+                        put("height", rec.video.height)
+                        put("sizeBytes", rec.video.sizeBytes)
+                        put("mimeType", rec.video.mimeType)
+                        put("folderName", rec.video.folderName)
+                        put("dateAddedSec", rec.video.dateAddedSec)
+                        put("thumbnailPath", rec.video.thumbnailPath.orEmpty())
+                        put("trashedAtMs", rec.trashedAtMs)
+                    }
+                )
+            }
+            val tmp = File(context.filesDir, "$TRASHED_VIDEOS_FILE.tmp")
+            tmp.writeText(arr.toString(), StandardCharsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+            }
+        }
+    }
+
+    fun addTrashedVideos(context: Context, videos: List<VideoItem>) {
+        if (videos.isEmpty()) return
+        synchronized(trashFileLock) {
+            val existing = loadTrashedVideos(context).associateByTo(LinkedHashMap()) { it.video.contentUri }
+            val now = System.currentTimeMillis()
+            videos.forEach { v ->
+                existing[v.contentUri] = TrashedVideoRecord(video = v, trashedAtMs = now)
+            }
+            saveTrashedVideosLocked(context, existing.values.toList())
+        }
+    }
+
+    fun removeTrashedVideos(context: Context, contentUris: Collection<String>) {
+        if (contentUris.isEmpty()) return
+        val uriSet = contentUris.toSet()
+        synchronized(trashFileLock) {
+            val remaining = loadTrashedVideos(context).filterNot { it.video.contentUri in uriSet }
+            saveTrashedVideosLocked(context, remaining)
+        }
+    }
+
+    fun clearTrashedVideos(context: Context) {
+        synchronized(trashFileLock) {
+            saveTrashedVideosLocked(context, emptyList())
+        }
+    }
+
+    fun deleteVideoOnDevice(
+        context: Context,
+        video: VideoItem,
+        deletedBySystemPrompt: Boolean = false
+    ): Boolean {
+        var deleted = deletedBySystemPrompt
+        if (!deletedBySystemPrompt) {
+            val uri = runCatching { Uri.parse(video.contentUri) }.getOrNull()
+            if (uri != null) {
+                when (uri.scheme?.lowercase()) {
+                    "content" -> {
+                        deleted = runCatching {
+                            if (DocumentsContract.isDocumentUri(context, uri)) {
+                                DocumentsContract.deleteDocument(context.contentResolver, uri)
+                            } else {
+                                context.contentResolver.delete(uri, null, null) > 0
+                            }
+                        }.getOrDefault(false)
+                    }
+                    "file" -> {
+                        deleted = runCatching {
+                            uri.path?.let { p ->
+                                val f = File(p)
+                                !f.exists() || f.delete()
+                            } ?: false
+                        }.getOrDefault(false)
+                    }
+                }
+            }
+        }
+        removePersistedVideoUri(context, video.contentUri)
+        removeTrashedVideos(context, listOf(video.contentUri))
+        runCatching {
+            val thumb = expectedThumbFile(context, video.contentUri)
+            if (thumb.exists()) thumb.delete()
+        }
+        return deleted
+    }
+
     fun clearCache(context: Context): Long {
         thumbMemoryCache.evictAll()
         var freed = MikaPersistentCache.clearCategory(context, CacheCategory.VIDEO_THUMBS)
@@ -189,6 +328,7 @@ object VideoScanner {
         val excludedFolderNames = excludedFolders.map {
             it.trimEnd('/').substringAfterLast('/').lowercase()
         }.filter { it.isNotBlank() }.toSet()
+        val trashedVideoUris = loadTrashedVideoUris(context)
 
         fun isTrashedVideo(nameOrTitle: String, path: String = "", relPath: String = ""): Boolean {
             val clean = nameOrTitle.trim()
@@ -201,6 +341,7 @@ object VideoScanner {
         }
 
         fun registerVideo(item: VideoItem) {
+            if (item.contentUri in trashedVideoUris) return
             if (isTrashedVideo(item.title, relPath = item.folderName)) return
             val titleExt = item.title.substringAfterLast('.', "").lowercase()
             val uriExt = item.contentUri.substringAfterLast('.', "").substringBefore('?').lowercase()

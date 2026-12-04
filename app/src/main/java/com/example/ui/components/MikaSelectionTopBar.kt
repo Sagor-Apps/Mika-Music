@@ -31,6 +31,7 @@ fun MikaSelectionTopBar(
     selectedCount: Int,
     onClearSelection: () -> Unit,
     onSelectAllVisible: () -> Unit,
+    onInvertSelection: (() -> Unit)? = null,
     onBulkFavorite: () -> Unit,
     onBulkEditTags: () -> Unit,
     onBulkAddToQueue: () -> Unit,
@@ -91,6 +92,17 @@ fun MikaSelectionTopBar(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(MikaIcons.SelectAll, contentDescription = "Select all", modifier = Modifier.size(22.dp))
+                }
+                if (onInvertSelection != null) {
+                    MikaTooltipIconButton(
+                        description = "Invert selection",
+                        onClick = onInvertSelection,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("selection_invert_button")
+                    ) {
+                        Icon(MikaIcons.SwapHorizontal, contentDescription = "Invert selection", modifier = Modifier.size(22.dp))
+                    }
                 }
                 MikaTooltipIconButton(
                     description = "Favorite selected",

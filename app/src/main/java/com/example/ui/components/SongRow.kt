@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,7 +57,7 @@ import com.example.model.SongTileStyle
 import com.example.model.TrackSwipeAction
 import com.example.model.isVideoTrack
 import com.example.ui.icons.MikaIcons
-import com.example.ui.theme.LocalMikaActualArtworkInLists
+import com.example.ui.theme.LocalMikaActualArtworkRatio
 import com.example.ui.theme.LocalMikaColors
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -412,7 +413,7 @@ fun SongRow(
                     cornerRadius = artCorner,
                     isCurrentTrack = isCurrentTrack,
                     isPlaying = isPlaying,
-                    preserveAspectRatio = LocalMikaActualArtworkInLists.current,
+                    preserveAspectRatio = LocalMikaActualArtworkRatio.current,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -572,8 +573,7 @@ fun SongRow(
             }
 
             if (!isSelectionMode && showLikeButton && onToggleFavorite != null) {
-                MikaTooltipIconButton(
-                    description = if (song.isFavorite) "Remove favorite" else "Add favorite",
+                IconButton(
                     onClick = { onToggleFavorite(song) },
                     modifier = Modifier
                         .size(48.dp)
@@ -589,8 +589,7 @@ fun SongRow(
             }
 
             if (!isSelectionMode) {
-                MikaTooltipIconButton(
-                    description = "More options",
+                IconButton(
                     onClick = onMoreClick,
                     modifier = Modifier
                         .width(44.dp)

@@ -18,7 +18,8 @@ sealed interface MikaRoute {
     @Serializable data object Lyrics : MikaRoute
     @Serializable data object Videos : MikaRoute
     @Serializable data object WidgetSettings : MikaRoute
-    @Serializable data object PlayerStyleSettings : MikaRoute
+    @Serializable data object MiniPlayerSettings : MikaRoute
+    @Serializable data object PlayerSettings : MikaRoute
     @Serializable data class GenreDetail(val genreName: String) : MikaRoute
     @Serializable data class Collection(val collectionType: String) : MikaRoute
     @Serializable data class PlaylistDetail(val playlistId: Long) : MikaRoute

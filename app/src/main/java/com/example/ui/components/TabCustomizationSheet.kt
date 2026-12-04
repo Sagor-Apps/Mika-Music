@@ -84,9 +84,13 @@ fun LibraryTabsCustomizationSheet(
         (settings.enabledTabs + MainTab.entries).distinct()
     }
     val latestEnabledTabs by rememberUpdatedState(settings.enabledTabs)
+    val latestOnReorderTabs by rememberUpdatedState(onReorderEnabledTabs)
+    val latestOnMoveTab by rememberUpdatedState(onMoveTab)
     var draggingTab by remember { mutableStateOf<MainTab?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var itemHeightPx by remember { mutableFloatStateOf(150f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val tabSpacingPx = with(density) { 8.dp.toPx() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -202,6 +206,7 @@ fun LibraryTabsCustomizationSheet(
             Spacer(Modifier.height(8.dp))
 
             LazyColumn(
+                userScrollEnabled = draggingTab == null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 400.dp),
@@ -321,26 +326,25 @@ fun LibraryTabsCustomizationSheet(
                                                 onVerticalDrag = { change, dragAmount ->
                                                     change.consume()
                                                     dragOffsetY += dragAmount
-                                                    val step = (itemHeightPx * 0.72f).coerceAtLeast(44f)
+                                                    val step = ((itemHeightPx + tabSpacingPx) * 0.65f).coerceAtLeast(44f)
+                                                    val fullItemPx = (itemHeightPx + tabSpacingPx).coerceAtLeast(48f)
                                                     val list = latestEnabledTabs.toMutableList()
                                                     val cur = list.indexOf(tab)
                                                     if (cur >= 0) {
                                                         if (dragOffsetY > step && cur < list.lastIndex) {
-                                                            if (onReorderEnabledTabs != null) {
+                                                            latestOnReorderTabs?.let { reorder ->
                                                                 list.add(cur + 1, list.removeAt(cur))
-                                                                onReorderEnabledTabs(list)
-                                                            } else {
-                                                                onMoveTab(tab, 1)
-                                                            }
-                                                            dragOffsetY -= itemHeightPx
+                                                                reorder(list)
+                                                            } ?: latestOnMoveTab(tab, 1)
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            dragOffsetY -= fullItemPx
                                                         } else if (dragOffsetY < -step && cur > 0) {
-                                                            if (onReorderEnabledTabs != null) {
+                                                            latestOnReorderTabs?.let { reorder ->
                                                                 list.add(cur - 1, list.removeAt(cur))
-                                                                onReorderEnabledTabs(list)
-                                                            } else {
-                                                                onMoveTab(tab, -1)
-                                                            }
-                                                            dragOffsetY += itemHeightPx
+                                                                reorder(list)
+                                                            } ?: latestOnMoveTab(tab, -1)
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            dragOffsetY += fullItemPx
                                                         }
                                                     }
                                                 }
@@ -384,12 +388,16 @@ fun BottomNavCustomizationSheet(
         (settings.bottomNavOrder + BottomNavDest.entries).distinct()
     }
     val latestOrderedDests by rememberUpdatedState(orderedDests)
+    val latestOnReorderDests by rememberUpdatedState(onReorderDests)
+    val latestOnMoveDest by rememberUpdatedState(onMoveDest)
     val visibleCount = remember(settings.hiddenBottomNavItems) {
         BottomNavDest.entries.count { it !in settings.hiddenBottomNavItems }
     }
     var draggingDest by remember { mutableStateOf<BottomNavDest?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var itemHeightPx by remember { mutableFloatStateOf(148f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val destSpacingPx = with(density) { 10.dp.toPx() }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -402,7 +410,7 @@ fun BottomNavCustomizationSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberScrollState(), enabled = draggingDest == null)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -629,26 +637,25 @@ fun BottomNavCustomizationSheet(
                                         onVerticalDrag = { change, dragAmount ->
                                             change.consume()
                                             dragOffsetY += dragAmount
-                                            val step = (itemHeightPx * 0.72f).coerceAtLeast(44f)
+                                            val step = ((itemHeightPx + destSpacingPx) * 0.65f).coerceAtLeast(44f)
+                                            val fullItemPx = (itemHeightPx + destSpacingPx).coerceAtLeast(48f)
                                             val list = latestOrderedDests.toMutableList()
                                             val cur = list.indexOf(dest)
                                             if (cur >= 0) {
                                                 if (dragOffsetY > step && cur < list.lastIndex) {
-                                                    if (onReorderDests != null) {
+                                                    latestOnReorderDests?.let { reorder ->
                                                         list.add(cur + 1, list.removeAt(cur))
-                                                        onReorderDests(list)
-                                                    } else {
-                                                        onMoveDest(dest, 1)
-                                                    }
-                                                    dragOffsetY -= itemHeightPx
+                                                        reorder(list)
+                                                    } ?: latestOnMoveDest(dest, 1)
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    dragOffsetY -= fullItemPx
                                                 } else if (dragOffsetY < -step && cur > 0) {
-                                                    if (onReorderDests != null) {
+                                                    latestOnReorderDests?.let { reorder ->
                                                         list.add(cur - 1, list.removeAt(cur))
-                                                        onReorderDests(list)
-                                                    } else {
-                                                        onMoveDest(dest, -1)
-                                                    }
-                                                    dragOffsetY += itemHeightPx
+                                                        reorder(list)
+                                                    } ?: latestOnMoveDest(dest, -1)
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    dragOffsetY += fullItemPx
                                                 }
                                             }
                                         }
