@@ -112,6 +112,8 @@ fun FullVideoPlayerScreen(
     onToggleLock: () -> Unit,
     onToggleMute: () -> Unit = {},
     onToggleLoop: () -> Unit = {},
+    isInPipMode: Boolean = false,
+    onEnterPip: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val video = videoState.currentVideo ?: return
@@ -224,7 +226,8 @@ fun FullVideoPlayerScreen(
             .fillMaxSize()
             .offset { IntOffset(0, dragDownOffsetPx.roundToInt()) }
             .background(Color.Black)
-            .pointerInput(videoState.isControlsLocked) {
+            .pointerInput(videoState.isControlsLocked, isInPipMode) {
+                if (isInPipMode) return@pointerInput
                 var lastTapTime = 0L
                 var lastTapX = 0f
                 var lastTapY = 0f
@@ -507,7 +510,7 @@ fun FullVideoPlayerScreen(
 
         // Gesture HUD Overlays (Brightness / Volume / Seek / Action / 2x Speed)
         AnimatedVisibility(
-            visible = hudMode == VideoHudMode.BRIGHTNESS || hudMode == VideoHudMode.VOLUME,
+            visible = !isInPipMode && (hudMode == VideoHudMode.BRIGHTNESS || hudMode == VideoHudMode.VOLUME),
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -559,7 +562,7 @@ fun FullVideoPlayerScreen(
         }
 
         AnimatedVisibility(
-            visible = hudMode == VideoHudMode.SEEK || hudMode == VideoHudMode.ACTION || hudMode == VideoHudMode.SPEED_2X,
+            visible = !isInPipMode && (hudMode == VideoHudMode.SEEK || hudMode == VideoHudMode.ACTION || hudMode == VideoHudMode.SPEED_2X),
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -589,7 +592,7 @@ fun FullVideoPlayerScreen(
 
         // Locked Screen Floating Unlock Button
         AnimatedVisibility(
-            visible = videoState.isControlsLocked && controlsVisible,
+            visible = !isInPipMode && videoState.isControlsLocked && controlsVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -620,7 +623,7 @@ fun FullVideoPlayerScreen(
 
         // Unlocked Controls Overlay
         AnimatedVisibility(
-            visible = !videoState.isControlsLocked && controlsVisible,
+            visible = !isInPipMode && !videoState.isControlsLocked && controlsVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
@@ -749,6 +752,26 @@ fun FullVideoPlayerScreen(
                     }
 
                     Spacer(Modifier.width(6.dp))
+
+                    if (onEnterPip != null) {
+                        MikaTooltipIconButton(
+                            description = "Picture in Picture",
+                            onClick = {
+                                interactionTick++
+                                onEnterPip()
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("video_pip_button")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.PictureInPicture,
+                                contentDescription = "Picture in Picture",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
 
                     MikaTooltipIconButton(
                         description = "Rotate orientation",

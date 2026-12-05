@@ -117,9 +117,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import coil.size.Size as CoilSize
+import com.example.cache.PerTrackArtworkCache
 import com.example.media.ArtworkDetails
 import com.example.media.ArtworkManager
 import com.example.media.toArtworkRequest
@@ -993,28 +995,56 @@ fun FullPlayerScreen(
                                 val useActualRatio = settings.showActualArtworkRatio
                                 if (useActualRatio) {
                                     val context = LocalContext.current
-                                    val imageRequest = remember(activeSong.id, activeSong.dateModifiedSec, activeSong.tagRevision) {
+                                    val safeArtScale = artworkScale.coerceIn(0.4f, 1.8f)
+                                    val trackKey = remember(
+                                        activeSong.id,
+                                        activeSong.filePath,
+                                        activeSong.contentUri,
+                                        activeSong.trackKey
+                                    ) { activeSong.resolvedTrackKey() }
+                                    val imageRequest = remember(
+                                        activeSong.id,
+                                        trackKey,
+                                        activeSong.dateModifiedSec,
+                                        activeSong.tagRevision,
+                                        activeSong.artworkExtracted,
+                                        activeSong.hasArtwork
+                                    ) {
+                                        val cachedFile = if (activeSong.artworkExtracted && activeSong.hasArtwork && trackKey.isNotBlank()) {
+                                            PerTrackArtworkCache.fullArtworkFileIfExists(context, trackKey)
+                                                ?: PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
+                                        } else {
+                                            null
+                                        }
                                         ImageRequest.Builder(context)
-                                            .data(activeSong.toArtworkRequest())
-                                            .size(CoilSize(900, 900))
+                                            .data(cachedFile ?: activeSong.toArtworkRequest())
+                                            .allowHardware(false)
+                                            .size(CoilSize(720, 720))
                                             .crossfade(true)
                                             .build()
                                     }
                                     val painter = rememberAsyncImagePainter(model = imageRequest)
+                                    val isPainterReady = painter.state is AsyncImagePainter.State.Success
                                     val intrinsic = painter.intrinsicSize
-                                    val ratio = if (intrinsic.width.isFinite() && intrinsic.height.isFinite() && intrinsic.width > 1f && intrinsic.height > 1f) {
-                                        (intrinsic.width / intrinsic.height).coerceIn(0.35f, 3.0f)
+                                    val ratio = if (isPainterReady &&
+                                        intrinsic.width.isFinite() &&
+                                        intrinsic.height.isFinite() &&
+                                        intrinsic.width > 1f &&
+                                        intrinsic.height > 1f
+                                    ) {
+                                        (intrinsic.width / intrinsic.height).coerceIn(0.4f, 2.5f)
                                     } else {
                                         1f
                                     }
-                                    val availW = (containerMaxWidth * 0.90f * artworkScale).coerceAtLeast(1.dp)
-                                    val availH = (containerMaxHeight * 0.90f * artworkScale).coerceAtLeast(1.dp)
+                                    val availW = (containerMaxWidth * 0.90f * safeArtScale).coerceAtLeast(1.dp)
+                                    val availH = (containerMaxHeight * 0.90f * safeArtScale).coerceAtLeast(1.dp)
                                     val (fitW, fitH) = if (availW / ratio <= availH) {
                                         availW.coerceAtLeast(1.dp) to (availW / ratio).coerceAtLeast(1.dp)
                                     } else {
                                         (availH * ratio).coerceAtLeast(1.dp) to availH.coerceAtLeast(1.dp)
                                     }
-                                    val adaptiveCorner = (minOf(fitW, fitH) * 0.10f).coerceAtLeast(4.dp)
+                                    val maxAllowedCorner = (minOf(fitW, fitH) * 0.45f).coerceAtLeast(4.dp)
+                                    val adaptiveCorner = (minOf(fitW, fitH) * 0.10f).coerceIn(4.dp, maxAllowedCorner)
                                     val fittedShape = RoundedCornerShape(adaptiveCorner)
                                     Box(
                                         contentAlignment = Alignment.Center,
@@ -1071,6 +1101,16 @@ fun FullPlayerScreen(
                                             }
                                             .testTag("full_player_artwork")
                                     ) {
+                                        if (!isPainterReady) {
+                                            TrackArtwork(
+                                                song = activeSong,
+                                                cornerRadius = adaptiveCorner,
+                                                crossfade = false,
+                                                bitmapSizePx = 640,
+                                                preserveAspectRatio = true,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
                                         Image(
                                             painter = painter,
                                             contentDescription = "${activeSong.title} artwork",

@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.Song
 import com.example.ui.components.MikaVerticalFastScroller
 import com.example.ui.components.SongRow
+import com.example.ui.components.mikaDragSelectVertical
 import com.example.ui.icons.MikaIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,10 +54,13 @@ fun SongsScreen(
     onExecuteSwipeAction: ((Song, com.example.model.TrackSwipeAction) -> Unit)? = null,
     onRateAndMood: ((Song) -> Unit)? = null,
     scrollToTopTrigger: Int = 0,
+    onUpdateSelection: ((Set<Long>) -> Unit)? = null,
+    dragSelectActive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isSelectionMode = selectedSongIds.isNotEmpty()
     val listState = rememberLazyListState()
+    val orderedSongIds = remember(songs) { songs.map { it.id } }
 
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {
@@ -113,6 +118,18 @@ fun SongsScreen(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(
+                            if (onUpdateSelection != null) {
+                                Modifier.mikaDragSelectVertical(
+                                    listState = listState,
+                                    orderedKeys = orderedSongIds,
+                                    selectedKeys = selectedSongIds,
+                                    isSelectionMode = isSelectionMode,
+                                    dragSelectModeEnabled = dragSelectActive,
+                                    onSelectionChange = onUpdateSelection
+                                )
+                            } else Modifier
+                        )
                         .testTag("songs_list"),
                     contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 172.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)

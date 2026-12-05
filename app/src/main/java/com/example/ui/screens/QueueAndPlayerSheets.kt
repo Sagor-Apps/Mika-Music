@@ -60,6 +60,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -149,13 +151,13 @@ fun QueueSheet(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
-    var draggingIndex by remember { mutableStateOf<Int?>(null) }
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragStartIndex by remember { mutableIntStateOf(-1) }
+    var dragCurrentIndex by remember { mutableIntStateOf(-1) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var itemHeightPx by remember { mutableFloatStateOf(164f) }
     val itemSpacingPx = with(density) { 4.dp.toPx() }
     var headerDismissDragPx by remember { mutableFloatStateOf(0f) }
-    val latestDraggingIndex by rememberUpdatedState(draggingIndex)
-    val latestQueueSize by rememberUpdatedState(playbackState.queue.size)
     val latestMoveItem by rememberUpdatedState(onMoveItem)
     val latestDismiss by rememberUpdatedState(onDismiss)
 
@@ -171,13 +173,15 @@ fun QueueSheet(
         }
     }
 
-    val stableKeys = remember(playbackState.queue) {
-        val counts = HashMap<Long, Int>(playbackState.queue.size)
-        playbackState.queue.map { song ->
-            val count = counts.getOrDefault(song.id, 0)
-            counts[song.id] = count + 1
-            "${song.id}_$count"
-        }
+    val canonicalEntries = remember(playbackState.queue) {
+        buildQueueDragEntries(playbackState.queue)
+    }
+    val draftEntries = remember {
+        mutableStateListOf<QueueDragEntry>().apply { addAll(canonicalEntries) }
+    }
+    if (draggingKey == null && !queueEntriesMatch(draftEntries, canonicalEntries)) {
+        draftEntries.clear()
+        draftEntries.addAll(canonicalEntries)
     }
 
     val totalDurationMs = remember(playbackState.queue) {
@@ -481,18 +485,18 @@ fun QueueSheet(
 
                         HorizontalDivider(color = mikaColors.glassBorder)
 
-                        val filteredIndices = remember(playbackState.queue, filterQuery) {
+                        val visibleEntries = remember(draftEntries.toList(), filterQuery) {
                             val q = filterQuery.trim()
-                            if (q.isEmpty()) playbackState.queue.indices.toList()
-                            else playbackState.queue.indices.filter { idx ->
-                                val s = playbackState.queue[idx]
+                            if (q.isEmpty()) draftEntries.toList()
+                            else draftEntries.filter { entry ->
+                                val s = entry.song
                                 s.title.contains(q, ignoreCase = true) ||
                                     s.artist.contains(q, ignoreCase = true) ||
                                     s.album.contains(q, ignoreCase = true)
                             }
                         }
 
-                        if (filteredIndices.isEmpty()) {
+                        if (visibleEntries.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -508,22 +512,24 @@ fun QueueSheet(
                         } else {
                             LazyColumn(
                                 state = listState,
-                                userScrollEnabled = draggingIndex == null,
+                                userScrollEnabled = draggingKey == null,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth(),
                                 contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 96.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                items(
-                                    items = filteredIndices,
-                                    key = { idx -> stableKeys.getOrElse(idx) { idx.toString() } },
-                                    contentType = { "queue_item" }
-                                ) { index ->
-                                    val song = playbackState.queue[index]
-                                    val isCurrent = index == playbackState.currentIndex
-                                    val isDragging = index == draggingIndex
-                                    val latestIndex by rememberUpdatedState(index)
+                                itemsIndexed(
+                                    items = visibleEntries,
+                                    key = { _, entry -> entry.stableKey },
+                                    contentType = { _, _ -> "queue_item" }
+                                ) { visibleIdx, entry ->
+                                    val song = entry.song
+                                    val itemKey = entry.stableKey
+                                    val queueIndex = entry.originalIndex
+                                    val isCurrent = queueIndex == playbackState.currentIndex
+                                    val isDragging = itemKey == draggingKey
+                                    val latestCurrentPos by rememberUpdatedState(visibleIdx)
                                     val rowShape = RoundedCornerShape(14.dp)
 
                                     val queueHighlightStyle = LocalMikaPlayingHighlightStyle.current
@@ -558,7 +564,6 @@ fun QueueSheet(
                                         else -> Modifier
                                     }
 
-                                    val itemKey = stableKeys.getOrElse(index) { index.toString() }
                                     val swipeOffsetX = remember(itemKey) { Animatable(0f) }
                                     val swipeThresholdPx = with(density) { 76.dp.toPx() }
                                     val maxSwipePx = with(density) { 108.dp.toPx() }
@@ -566,6 +571,7 @@ fun QueueSheet(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .then(if (!isDragging) Modifier.animateItem() else Modifier)
                                             .zIndex(if (isDragging) 1f else 0f)
                                             .clip(rowShape)
                                     ) {
@@ -656,11 +662,12 @@ fun QueueSheet(
                                                                     }
                                                                     if (triggered != null) {
                                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                        val targetQueueIdx = latestCurrentPos
                                                                         if (onExecuteQueueSwipeAction != null) {
-                                                                            onExecuteQueueSwipeAction(song, latestIndex, triggered)
+                                                                            onExecuteQueueSwipeAction(song, targetQueueIdx, triggered)
                                                                         } else {
                                                                             when (triggered) {
-                                                                                TrackSwipeAction.TRASH -> onRemoveIndex(latestIndex)
+                                                                                TrackSwipeAction.TRASH -> onRemoveIndex(targetQueueIdx)
                                                                                 TrackSwipeAction.FAVORITE -> onToggleFavorite(song.id)
                                                                                 else -> onToggleFavorite(song.id)
                                                                             }
@@ -697,7 +704,7 @@ fun QueueSheet(
                                                         }
                                                     } else Modifier
                                                 )
-                                                .clickable { onSelectIndex(index) }
+                                                .clickable { onSelectIndex(queueIndex) }
                                                 .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp)
                                                 .testTag("queue_item_${song.id}"),
                                             verticalAlignment = Alignment.CenterVertically
@@ -731,49 +738,70 @@ fun QueueSheet(
                                                 Box(
                                                     contentAlignment = Alignment.Center,
                                                     modifier = Modifier
-                                                        .size(40.dp)
+                                                        .size(44.dp)
                                                         .clip(RoundedCornerShape(10.dp))
                                                         .pointerInput(itemKey, isFiltered) {
                                                             detectVerticalDragGestures(
                                                                 onDragStart = {
                                                                     if (!isFiltered) {
-                                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                        draggingIndex = latestIndex
-                                                                        dragOffsetY = 0f
+                                                                        val startIdx = draftEntries.indexOfFirst { it.stableKey == itemKey }
+                                                                        if (startIdx >= 0) {
+                                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                            draggingKey = itemKey
+                                                                            dragStartIndex = startIdx
+                                                                            dragCurrentIndex = startIdx
+                                                                            dragOffsetY = 0f
+                                                                        }
                                                                     }
                                                                 },
                                                                 onDragEnd = {
-                                                                    draggingIndex = null
+                                                                    val start = dragStartIndex
+                                                                    val end = dragCurrentIndex
+                                                                    draggingKey = null
+                                                                    dragStartIndex = -1
+                                                                    dragCurrentIndex = -1
                                                                     dragOffsetY = 0f
+                                                                    if (start >= 0 && end >= 0 && start != end) {
+                                                                        latestMoveItem(start, end)
+                                                                    }
                                                                 },
                                                                 onDragCancel = {
-                                                                    draggingIndex = null
+                                                                    val start = dragStartIndex
+                                                                    val end = dragCurrentIndex
+                                                                    draggingKey = null
+                                                                    dragStartIndex = -1
+                                                                    dragCurrentIndex = -1
                                                                     dragOffsetY = 0f
+                                                                    if (start >= 0 && end >= 0 && start != end) {
+                                                                        latestMoveItem(start, end)
+                                                                    }
                                                                 },
                                                                 onVerticalDrag = { change, dragAmount ->
-                                                                    if (isFiltered) return@detectVerticalDragGestures
+                                                                    if (isFiltered || draggingKey != itemKey) return@detectVerticalDragGestures
                                                                     change.consume()
-                                                                    val cur = latestDraggingIndex ?: return@detectVerticalDragGestures
                                                                     dragOffsetY += dragAmount
                                                                     val fullStepPx = (itemHeightPx + itemSpacingPx).coerceAtLeast(48f)
-                                                                    val thresholdPx = (fullStepPx * 0.65f).coerceAtLeast(42f)
-                                                                    if (dragOffsetY > thresholdPx && cur < latestQueueSize - 1) {
-                                                                        val next = cur + 1
-                                                                        latestMoveItem(cur, next)
-                                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                        draggingIndex = next
+                                                                    val thresholdPx = (fullStepPx * 0.52f).coerceAtLeast(32f)
+                                                                    while (dragOffsetY > thresholdPx && dragCurrentIndex < draftEntries.lastIndex) {
+                                                                        val next = dragCurrentIndex + 1
+                                                                        val moved = draftEntries.removeAt(dragCurrentIndex)
+                                                                        draftEntries.add(next, moved)
+                                                                        dragCurrentIndex = next
                                                                         dragOffsetY -= fullStepPx
-                                                                    } else if (dragOffsetY < -thresholdPx && cur > 0) {
-                                                                        val prev = cur - 1
-                                                                        latestMoveItem(cur, prev)
                                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                        draggingIndex = prev
+                                                                    }
+                                                                    while (dragOffsetY < -thresholdPx && dragCurrentIndex > 0) {
+                                                                        val prev = dragCurrentIndex - 1
+                                                                        val moved = draftEntries.removeAt(dragCurrentIndex)
+                                                                        draftEntries.add(prev, moved)
+                                                                        dragCurrentIndex = prev
                                                                         dragOffsetY += fullStepPx
+                                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                                     }
                                                                 }
                                                             )
                                                         }
-                                                        .testTag("queue_drag_handle_$index")
+                                                        .testTag("queue_drag_handle_$queueIndex")
                                                 ) {
                                                     Icon(
                                                         imageVector = MikaIcons.DragHandle,
@@ -784,7 +812,7 @@ fun QueueSheet(
                                                 }
                                             }
                                             IconButton(
-                                                onClick = { onRemoveIndex(index) },
+                                                onClick = { onRemoveIndex(queueIndex) },
                                                 modifier = Modifier.size(44.dp)
                                             ) {
                                                 Icon(
@@ -1792,3 +1820,37 @@ fun CompactSlimSlider(
         modifier = modifier
     )
 }
+
+private data class QueueDragEntry(
+    val song: Song,
+    val originalIndex: Int,
+    val stableKey: String
+)
+
+private fun buildQueueDragEntries(queue: List<Song>): List<QueueDragEntry> {
+    if (queue.isEmpty()) return emptyList()
+    val counts = HashMap<Long, Int>(queue.size)
+    return queue.mapIndexed { index, song ->
+        val occurrence = counts[song.id] ?: 0
+        counts[song.id] = occurrence + 1
+        QueueDragEntry(
+            song = song,
+            originalIndex = index,
+            stableKey = "${song.id}_$occurrence"
+        )
+    }
+}
+
+private fun queueEntriesMatch(
+    first: List<QueueDragEntry>,
+    second: List<QueueDragEntry>
+): Boolean {
+    if (first.size != second.size) return false
+    for (i in first.indices) {
+        if (first[i].song != second[i].song || first[i].originalIndex != second[i].originalIndex) {
+            return false
+        }
+    }
+    return true
+}
+

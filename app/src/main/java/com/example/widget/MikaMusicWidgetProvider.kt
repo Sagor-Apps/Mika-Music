@@ -146,7 +146,7 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
 
             updateGroup(classicIds, WidgetLayoutPreset.CLASSIC, 250, 90)
             updateGroup(compactIds, WidgetLayoutPreset.COMPACT, 160, 58)
-            updateGroup(squareIds, WidgetLayoutPreset.SQUARE, 120, 120)
+            updateGroup(squareIds, WidgetLayoutPreset.SQUARE, 108, 108)
             updateGroup(expandedIds, WidgetLayoutPreset.EXPANDED, 280, 150)
         }
 
@@ -226,13 +226,13 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 val basePx = when {
                     isExpandedWidget -> 124f
                     isSquareWidget -> minOf(minWidthDp, minHeightDp).let { dim ->
-                        if (dim < 120) 96f else 118f
+                        if (dim < 120) 114f else 136f
                     }
                     isCompactWidget -> 92f
                     isShortHeight -> 88f
                     else -> 112f
                 }
-                val artBitmapPx = (basePx * artScale).roundToInt().coerceIn(72, 144)
+                val artBitmapPx = (basePx * artScale).roundToInt().coerceIn(72, 160)
                 val artBmp = renderRoundedArtworkBitmap(config, safeRawArt, baseEnd, artBitmapPx)
                 views.setImageViewBitmap(R.id.widget_artwork, artBmp)
             } else {

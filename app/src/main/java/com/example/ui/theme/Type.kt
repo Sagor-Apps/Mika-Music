@@ -104,6 +104,15 @@ val LovelyMammaFontFamily = FontFamily(
     Font(R.font.lovely_mamma, FontWeight.ExtraBold)
 )
 
+val SourGummyFontFamily = FontFamily(
+    Font(R.font.sour_gummy, FontWeight.Light),
+    Font(R.font.sour_gummy, FontWeight.Normal),
+    Font(R.font.sour_gummy, FontWeight.Medium),
+    Font(R.font.sour_gummy, FontWeight.SemiBold),
+    Font(R.font.sour_gummy, FontWeight.Bold),
+    Font(R.font.sour_gummy, FontWeight.ExtraBold)
+)
+
 fun resolveMikaFontFamily(option: MikaFontOption): FontFamily = when (option) {
     MikaFontOption.LEXEND_DECA -> LexendDecaFontFamily
     MikaFontOption.JOURNAL -> BrandDisplayFontFamily
@@ -115,6 +124,7 @@ fun resolveMikaFontFamily(option: MikaFontOption): FontFamily = when (option) {
     MikaFontOption.WALLPOET -> WallpoetFontFamily
     MikaFontOption.MISS_YOU_BABY -> MissYouBabyFontFamily
     MikaFontOption.LOVELY_MAMMA -> LovelyMammaFontFamily
+    MikaFontOption.SOUR_GUMMY -> SourGummyFontFamily
     MikaFontOption.SYSTEM_DEFAULT -> FontFamily.Default
 }
 

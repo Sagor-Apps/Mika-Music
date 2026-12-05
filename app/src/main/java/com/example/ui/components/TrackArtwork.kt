@@ -43,6 +43,7 @@ import com.example.cache.PerTrackArtworkCache
 import com.example.media.toArtworkRequest
 import com.example.model.Song
 import com.example.ui.icons.MikaIcons
+import com.example.ui.theme.LocalMikaActualArtworkInLists
 import com.example.ui.theme.rememberIsAppForeground
 
 @Composable
@@ -81,9 +82,21 @@ fun TrackArtwork(
     preserveAspectRatio: Boolean = false
 ) {
     val context = LocalContext.current
-    val resolvedTrackKey = song?.resolvedTrackKey().orEmpty()
+    val actualArtworkInLists = LocalMikaActualArtworkInLists.current
+    val resolvedTrackKey = remember(song?.id, song?.filePath, song?.contentUri, song?.trackKey) {
+        song?.resolvedTrackKey().orEmpty()
+    }
+    val effectiveAlbumId = remember(song?.albumId, actualArtworkInLists) {
+        if (actualArtworkInLists) -1L else (song?.albumId ?: -1L)
+    }
     val isExtractedEmpty = song != null && song.artworkExtracted && !song.hasArtwork
-    var isImageLoaded by remember(song?.id, resolvedTrackKey, song?.tagRevision, preserveAspectRatio) {
+    var isImageLoaded by remember(
+        song?.id,
+        resolvedTrackKey,
+        song?.tagRevision,
+        preserveAspectRatio,
+        actualArtworkInLists
+    ) {
         mutableStateOf(false)
     }
 
@@ -104,27 +117,36 @@ fun TrackArtwork(
         }
         if (song != null && !isExtractedEmpty) {
             val safeDim = bitmapSizePx.coerceIn(64, 720)
-            val targetDim = if (preserveAspectRatio) maxOf(safeDim, 360).coerceAtMost(720) else safeDim
-            val useThumb = safeDim <= 240 && !preserveAspectRatio
+            val useThumb = safeDim <= 240
+            val targetDim = safeDim
             val imageRequest = remember(
                 song.id,
                 resolvedTrackKey,
+                effectiveAlbumId,
                 song.dateModifiedSec,
                 song.tagRevision,
                 song.artworkExtracted,
                 song.hasArtwork,
+                actualArtworkInLists,
                 crossfade,
                 targetDim,
                 useThumb
             ) {
-                if (song.artworkExtracted && song.hasArtwork) {
-                    val file = if (useThumb) {
-                        PerTrackArtworkCache.thumbArtworkFile(context, resolvedTrackKey)
+                val cachedFile = if (song.artworkExtracted && song.hasArtwork && resolvedTrackKey.isNotBlank()) {
+                    if (useThumb) {
+                        PerTrackArtworkCache.thumbArtworkFileIfExists(context, resolvedTrackKey)
+                            ?: PerTrackArtworkCache.fullArtworkFileIfExists(context, resolvedTrackKey)
                     } else {
-                        PerTrackArtworkCache.fullArtworkFile(context, resolvedTrackKey)
+                        PerTrackArtworkCache.fullArtworkFileIfExists(context, resolvedTrackKey)
+                            ?: PerTrackArtworkCache.thumbArtworkFileIfExists(context, resolvedTrackKey)
                     }
+                } else {
+                    null
+                }
+                if (cachedFile != null) {
                     ImageRequest.Builder(context)
-                        .data(file)
+                        .data(cachedFile)
+                        .allowHardware(false)
                         .memoryCacheKey("webp_${resolvedTrackKey}_${song.dateModifiedSec}_${song.tagRevision}_$targetDim")
                         .memoryCachePolicy(CachePolicy.ENABLED)
                         .diskCachePolicy(CachePolicy.DISABLED)
@@ -134,6 +156,7 @@ fun TrackArtwork(
                 } else {
                     ImageRequest.Builder(context)
                         .data(song.toArtworkRequest())
+                        .allowHardware(false)
                         .size(Size(targetDim, targetDim))
                         .crossfade(crossfade)
                         .build()

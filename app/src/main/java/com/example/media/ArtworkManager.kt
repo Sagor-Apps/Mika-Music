@@ -155,6 +155,7 @@ object ArtworkManager {
                 add(TrackArtworkFetcher.Factory(appContext))
             }
             .allowRgb565(true)
+            .allowHardware(false)
             .respectCacheHeaders(false)
             .build()
     }
@@ -223,7 +224,10 @@ object ArtworkManager {
                 ?: PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
         }
         if (cachedWebp != null) {
-            decodeFileSampled(cachedWebp.absolutePath, maxDimension)?.let { return it }
+            decodeFileSampled(cachedWebp.absolutePath, maxDimension)
+                ?.let(::asSoftwareBitmap)
+                ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+                ?.let { return it }
         }
 
         if (trackMutexes.size > 512) {
@@ -255,7 +259,10 @@ object ArtworkManager {
                 ?: PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
         }
         if (cachedWebp != null) {
-            decodeFileSampled(cachedWebp.absolutePath, maxDimension)?.let { return it }
+            decodeFileSampled(cachedWebp.absolutePath, maxDimension)
+                ?.let(::asSoftwareBitmap)
+                ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+                ?.let { return it }
         }
 
         val customFile = getCustomArtworkFile(context, req.songId)

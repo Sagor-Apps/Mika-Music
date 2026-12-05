@@ -44,8 +44,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,6 +89,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -96,6 +100,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import com.example.R
+import com.example.media.VideoScanner
 import com.example.model.Album
 import com.example.model.AppIconPreset
 import com.example.model.AppSettings
@@ -120,10 +125,14 @@ import com.example.model.VideoItem
 import com.example.ui.components.LibraryTabsCustomizationSheet
 import com.example.ui.components.MikaGlassSurface
 import com.example.ui.components.MikaScreenHeader
+import com.example.ui.components.MikaSelectionAction
+import com.example.ui.components.MikaSelectionBottomBar
+import com.example.ui.components.MikaSelectionTopBar
 import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.components.MikaVerticalFastScroller
 import com.example.ui.components.SongRow
 import com.example.ui.components.TrackArtwork
+import com.example.ui.components.mikaDragSelectVertical
 import com.example.ui.icons.MikaIcons
 import com.example.ui.theme.LocalMikaHeadingFontFamily
 import com.example.ui.theme.LocalMikaColors
@@ -757,12 +766,21 @@ fun MainLibraryScreen(
     onExecuteSwipeAction: (Song, TrackSwipeAction) -> Unit = { _, _ -> },
     onRateAndMood: (Song) -> Unit = {},
     onBulkCopyOrMove: () -> Unit = {},
+    onBulkShare: () -> Unit = {},
+    onUpdateSongSelection: ((Set<Long>) -> Unit)? = null,
     externalTabRetapTrigger: Int = 0
 ) {
     val tabs = if (visibleTabs.isEmpty()) MainTab.entries else visibleTabs
     val resolvedDefaultTab = if (settings.defaultTab in tabs) settings.defaultTab else tabs.first()
     val coroutineScope = rememberCoroutineScope()
     var showLibraryTabCustomizer by remember { mutableStateOf(false) }
+    var dragSelectActive by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedSongIds.isEmpty()) {
+        if (selectedSongIds.isEmpty()) {
+            dragSelectActive = false
+        }
+    }
 
     BackHandler(enabled = !isDrawerOpen && selectedSongIds.isNotEmpty()) {
         onClearSelection()
@@ -946,9 +964,12 @@ fun MainLibraryScreen(
                         }
                 ) {
                     if (selectedSongIds.isNotEmpty()) {
-                        com.example.ui.components.MikaSelectionTopBar(
+                        MikaSelectionTopBar(
                             selectedCount = selectedSongIds.size,
-                            onClearSelection = onClearSelection,
+                            onClearSelection = {
+                                dragSelectActive = false
+                                onClearSelection()
+                            },
                             onSelectAllVisible = onSelectAllVisible,
                             onInvertSelection = onInvertSelection,
                             onBulkFavorite = onBulkFavorite,
@@ -956,14 +977,20 @@ fun MainLibraryScreen(
                             onBulkAddToQueue = onBulkAddToQueue,
                             onBulkAddToPlaylist = onBulkAddToPlaylist,
                             onBulkCopyOrMove = onBulkCopyOrMove,
+                            onBulkShare = onBulkShare,
                             onBulkHide = onBulkHide,
-                            onBulkMoveToTrash = onBulkMoveToTrash
+                            onBulkMoveToTrash = onBulkMoveToTrash,
+                            dragSelectActive = dragSelectActive,
+                            onToggleDragSelect = if (onUpdateSongSelection != null) {
+                                { dragSelectActive = !dragSelectActive }
+                            } else null,
+                            showQuickActionsInTopBar = false
                         )
                     } else {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 2.dp),
+                                .padding(horizontal = 10.dp, vertical = 0.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             MikaTooltipIconButton(
@@ -1336,7 +1363,9 @@ fun MainLibraryScreen(
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
                                 onRateAndMood = onRateAndMood,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.SONGS] ?: 0
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.SONGS] ?: 0,
+                                onUpdateSelection = onUpdateSongSelection,
+                                dragSelectActive = dragSelectActive
                             )
 
                             MainTab.PLAYLISTS -> PlaylistsScreen(
@@ -1394,7 +1423,9 @@ fun MainLibraryScreen(
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
                                 onRateAndMood = onRateAndMood,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.FAVORITES] ?: 0
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.FAVORITES] ?: 0,
+                                onUpdateSelection = onUpdateSongSelection,
+                                dragSelectActive = dragSelectActive
                             )
 
                             MainTab.MOST_PLAYED -> EmbeddedCollectionTab(
@@ -1419,7 +1450,9 @@ fun MainLibraryScreen(
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
                                 onRateAndMood = onRateAndMood,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.MOST_PLAYED] ?: 0
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.MOST_PLAYED] ?: 0,
+                                onUpdateSelection = onUpdateSongSelection,
+                                dragSelectActive = dragSelectActive
                             )
 
                             MainTab.RECENTLY_PLAYED -> EmbeddedCollectionTab(
@@ -1444,7 +1477,9 @@ fun MainLibraryScreen(
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
                                 onRateAndMood = onRateAndMood,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.RECENTLY_PLAYED] ?: 0
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.RECENTLY_PLAYED] ?: 0,
+                                onUpdateSelection = onUpdateSongSelection,
+                                dragSelectActive = dragSelectActive
                             )
 
                             MainTab.RECENTLY_ADDED -> EmbeddedCollectionTab(
@@ -1469,7 +1504,9 @@ fun MainLibraryScreen(
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
                                 onRateAndMood = onRateAndMood,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.RECENTLY_ADDED] ?: 0
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.RECENTLY_ADDED] ?: 0,
+                                onUpdateSelection = onUpdateSongSelection,
+                                dragSelectActive = dragSelectActive
                             )
 
                             MainTab.HISTORY -> EmbeddedCollectionTab(
@@ -1494,7 +1531,9 @@ fun MainLibraryScreen(
                                 onToggleFavorite = onToggleFavorite,
                                 onExecuteSwipeAction = onExecuteSwipeAction,
                                 onRateAndMood = onRateAndMood,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.HISTORY] ?: 0
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.HISTORY] ?: 0,
+                                onUpdateSelection = onUpdateSongSelection,
+                                dragSelectActive = dragSelectActive
                             )
                         }
                     }
@@ -1601,23 +1640,23 @@ private fun UnifiedSubTabActionBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 1.dp)
+                .padding(horizontal = 8.dp, vertical = 0.dp)
                 .testTag("unified_sub_tab_bar"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             MikaTooltipIconButton(
                 description = "Shuffle tracks",
                 onClick = onShuffle,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(36.dp)
                     .testTag("unified_shuffle_button")
             ) {
                 Icon(
                     imageVector = MikaIcons.Shuffle,
                     contentDescription = "Shuffle",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(mikaScaledIcon(20.dp))
+                    modifier = Modifier.size(mikaScaledIcon(19.dp))
                 )
             }
 
@@ -1625,19 +1664,21 @@ private fun UnifiedSubTabActionBar(
                 description = "Play all",
                 onClick = onPlay,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(36.dp)
                     .testTag("unified_play_button")
             ) {
                 Icon(
                     imageVector = MikaIcons.PlayLinear,
                     contentDescription = "Play all",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(mikaScaledIcon(20.dp))
+                    modifier = Modifier.size(mikaScaledIcon(19.dp))
                 )
             }
 
             Box(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 2.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Surface(
@@ -1652,7 +1693,7 @@ private fun UnifiedSubTabActionBar(
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -1821,9 +1862,12 @@ private fun EmbeddedCollectionTab(
     onToggleFavorite: (Song) -> Unit = {},
     onExecuteSwipeAction: (Song, TrackSwipeAction) -> Unit = { _, _ -> },
     onRateAndMood: (Song) -> Unit = {},
-    scrollToTopTrigger: Int = 0
+    scrollToTopTrigger: Int = 0,
+    onUpdateSelection: ((Set<Long>) -> Unit)? = null,
+    dragSelectActive: Boolean = false
 ) {
     val isSelectionMode = selectedSongIds.isNotEmpty()
+    val orderedIds = remember(songs) { songs.map { it.id } }
     if (songs.isEmpty()) {
         Column(
             modifier = Modifier
@@ -1867,6 +1911,18 @@ private fun EmbeddedCollectionTab(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(
+                        if (onUpdateSelection != null) {
+                            Modifier.mikaDragSelectVertical(
+                                listState = listState,
+                                orderedKeys = orderedIds,
+                                selectedKeys = selectedSongIds,
+                                isSelectionMode = isSelectionMode,
+                                dragSelectModeEnabled = dragSelectActive,
+                                onSelectionChange = onUpdateSelection
+                            )
+                        } else Modifier
+                    )
                     .testTag("tab_${title.lowercase().replace(' ', '_')}_list"),
                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 172.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -2032,7 +2088,18 @@ private fun PermissionBanner(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class HiddenMediaFilter(val label: String) {
+    ALL("All"),
+    AUDIO("Audio"),
+    VIDEOS("Videos")
+}
+
+private sealed class HiddenEntry(val selectionKey: String) {
+    data class AudioEntry(val song: Song) : HiddenEntry("audio:${song.id}")
+    data class VideoEntry(val video: VideoItem) : HiddenEntry("video:${video.contentUri}")
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HiddenSongsScreen(
     hiddenSongs: List<Song>,
@@ -2041,117 +2108,651 @@ fun HiddenSongsScreen(
     onBack: () -> Unit,
     onPlaySong: (Song, List<Song>) -> Unit,
     onUnhideSong: (Long) -> Unit,
-    onUnhideAll: () -> Unit
+    onUnhideAll: () -> Unit,
+    hiddenVideos: List<VideoItem> = emptyList(),
+    currentVideoUri: String? = null,
+    isPlayingVideo: Boolean = false,
+    onPlayHiddenVideo: (VideoItem, List<VideoItem>) -> Unit = { _, _ -> },
+    onUnhideSongs: (List<Long>) -> Unit = { ids -> ids.forEach(onUnhideSong) },
+    onUnhideVideos: (Set<String>) -> Unit = {},
+    onMoveHiddenSongsToTrash: (List<Song>) -> Unit = {},
+    onMoveHiddenVideosToTrash: (List<VideoItem>) -> Unit = {},
+    onShowSongInfo: (Song) -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val context = LocalContext.current
+    var activeFilter by remember { mutableStateOf(HiddenMediaFilter.ALL) }
+    var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var dragSelectActive by remember { mutableStateOf(false) }
+    var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
+
+    val allEntries = remember(hiddenSongs, hiddenVideos) {
+        buildList {
+            hiddenSongs.forEach { add(HiddenEntry.AudioEntry(it)) }
+            hiddenVideos.forEach { add(HiddenEntry.VideoEntry(it)) }
+        }
+    }
+    val visibleEntries = remember(allEntries, activeFilter) {
+        when (activeFilter) {
+            HiddenMediaFilter.ALL -> allEntries
+            HiddenMediaFilter.AUDIO -> allEntries.filterIsInstance<HiddenEntry.AudioEntry>()
+            HiddenMediaFilter.VIDEOS -> allEntries.filterIsInstance<HiddenEntry.VideoEntry>()
+        }
+    }
+
+    LaunchedEffect(allEntries) {
+        val valid = allEntries.mapTo(HashSet()) { it.selectionKey }
+        selectedKeys = selectedKeys.filterTo(LinkedHashSet()) { it in valid }
+        if (selectedKeys.isEmpty()) dragSelectActive = false
+    }
+
+    val isSelectionMode = selectedKeys.isNotEmpty()
+    BackHandler(enabled = isSelectionMode) {
+        selectedKeys = emptySet()
+        dragSelectActive = false
+    }
+
+    infoVideo?.let { target ->
+        VideoInfoDialog(video = target, onDismiss = { infoVideo = null })
+    }
+
+    fun toggleKey(key: String) {
+        val next = selectedKeys.toMutableSet()
+        if (!next.add(key)) next.remove(key)
+        selectedKeys = next
+        if (next.isEmpty()) dragSelectActive = false
+    }
+
+    val selectedAudioTargets = remember(selectedKeys, hiddenSongs) {
+        hiddenSongs.filter { "audio:${it.id}" in selectedKeys }
+    }
+    val selectedVideoTargets = remember(selectedKeys, hiddenVideos) {
+        hiddenVideos.filter { "video:${it.contentUri}" in selectedKeys }
+    }
+    val unhideSelected: () -> Unit = {
+        if (selectedAudioTargets.isNotEmpty()) {
+            onUnhideSongs(selectedAudioTargets.map { it.id })
+        }
+        if (selectedVideoTargets.isNotEmpty()) {
+            onUnhideVideos(selectedVideoTargets.map { it.contentUri }.toSet())
+        }
+        selectedKeys = emptySet()
+        dragSelectActive = false
+    }
+    val trashSelected: () -> Unit = {
+        if (selectedAudioTargets.isNotEmpty()) {
+            onMoveHiddenSongsToTrash(selectedAudioTargets)
+        }
+        if (selectedVideoTargets.isNotEmpty()) {
+            onMoveHiddenVideosToTrash(selectedVideoTargets)
+        }
+        selectedKeys = emptySet()
+        dragSelectActive = false
+    }
+    val unhideAllCombined: () -> Unit = {
+        if (hiddenSongs.isNotEmpty()) onUnhideAll()
+        if (hiddenVideos.isNotEmpty()) onUnhideVideos(hiddenVideos.map { it.contentUri }.toSet())
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            MikaScreenHeader(
-                title = "Hidden Tracks",
-                onNavigationClick = onBack,
-                actions = {
-                    if (hiddenSongs.isNotEmpty()) {
-                        TextButton(onClick = onUnhideAll) {
-                            Icon(MikaIcons.Eye, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Unhide All", fontWeight = FontWeight.Bold)
+            if (isSelectionMode) {
+                MikaSelectionTopBar(
+                    selectedCount = selectedKeys.size,
+                    totalVisibleCount = visibleEntries.size,
+                    dragSelectActive = dragSelectActive,
+                    onToggleDragSelect = { dragSelectActive = !dragSelectActive },
+                    showQuickActionsInTopBar = false,
+                    onClearSelection = {
+                        selectedKeys = emptySet()
+                        dragSelectActive = false
+                    },
+                    onSelectAllVisible = {
+                        selectedKeys = visibleEntries.mapTo(LinkedHashSet()) { it.selectionKey }
+                    },
+                    onInvertSelection = {
+                        val visibleKeys = visibleEntries.map { it.selectionKey }
+                        selectedKeys = visibleKeys.filterTo(LinkedHashSet()) { it !in selectedKeys }
+                    },
+                    applyStatusBarsPadding = true
+                )
+            } else {
+                MikaScreenHeader(
+                    title = "Hidden Media",
+                    subtitle = "${hiddenSongs.size + hiddenVideos.size} private items",
+                    onNavigationClick = onBack,
+                    actions = {
+                        if (allEntries.isNotEmpty()) {
+                            TextButton(onClick = unhideAllCombined) {
+                                Icon(MikaIcons.Eye, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Unhide All", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
-                }
-            )
-        }
-    ) { padding ->
-        if (hiddenSongs.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(32.dp)
-                    .testTag("hidden_songs_screen"),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(accent.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = MikaIcons.EyeSlash,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(34.dp)
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = "No Hidden Tracks",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Tracks you hide from your main library appear privately here until you unhide them.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        } else {
-            val listState = rememberLazyListState()
-            MikaVerticalFastScroller(
-                listState = listState,
-                totalItems = hiddenSongs.size,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .testTag("hidden_songs_screen")
-            ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 140.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .testTag("hidden_songs_screen")
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Privacy info card + All / Audio / Videos filter tabs
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(hiddenSongs, key = { it.id }) { song ->
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface
+                    item {
+                        val allSelected = activeFilter == HiddenMediaFilter.ALL
+                        FilterChip(
+                            selected = allSelected,
+                            onClick = { activeFilter = HiddenMediaFilter.ALL },
+                            label = {
+                                Text("All (${allEntries.size})", fontWeight = FontWeight.Bold)
+                            },
+                            modifier = Modifier.testTag("hidden_tab_all")
+                        )
+                    }
+                    item {
+                        val audioSelected = activeFilter == HiddenMediaFilter.AUDIO
+                        FilterChip(
+                            selected = audioSelected,
+                            onClick = { activeFilter = HiddenMediaFilter.AUDIO },
+                            leadingIcon = { Icon(MikaIcons.MusicNote, null, modifier = Modifier.size(15.dp)) },
+                            label = {
+                                Text("Audio (${hiddenSongs.size})", fontWeight = FontWeight.Bold)
+                            },
+                            modifier = Modifier.testTag("hidden_tab_audio")
+                        )
+                    }
+                    item {
+                        val videoSelected = activeFilter == HiddenMediaFilter.VIDEOS
+                        FilterChip(
+                            selected = videoSelected,
+                            onClick = { activeFilter = HiddenMediaFilter.VIDEOS },
+                            leadingIcon = { Icon(MikaIcons.VideoLinear, null, modifier = Modifier.size(15.dp)) },
+                            label = {
+                                Text("Videos (${hiddenVideos.size})", fontWeight = FontWeight.Bold)
+                            },
+                            modifier = Modifier.testTag("hidden_tab_videos")
+                        )
+                    }
+                }
+
+                if (visibleEntries.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(accent.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(end = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    SongRow(
-                                        song = song,
-                                        isCurrentTrack = song.id == currentSongId,
-                                        isPlaying = isPlaying,
-                                        isSelectionMode = false,
-                                        isSelected = false,
-                                        showLyricsBadge = false,
-                                        onClick = { onPlaySong(song, hiddenSongs) },
-                                        onLongClick = { onUnhideSong(song.id) },
-                                        onMoreClick = { onUnhideSong(song.id) }
-                                    )
-                                }
-                                FilledTonalButton(
-                                    onClick = { onUnhideSong(song.id) },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(MikaIcons.Eye, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Unhide", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Icon(
+                                imageVector = MikaIcons.EyeSlash,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = when (activeFilter) {
+                                HiddenMediaFilter.ALL -> "No Hidden Media"
+                                HiddenMediaFilter.AUDIO -> "No Hidden Audio Tracks"
+                                HiddenMediaFilter.VIDEOS -> "No Hidden Videos"
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Items you hide stay private here with isolated playback until you unhide them.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    val listState = rememberLazyListState()
+                    val orderedKeys = remember(visibleEntries) { visibleEntries.map { it.selectionKey } }
+                    MikaVerticalFastScroller(
+                        listState = listState,
+                        totalItems = visibleEntries.size,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .mikaDragSelectVertical(
+                                    listState = listState,
+                                    orderedKeys = orderedKeys,
+                                    selectedKeys = selectedKeys,
+                                    isSelectionMode = isSelectionMode,
+                                    dragSelectModeEnabled = dragSelectActive,
+                                    onSelectionChange = { selectedKeys = it }
+                                ),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 156.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(visibleEntries, key = { it.selectionKey }) { entry ->
+                                when (entry) {
+                                    is HiddenEntry.AudioEntry -> {
+                                        val song = entry.song
+                                        val selected = entry.selectionKey in selectedKeys
+                                        val active = song.id == currentSongId
+                                        var menuExpanded by remember { mutableStateOf(false) }
+
+                                        MikaGlassSurface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            tintColor = if (selected || active) accent else Color.Transparent,
+                                            tintStrength = when {
+                                                selected -> 0.16f
+                                                active -> 0.11f
+                                                else -> 0.04f
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            if (isSelectionMode) {
+                                                                toggleKey(entry.selectionKey)
+                                                            } else {
+                                                                onPlaySong(song, hiddenSongs)
+                                                            }
+                                                        },
+                                                        onLongClick = { toggleKey(entry.selectionKey) }
+                                                    )
+                                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (isSelectionMode) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .padding(end = 10.dp)
+                                                            .size(24.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                if (selected) accent else MaterialTheme.colorScheme.surfaceContainerHighest
+                                                            ),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (selected) MikaIcons.TickCircle else MikaIcons.Check,
+                                                            contentDescription = if (selected) "Selected" else "Not selected",
+                                                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                    }
+                                                }
+                                                TrackArtwork(
+                                                    song = song,
+                                                    cornerRadius = 12.dp,
+                                                    isCurrentTrack = active,
+                                                    isPlaying = isPlaying,
+                                                    bitmapSizePx = 120,
+                                                    modifier = Modifier.size(50.dp)
+                                                )
+                                                Spacer(Modifier.width(11.dp))
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = song.title,
+                                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = if (active) accent else MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = "${song.artist.ifBlank { "Unknown Artist" }} · ${Formatters.formatDuration(song.durationMs)}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                if (!isSelectionMode) {
+                                                    FilledTonalButton(
+                                                        onClick = { onUnhideSong(song.id) },
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                        modifier = Modifier.padding(end = 2.dp)
+                                                    ) {
+                                                        Icon(MikaIcons.Eye, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("Unhide", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                                    }
+                                                    Box {
+                                                        MikaTooltipIconButton(
+                                                            description = "More options",
+                                                            onClick = { menuExpanded = true },
+                                                            modifier = Modifier
+                                                                .size(48.dp)
+                                                                .testTag("hidden_audio_more_${song.id}")
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = MikaIcons.MoreVert,
+                                                                contentDescription = "More options",
+                                                                modifier = Modifier.size(20.dp)
+                                                            )
+                                                        }
+                                                        DropdownMenu(
+                                                            expanded = menuExpanded,
+                                                            onDismissRequest = { menuExpanded = false }
+                                                        ) {
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
+                                                                text = { Text("Play", fontWeight = FontWeight.Bold) },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    onPlaySong(song, hiddenSongs)
+                                                                }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(MikaIcons.Eye, null, modifier = Modifier.size(18.dp)) },
+                                                                text = { Text("Unhide", fontWeight = FontWeight.Bold) },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    onUnhideSong(song.id)
+                                                                }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(MikaIcons.InfoCircle, null, modifier = Modifier.size(18.dp)) },
+                                                                text = { Text("Track Info", fontWeight = FontWeight.Bold) },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    onShowSongInfo(song)
+                                                                }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                leadingIcon = {
+                                                                    Icon(
+                                                                        MikaIcons.Trash,
+                                                                        null,
+                                                                        tint = MaterialTheme.colorScheme.error,
+                                                                        modifier = Modifier.size(18.dp)
+                                                                    )
+                                                                },
+                                                                text = {
+                                                                    Text(
+                                                                        "Move to Trash",
+                                                                        color = MaterialTheme.colorScheme.error,
+                                                                        fontWeight = FontWeight.Bold
+                                                                    )
+                                                                },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    onMoveHiddenSongsToTrash(listOf(song))
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    is HiddenEntry.VideoEntry -> {
+                                        val video = entry.video
+                                        val selected = entry.selectionKey in selectedKeys
+                                        val active = video.contentUri == currentVideoUri
+                                        var menuExpanded by remember { mutableStateOf(false) }
+                                        var thumbBitmap by remember(video.contentUri) {
+                                            mutableStateOf(VideoScanner.getCachedMemoryThumbnail(video.contentUri))
+                                        }
+                                        LaunchedEffect(video.contentUri) {
+                                            if (thumbBitmap == null) {
+                                                thumbBitmap = VideoScanner.getOrLoadThumbnail(context, video)
+                                            }
+                                        }
+
+                                        MikaGlassSurface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            tintColor = if (selected || active) accent else Color.Transparent,
+                                            tintStrength = when {
+                                                selected -> 0.16f
+                                                active -> 0.11f
+                                                else -> 0.04f
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            if (isSelectionMode) {
+                                                                toggleKey(entry.selectionKey)
+                                                            } else {
+                                                                onPlayHiddenVideo(video, hiddenVideos)
+                                                            }
+                                                        },
+                                                        onLongClick = { toggleKey(entry.selectionKey) }
+                                                    )
+                                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (isSelectionMode) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .padding(end = 10.dp)
+                                                            .size(24.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                if (selected) accent else MaterialTheme.colorScheme.surfaceContainerHighest
+                                                            ),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (selected) MikaIcons.TickCircle else MikaIcons.Check,
+                                                            contentDescription = if (selected) "Selected" else "Not selected",
+                                                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(74.dp)
+                                                        .height(50.dp)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(accent.copy(alpha = 0.14f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    val bmp = thumbBitmap
+                                                    if (bmp != null) {
+                                                        Image(
+                                                            bitmap = bmp,
+                                                            contentDescription = video.title,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        )
+                                                    } else {
+                                                        Icon(
+                                                            imageVector = MikaIcons.VideoBold,
+                                                            contentDescription = null,
+                                                            tint = accent,
+                                                            modifier = Modifier.size(24.dp)
+                                                        )
+                                                    }
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = Color.Black.copy(alpha = 0.55f),
+                                                        modifier = Modifier.size(24.dp)
+                                                    ) {
+                                                        Box(contentAlignment = Alignment.Center) {
+                                                            Icon(
+                                                                imageVector = if (active && isPlayingVideo) MikaIcons.PauseBold else MikaIcons.PlayBold,
+                                                                contentDescription = null,
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(12.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(Modifier.width(11.dp))
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = video.title,
+                                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = if (active) accent else MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    val videoMeta = buildList {
+                                                        if (video.folderName.isNotBlank()) add(video.folderName)
+                                                        if (video.durationMs > 0L) add(Formatters.formatDuration(video.durationMs))
+                                                    }.joinToString(" · ")
+                                                    Text(
+                                                        text = videoMeta.ifBlank { "Hidden Video" },
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                if (!isSelectionMode) {
+                                                    FilledTonalButton(
+                                                        onClick = { onUnhideVideos(setOf(video.contentUri)) },
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                        modifier = Modifier.padding(end = 2.dp)
+                                                    ) {
+                                                        Icon(MikaIcons.Eye, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("Unhide", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                                    }
+                                                    Box {
+                                                        MikaTooltipIconButton(
+                                                            description = "Video options",
+                                                            onClick = { menuExpanded = true },
+                                                            modifier = Modifier
+                                                                .size(48.dp)
+                                                                .testTag("hidden_video_more_${video.id}")
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = MikaIcons.MoreVert,
+                                                                contentDescription = "Video options",
+                                                                modifier = Modifier.size(20.dp)
+                                                            )
+                                                        }
+                                                        DropdownMenu(
+                                                            expanded = menuExpanded,
+                                                            onDismissRequest = { menuExpanded = false }
+                                                        ) {
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
+                                                                text = { Text("Play", fontWeight = FontWeight.Bold) },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    onPlayHiddenVideo(video, hiddenVideos)
+                                                                }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(MikaIcons.Eye, null, modifier = Modifier.size(18.dp)) },
+                                                                text = { Text("Unhide", fontWeight = FontWeight.Bold) },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    onUnhideVideos(setOf(video.contentUri))
+                                                                }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(MikaIcons.InfoCircle, null, modifier = Modifier.size(18.dp)) },
+                                                                text = { Text("Video Info", fontWeight = FontWeight.Bold) },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    infoVideo = video
+                                                                }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                leadingIcon = {
+                                                                    Icon(
+                                                                        MikaIcons.Trash,
+                                                                        null,
+                                                                        tint = MaterialTheme.colorScheme.error,
+                                                                        modifier = Modifier.size(18.dp)
+                                                                    )
+                                                                },
+                                                                text = {
+                                                                    Text(
+                                                                        "Move to Trash",
+                                                                        color = MaterialTheme.colorScheme.error,
+                                                                        fontWeight = FontWeight.Bold
+                                                                    )
+                                                                },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    onMoveHiddenVideosToTrash(listOf(video))
+                                                                }
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+
+            MikaSelectionBottomBar(
+                visible = isSelectionMode,
+                actions = listOf(
+                    MikaSelectionAction(
+                        id = "all",
+                        label = "All",
+                        icon = MikaIcons.SelectAll,
+                        onClick = { selectedKeys = visibleEntries.mapTo(LinkedHashSet()) { it.selectionKey } }
+                    ),
+                    MikaSelectionAction(
+                        id = "invert",
+                        label = "Invert",
+                        icon = MikaIcons.InvertSelection,
+                        onClick = {
+                            val visibleKeys = visibleEntries.map { it.selectionKey }
+                            selectedKeys = visibleKeys.filterTo(LinkedHashSet()) { it !in selectedKeys }
+                        }
+                    ),
+                    MikaSelectionAction(
+                        id = "unhide",
+                        label = "Unhide",
+                        icon = MikaIcons.Eye,
+                        onClick = unhideSelected
+                    ),
+                    MikaSelectionAction(
+                        id = "trash",
+                        label = "Trash",
+                        icon = MikaIcons.Trash,
+                        isDestructive = true,
+                        onClick = trashSelected
+                    )
+                ),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }

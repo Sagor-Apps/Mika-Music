@@ -145,6 +145,7 @@ fun HomeScreen(
     onBulkAddToQueue: () -> Unit = {},
     onBulkAddToPlaylist: () -> Unit = {},
     onBulkCopyOrMove: () -> Unit = {},
+    onBulkShare: () -> Unit = {},
     onBulkHide: () -> Unit = {},
     onBulkMoveToTrash: () -> Unit = {},
     settings: AppSettings = AppSettings(),
@@ -307,7 +308,7 @@ fun HomeScreen(
                     .fillMaxSize()
                     .testTag("home_screen"),
                 contentPadding = PaddingValues(top = 0.dp, bottom = bottomClearance),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Uniform top bar matching Library header (swaps to MikaSelectionTopBar when selecting)
                 item(key = "global_home_header") {
@@ -322,8 +323,10 @@ fun HomeScreen(
                             onBulkAddToQueue = onBulkAddToQueue,
                             onBulkAddToPlaylist = onBulkAddToPlaylist,
                             onBulkCopyOrMove = onBulkCopyOrMove,
+                            onBulkShare = onBulkShare,
                             onBulkHide = onBulkHide,
                             onBulkMoveToTrash = onBulkMoveToTrash,
+                            showQuickActionsInTopBar = false,
                             applyStatusBarsPadding = true
                         )
                     } else {
@@ -614,8 +617,8 @@ fun HomeScreen(
                                     val leadSong = mix.songs.firstOrNull()
                                     Column(
                                         modifier = Modifier
-                                            .width(214.dp)
-                                            .clip(RoundedCornerShape(16.dp))
+                                            .width(184.dp)
+                                            .clip(RoundedCornerShape(14.dp))
                                             .clickable {
                                                 leadSong?.let { onPlaySong(it, mix.songs) }
                                             }
@@ -624,15 +627,15 @@ fun HomeScreen(
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(116.dp)
-                                                .clip(RoundedCornerShape(16.dp))
+                                                .height(98.dp)
+                                                .clip(RoundedCornerShape(14.dp))
                                                 .background(mix.accent.copy(alpha = 0.22f))
                                         ) {
                                             if (leadSong != null) {
                                                 TrackArtwork(
                                                     song = leadSong,
-                                                    cornerRadius = 16.dp,
-                                                    bitmapSizePx = 320,
+                                                    cornerRadius = 14.dp,
+                                                    bitmapSizePx = 280,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             }
@@ -653,10 +656,10 @@ fun HomeScreen(
                                                 color = Color.Black.copy(alpha = 0.68f),
                                                 modifier = Modifier
                                                     .align(Alignment.BottomEnd)
-                                                    .padding(10.dp)
+                                                    .padding(8.dp)
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
@@ -664,7 +667,7 @@ fun HomeScreen(
                                                         imageVector = MikaIcons.PlayBold,
                                                         contentDescription = null,
                                                         tint = Color.White,
-                                                        modifier = Modifier.size(12.dp)
+                                                        modifier = Modifier.size(11.dp)
                                                     )
                                                     Text(
                                                         text = "${mix.songs.size}",
@@ -674,7 +677,7 @@ fun HomeScreen(
                                                 }
                                             }
                                         }
-                                        Spacer(Modifier.height(8.dp))
+                                        Spacer(Modifier.height(6.dp))
                                         Text(
                                             text = mix.title,
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -922,15 +925,15 @@ fun HomeScreen(
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier
-                                            .width(90.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .width(82.dp)
+                                            .clip(RoundedCornerShape(12.dp))
                                             .clickable { onOpenArtist(artist.id) }
                                             .padding(4.dp)
                                             .testTag("home_artist_${artist.id}")
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(76.dp)
+                                                .size(66.dp)
                                                 .clip(CircleShape)
                                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                                             contentAlignment = Alignment.Center
@@ -938,7 +941,8 @@ fun HomeScreen(
                                             if (artist.representativeSong != null) {
                                                 TrackArtwork(
                                                     song = artist.representativeSong,
-                                                    cornerRadius = 38.dp,
+                                                    cornerRadius = 33.dp,
+                                                    bitmapSizePx = 176,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             } else {
@@ -946,11 +950,11 @@ fun HomeScreen(
                                                     imageVector = MikaIcons.User,
                                                     contentDescription = artist.name,
                                                     tint = accent,
-                                                    modifier = Modifier.size(30.dp)
+                                                    modifier = Modifier.size(26.dp)
                                                 )
                                             }
                                         }
-                                        Spacer(Modifier.height(6.dp))
+                                        Spacer(Modifier.height(5.dp))
                                         Text(
                                             text = artist.name,
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -990,23 +994,24 @@ fun HomeScreen(
                                 items(topAlbums, key = { "alb_${it.id}_${it.name}" }, contentType = { "home_album_card" }) { album ->
                                     Column(
                                         modifier = Modifier
-                                            .width(106.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .width(88.dp)
+                                            .clip(RoundedCornerShape(12.dp))
                                             .clickable { onOpenAlbum(album.id) }
                                             .padding(bottom = 4.dp)
                                             .testTag("home_album_${album.id}")
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(106.dp)
-                                                .clip(RoundedCornerShape(14.dp))
+                                                .size(88.dp)
+                                                .clip(RoundedCornerShape(12.dp))
                                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             if (album.representativeSong != null) {
                                                 TrackArtwork(
                                                     song = album.representativeSong,
-                                                    cornerRadius = 14.dp,
+                                                    cornerRadius = 12.dp,
+                                                    bitmapSizePx = 192,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
                                             } else {
@@ -1014,26 +1019,26 @@ fun HomeScreen(
                                                     imageVector = MikaIcons.Disc,
                                                     contentDescription = album.name,
                                                     tint = accent,
-                                                    modifier = Modifier.size(32.dp)
+                                                    modifier = Modifier.size(28.dp)
                                                 )
                                             }
                                             Surface(
-                                                shape = RoundedCornerShape(topStart = 10.dp),
+                                                shape = RoundedCornerShape(topStart = 9.dp),
                                                 color = Color.Black.copy(alpha = 0.72f),
                                                 modifier = Modifier.align(Alignment.BottomEnd)
                                             ) {
                                                 Text(
-                                                    text = "${album.trackCount} tracks",
+                                                    text = "${album.trackCount} trk",
                                                     style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontSize = 10.sp,
+                                                        fontSize = 9.5.sp,
                                                         fontWeight = FontWeight.SemiBold
                                                     ),
                                                     color = Color.White,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                                 )
                                             }
                                         }
-                                        Spacer(Modifier.height(7.dp))
+                                        Spacer(Modifier.height(5.dp))
                                         Text(
                                             text = album.name,
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -1191,17 +1196,17 @@ fun HomeScreen(
                                 items(recentPlaylists, key = { "pl_${it.id}" }, contentType = { "home_playlist_card" }) { playlist ->
                                     Column(
                                         modifier = Modifier
-                                            .width(108.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .width(90.dp)
+                                            .clip(RoundedCornerShape(12.dp))
                                             .clickable { onOpenPlaylist(playlist.id) }
                                             .padding(bottom = 4.dp)
                                     ) {
                                         PlaylistCollageArtwork(
                                             songs = playlist.songs,
-                                            cornerRadius = 14.dp,
-                                            modifier = Modifier.size(108.dp)
+                                            cornerRadius = 12.dp,
+                                            modifier = Modifier.size(90.dp)
                                         )
-                                        Spacer(Modifier.height(6.dp))
+                                        Spacer(Modifier.height(5.dp))
                                         Text(
                                             text = playlist.name,
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -1309,20 +1314,20 @@ private fun HomeVideoTileCard(
     }
     Column(
         modifier = Modifier
-            .width(156.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .width(138.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .testTag("home_video_${video.id}")
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(90.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .height(78.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .then(
                     if (isActive) {
-                        Modifier.border(2.dp, accent, RoundedCornerShape(14.dp))
+                        Modifier.border(2.dp, accent, RoundedCornerShape(12.dp))
                     } else Modifier
                 ),
             contentAlignment = Alignment.Center
@@ -1340,7 +1345,7 @@ private fun HomeVideoTileCard(
                     imageVector = MikaIcons.VideoLinear,
                     contentDescription = video.title,
                     tint = accent,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(28.dp)
                 )
             }
             Box(
@@ -1355,36 +1360,36 @@ private fun HomeVideoTileCard(
             Surface(
                 shape = CircleShape,
                 color = Color.Black.copy(alpha = 0.62f),
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(30.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = MikaIcons.PlayBold,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
             if (video.durationMs > 0L) {
                 Surface(
-                    shape = RoundedCornerShape(topStart = 10.dp),
+                    shape = RoundedCornerShape(topStart = 9.dp),
                     color = Color.Black.copy(alpha = 0.72f),
                     modifier = Modifier.align(Alignment.BottomEnd)
                 ) {
                     Text(
                         text = Formatters.formatDuration(video.durationMs),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }
         }
-        Spacer(Modifier.height(7.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             text = video.title,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -1530,7 +1535,7 @@ private fun HomeArtworkTileCard(
     val primary = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
-            .width(102.dp)
+            .width(86.dp)
             .clip(RoundedCornerShape(12.dp))
             .combinedClickable(
                 onClick = onClick,
@@ -1539,7 +1544,7 @@ private fun HomeArtworkTileCard(
     ) {
         Box(
             modifier = Modifier
-                .size(102.dp)
+                .size(86.dp)
                 .then(
                     if (isSelected) {
                         Modifier.border(
@@ -1555,7 +1560,7 @@ private fun HomeArtworkTileCard(
                 cornerRadius = 12.dp,
                 isCurrentTrack = isCurrent,
                 isPlaying = isPlaying,
-                bitmapSizePx = 220,
+                bitmapSizePx = 192,
                 modifier = Modifier.fillMaxSize()
             )
             if (isSelected) {

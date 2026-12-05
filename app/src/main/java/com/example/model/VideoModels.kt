@@ -43,7 +43,9 @@ data class VideoItem(
 @Immutable
 data class TrashedVideoRecord(
     val video: VideoItem,
-    val trashedAtMs: Long
+    val trashedAtMs: Long,
+    val trashedFilePath: String? = null,
+    val originalFilePath: String? = null
 )
 
 @Immutable
@@ -59,5 +61,6 @@ data class VideoPlaybackUiState(
     val isFullScreenOpen: Boolean = false,
     val isControlsLocked: Boolean = false,
     val isMuted: Boolean = false,
-    val isLooping: Boolean = false
+    val isLooping: Boolean = false,
+    val isIsolatedQueue: Boolean = false
 )

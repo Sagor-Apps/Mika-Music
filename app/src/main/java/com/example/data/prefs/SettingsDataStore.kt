@@ -132,6 +132,7 @@ class SettingsDataStore(private val context: Context) {
         val EXCLUDED_FOLDERS = stringSetPreferencesKey("excluded_folders")
         val INCLUDED_FOLDER_URIS = stringSetPreferencesKey("included_folder_uris")
         val VIDEO_FOLDER_URIS = stringSetPreferencesKey("video_folder_uris")
+        val HIDDEN_VIDEO_URIS = stringSetPreferencesKey("hidden_video_uris")
         val ENABLE_FOLDERS_HIERARCHY = booleanPreferencesKey("enable_folders_hierarchy")
         val SKIP_SINGLE_SUBFOLDER = booleanPreferencesKey("skip_single_subfolder")
         val MIN_DURATION_SEC = intPreferencesKey("min_duration_sec")
@@ -380,6 +381,7 @@ class SettingsDataStore(private val context: Context) {
             excludedFolders = prefs[Keys.EXCLUDED_FOLDERS] ?: emptySet(),
             includedFolderUris = prefs[Keys.INCLUDED_FOLDER_URIS] ?: emptySet(),
             videoFolderUris = prefs[Keys.VIDEO_FOLDER_URIS] ?: emptySet(),
+            hiddenVideoUris = prefs[Keys.HIDDEN_VIDEO_URIS] ?: emptySet(),
             enableFoldersHierarchy = prefs[Keys.ENABLE_FOLDERS_HIERARCHY] ?: false,
             skipSingleSubfolder = prefs[Keys.SKIP_SINGLE_SUBFOLDER] ?: true,
             minDurationSec = (prefs[Keys.MIN_DURATION_SEC] ?: 0).coerceIn(0, 300),
@@ -930,6 +932,12 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateHiddenVideoUris(uris: Set<String>) {
+        context.mikaDataStore.edit {
+            it[Keys.HIDDEN_VIDEO_URIS] = uris
+        }
+    }
+
     suspend fun updateAutoScan(audio: Boolean? = null, video: Boolean? = null) {
         context.mikaDataStore.edit { prefs ->
             audio?.let { prefs[Keys.AUTO_SCAN_AUDIO] = it }
@@ -1239,6 +1247,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.TAB_TAP_ACTION] = restored.tabTapAction.name
             it[Keys.TAB_LONG_PRESS_ACTION] = restored.tabLongPressAction.name
             it[Keys.EXCLUDED_FOLDERS] = restored.excludedFolders
+            it[Keys.HIDDEN_VIDEO_URIS] = restored.hiddenVideoUris
             it[Keys.ENABLE_FOLDERS_HIERARCHY] = restored.enableFoldersHierarchy
             it[Keys.SKIP_SINGLE_SUBFOLDER] = restored.skipSingleSubfolder
             it[Keys.MIN_DURATION_SEC] = restored.minDurationSec.coerceIn(0, 300)

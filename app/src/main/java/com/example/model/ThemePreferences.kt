@@ -123,6 +123,7 @@ enum class MikaFontOption(val label: String, val description: String) {
     WALLPOET("Wallpoet", "Geometric tech display"),
     MISS_YOU_BABY("Miss You Baby", "Playful hand script"),
     LOVELY_MAMMA("Lovely Mamma", "Soft romantic lettering"),
+    SOUR_GUMMY("Sour Gummy", "Bubbly rounded display"),
     SYSTEM_DEFAULT("System Default", "Device default font")
 }
 
@@ -219,6 +220,7 @@ data class AppSettings(
     // Included SAF audio & video folder URIs
     val includedFolderUris: Set<String> = emptySet(),
     val videoFolderUris: Set<String> = emptySet(),
+    val hiddenVideoUris: Set<String> = emptySet(),
     // Folders Hierarchy options
     val enableFoldersHierarchy: Boolean = false,
     val skipSingleSubfolder: Boolean = true,

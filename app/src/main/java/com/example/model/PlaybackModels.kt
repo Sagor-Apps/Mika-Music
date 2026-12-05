@@ -53,7 +53,8 @@ data class PlaybackUiState(
     val remainingTrackRepeats: Int = 0,
     val playbackSpeed: Float = 1.0f,
     val playbackPitch: Float = 1.0f,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val isIsolatedQueue: Boolean = false
 )
 
 @Immutable

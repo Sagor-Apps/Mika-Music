@@ -1,10 +1,14 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -28,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,8 +45,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,12 +72,16 @@ import com.example.model.SortDirection
 import com.example.model.VideoItem
 import com.example.model.VideoSortField
 import com.example.ui.components.MikaGlassSurface
+import com.example.ui.components.MikaSelectionAction
+import com.example.ui.components.MikaSelectionBottomBar
+import com.example.ui.components.MikaSelectionTopBar
 import com.example.ui.components.MikaTooltipIconButton
 import com.example.ui.components.MikaVerticalFastScroller
 import com.example.ui.components.TypedSortBottomSheet
+import com.example.ui.components.mikaDragSelectVertical
 import com.example.ui.icons.MikaIcons
-import com.example.ui.theme.LocalMikaHeadingFontFamily
 import com.example.ui.theme.LocalMikaColors
+import com.example.ui.theme.LocalMikaHeadingFontFamily
 import com.example.ui.theme.mikaScaledIcon
 import com.example.util.Formatters
 
@@ -93,6 +105,12 @@ fun VideosScreen(
     onPickVideoFolder: () -> Unit = {},
     isGridView: Boolean = false,
     onToggleGridView: (Boolean) -> Unit = {},
+    onCopyVideos: (List<VideoItem>) -> Unit = {},
+    onMoveVideos: (List<VideoItem>) -> Unit = {},
+    onDeleteVideos: ((List<VideoItem>) -> Unit)? = null,
+    onHideVideos: (List<VideoItem>) -> Unit = {},
+    onShareVideos: (List<VideoItem>) -> Unit = {},
+    onSelectionModeChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -102,11 +120,32 @@ fun VideosScreen(
     var searchExpanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
+    var selectedVideoUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var dragSelectActive by remember { mutableStateOf(false) }
+    var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
 
     LaunchedEffect(Unit) {
         if (videos.isEmpty() && !isLoading) {
             onRefresh()
         }
+    }
+
+    LaunchedEffect(videos) {
+        val valid = videos.mapTo(HashSet()) { it.contentUri }
+        selectedVideoUris = selectedVideoUris.filterTo(LinkedHashSet()) { it in valid }
+        if (selectedVideoUris.isEmpty()) dragSelectActive = false
+    }
+
+    val isSelectionMode = selectedVideoUris.isNotEmpty()
+    LaunchedEffect(isSelectionMode) {
+        onSelectionModeChange(isSelectionMode)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSelectionModeChange(false) }
+    }
+    BackHandler(enabled = isSelectionMode) {
+        selectedVideoUris = emptySet()
+        dragSelectActive = false
     }
 
     val folderGroups = remember(videos) {
@@ -132,6 +171,30 @@ fun VideosScreen(
         }
     }
 
+    val selectedVideos = remember(selectedVideoUris, videos) {
+        videos.filter { it.contentUri in selectedVideoUris }
+    }
+
+    fun toggleVideoSelection(uri: String) {
+        val next = selectedVideoUris.toMutableSet()
+        if (!next.add(uri)) next.remove(uri)
+        selectedVideoUris = next
+        if (next.isEmpty()) dragSelectActive = false
+    }
+
+    fun deleteTargetVideos(targets: List<VideoItem>) {
+        if (targets.isEmpty()) return
+        if (onDeleteVideos != null) {
+            onDeleteVideos(targets)
+        } else {
+            targets.forEach(onRemoveVideo)
+        }
+    }
+
+    infoVideo?.let { target ->
+        VideoInfoDialog(video = target, onDismiss = { infoVideo = null })
+    }
+
     if (showSortMenu) {
         TypedSortBottomSheet(
             title = "Sort Videos",
@@ -154,7 +217,7 @@ fun VideosScreen(
         )
     }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(
@@ -166,358 +229,512 @@ fun VideosScreen(
                     )
                 )
             )
-            .statusBarsPadding()
             .testTag("videos_screen")
     ) {
-        // Header
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .then(if (!isSelectionMode) Modifier.statusBarsPadding() else Modifier)
         ) {
-            MikaTooltipIconButton(
-                description = "Open menu",
-                onClick = onOpenDrawer,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = MikaIcons.Menu,
-                    contentDescription = "Open menu",
-                    modifier = Modifier.size(mikaScaledIcon(24.dp))
+            // Header or Selection Top Bar
+            if (isSelectionMode) {
+                MikaSelectionTopBar(
+                    selectedCount = selectedVideoUris.size,
+                    totalVisibleCount = filteredVideos.size,
+                    dragSelectActive = if (!isGridView) dragSelectActive else false,
+                    onToggleDragSelect = if (!isGridView) {
+                        { dragSelectActive = !dragSelectActive }
+                    } else null,
+                    showQuickActionsInTopBar = false,
+                    onClearSelection = {
+                        selectedVideoUris = emptySet()
+                        dragSelectActive = false
+                    },
+                    onSelectAllVisible = {
+                        selectedVideoUris = filteredVideos.mapTo(LinkedHashSet()) { it.contentUri }
+                    },
+                    onInvertSelection = {
+                        val visibleUris = filteredVideos.map { it.contentUri }
+                        selectedVideoUris = visibleUris.filterTo(LinkedHashSet()) { it !in selectedVideoUris }
+                    },
+                    applyStatusBarsPadding = true
                 )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 6.dp)
-            ) {
-                Text(
-                    text = "Videos",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = LocalMikaHeadingFontFamily.current,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            MikaTooltipIconButton(
-                description = if (searchExpanded) "Close search" else "Search videos",
-                onClick = {
-                    if (searchExpanded) {
-                        searchExpanded = false
-                        query = ""
-                    } else {
-                        searchExpanded = true
-                    }
-                },
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = if (searchExpanded) MikaIcons.Close else MikaIcons.Search,
-                    contentDescription = "Search videos",
-                    tint = if (searchExpanded) accent else MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(mikaScaledIcon(24.dp))
-                )
-            }
-            MikaTooltipIconButton(
-                description = "Settings",
-                onClick = onOpenSettings,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = MikaIcons.Settings,
-                    contentDescription = "Settings",
-                    modifier = Modifier.size(mikaScaledIcon(24.dp))
-                )
-            }
-        }
-
-        AnimatedVisibility(visible = searchExpanded) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp)
-                    .height(42.dp)
-            ) {
+            } else {
                 Row(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(MikaIcons.Search, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = "Search video title or folder...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    MikaTooltipIconButton(
+                        description = "Open menu",
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Menu,
+                            contentDescription = "Open menu",
+                            modifier = Modifier.size(mikaScaledIcon(24.dp))
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 6.dp)
+                    ) {
+                        Text(
+                            text = "Videos",
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFamily = LocalMikaHeadingFontFamily.current,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    MikaTooltipIconButton(
+                        description = if (searchExpanded) "Close search" else "Search videos",
+                        onClick = {
+                            if (searchExpanded) {
+                                searchExpanded = false
+                                query = ""
+                            } else {
+                                searchExpanded = true
+                            }
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (searchExpanded) MikaIcons.Close else MikaIcons.Search,
+                            contentDescription = "Search videos",
+                            tint = if (searchExpanded) accent else MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(mikaScaledIcon(24.dp))
+                        )
+                    }
+                    MikaTooltipIconButton(
+                        description = "Settings",
+                        onClick = onOpenSettings,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Settings,
+                            contentDescription = "Settings",
+                            modifier = Modifier.size(mikaScaledIcon(24.dp))
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = searchExpanded && !isSelectionMode) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .height(42.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(MikaIcons.Search, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    text = "Search video title or folder...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(accent),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("videos_search_input")
                             )
                         }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(accent),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("videos_search_input")
-                        )
-                    }
-                    if (query.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .clickable { query = "" },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(MikaIcons.Close, contentDescription = "Clear search", modifier = Modifier.size(15.dp))
+                        if (query.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .clickable { query = "" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(MikaIcons.Close, contentDescription = "Clear search", modifier = Modifier.size(15.dp))
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Sort + List/Grid View Toggle + Auto-grouped Video Folder Filter Pills
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            item {
-                FilterChip(
-                    selected = showSortMenu,
-                    onClick = { showSortMenu = true },
-                    leadingIcon = { Icon(MikaIcons.Sort, null, modifier = Modifier.size(16.dp)) },
-                    label = {
-                        Text(
-                            text = "${sortField.label} ${if (sortDirection == SortDirection.ASCENDING) "↑" else "↓"}",
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    modifier = Modifier.testTag("videos_sort_chip")
-                )
-            }
-            item {
-                FilterChip(
-                    selected = isGridView,
-                    onClick = { onToggleGridView(!isGridView) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (isGridView) MikaIcons.ListView else MikaIcons.GridView,
-                            contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view",
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = if (isGridView) "List" else "Grid",
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    modifier = Modifier.testTag("videos_view_mode_toggle")
-                )
-            }
-            item {
-                FilterChip(
-                    selected = false,
-                    onClick = onPickVideoFolder,
-                    leadingIcon = { Icon(MikaIcons.FolderAdd, null, modifier = Modifier.size(16.dp)) },
-                    label = { Text("Add Folder", fontWeight = FontWeight.Bold) },
-                    modifier = Modifier.testTag("videos_pick_folder_chip")
-                )
-            }
-            if (folderGroups.size > 1) {
+            // Sort + List/Grid View Toggle + Auto-grouped Video Folder Filter Pills
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 item {
                     FilterChip(
-                        selected = selectedFolder == null,
-                        onClick = { selectedFolder = null },
-                        label = { Text("All (${videos.size})", fontWeight = FontWeight.Bold) }
-                    )
-                }
-                items(folderGroups, key = { it.key }) { (folderName, list) ->
-                    FilterChip(
-                        selected = selectedFolder == folderName,
-                        onClick = {
-                            selectedFolder = if (selectedFolder == folderName) null else folderName
+                        selected = showSortMenu,
+                        onClick = { showSortMenu = true },
+                        leadingIcon = { Icon(MikaIcons.Sort, null, modifier = Modifier.size(16.dp)) },
+                        label = {
+                            Text(
+                                text = "${sortField.label} ${if (sortDirection == SortDirection.ASCENDING) "↑" else "↓"}",
+                                fontWeight = FontWeight.Bold
+                            )
                         },
-                        label = { Text("$folderName (${list.size})", fontWeight = FontWeight.Bold) }
+                        modifier = Modifier.testTag("videos_sort_chip")
                     )
                 }
-            }
-        }
-
-        if (isLoading) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp)
-            )
-        }
-
-        PullToRefreshBox(
-            isRefreshing = isLoading,
-            onRefresh = onRefresh,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            if (videos.isEmpty() && !isLoading) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(76.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(accent.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.VideoBold,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(38.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        text = "No Videos Found Yet",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                item {
+                    FilterChip(
+                        selected = isGridView,
+                        onClick = { onToggleGridView(!isGridView) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (isGridView) MikaIcons.ListView else MikaIcons.GridView,
+                                contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view",
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = if (isGridView) "List" else "Grid",
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        modifier = Modifier.testTag("videos_view_mode_toggle")
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Mika scans public video folders automatically. You can also grant a video folder or rescan.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    Button(
-                        onClick = onRefresh,
-                        modifier = Modifier.testTag("videos_empty_rescan_button")
-                    ) {
-                        Icon(MikaIcons.Refresh, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Rescan Videos", fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.height(10.dp))
+                }
+                item {
                     FilterChip(
                         selected = false,
                         onClick = onPickVideoFolder,
                         leadingIcon = { Icon(MikaIcons.FolderAdd, null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Add Folder", fontWeight = FontWeight.Bold) }
+                        label = { Text("Add Folder", fontWeight = FontWeight.Bold) },
+                        modifier = Modifier.testTag("videos_pick_folder_chip")
                     )
                 }
-            } else if (filteredVideos.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "No matching videos",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Clear your filter or rescan folders.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else if (isGridView) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
-                        top = 8.dp,
-                        bottom = if (bottomNavVisible) 184.dp else 124.dp
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    gridItems(
-                        items = filteredVideos,
-                        key = { "${it.id}_${it.contentUri}" },
-                        contentType = { "video_grid_card" }
-                    ) { video ->
-                        val isActive = video.id == currentVideoId
-                        VideoGridCard(
-                            video = video,
-                            isActive = isActive,
-                            isPlaying = isActive && isPlaying,
-                            onClick = { onPlayVideo(video) },
-                            onRemove = { onRemoveVideo(video) }
+                if (folderGroups.size > 1) {
+                    item {
+                        FilterChip(
+                            selected = selectedFolder == null,
+                            onClick = { selectedFolder = null },
+                            label = { Text("All (${videos.size})", fontWeight = FontWeight.Bold) }
+                        )
+                    }
+                    items(folderGroups, key = { it.key }) { (folderName, list) ->
+                        FilterChip(
+                            selected = selectedFolder == folderName,
+                            onClick = {
+                                selectedFolder = if (selectedFolder == folderName) null else folderName
+                            },
+                            label = { Text("$folderName (${list.size})", fontWeight = FontWeight.Bold) }
                         )
                     }
                 }
-            } else {
-                MikaVerticalFastScroller(
-                    listState = listState,
-                    totalItems = filteredVideos.size + 1,
-                    sectionLabelProvider = { idx ->
-                        filteredVideos.getOrNull((idx - 1).coerceAtLeast(0))?.title?.trim()?.firstOrNull()?.uppercase()
-                    },
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    LazyColumn(
-                        state = listState,
+            }
+
+            if (isLoading) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                )
+            }
+
+            PullToRefreshBox(
+                isRefreshing = isLoading,
+                onRefresh = onRefresh,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                if (videos.isEmpty() && !isLoading) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(accent.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.VideoBold,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(38.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = "No Videos Found Yet",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Mika scans public video folders automatically. You can also grant a video folder or rescan.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        Button(
+                            onClick = onRefresh,
+                            modifier = Modifier.testTag("videos_empty_rescan_button")
+                        ) {
+                            Icon(MikaIcons.Refresh, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Rescan Videos", fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        FilterChip(
+                            selected = false,
+                            onClick = onPickVideoFolder,
+                            leadingIcon = { Icon(MikaIcons.FolderAdd, null, modifier = Modifier.size(16.dp)) },
+                            label = { Text("Add Folder", fontWeight = FontWeight.Bold) }
+                        )
+                    }
+                } else if (filteredVideos.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "No matching videos",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Clear your filter or rescan folders.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (isGridView) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 14.dp,
                             end = 14.dp,
                             top = 8.dp,
-                            bottom = if (bottomNavVisible) 184.dp else 124.dp
+                            bottom = if (bottomNavVisible || isSelectionMode) 184.dp else 124.dp
                         ),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(
+                        gridItems(
                             items = filteredVideos,
                             key = { "${it.id}_${it.contentUri}" },
-                            contentType = { "video_list_card" }
+                            contentType = { "video_grid_card" }
                         ) { video ->
                             val isActive = video.id == currentVideoId
-                            VideoListCard(
+                            val isSelected = video.contentUri in selectedVideoUris
+                            VideoGridCard(
                                 video = video,
                                 isActive = isActive,
                                 isPlaying = isActive && isPlaying,
-                                onClick = { onPlayVideo(video) },
-                                onRemove = { onRemoveVideo(video) }
+                                isSelectionMode = isSelectionMode,
+                                isSelected = isSelected,
+                                onClick = {
+                                    if (isSelectionMode) {
+                                        toggleVideoSelection(video.contentUri)
+                                    } else {
+                                        onPlayVideo(video)
+                                    }
+                                },
+                                onLongClick = { toggleVideoSelection(video.contentUri) },
+                                onCopy = { onCopyVideos(listOf(video)) },
+                                onMove = { onMoveVideos(listOf(video)) },
+                                onHide = { onHideVideos(listOf(video)) },
+                                onShare = { onShareVideos(listOf(video)) },
+                                onInfo = { infoVideo = video },
+                                onRemove = { deleteTargetVideos(listOf(video)) }
                             )
+                        }
+                    }
+                } else {
+                    val orderedUris = remember(filteredVideos) { filteredVideos.map { it.contentUri } }
+                    MikaVerticalFastScroller(
+                        listState = listState,
+                        totalItems = filteredVideos.size + 1,
+                        sectionLabelProvider = { idx ->
+                            filteredVideos.getOrNull((idx - 1).coerceAtLeast(0))?.title?.trim()?.firstOrNull()?.uppercase()
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .mikaDragSelectVertical(
+                                    listState = listState,
+                                    orderedKeys = orderedUris,
+                                    selectedKeys = selectedVideoUris,
+                                    isSelectionMode = isSelectionMode,
+                                    dragSelectModeEnabled = dragSelectActive,
+                                    onSelectionChange = { selectedVideoUris = it }
+                                ),
+                            contentPadding = PaddingValues(
+                                start = 14.dp,
+                                end = 14.dp,
+                                top = 8.dp,
+                                bottom = if (bottomNavVisible || isSelectionMode) 184.dp else 124.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(
+                                items = filteredVideos,
+                                key = { "${it.id}_${it.contentUri}" },
+                                contentType = { "video_list_card" }
+                            ) { video ->
+                                val isActive = video.id == currentVideoId
+                                val isSelected = video.contentUri in selectedVideoUris
+                                VideoListCard(
+                                    video = video,
+                                    isActive = isActive,
+                                    isPlaying = isActive && isPlaying,
+                                    isSelectionMode = isSelectionMode,
+                                    isSelected = isSelected,
+                                    onClick = {
+                                        if (isSelectionMode) {
+                                            toggleVideoSelection(video.contentUri)
+                                        } else {
+                                            onPlayVideo(video)
+                                        }
+                                    },
+                                    onLongClick = { toggleVideoSelection(video.contentUri) },
+                                    onCopy = { onCopyVideos(listOf(video)) },
+                                    onMove = { onMoveVideos(listOf(video)) },
+                                    onHide = { onHideVideos(listOf(video)) },
+                                    onShare = { onShareVideos(listOf(video)) },
+                                    onInfo = { infoVideo = video },
+                                    onRemove = { deleteTargetVideos(listOf(video)) }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+
+        MikaSelectionBottomBar(
+            visible = isSelectionMode,
+            actions = listOf(
+                MikaSelectionAction(
+                    id = "all",
+                    label = "All",
+                    icon = MikaIcons.SelectAll,
+                    onClick = { selectedVideoUris = filteredVideos.mapTo(LinkedHashSet()) { it.contentUri } }
+                ),
+                MikaSelectionAction(
+                    id = "invert",
+                    label = "Invert",
+                    icon = MikaIcons.InvertSelection,
+                    onClick = {
+                        val visibleUris = filteredVideos.map { it.contentUri }
+                        selectedVideoUris = visibleUris.filterTo(LinkedHashSet()) { it !in selectedVideoUris }
+                    }
+                ),
+                MikaSelectionAction(
+                    id = "copy",
+                    label = "Copy",
+                    icon = MikaIcons.Copy,
+                    onClick = {
+                        val targets = selectedVideos
+                        selectedVideoUris = emptySet()
+                        dragSelectActive = false
+                        onCopyVideos(targets)
+                    }
+                ),
+                MikaSelectionAction(
+                    id = "move",
+                    label = "Move",
+                    icon = MikaIcons.FolderMove,
+                    onClick = {
+                        val targets = selectedVideos
+                        selectedVideoUris = emptySet()
+                        dragSelectActive = false
+                        onMoveVideos(targets)
+                    }
+                ),
+                MikaSelectionAction(
+                    id = "hide",
+                    label = "Hide",
+                    icon = MikaIcons.EyeSlash,
+                    onClick = {
+                        val targets = selectedVideos
+                        selectedVideoUris = emptySet()
+                        dragSelectActive = false
+                        onHideVideos(targets)
+                    }
+                ),
+                MikaSelectionAction(
+                    id = "share",
+                    label = "Share",
+                    icon = MikaIcons.Share,
+                    onClick = {
+                        val targets = selectedVideos
+                        onShareVideos(targets)
+                    }
+                ),
+                MikaSelectionAction(
+                    id = "delete",
+                    label = "Delete",
+                    icon = MikaIcons.Trash,
+                    isDestructive = true,
+                    onClick = {
+                        val targets = selectedVideos
+                        selectedVideoUris = emptySet()
+                        dragSelectActive = false
+                        deleteTargetVideos(targets)
+                    }
+                )
+            ),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VideoGridCard(
     video: VideoItem,
     isActive: Boolean,
     isPlaying: Boolean,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onHide: () -> Unit,
+    onShare: () -> Unit,
+    onInfo: () -> Unit,
     onRemove: () -> Unit
 ) {
     val context = LocalContext.current
@@ -535,13 +752,24 @@ private fun VideoGridCard(
 
     MikaGlassSurface(
         shape = RoundedCornerShape(18.dp),
-        tintColor = if (isActive) accent else Color.Transparent,
-        tintStrength = if (isActive) 0.13f else 0.04f,
-        modifier = Modifier.fillMaxWidth()
+        tintColor = if (isSelected || isActive) accent else Color.Transparent,
+        tintStrength = when {
+            isSelected -> 0.18f
+            isActive -> 0.13f
+            else -> 0.04f
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isSelected) Modifier.border(1.5.dp, accent, RoundedCornerShape(18.dp)) else Modifier
+            )
     ) {
         Column(
             modifier = Modifier
-                .clickable(onClick = onClick)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
                 .padding(8.dp)
         ) {
             Box(
@@ -562,6 +790,13 @@ private fun VideoGridCard(
                     )
                 } else {
                     Icon(MikaIcons.VideoBold, null, tint = accent, modifier = Modifier.size(30.dp))
+                }
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(accent.copy(alpha = 0.22f))
+                    )
                 }
                 Surface(
                     shape = CircleShape,
@@ -593,7 +828,25 @@ private fun VideoGridCard(
                         )
                     }
                 }
-                if (video.height > 0) {
+                if (isSelectionMode || isSelected) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSelected) accent else Color.Black.copy(alpha = 0.56f),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(5.dp)
+                            .size(22.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isSelected) MikaIcons.TickCircle else MikaIcons.Check,
+                                contentDescription = if (isSelected) "Selected" else "Not selected",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                } else if (video.height > 0) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
                         color = accent.copy(alpha = 0.88f),
@@ -632,23 +885,26 @@ private fun VideoGridCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Box {
-                    IconButton(
-                        onClick = { showMenu = true },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(MikaIcons.MoreVert, contentDescription = "Video options", modifier = Modifier.size(20.dp))
-                    }
-                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
-                            text = { Text("Play", fontWeight = FontWeight.Bold) },
-                            onClick = { showMenu = false; onClick() }
-                        )
-                        DropdownMenuItem(
-                            leadingIcon = { Icon(MikaIcons.Trash, null, modifier = Modifier.size(18.dp)) },
-                            text = { Text("Move to Trash", fontWeight = FontWeight.Bold) },
-                            onClick = { showMenu = false; onRemove() }
+                if (!isSelectionMode) {
+                    Box {
+                        IconButton(
+                            onClick = { showMenu = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("video_more_${video.id}")
+                        ) {
+                            Icon(MikaIcons.MoreVert, contentDescription = "Video options", modifier = Modifier.size(20.dp))
+                        }
+                        VideoItemDropdownMenu(
+                            expanded = showMenu,
+                            onDismiss = { showMenu = false },
+                            onPlay = onClick,
+                            onCopy = onCopy,
+                            onMove = onMove,
+                            onHide = onHide,
+                            onShare = onShare,
+                            onInfo = onInfo,
+                            onRemove = onRemove
                         )
                     }
                 }
@@ -657,12 +913,21 @@ private fun VideoGridCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VideoListCard(
     video: VideoItem,
     isActive: Boolean,
     isPlaying: Boolean,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onHide: () -> Unit,
+    onShare: () -> Unit,
+    onInfo: () -> Unit,
     onRemove: () -> Unit
 ) {
     val context = LocalContext.current
@@ -680,21 +945,52 @@ private fun VideoListCard(
 
     MikaGlassSurface(
         shape = RoundedCornerShape(18.dp),
-        tintColor = if (isActive) accent else Color.Transparent,
-        tintStrength = if (isActive) 0.12f else 0.04f,
-        modifier = Modifier.fillMaxWidth()
+        tintColor = if (isSelected || isActive) accent else Color.Transparent,
+        tintStrength = when {
+            isSelected -> 0.16f
+            isActive -> 0.12f
+            else -> 0.04f
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isSelected) Modifier.border(1.5.dp, accent, RoundedCornerShape(18.dp)) else Modifier
+            )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (isSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 10.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) accent else MaterialTheme.colorScheme.surfaceContainerHighest
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) MikaIcons.TickCircle else MikaIcons.Check,
+                        contentDescription = if (isSelected) "Selected" else "Not selected",
+                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+
             Box(
                 modifier = Modifier
-                    .width(126.dp)
-                    .height(74.dp)
+                    .width(120.dp)
+                    .height(70.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
@@ -798,40 +1094,173 @@ private fun VideoListCard(
                 }
             }
 
-            Box {
-                IconButton(
-                    onClick = { showMenu = true },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        imageVector = MikaIcons.MoreVert,
-                        contentDescription = "Video options",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
-                        text = { Text("Play", fontWeight = FontWeight.Bold) },
-                        onClick = {
-                            showMenu = false
-                            onClick()
-                        }
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = { Icon(MikaIcons.Trash, null, modifier = Modifier.size(18.dp)) },
-                        text = { Text("Move to Trash", fontWeight = FontWeight.Bold) },
-                        onClick = {
-                            showMenu = false
-                            onRemove()
-                        }
+            if (!isSelectionMode) {
+                Box {
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("video_more_${video.id}")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.MoreVert,
+                            contentDescription = "Video options",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    VideoItemDropdownMenu(
+                        expanded = showMenu,
+                        onDismiss = { showMenu = false },
+                        onPlay = onClick,
+                        onCopy = onCopy,
+                        onMove = onMove,
+                        onHide = onHide,
+                        onShare = onShare,
+                        onInfo = onInfo,
+                        onRemove = onRemove
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VideoItemDropdownMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onPlay: () -> Unit,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onHide: () -> Unit,
+    onShare: () -> Unit,
+    onInfo: () -> Unit,
+    onRemove: () -> Unit
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss
+    ) {
+        DropdownMenuItem(
+            leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
+            text = { Text("Play", fontWeight = FontWeight.Bold) },
+            onClick = { onDismiss(); onPlay() }
+        )
+        DropdownMenuItem(
+            leadingIcon = { Icon(MikaIcons.Copy, null, modifier = Modifier.size(18.dp)) },
+            text = { Text("Copy to Folder", fontWeight = FontWeight.Bold) },
+            onClick = { onDismiss(); onCopy() }
+        )
+        DropdownMenuItem(
+            leadingIcon = { Icon(MikaIcons.FolderMove, null, modifier = Modifier.size(18.dp)) },
+            text = { Text("Move to Folder", fontWeight = FontWeight.Bold) },
+            onClick = { onDismiss(); onMove() }
+        )
+        DropdownMenuItem(
+            leadingIcon = { Icon(MikaIcons.EyeSlash, null, modifier = Modifier.size(18.dp)) },
+            text = { Text("Hide", fontWeight = FontWeight.Bold) },
+            onClick = { onDismiss(); onHide() }
+        )
+        DropdownMenuItem(
+            leadingIcon = { Icon(MikaIcons.Share, null, modifier = Modifier.size(18.dp)) },
+            text = { Text("Share", fontWeight = FontWeight.Bold) },
+            onClick = { onDismiss(); onShare() }
+        )
+        DropdownMenuItem(
+            leadingIcon = { Icon(MikaIcons.InfoCircle, null, modifier = Modifier.size(18.dp)) },
+            text = { Text("Video Info", fontWeight = FontWeight.Bold) },
+            onClick = { onDismiss(); onInfo() }
+        )
+        DropdownMenuItem(
+            leadingIcon = {
+                Icon(
+                    MikaIcons.Trash,
+                    null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            text = {
+                Text(
+                    "Move to Trash",
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            onClick = { onDismiss(); onRemove() }
+        )
+    }
+}
+
+@Composable
+fun VideoInfoDialog(
+    video: VideoItem,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = MikaIcons.VideoBold,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.widthIn(min = 240.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                VideoInfoRow("Duration", Formatters.formatDuration(video.durationMs))
+                if (video.width > 0 && video.height > 0) {
+                    VideoInfoRow("Resolution", "${video.width} × ${video.height}")
+                }
+                if (video.sizeBytes > 0L) {
+                    VideoInfoRow("Size", Formatters.formatFileSize(video.sizeBytes))
+                }
+                if (video.mimeType.isNotBlank()) {
+                    VideoInfoRow("Format", video.mimeType)
+                }
+                if (video.folderName.isNotBlank()) {
+                    VideoInfoRow("Folder", video.folderName)
+                }
+                VideoInfoRow("Source", video.contentUri)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+private fun VideoInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "$label:",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(78.dp)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
     }
 }

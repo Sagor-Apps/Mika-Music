@@ -2054,7 +2054,7 @@ class ExampleRobolectricTest {
 
     @Test
     fun `bundled font options resolve distinct general and heading typography`() {
-        assertEquals(11, MikaFontOption.entries.size)
+        assertEquals(12, MikaFontOption.entries.size)
         val typ = mikaTypography(
             scale = 1.0f,
             generalFont = MikaFontOption.QUICKSAND,
@@ -2063,6 +2063,13 @@ class ExampleRobolectricTest {
         assertNotNull(typ.headlineLarge.fontFamily)
         assertNotNull(typ.bodyMedium.fontFamily)
         assertTrue(typ.headlineLarge.fontFamily != typ.bodyMedium.fontFamily)
+
+        val sourTyp = mikaTypography(
+            scale = 1.0f,
+            generalFont = MikaFontOption.SOUR_GUMMY,
+            headingFont = MikaFontOption.SOUR_GUMMY
+        )
+        assertNotNull(sourTyp.bodyMedium.fontFamily)
     }
 
     @Test

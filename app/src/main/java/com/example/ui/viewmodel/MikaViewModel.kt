@@ -137,7 +137,13 @@ data class SystemTrashRequest(
 
 data class SystemVideoTrashRequest(
     val videos: List<VideoItem>,
-    val isTrash: Boolean
+    val isTrash: Boolean,
+    val mediaStoreUris: List<Uri> = emptyList()
+)
+
+data class SystemVideoDeleteRequest(
+    val videos: List<VideoItem>,
+    val mediaStoreUris: List<Uri>
 )
 
 private data class FolderBrowserPrefs(
@@ -247,8 +253,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     private val _pendingSystemVideoTrashRequest = MutableStateFlow<SystemVideoTrashRequest?>(null)
     val pendingSystemVideoTrashRequest: StateFlow<SystemVideoTrashRequest?> = _pendingSystemVideoTrashRequest.asStateFlow()
 
+    private val _pendingSystemVideoDeleteRequest = MutableStateFlow<SystemVideoDeleteRequest?>(null)
+    val pendingSystemVideoDeleteRequest: StateFlow<SystemVideoDeleteRequest?> = _pendingSystemVideoDeleteRequest.asStateFlow()
+
     private val _trashedVideos = MutableStateFlow<List<TrashedVideoRecord>>(emptyList())
     val trashedVideos: StateFlow<List<TrashedVideoRecord>> = _trashedVideos.asStateFlow()
+
+    private val _externalTrashedSongs = MutableStateFlow<List<Song>>(emptyList())
 
     private val _pendingSystemWriteRequest = MutableStateFlow<MusicRepository.RenameTrackResult.NeedsWritePermission?>(null)
     val pendingSystemWriteRequest: StateFlow<MusicRepository.RenameTrackResult.NeedsWritePermission?> = _pendingSystemWriteRequest.asStateFlow()
@@ -272,11 +283,17 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FloatArray(0))
 
+    private val hiddenVideoUrisFlow = settings
+        .map { it.hiddenVideoUris }
+        .distinctUntilChanged()
+
     val videos: StateFlow<List<VideoItem>> = combine(
         _rawVideos,
+        hiddenVideoUrisFlow,
         _videoSortField,
         _videoSortDirection
-    ) { list, field, dir ->
+    ) { list, hiddenUris, field, dir ->
+        val visible = if (hiddenUris.isEmpty()) list else list.filterNot { it.contentUri in hiddenUris }
         val cmp: Comparator<VideoItem> = when (field) {
             VideoSortField.TITLE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
             VideoSortField.DURATION -> compareBy<VideoItem> { it.durationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
@@ -287,8 +304,18 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             VideoSortField.RESOLUTION -> compareBy<VideoItem> { it.width.toLong() * it.height.toLong() }
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
         }
-        val sorted = list.sortedWith(cmp)
+        val sorted = visible.sortedWith(cmp)
         if (dir == SortDirection.DESCENDING) sorted.reversed() else sorted
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val hiddenVideos: StateFlow<List<VideoItem>> = combine(
+        _rawVideos,
+        hiddenVideoUrisFlow
+    ) { list, hiddenUris ->
+        if (hiddenUris.isEmpty()) emptyList()
+        else list.filter { it.contentUri in hiddenUris }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -299,7 +326,22 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     val hiddenSongs: StateFlow<List<Song>> = repository.hiddenSongsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val trashedSongs: StateFlow<List<Song>> = repository.trashedSongsFlow
+    val trashedSongs: StateFlow<List<Song>> = combine(
+        repository.trashedSongsFlow,
+        _externalTrashedSongs
+    ) { roomTrashed, externalTrashed ->
+        if (externalTrashed.isEmpty()) {
+            roomTrashed
+        } else {
+            val seenUris = roomTrashed.map { it.contentUri }.toHashSet()
+            val seenPaths = roomTrashed.mapNotNull { it.filePath.takeIf { p -> p.isNotBlank() } }.toHashSet()
+            val extra = externalTrashed.filter { s ->
+                s.contentUri !in seenUris && (s.filePath.isBlank() || s.filePath !in seenPaths)
+            }
+            (roomTrashed + extra).sortedByDescending { it.trashedAt }
+        }
+    }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private fun sameStructuralSongList(old: List<Song>, new: List<Song>): Boolean {
@@ -666,9 +708,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val initial = repository.settingsFlow.first()
             ArtworkManager.groupByAlbumEnabled = initial.groupArtworkByAlbum && !initial.showActualArtworkInLists
-            viewModelScope.launch(Dispatchers.IO) {
-                _trashedVideos.value = VideoScanner.loadTrashedVideos(app)
-            }
+            refreshTrash()
             if (!hasAppliedInitialDefaultTab) {
                 hasAppliedInitialDefaultTab = true
                 val startTab = if (initial.defaultTab in initial.enabledTabs) {
@@ -882,57 +922,229 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun refreshTrash() {
+        viewModelScope.launch {
+            val (trashedVids, externalAudios) = withContext(Dispatchers.IO) {
+                val vids = runCatching { VideoScanner.loadAllDeviceTrashedVideos(app) }
+                    .getOrDefault(_trashedVideos.value)
+                val auds = runCatching { MediaScanner.scanAllDeviceTrashedAudio(app) }
+                    .getOrDefault(_externalTrashedSongs.value)
+                vids to auds
+            }
+            _trashedVideos.value = trashedVids
+            _externalTrashedSongs.value = externalAudios
+        }
+    }
+
+    fun hideVideos(videos: List<VideoItem>) {
+        if (videos.isEmpty()) return
+        val uris = videos.map { it.contentUri }.toSet()
+        if (videoState.value.currentVideo?.contentUri in uris) {
+            videoPlaybackController.stopAndDismiss()
+        }
+        viewModelScope.launch {
+            val updated = settings.value.hiddenVideoUris + uris
+            repository.settingsDataStore.updateHiddenVideoUris(updated)
+            _statusMessage.value = if (videos.size == 1) {
+                "Hidden \"${videos.first().title}\""
+            } else {
+                "Hidden ${videos.size} videos"
+            }
+        }
+    }
+
+    fun unhideVideos(uris: Set<String>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val updated = settings.value.hiddenVideoUris - uris
+            repository.settingsDataStore.updateHiddenVideoUris(updated)
+            _statusMessage.value = if (uris.size == 1) {
+                "Unhid 1 video"
+            } else {
+                "Unhid ${uris.size} videos"
+            }
+        }
+    }
+
+    fun playFromTrashAudio(song: Song, contextList: List<Song>) {
+        playbackController.playIsolatedQueue(contextList.ifEmpty { listOf(song) }, song)
+    }
+
+    fun playFromTrashVideo(video: VideoItem, contextList: List<VideoItem>) {
+        videoPlaybackController.playVideo(
+            video = video,
+            queue = contextList.ifEmpty { listOf(video) },
+            openFullScreen = true,
+            isolated = true
+        )
+    }
+
+    fun playFromHiddenAudio(song: Song, contextList: List<Song>) {
+        playbackController.playIsolatedQueue(contextList.ifEmpty { listOf(song) }, song)
+    }
+
+    fun playFromHiddenVideo(video: VideoItem, contextList: List<VideoItem>) {
+        videoPlaybackController.playVideo(
+            video = video,
+            queue = contextList.ifEmpty { listOf(video) },
+            openFullScreen = true,
+            isolated = true
+        )
+    }
+
+    fun copyOrMoveVideosToFolder(
+        videos: List<VideoItem>,
+        target: MusicRepository.FolderTransferTarget,
+        move: Boolean,
+        subfolderName: String? = null
+    ) {
+        if (videos.isEmpty()) return
+        viewModelScope.launch {
+            val (folderPath, treeUri, destLabel) = when (target) {
+                is MusicRepository.FolderTransferTarget.MediaFolder -> Triple(target.folderPath, null, target.displayName)
+                is MusicRepository.FolderTransferTarget.SafTree -> Triple(null, target.treeUri, target.displayName)
+            }
+            val (ok, fail) = VideoScanner.copyOrMoveVideosToFolder(
+                context = app,
+                videos = videos,
+                targetFolderPath = folderPath,
+                targetTreeUri = treeUri,
+                move = move,
+                subfolderName = subfolderName
+            )
+            if (ok > 0) {
+                refreshVideos()
+            }
+            _statusMessage.value = when {
+                ok > 0 && fail == 0 -> {
+                    val verb = if (move) "Moved" else "Copied"
+                    if (ok == 1) "$verb 1 video to $destLabel" else "$verb $ok videos to $destLabel"
+                }
+                ok > 0 -> {
+                    val verb = if (move) "Moved" else "Copied"
+                    "$verb $ok videos to $destLabel ($fail failed)"
+                }
+                else -> if (move) "Unable to move videos to $destLabel" else "Unable to copy videos to $destLabel"
+            }
+        }
+    }
+
     fun removeVideoFromList(video: VideoItem) {
         requestMoveVideosToTrash(listOf(video))
     }
 
     fun requestMoveVideosToTrash(videos: List<VideoItem>) {
         if (videos.isEmpty()) return
-        val hasMediaStore = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
-            videos.any { it.contentUri.startsWith("content://media/") }
-        if (hasMediaStore) {
-            _pendingSystemVideoTrashRequest.value = SystemVideoTrashRequest(videos = videos, isTrash = true)
-        } else {
-            finalizeMoveVideosToTrash(videos)
+        viewModelScope.launch {
+            val resolvedUris = withContext(Dispatchers.IO) {
+                videos.mapNotNull { VideoScanner.resolveMediaStoreVideoUri(app, it, includeTrashed = false) }.distinct()
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && resolvedUris.isNotEmpty()) {
+                _pendingSystemVideoTrashRequest.value = SystemVideoTrashRequest(
+                    videos = videos,
+                    isTrash = true,
+                    mediaStoreUris = resolvedUris
+                )
+            } else {
+                finalizeMoveVideosToTrash(videos, resolvedUris)
+            }
         }
     }
 
     fun requestRestoreVideosFromTrash(videos: List<VideoItem>) {
         if (videos.isEmpty()) return
-        val hasMediaStore = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
-            videos.any { it.contentUri.startsWith("content://media/") }
-        if (hasMediaStore) {
-            _pendingSystemVideoTrashRequest.value = SystemVideoTrashRequest(videos = videos, isTrash = false)
-        } else {
-            finalizeRestoreVideosFromTrash(videos)
+        viewModelScope.launch {
+            val resolvedUris = withContext(Dispatchers.IO) {
+                videos.mapNotNull { VideoScanner.resolveMediaStoreVideoUri(app, it, includeTrashed = true) }.distinct()
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && resolvedUris.isNotEmpty()) {
+                _pendingSystemVideoTrashRequest.value = SystemVideoTrashRequest(
+                    videos = videos,
+                    isTrash = false,
+                    mediaStoreUris = resolvedUris
+                )
+            } else {
+                finalizeRestoreVideosFromTrash(videos)
+            }
         }
     }
 
-    fun completeSystemVideoTrashRequest(accepted: Boolean) {
+    fun requestPermanentDeleteVideos(videos: List<VideoItem>) {
+        if (videos.isEmpty()) return
+        viewModelScope.launch {
+            val resolvedUris = withContext(Dispatchers.IO) {
+                videos.mapNotNull { VideoScanner.resolveMediaStoreVideoUri(app, it, includeTrashed = true) }.distinct()
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && resolvedUris.isNotEmpty()) {
+                _pendingSystemVideoDeleteRequest.value = SystemVideoDeleteRequest(
+                    videos = videos,
+                    mediaStoreUris = resolvedUris
+                )
+            } else {
+                finalizePermanentDeleteVideos(videos, deletedBySystemPrompt = false)
+            }
+        }
+    }
+
+    fun completeSystemVideoDeleteRequest(accepted: Boolean, forceLocalFallback: Boolean = false) {
+        val req = _pendingSystemVideoDeleteRequest.value ?: return
+        _pendingSystemVideoDeleteRequest.value = null
+        if (accepted) {
+            finalizePermanentDeleteVideos(req.videos, deletedBySystemPrompt = true)
+        } else if (forceLocalFallback) {
+            finalizePermanentDeleteVideos(req.videos, deletedBySystemPrompt = false)
+        } else {
+            _statusMessage.value = "Delete cancelled"
+        }
+    }
+
+    fun completeSystemVideoTrashRequest(accepted: Boolean, fallbackLocalOnFailure: Boolean = false) {
         val req = _pendingSystemVideoTrashRequest.value ?: return
         _pendingSystemVideoTrashRequest.value = null
-        if (!accepted) {
+        if (!accepted && !fallbackLocalOnFailure) {
             _statusMessage.value = if (req.isTrash) "Move to Trash cancelled" else "Restore cancelled"
             return
         }
         if (req.isTrash) {
-            finalizeMoveVideosToTrash(req.videos)
+            finalizeMoveVideosToTrash(req.videos, if (accepted) req.mediaStoreUris else emptyList())
         } else {
             finalizeRestoreVideosFromTrash(req.videos)
         }
     }
 
-    fun finalizeMoveVideosToTrash(videos: List<VideoItem>) {
+    fun finalizeMoveVideosToTrash(
+        videos: List<VideoItem>,
+        resolvedMediaStoreUris: List<Uri> = emptyList()
+    ) {
         if (videos.isEmpty()) return
         val uris = videos.map { it.contentUri }.toSet()
         if (videoState.value.currentVideo?.contentUri in uris) {
             videoPlaybackController.stopAndDismiss()
         }
         _rawVideos.value = _rawVideos.value.filterNot { it.contentUri in uris }
+        val resolvedSet = resolvedMediaStoreUris.map { it.toString() }.toSet()
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                VideoScanner.addTrashedVideos(app, videos)
-                _trashedVideos.value = VideoScanner.loadTrashedVideos(app)
+                val now = System.currentTimeMillis()
+                val records = videos.map { vid ->
+                    val canonicalUri = VideoScanner.resolveMediaStoreVideoUri(app, vid, includeTrashed = true)?.toString()
+                    if (canonicalUri != null && (canonicalUri in resolvedSet || vid.contentUri in resolvedSet)) {
+                        val rawPath = runCatching {
+                            val u = Uri.parse(vid.contentUri)
+                            if (u.scheme.equals("file", true)) u.path else null
+                        }.getOrNull()
+                        TrashedVideoRecord(
+                            video = vid.copy(contentUri = canonicalUri),
+                            trashedAtMs = now,
+                            originalFilePath = rawPath
+                        )
+                    } else {
+                        VideoScanner.moveLocalVideoToTrashFolder(app, vid)
+                            ?: TrashedVideoRecord(video = vid, trashedAtMs = now)
+                    }
+                }
+                VideoScanner.addTrashedVideoRecords(app, records)
+                _trashedVideos.value = VideoScanner.loadAllDeviceTrashedVideos(app)
             }
             _statusMessage.value = if (videos.size == 1) {
                 "Moved \"${videos.first().title}\" to Trash"
@@ -947,8 +1159,16 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         val uris = videos.map { it.contentUri }.toSet()
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                val currentRecordsByUri = _trashedVideos.value.associateBy { it.video.contentUri }
+                videos.forEach { vid ->
+                    val record = currentRecordsByUri[vid.contentUri] ?: TrashedVideoRecord(
+                        video = vid,
+                        trashedAtMs = System.currentTimeMillis()
+                    )
+                    VideoScanner.restoreLocalVideoFromTrash(app, record)
+                }
                 VideoScanner.removeTrashedVideos(app, uris)
-                _trashedVideos.value = VideoScanner.loadTrashedVideos(app)
+                _trashedVideos.value = VideoScanner.loadAllDeviceTrashedVideos(app)
             }
             refreshVideos()
             _statusMessage.value = if (videos.size == 1) {
@@ -968,10 +1188,17 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         _rawVideos.value = _rawVideos.value.filterNot { it.contentUri in uris }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                val recordsByUri = _trashedVideos.value.associateBy { it.video.contentUri }
                 videos.forEach { video ->
-                    VideoScanner.deleteVideoOnDevice(app, video, deletedBySystemPrompt = deletedBySystemPrompt)
+                    val rec = recordsByUri[video.contentUri]
+                    VideoScanner.deleteVideoOnDevice(
+                        context = app,
+                        video = video,
+                        deletedBySystemPrompt = deletedBySystemPrompt,
+                        trashedFilePath = rec?.trashedFilePath
+                    )
                 }
-                _trashedVideos.value = VideoScanner.loadTrashedVideos(app)
+                _trashedVideos.value = VideoScanner.loadAllDeviceTrashedVideos(app)
             }
             _statusMessage.value = if (videos.size == 1) {
                 "Deleted \"${videos.first().title}\""
@@ -1015,6 +1242,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             _isScanning.value = false
             _cacheSizeBytes.value = withContext(Dispatchers.IO) { repository.getTotalCacheSizeBytes() }
             refreshVideos()
+            refreshTrash()
         }
     }
 
@@ -1156,6 +1384,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         _selectedSongIds.value = visibleIds.filterTo(LinkedHashSet()) { it !in current }
     }
 
+    fun setSelectedSongIds(ids: Set<Long>) {
+        _selectedSongIds.value = ids
+    }
+
     fun clearSelection() {
         _selectedSongIds.value = emptySet()
     }
@@ -1239,10 +1471,20 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun finalizeRestoreFromTrash(songs: List<Song>) {
         if (songs.isEmpty()) return
-        val ids = songs.map { it.id }
+        val externalUris = _externalTrashedSongs.value.map { it.contentUri }.toSet()
+        val (externalSongs, roomSongs) = songs.partition { it.contentUri in externalUris && it.id < 0L }
         viewModelScope.launch {
-            repository.restoreSongsFromTrash(ids)
+            val roomIds = roomSongs.map { it.id }
+            if (roomIds.isNotEmpty()) {
+                repository.restoreSongsFromTrash(roomIds)
+            }
+            if (externalSongs.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    externalSongs.forEach { MediaScanner.restoreExternalTrashedAudio(app, it) }
+                }
+            }
             runCatching { repository.scanLibrary() }
+            refreshTrash()
             val label = if (songs.size == 1) {
                 "Restored \"${songs.first().title}\" to Library"
             } else {
@@ -1312,8 +1554,18 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         if (songs.isEmpty()) return
         val ids = songs.map { it.id }.toSet()
         playbackController.removeSongsFromQueue(ids)
+        val externalUris = _externalTrashedSongs.value.map { it.contentUri }.toSet()
+        val (externalSongs, roomSongs) = songs.partition { it.contentUri in externalUris && it.id < 0L }
         viewModelScope.launch {
-            repository.permanentlyDeleteSongs(songs, attemptDeviceFileDelete = !deletedBySystemPrompt)
+            if (roomSongs.isNotEmpty()) {
+                repository.permanentlyDeleteSongs(roomSongs, attemptDeviceFileDelete = !deletedBySystemPrompt)
+            }
+            if (externalSongs.isNotEmpty() && !deletedBySystemPrompt) {
+                withContext(Dispatchers.IO) {
+                    externalSongs.forEach { MediaScanner.deleteExternalTrashedAudio(app, it) }
+                }
+            }
+            refreshTrash()
             _statusMessage.value = if (songs.size == 1) {
                 "Deleted \"${songs.first().title}\""
             } else {
@@ -2512,6 +2764,92 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             context.startActivity(Intent.createChooser(intent, "Share ${song.title}"))
         }.onFailure {
             _statusMessage.value = "Unable to share audio file"
+        }
+    }
+
+    fun shareVideo(context: Context, video: VideoItem) {
+        runCatching {
+            val rawUri = Uri.parse(video.contentUri)
+            val shareUri = if (rawUri.scheme.equals("file", ignoreCase = true) && !rawUri.path.isNullOrBlank()) {
+                FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    File(rawUri.path!!)
+                )
+            } else {
+                rawUri
+            }
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = video.mimeType.ifBlank { "video/*" }
+                putExtra(Intent.EXTRA_STREAM, shareUri)
+                putExtra(Intent.EXTRA_SUBJECT, video.title)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share ${video.title}"))
+        }.onFailure {
+            _statusMessage.value = "Unable to share video file"
+        }
+    }
+
+    fun shareSongs(context: Context, songs: List<Song>) {
+        if (songs.isEmpty()) return
+        if (songs.size == 1) {
+            shareSong(context, songs.first())
+            return
+        }
+        runCatching {
+            val uris = ArrayList(
+                songs.mapNotNull { s ->
+                    runCatching {
+                        val rawUri = Uri.parse(s.contentUri)
+                        if (rawUri.scheme.equals("file", ignoreCase = true) && !rawUri.path.isNullOrBlank()) {
+                            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(rawUri.path!!))
+                        } else {
+                            rawUri
+                        }
+                    }.getOrNull()
+                }
+            )
+            if (uris.isEmpty()) return@runCatching
+            val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "audio/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share ${uris.size} tracks"))
+        }.onFailure {
+            _statusMessage.value = "Unable to share selected tracks"
+        }
+    }
+
+    fun shareVideos(context: Context, videos: List<VideoItem>) {
+        if (videos.isEmpty()) return
+        if (videos.size == 1) {
+            shareVideo(context, videos.first())
+            return
+        }
+        runCatching {
+            val uris = ArrayList(
+                videos.mapNotNull { v ->
+                    runCatching {
+                        val rawUri = Uri.parse(v.contentUri)
+                        if (rawUri.scheme.equals("file", ignoreCase = true) && !rawUri.path.isNullOrBlank()) {
+                            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(rawUri.path!!))
+                        } else {
+                            rawUri
+                        }
+                    }.getOrNull()
+                }
+            )
+            if (uris.isEmpty()) return@runCatching
+            val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "video/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share ${uris.size} videos"))
+        }.onFailure {
+            _statusMessage.value = "Unable to share selected videos"
         }
     }
 

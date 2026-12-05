@@ -125,7 +125,8 @@ class VideoPlaybackController(
         video: VideoItem,
         queue: List<VideoItem> = listOf(video),
         openFullScreen: Boolean = true,
-        startPositionMs: Long = 0L
+        startPositionMs: Long = 0L,
+        isolated: Boolean = false
     ) {
         onBeforeVideoPlay?.invoke()
         val list = if (queue.isEmpty()) listOf(video) else queue
@@ -145,7 +146,8 @@ class VideoPlaybackController(
             positionMs = safeStartPos,
             durationMs = video.durationMs,
             isFullScreenOpen = openFullScreen,
-            isControlsLocked = false
+            isControlsLocked = false,
+            isIsolatedQueue = isolated
         )
         player.setMediaItems(mediaItems, startIndex, safeStartPos)
         player.playbackParameters = PlaybackParameters(_state.value.playbackSpeed)

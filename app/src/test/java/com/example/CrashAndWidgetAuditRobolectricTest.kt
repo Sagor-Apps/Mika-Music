@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.example.model.Album
 import com.example.model.AppSettings
@@ -58,11 +59,14 @@ import com.example.ui.screens.BackupScreen
 import com.example.ui.screens.EqualizerSheet
 import com.example.ui.screens.FoldersScreen
 import com.example.ui.screens.FullPlayerScreen
+import androidx.compose.foundation.layout.fillMaxSize
 import com.example.ui.screens.FullVideoPlayerScreen
+import com.example.ui.screens.HiddenSongsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LyricsScreen
 import com.example.ui.screens.MainLibraryScreen
 import com.example.ui.screens.MiniPlayerSettingsScreen
+import com.example.ui.screens.SongsScreen
 import com.example.ui.screens.PlayerSettingsScreen
 import com.example.ui.screens.PlaylistDetailScreen
 import com.example.ui.screens.QueueSheet
@@ -931,5 +935,107 @@ class CrashAndWidgetAuditRobolectricTest {
             }
         }
         repeat(3) { composeTestRule.mainClock.advanceTimeByFrame() }
+    }
+
+    @Test
+    fun `track list display options and new sour gummy font and dev avatar render cleanly`() {
+        val songs = sampleSongs()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val devAvatarDrawable = context.getDrawable(R.drawable.img_developer_avatar)
+        assertNotNull(devAvatarDrawable)
+
+        composeTestRule.setContent {
+            MikaTheme(
+                settings = AppSettings(
+                    generalFont = MikaFontOption.SOUR_GUMMY,
+                    headingFont = MikaFontOption.SOUR_GUMMY,
+                    showActualArtworkInLists = true,
+                    showLikeButtonInList = true,
+                    showActualArtworkRatio = true
+                )
+            ) {
+                SongsScreen(
+                    songs = songs,
+                    currentSongId = songs.first().id,
+                    isPlaying = true,
+                    isRefreshing = false,
+                    selectedSongIds = emptySet(),
+                    showLyricsBadges = true,
+                    onSongClick = {},
+                    onSongLongClick = {},
+                    onSongMoreClick = {},
+                    onImportAudio = {},
+                    onRefresh = {},
+                    showLikeButton = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("songs_list").assertIsDisplayed()
+    }
+
+    @Test
+    fun `trash and hidden tabs and video pip controls work cleanly`() {
+        val songs = sampleSongs()
+        val video = VideoItem(
+            id = "500",
+            contentUri = "content://media/external/video/media/500",
+            title = "Clip 1",
+            durationMs = 45_000L,
+            width = 1920,
+            height = 1080,
+            sizeBytes = 4_000_000L,
+            mimeType = "video/mp4",
+            folderName = "Movies",
+            dateAddedSec = 1_700_000L
+        )
+        var pipClicked = false
+
+        composeTestRule.setContent {
+            MikaTheme(settings = AppSettings()) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                ) {
+                    TrashScreen(
+                        trashedSongs = songs,
+                        trashedVideos = listOf(com.example.model.TrashedVideoRecord(video = video, trashedAtMs = 1_700_000_000L)),
+                        onBack = {},
+                        onRestoreSong = {},
+                        onRestoreAll = {},
+                        onPermanentDeleteSongs = {}
+                    )
+                    HiddenSongsScreen(
+                        hiddenSongs = songs,
+                        hiddenVideos = listOf(video),
+                        currentSongId = null,
+                        isPlaying = false,
+                        onBack = {},
+                        onPlaySong = { _, _ -> },
+                        onUnhideSong = {},
+                        onUnhideAll = {}
+                    )
+                    FullVideoPlayerScreen(
+                        videoState = VideoPlaybackUiState(currentVideo = video, isPlaying = true, isFullScreenOpen = true),
+                        videoAspectRatio = 16f / 9f,
+                        onMinimize = {},
+                        onAttachSurface = {},
+                        onDetachSurface = {},
+                        onTogglePlayPause = {},
+                        onSeekTo = {},
+                        onSeekRelative = {},
+                        onSkipNext = {},
+                        onSkipPrevious = {},
+                        onSetSpeed = {},
+                        onCycleResizeMode = {},
+                        onToggleLock = {},
+                        isInPipMode = false,
+                        onEnterPip = { pipClicked = true }
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("video_pip_button").assertIsDisplayed().performClick()
+        assertTrue(pipClicked)
     }
 }

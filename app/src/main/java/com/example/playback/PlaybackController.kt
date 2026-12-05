@@ -97,6 +97,8 @@ class PlaybackController(
     private var pendingSeekTargetMs: Long = 0L
     private var pendingSeekDeadlineElapsedMs: Long = 0L
     private var isApplyingQueue: Boolean = false
+    @Volatile
+    private var isIsolatedQueueMode: Boolean = false
     private var pendingTargetSongId: Long? = null
     private var pendingTargetDeadlineElapsedMs: Long = 0L
     private var suppressZeroSaveUntilElapsedMs: Long = 0L
@@ -156,6 +158,7 @@ class PlaybackController(
         durationOverrideMs: Long = 0L,
         persistToDbNow: Boolean = true
     ) {
+        if (isIsolatedQueueMode) return
         val effectiveDuration = maxOf(song.durationMs, durationOverrideMs)
         val currentSettings = cachedSettings
         if (!forceResetToZero && !song.meetsPositionMemoryThreshold(currentSettings, effectiveDuration)) {
@@ -359,7 +362,8 @@ class PlaybackController(
         val songs: List<Song>,
         val startIndex: Int,
         val shuffle: Boolean,
-        val playlistId: Long?
+        val playlistId: Long?,
+        val isolated: Boolean = false
     )
 
     fun connect() {
@@ -387,7 +391,15 @@ class PlaybackController(
                 pendingQueueRequest = null
                 pendingWidgetAction = null
                 hasRestoredSession = true
-                playQueue(pending.songs, pending.startIndex, pending.shuffle, pending.playlistId)
+                if (pending.isolated) {
+                    playIsolatedQueue(
+                        songs = pending.songs,
+                        startSong = pending.songs.getOrNull(pending.startIndex),
+                        shuffle = pending.shuffle
+                    )
+                } else {
+                    playQueue(pending.songs, pending.startIndex, pending.shuffle, pending.playlistId)
+                }
             } else {
                 restoreSavedPlaybackIfEmpty()
             }
@@ -696,8 +708,9 @@ class PlaybackController(
     fun playSong(song: Song, contextList: List<Song> = listOf(song), playlistId: Long? = null) {
         val list = if (contextList.isEmpty()) listOf(song) else contextList
         val startIndex = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        isIsolatedQueueMode = false
         if (mediaController == null) {
-            pendingQueueRequest = PendingQueueRequest(list, startIndex, shuffle = false, playlistId = playlistId)
+            pendingQueueRequest = PendingQueueRequest(list, startIndex, shuffle = false, playlistId = playlistId, isolated = false)
             connect()
             return
         }
@@ -708,14 +721,15 @@ class PlaybackController(
             }
             val startSong = list.getOrNull(startIndex)
             val startPos = if (startSong != null) resolveSavedTrackPosition(startSong) else 0L
-            setQueueInternal(list, startIndex, startPos, playWhenReady = true)
+            setQueueInternal(list, startIndex, startPos, playWhenReady = true, isolated = false)
         }
     }
 
     fun playQueue(songs: List<Song>, startIndex: Int = 0, shuffle: Boolean = false, playlistId: Long? = null) {
         if (songs.isEmpty()) return
+        isIsolatedQueueMode = false
         if (mediaController == null) {
-            pendingQueueRequest = PendingQueueRequest(songs, startIndex, shuffle, playlistId)
+            pendingQueueRequest = PendingQueueRequest(songs, startIndex, shuffle, playlistId, isolated = false)
             connect()
             return
         }
@@ -728,7 +742,30 @@ class PlaybackController(
             val safeIndex = if (shuffle) songs.indices.random() else startIndex.coerceIn(0, songs.lastIndex)
             val startSong = songs.getOrNull(safeIndex)
             val startPos = if (startSong != null) resolveSavedTrackPosition(startSong) else 0L
-            setQueueInternal(songs, safeIndex, startPos, playWhenReady = true)
+            setQueueInternal(songs, safeIndex, startPos, playWhenReady = true, isolated = false)
+        }
+    }
+
+    fun playIsolatedQueue(songs: List<Song>, startSong: Song? = null, shuffle: Boolean = false) {
+        if (songs.isEmpty()) return
+        isIsolatedQueueMode = true
+        val startIndex = if (shuffle) {
+            songs.indices.random()
+        } else if (startSong != null) {
+            songs.indexOfFirst {
+                it.id == startSong.id && it.contentUri == startSong.contentUri
+            }.takeIf { it >= 0 } ?: songs.indexOfFirst { it.id == startSong.id }.coerceAtLeast(0)
+        } else {
+            0
+        }
+        if (mediaController == null) {
+            pendingQueueRequest = PendingQueueRequest(songs, startIndex, shuffle = shuffle, playlistId = null, isolated = true)
+            connect()
+            return
+        }
+        scope.launch {
+            mediaController?.shuffleModeEnabled = shuffle
+            setQueueInternal(songs, startIndex, startPositionMs = 0L, playWhenReady = true, isolated = true)
         }
     }
 
@@ -736,12 +773,14 @@ class PlaybackController(
         songs: List<Song>,
         startIndex: Int,
         startPositionMs: Long,
-        playWhenReady: Boolean
+        playWhenReady: Boolean,
+        isolated: Boolean = false
     ) {
         val player = mediaController ?: run {
             connect()
             return
         }
+        isIsolatedQueueMode = isolated
         queueSongs = songs.toMutableList()
         val startSong = queueSongs.getOrNull(startIndex)
         lastAutoResumedMediaId = startSong?.id?.toString()
@@ -783,7 +822,8 @@ class PlaybackController(
             currentIndex = startIndex,
             currentSong = startSong,
             remainingTrackRepeats = 0,
-            errorMessage = null
+            errorMessage = null,
+            isIsolatedQueue = isolated
         )
         _playbackProgress.value = PlaybackProgressState(
             positionMs = startPositionMs,
@@ -806,9 +846,11 @@ class PlaybackController(
             pendingTargetSongId = null
             pendingTargetDeadlineElapsedMs = 0L
         }
-        persistCurrentSnapshot(startPositionMs)
-        withContext(Dispatchers.IO) {
-            repository.savePlaybackQueue(songs.map { it.id })
+        if (!isolated) {
+            persistCurrentSnapshot(startPositionMs)
+            withContext(Dispatchers.IO) {
+                repository.savePlaybackQueue(songs.map { it.id })
+            }
         }
     }
 
@@ -929,14 +971,19 @@ class PlaybackController(
                 queue = emptyList(),
                 currentSong = null,
                 currentIndex = -1,
-                isPlaying = false
+                isPlaying = false,
+                isIsolatedQueue = false
             )
             _playbackProgress.value = PlaybackProgressState()
-            val shuffle = player?.shuffleModeEnabled ?: _playbackState.value.shuffleEnabled
-            val repeat = _playbackState.value.repeatMode
-            scope.launch(Dispatchers.IO) {
-                repository.savePlaybackQueue(emptyList())
-                repository.savePlaybackSnapshot(-1L, 0L, shuffle, repeat)
+            val wasIsolated = isIsolatedQueueMode
+            isIsolatedQueueMode = false
+            if (!wasIsolated) {
+                val shuffle = player?.shuffleModeEnabled ?: _playbackState.value.shuffleEnabled
+                val repeat = _playbackState.value.repeatMode
+                scope.launch(Dispatchers.IO) {
+                    repository.savePlaybackQueue(emptyList())
+                    repository.savePlaybackSnapshot(-1L, 0L, shuffle, repeat)
+                }
             }
         } else {
             syncQueueSnapshot()
@@ -954,6 +1001,7 @@ class PlaybackController(
 
     fun clearQueue() {
         val player = mediaController ?: return
+        isIsolatedQueueMode = false
         AudioSpectrumAnalyzer.reset()
         stopPositionTicker()
         player.stop()
@@ -963,7 +1011,8 @@ class PlaybackController(
             queue = emptyList(),
             currentSong = null,
             currentIndex = -1,
-            isPlaying = false
+            isPlaying = false,
+            isIsolatedQueue = false
         )
         _playbackProgress.value = PlaybackProgressState()
         val shuffle = player.shuffleModeEnabled
@@ -1581,6 +1630,7 @@ class PlaybackController(
     }
 
     fun persistCurrentSnapshot(positionOverrideMs: Long? = null) {
+        if (isIsolatedQueueMode) return
         val p = mediaController ?: return
         val song = _playbackState.value.currentSong ?: queueSongs.getOrNull(p.currentMediaItemIndex) ?: return
         val pos = (positionOverrideMs ?: currentEffectivePositionMs(p, song)).coerceAtLeast(0L)
@@ -1604,7 +1654,7 @@ class PlaybackController(
         repeatModeInt: Int,
         markCompleted: Boolean = false
     ) {
-        if (songId <= 0L) return
+        if (isIsolatedQueueMode || songId <= 0L) return
         val now = android.os.SystemClock.elapsedRealtime()
         if (isApplyingQueue || now < suppressZeroSaveUntilElapsedMs) return
         val rawPos = positionMs.coerceAtLeast(0L)
@@ -1669,9 +1719,11 @@ class PlaybackController(
             currentIndex = idx,
             currentSong = song
         )
-        val ids = queueSongs.map { it.id }
-        scope.launch(Dispatchers.IO) {
-            repository.savePlaybackQueue(ids)
+        if (!isIsolatedQueueMode) {
+            val ids = queueSongs.map { it.id }
+            scope.launch(Dispatchers.IO) {
+                repository.savePlaybackQueue(ids)
+            }
         }
     }
 

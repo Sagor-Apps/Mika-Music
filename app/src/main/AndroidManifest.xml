@@ -33,6 +33,7 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="true"
             android:launchMode="singleTop"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Mika">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

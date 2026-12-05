@@ -605,6 +605,40 @@ object MikaIcons {
         )
     }
 
+    val PictureInPicture: ImageVector by lazy {
+        brokenIcon(
+            "PictureInPicture",
+            listOf(
+                "M2 12.98V15c0 5 2 7 7 7h2",
+                "M22 10V9c0-5-2-7-7-7H9C4 2 2 4 2 9",
+                "M22 16.6v1.8c0 2.25-.9 3.6-3.6 3.6h-2.8c-2.7 0-3.6-1.35-3.6-3.6v-1.8c0-2.25.9-3.6 3.6-3.6h2.8c2.7 0 3.6 1.35 3.6 3.6",
+                "M10.4 10.4 6.5 6.5M6.5 9.8V6.5h3.3"
+            )
+        )
+    }
+
+    val FolderMove: ImageVector by lazy {
+        brokenIcon(
+            "FolderMove",
+            listOf(
+                "M2 13.02V7c0-4 1-5 5-5h1.5c1.5 0 1.83.44 2.4 1.2l1.5 2c.38.5.6.8 1.6.8h3c4 0 5 1 5 5m0 3.99V17c0 4-1 5-5 5H7c-4 0-5-1-5-5",
+                "M9.2 14.5h5.6m-2-2 2 2-2 2"
+            )
+        )
+    }
+
+    val InvertSelection: ImageVector by lazy {
+        brokenIcon(
+            "InvertSelection",
+            listOf(
+                "M2 12.96V15c0 5 2 7 7 7h6c5 0 7-2 7-7V9c0-5-2-7-7-7H9C4 2 2 4 2 9",
+                "M8.5 15.5 15.5 8.5",
+                "M8.5 9.2v-1h1",
+                "M14.5 15.8h1v-1"
+            )
+        )
+    }
+
     data class PlaybackTransportIcons(
         val previous: ImageVector,
         val play: ImageVector,

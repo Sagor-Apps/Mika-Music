@@ -1,13 +1,16 @@
 package com.example.media
 
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -16,6 +19,7 @@ import android.util.LruCache
 import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.documentfile.provider.DocumentFile
 import com.example.cache.MikaPersistentCache
 import com.example.cache.MikaPersistentCache.CacheCategory
 import com.example.model.TrashedVideoRecord
@@ -30,8 +34,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
@@ -174,7 +183,9 @@ object VideoScanner {
                                 dateAddedSec = obj.optLong("dateAddedSec", 0L),
                                 thumbnailPath = obj.optString("thumbnailPath", "").takeIf { it.isNotBlank() }
                             ),
-                            trashedAtMs = obj.optLong("trashedAtMs", System.currentTimeMillis())
+                            trashedAtMs = obj.optLong("trashedAtMs", System.currentTimeMillis()),
+                            trashedFilePath = obj.optString("trashedFilePath", "").takeIf { it.isNotBlank() },
+                            originalFilePath = obj.optString("originalFilePath", "").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -204,6 +215,8 @@ object VideoScanner {
                         put("dateAddedSec", rec.video.dateAddedSec)
                         put("thumbnailPath", rec.video.thumbnailPath.orEmpty())
                         put("trashedAtMs", rec.trashedAtMs)
+                        put("trashedFilePath", rec.trashedFilePath.orEmpty())
+                        put("originalFilePath", rec.originalFilePath.orEmpty())
                     }
                 )
             }
@@ -217,12 +230,28 @@ object VideoScanner {
     }
 
     fun addTrashedVideos(context: Context, videos: List<VideoItem>) {
-        if (videos.isEmpty()) return
+        addTrashedVideoRecords(
+            context,
+            videos.map { v ->
+                val rawPath = runCatching {
+                    val u = Uri.parse(v.contentUri)
+                    if (u.scheme.equals("file", ignoreCase = true)) u.path else null
+                }.getOrNull()
+                TrashedVideoRecord(
+                    video = v,
+                    trashedAtMs = System.currentTimeMillis(),
+                    originalFilePath = rawPath
+                )
+            }
+        )
+    }
+
+    fun addTrashedVideoRecords(context: Context, records: List<TrashedVideoRecord>) {
+        if (records.isEmpty()) return
         synchronized(trashFileLock) {
             val existing = loadTrashedVideos(context).associateByTo(LinkedHashMap()) { it.video.contentUri }
-            val now = System.currentTimeMillis()
-            videos.forEach { v ->
-                existing[v.contentUri] = TrashedVideoRecord(video = v, trashedAtMs = now)
+            records.forEach { rec ->
+                existing[rec.video.contentUri] = rec
             }
             saveTrashedVideosLocked(context, existing.values.toList())
         }
@@ -243,10 +272,495 @@ object VideoScanner {
         }
     }
 
+    /**
+     * Resolves any video representation (canonical MediaStore.Video.Media, MediaStore.Files,
+     * file:// path, or primary SAF document URI) to a canonical MediaStore.Video.Media URI
+     * suitable for MediaStore.createTrashRequest / MediaStore.createDeleteRequest on Android 11+.
+     */
+    fun resolveMediaStoreVideoUri(
+        context: Context,
+        video: VideoItem,
+        includeTrashed: Boolean = true
+    ): Uri? {
+        val rawUri = runCatching { Uri.parse(video.contentUri) }.getOrNull() ?: return null
+        val uriStr = rawUri.toString()
+        if (uriStr.startsWith("content://media/") && uriStr.contains("/video/media/")) {
+            return rawUri
+        }
+
+        val volumeNames: List<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { MediaStore.getExternalVolumeNames(context).toList() }
+                .getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOf(MediaStore.VOLUME_EXTERNAL_PRIMARY, MediaStore.VOLUME_EXTERNAL)
+        } else {
+            listOf("external")
+        }
+
+        fun queryVideoMediaBySelection(selection: String, selectionArgs: Array<String>): Uri? {
+            for (vol in volumeNames.distinct()) {
+                val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    MediaStore.Video.Media.getContentUri(vol)
+                } else {
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                }
+                val found = runCatching {
+                    val cursor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && includeTrashed) {
+                        val bundle = Bundle().apply {
+                            putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                            putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
+                            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+                        }
+                        context.contentResolver.query(collection, arrayOf(MediaStore.Video.Media._ID), bundle, null)
+                    } else {
+                        context.contentResolver.query(collection, arrayOf(MediaStore.Video.Media._ID), selection, selectionArgs, null)
+                    }
+                    cursor?.use { c ->
+                        if (c.moveToFirst()) {
+                            val id = c.getLong(c.getColumnIndexOrThrow(MediaStore.Video.Media._ID))
+                            ContentUris.withAppendedId(collection, id)
+                        } else null
+                    }
+                }.getOrNull()
+                if (found != null) return found
+            }
+            return null
+        }
+
+        // Case 1: MediaStore.Files URI (content://media/<vol>/file/<id>)
+        if (uriStr.startsWith("content://media/") && uriStr.contains("/file/")) {
+            val id = runCatching { ContentUris.parseId(rawUri) }.getOrNull()
+            if (id != null && id > 0L) {
+                val volSegment = rawUri.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: "external"
+                val candidateBase = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    MediaStore.Video.Media.getContentUri(volSegment)
+                } else {
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                }
+                val directCandidate = ContentUris.withAppendedId(candidateBase, id)
+                val verified = runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && includeTrashed) {
+                        val b = Bundle().apply {
+                            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+                        }
+                        context.contentResolver.query(directCandidate, arrayOf(MediaStore.Video.Media._ID), b, null)
+                    } else {
+                        context.contentResolver.query(directCandidate, arrayOf(MediaStore.Video.Media._ID), null, null, null)
+                    }?.use { it.moveToFirst() } ?: false
+                }.getOrDefault(false)
+                if (verified) return directCandidate
+
+                // Lookup _DATA or DISPLAY_NAME via MediaStore.Files row
+                val dataPath = runCatching {
+                    context.contentResolver.query(
+                        rawUri,
+                        arrayOf(@Suppress("DEPRECATION") MediaStore.Files.FileColumns.DATA),
+                        null,
+                        null,
+                        null
+                    )?.use { c ->
+                        if (c.moveToFirst()) {
+                            val col = c.getColumnIndex(@Suppress("DEPRECATION") MediaStore.Files.FileColumns.DATA)
+                            if (col >= 0) c.getString(col) else null
+                        } else null
+                    }
+                }.getOrNull()
+                if (!dataPath.isNullOrBlank()) {
+                    @Suppress("DEPRECATION")
+                    queryVideoMediaBySelection("${MediaStore.Video.Media.DATA} = ?", arrayOf(dataPath))?.let { return it }
+                }
+            }
+        }
+
+        // Case 2: file:// URI or externalstorage SAF document URI
+        val filePath: String? = when {
+            rawUri.scheme.equals("file", ignoreCase = true) -> rawUri.path
+            DocumentsContract.isDocumentUri(context, rawUri) &&
+                rawUri.authority == "com.android.externalstorage.documents" -> {
+                val docId = runCatching { DocumentsContract.getDocumentId(rawUri) }.getOrNull()
+                if (docId != null && docId.startsWith("primary:", ignoreCase = true)) {
+                    val rel = docId.substringAfter(':')
+                    @Suppress("DEPRECATION")
+                    "${Environment.getExternalStorageDirectory().absolutePath}/$rel"
+                } else null
+            }
+            else -> null
+        }
+
+        if (!filePath.isNullOrBlank()) {
+            @Suppress("DEPRECATION")
+            queryVideoMediaBySelection("${MediaStore.Video.Media.DATA} = ?", arrayOf(filePath))?.let { return it }
+
+            val file = File(filePath)
+            if (file.exists()) {
+                val scannedUriRef = arrayOfNulls<Uri>(1)
+                val latch = CountDownLatch(1)
+                runCatching {
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(file.absolutePath),
+                        arrayOf(video.mimeType.ifBlank { "video/*" })
+                    ) { _, uri ->
+                        scannedUriRef[0] = uri
+                        latch.countDown()
+                    }
+                    latch.await(1500L, TimeUnit.MILLISECONDS)
+                }
+                scannedUriRef[0]?.takeIf { it.toString().contains("/video/media/") }?.let { return it }
+                @Suppress("DEPRECATION")
+                queryVideoMediaBySelection("${MediaStore.Video.Media.DATA} = ?", arrayOf(file.absolutePath))?.let { return it }
+            }
+        }
+
+        // Fallback: match by size + display name pattern if file path wasn't indexed cleanly
+        if (video.sizeBytes > 0L && video.title.isNotBlank()) {
+            val cleanBase = stripTrashedPrefix(video.title).substringBeforeLast('.')
+            if (cleanBase.isNotBlank()) {
+                queryVideoMediaBySelection(
+                    "${MediaStore.Video.Media.SIZE} = ? AND ${MediaStore.Video.Media.DISPLAY_NAME} LIKE ?",
+                    arrayOf(video.sizeBytes.toString(), "%$cleanBase%")
+                )?.let { return it }
+            }
+        }
+
+        return null
+    }
+
+    private fun stripTrashedPrefix(name: String): String {
+        val trimmed = name.trim()
+        // OS Scoped Storage format: .trashed-1700000000-filename.mp4
+        val regex = Regex("^\\.trashed?-\\d+-(.+)$", RegexOption.IGNORE_CASE)
+        regex.matchEntire(trimmed)?.let { return it.groupValues[1] }
+        return trimmed
+            .removePrefix(".trashed-")
+            .removePrefix(".trash-")
+            .removePrefix(".trashed_")
+            .removePrefix(".trash_")
+            .removePrefix(".")
+            .ifBlank { trimmed }
+    }
+
+    /**
+     * Moves writable local file:// video to a sibling `.Trash` folder when MediaStore
+     * Scoped Storage Trash is unavailable (Android 10- or unindexed storage).
+     */
+    fun moveLocalVideoToTrashFolder(context: Context, video: VideoItem): TrashedVideoRecord? {
+        val rawUri = runCatching { Uri.parse(video.contentUri) }.getOrNull() ?: return null
+        val filePath = if (rawUri.scheme.equals("file", ignoreCase = true)) rawUri.path else null
+        val now = System.currentTimeMillis()
+        if (filePath.isNullOrBlank()) {
+            return TrashedVideoRecord(video = video, trashedAtMs = now)
+        }
+        val sourceFile = File(filePath)
+        if (!sourceFile.exists() || !sourceFile.canRead()) {
+            return TrashedVideoRecord(video = video, trashedAtMs = now, originalFilePath = filePath)
+        }
+        val parentDir = sourceFile.parentFile ?: return TrashedVideoRecord(video = video, trashedAtMs = now, originalFilePath = filePath)
+        val trashDir = File(parentDir, ".Trash")
+        runCatching {
+            if (!trashDir.exists()) trashDir.mkdirs()
+            val nomedia = File(trashDir, ".nomedia")
+            if (!nomedia.exists()) nomedia.createNewFile()
+        }
+        if (trashDir.exists() && trashDir.canWrite()) {
+            val destFile = File(trashDir, ".trashed-$now-${sourceFile.name}")
+            val moved = runCatching {
+                if (sourceFile.renameTo(destFile)) {
+                    true
+                } else {
+                    sourceFile.copyTo(destFile, overwrite = true)
+                    if (destFile.exists() && destFile.length() == sourceFile.length()) {
+                        sourceFile.delete()
+                        true
+                    } else {
+                        destFile.delete()
+                        false
+                    }
+                }
+            }.getOrDefault(false)
+            if (moved) {
+                runCatching {
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(sourceFile.absolutePath, destFile.absolutePath),
+                        null,
+                        null
+                    )
+                }
+                val updatedVideo = video.copy(contentUri = Uri.fromFile(destFile).toString())
+                return TrashedVideoRecord(
+                    video = updatedVideo,
+                    trashedAtMs = now,
+                    trashedFilePath = destFile.absolutePath,
+                    originalFilePath = sourceFile.absolutePath
+                )
+            }
+        }
+        return TrashedVideoRecord(video = video, trashedAtMs = now, originalFilePath = filePath)
+    }
+
+    /**
+     * Restores a locally trashed video (or externally `.trashed-*` / `.Trash/` file) back to a normal visible folder.
+     */
+    fun restoreLocalVideoFromTrash(context: Context, record: TrashedVideoRecord): Boolean {
+        val candidates = listOfNotNull(
+            record.trashedFilePath,
+            runCatching {
+                val u = Uri.parse(record.video.contentUri)
+                if (u.scheme.equals("file", ignoreCase = true)) u.path else null
+            }.getOrNull()
+        ).distinct()
+        for (path in candidates) {
+            val trashedFile = File(path)
+            if (!trashedFile.exists()) continue
+            val cleanName = stripTrashedPrefix(trashedFile.name)
+            val targetDest = record.originalFilePath?.let(::File) ?: run {
+                val parent = trashedFile.parentFile
+                val targetDir = if (parent != null && (parent.name.equals(".Trash", true) || parent.name.equals("Trash", true))) {
+                    parent.parentFile ?: @Suppress("DEPRECATION") Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+                } else {
+                    parent ?: @Suppress("DEPRECATION") Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+                }
+                File(targetDir, cleanName)
+            }
+            targetDest.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            val uniqueDest = if (!targetDest.exists()) {
+                targetDest
+            } else {
+                val base = targetDest.nameWithoutExtension
+                val ext = targetDest.extension
+                var n = 1
+                var pick: File
+                do {
+                    val fileName = if (ext.isNotEmpty()) "$base ($n).$ext" else "$base ($n)"
+                    pick = File(targetDest.parentFile, fileName)
+                    n++
+                } while (pick.exists() && n < 200)
+                pick
+            }
+            val restored = runCatching {
+                if (trashedFile.renameTo(uniqueDest)) {
+                    true
+                } else {
+                    trashedFile.copyTo(uniqueDest, overwrite = true)
+                    if (uniqueDest.exists() && uniqueDest.length() > 0L) {
+                        trashedFile.delete()
+                        true
+                    } else false
+                }
+            }.getOrDefault(false)
+            if (restored) {
+                runCatching {
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(trashedFile.absolutePath, uniqueDest.absolutePath),
+                        arrayOf(record.video.mimeType.ifBlank { "video/*" }),
+                        null
+                    )
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Loads ALL trashed videos on the device:
+     * 1) MediaStore.Video.Media with QUERY_ARG_MATCH_TRASHED = MATCH_ONLY (Android 11+ — catches deleted videos inside OR outside app)
+     * 2) Readable storage `.Trash` / `Trash` / `.trashed*` video files
+     * 3) App's persisted trashed records (`mika_trashed_videos.json`)
+     */
+    suspend fun loadAllDeviceTrashedVideos(context: Context): List<TrashedVideoRecord> = withContext(Dispatchers.IO) {
+        val localRecords = loadTrashedVideos(context)
+        val merged = LinkedHashMap<String, TrashedVideoRecord>()
+        val seenSignatures = HashSet<String>()
+
+        fun sigOf(v: VideoItem): String {
+            val clean = stripTrashedPrefix(v.title).substringBeforeLast('.').lowercase().trim()
+            return "$clean|${v.sizeBytes}"
+        }
+
+        // Keep app records first (they retain original folderName / originalFilePath)
+        localRecords.forEach { rec ->
+            // Prune app records that already vanished externally from both MediaStore and File
+            val uri = runCatching { Uri.parse(rec.video.contentUri) }.getOrNull()
+            val fileExists = rec.trashedFilePath?.let { File(it).exists() }
+                ?: (uri?.scheme.equals("file", ignoreCase = true) && uri?.path?.let { File(it).exists() } == true)
+            val isMediaUri = rec.video.contentUri.startsWith("content://media/")
+            if (isMediaUri || uri?.scheme == "content" || fileExists) {
+                merged[rec.video.contentUri] = rec
+                if (rec.video.sizeBytes > 0L) {
+                    seenSignatures.add(sigOf(rec.video))
+                }
+            }
+        }
+
+        // Source 1: OS MediaStore TRASHED videos (Android 11+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val volumes = runCatching { MediaStore.getExternalVolumeNames(context) }
+                .getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: setOf(MediaStore.VOLUME_EXTERNAL)
+            val queryArgs = Bundle().apply {
+                putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
+                putString(
+                    android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
+                    "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+                )
+            }
+            val projection = arrayOf(
+                MediaStore.Video.Media._ID,
+                MediaStore.Video.Media.TITLE,
+                MediaStore.Video.Media.DISPLAY_NAME,
+                MediaStore.Video.Media.DURATION,
+                MediaStore.Video.Media.WIDTH,
+                MediaStore.Video.Media.HEIGHT,
+                MediaStore.Video.Media.SIZE,
+                MediaStore.Video.Media.MIME_TYPE,
+                MediaStore.Video.Media.DATE_ADDED,
+                MediaStore.Video.Media.DATE_MODIFIED,
+                MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+                @Suppress("DEPRECATION") MediaStore.Video.Media.DATA
+            )
+            for (vol in volumes) {
+                val collection = MediaStore.Video.Media.getContentUri(vol)
+                runCatching {
+                    context.contentResolver.query(collection, projection, queryArgs, null)?.use { cursor ->
+                        val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                        val titleCol = cursor.getColumnIndex(MediaStore.Video.Media.TITLE)
+                        val nameCol = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
+                        val durCol = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
+                        val widthCol = cursor.getColumnIndex(MediaStore.Video.Media.WIDTH)
+                        val heightCol = cursor.getColumnIndex(MediaStore.Video.Media.HEIGHT)
+                        val sizeCol = cursor.getColumnIndex(MediaStore.Video.Media.SIZE)
+                        val mimeCol = cursor.getColumnIndex(MediaStore.Video.Media.MIME_TYPE)
+                        val addedCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_ADDED)
+                        val modCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_MODIFIED)
+                        val bucketCol = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+                        @Suppress("DEPRECATION")
+                        val dataCol = cursor.getColumnIndex(MediaStore.Video.Media.DATA)
+
+                        while (cursor.moveToNext()) {
+                            val id = cursor.getLong(idCol)
+                            val uriStr = ContentUris.withAppendedId(collection, id).toString()
+                            if (uriStr in merged) continue
+                            val displayName = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
+                            val rawTitle = if (titleCol >= 0) cursor.getString(titleCol) ?: "" else ""
+                            val cleanTitle = stripTrashedPrefix(
+                                rawTitle.ifBlank { displayName }
+                            ).substringBeforeLast('.').ifBlank { "Trashed Video" }
+                            val sz = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
+                            val dur = if (durCol >= 0) cursor.getLong(durCol) else 0L
+                            val w = if (widthCol >= 0) cursor.getInt(widthCol) else 0
+                            val h = if (heightCol >= 0) cursor.getInt(heightCol) else 0
+                            val mime = if (mimeCol >= 0) cursor.getString(mimeCol) ?: "video/*" else "video/*"
+                            val added = if (addedCol >= 0) cursor.getLong(addedCol) else 0L
+                            val modMs = if (modCol >= 0) cursor.getLong(modCol) * 1000L else System.currentTimeMillis()
+                            val dataPath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                            val bucket = (if (bucketCol >= 0) cursor.getString(bucketCol) else null)
+                                ?.takeIf { it.isNotBlank() && !it.startsWith(".") }
+                                ?: "Device Trash"
+                            val video = VideoItem(
+                                id = uriStr,
+                                contentUri = uriStr,
+                                title = cleanTitle,
+                                durationMs = dur,
+                                width = w,
+                                height = h,
+                                sizeBytes = sz,
+                                mimeType = mime,
+                                folderName = bucket,
+                                dateAddedSec = added,
+                                thumbnailPath = expectedThumbFile(context, uriStr).takeIf { it.exists() && it.length() > 0L }?.absolutePath
+                            )
+                            val sig = sigOf(video)
+                            if (sz > 0L && sig in seenSignatures) continue
+                            if (sz > 0L) seenSignatures.add(sig)
+                            merged[uriStr] = TrashedVideoRecord(
+                                video = video,
+                                trashedAtMs = modMs.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                                trashedFilePath = dataPath.takeIf { it.isNotBlank() }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Source 2: Readable storage `.Trash`, `Trash`, `.trashed*` video files
+        val trashedFileRoots = LinkedHashSet<File>()
+        runCatching {
+            @Suppress("DEPRECATION")
+            val extRoot = Environment.getExternalStorageDirectory()
+            if (extRoot != null) {
+                trashedFileRoots.add(File(extRoot, ".Trash"))
+                trashedFileRoots.add(File(extRoot, "Trash"))
+                listOf("Movies", "DCIM", "Download", "Downloads", "Pictures", "Video", "Videos").forEach { sub ->
+                    trashedFileRoots.add(File(File(extRoot, sub), ".Trash"))
+                    trashedFileRoots.add(File(File(extRoot, sub), "Trash"))
+                    trashedFileRoots.add(File(extRoot, sub))
+                }
+            }
+        }
+        val visited = HashSet<String>()
+        val existingTrashedPaths = merged.values.mapNotNull { it.trashedFilePath }.toHashSet()
+        fun scanTrashDir(dir: File, inTrashFolder: Boolean, depth: Int) {
+            if (depth > 3 || !dir.exists() || !dir.isDirectory || !dir.canRead()) return
+            val canonical = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+            if (!visited.add(canonical)) return
+            val nowTrashDir = inTrashFolder || dir.name.equals(".Trash", true) || dir.name.equals("Trash", true)
+            dir.listFiles()?.forEach { child ->
+                if (child.isDirectory) {
+                    if (nowTrashDir || child.name.equals(".Trash", true) || child.name.equals("Trash", true)) {
+                        scanTrashDir(child, inTrashFolder = true, depth = depth + 1)
+                    }
+                } else if (child.isFile && child.canRead() && child.length() > 0L) {
+                    val name = child.name
+                    val isTrashedName = name.startsWith(".trashed", true) || name.startsWith(".trash", true)
+                    if (!nowTrashDir && !isTrashedName) return@forEach
+                    if (child.absolutePath in existingTrashedPaths) return@forEach
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    if (ext !in videoExtensions) return@forEach
+                    val fileUriStr = Uri.fromFile(child).toString()
+                    if (fileUriStr in merged) return@forEach
+                    val cleanTitle = stripTrashedPrefix(name).substringBeforeLast('.').ifBlank { "Trashed Video" }
+                    val video = VideoItem(
+                        id = fileUriStr,
+                        contentUri = fileUriStr,
+                        title = cleanTitle,
+                        durationMs = 0L,
+                        width = 0,
+                        height = 0,
+                        sizeBytes = child.length(),
+                        mimeType = "video/*",
+                        folderName = dir.name.ifBlank { ".Trash" },
+                        dateAddedSec = child.lastModified() / 1000L,
+                        thumbnailPath = expectedThumbFile(context, fileUriStr).takeIf { it.exists() && it.length() > 0L }?.absolutePath
+                    )
+                    val sig = sigOf(video)
+                    if (child.length() > 0L && sig in seenSignatures) return@forEach
+                    seenSignatures.add(sig)
+                    merged[fileUriStr] = TrashedVideoRecord(
+                        video = video,
+                        trashedAtMs = child.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis(),
+                        trashedFilePath = child.absolutePath
+                    )
+                }
+            }
+        }
+        trashedFileRoots.forEach { root ->
+            val startInTrash = root.name.equals(".Trash", true) || root.name.equals("Trash", true)
+            scanTrashDir(root, inTrashFolder = startInTrash, depth = 0)
+        }
+
+        merged.values.sortedByDescending { it.trashedAtMs }
+    }
+
     fun deleteVideoOnDevice(
         context: Context,
         video: VideoItem,
-        deletedBySystemPrompt: Boolean = false
+        deletedBySystemPrompt: Boolean = false,
+        trashedFilePath: String? = null
     ): Boolean {
         var deleted = deletedBySystemPrompt
         if (!deletedBySystemPrompt) {
@@ -254,22 +768,36 @@ object VideoScanner {
             if (uri != null) {
                 when (uri.scheme?.lowercase()) {
                     "content" -> {
+                        val resolvedMediaUri = resolveMediaStoreVideoUri(context, video, includeTrashed = true) ?: uri
                         deleted = runCatching {
                             if (DocumentsContract.isDocumentUri(context, uri)) {
                                 DocumentsContract.deleteDocument(context.contentResolver, uri)
                             } else {
-                                context.contentResolver.delete(uri, null, null) > 0
+                                context.contentResolver.delete(resolvedMediaUri, null, null) > 0
                             }
                         }.getOrDefault(false)
                     }
                     "file" -> {
-                        deleted = runCatching {
+                        val resolvedMedia = resolveMediaStoreVideoUri(context, video, includeTrashed = true)
+                        val directDeleted = runCatching {
                             uri.path?.let { p ->
                                 val f = File(p)
                                 !f.exists() || f.delete()
                             } ?: false
                         }.getOrDefault(false)
+                        val mediaDeleted = if (resolvedMedia != null) {
+                            runCatching { context.contentResolver.delete(resolvedMedia, null, null) > 0 }.getOrDefault(false)
+                        } else false
+                        deleted = directDeleted || mediaDeleted
                     }
+                }
+            }
+        }
+        if (!trashedFilePath.isNullOrBlank()) {
+            runCatching {
+                val tf = File(trashedFilePath)
+                if (tf.exists() && tf.delete()) {
+                    deleted = true
                 }
             }
         }
@@ -280,6 +808,158 @@ object VideoScanner {
             if (thumb.exists()) thumb.delete()
         }
         return deleted
+    }
+
+    /**
+     * Copies or moves selected videos into a device folder or granted SAF tree URI.
+     * Returns (successCount, failCount).
+     */
+    suspend fun copyOrMoveVideosToFolder(
+        context: Context,
+        videos: List<VideoItem>,
+        targetFolderPath: String?,
+        targetTreeUri: String?,
+        move: Boolean,
+        subfolderName: String? = null
+    ): Pair<Int, Int> = withContext(Dispatchers.IO) {
+        if (videos.isEmpty()) return@withContext 0 to 0
+        val cleanSub = subfolderName
+            ?.trim()
+            ?.replace(Regex("[/\\\\:*?\"<>|\\u0000-\\u001F]"), "_")
+            ?.trim('.', ' ')
+            ?.takeIf { it.isNotBlank() }
+
+        var success = 0
+        var fail = 0
+        val resolver = context.contentResolver
+
+        fun openVideoStream(video: VideoItem): InputStream? = runCatching {
+            val uri = Uri.parse(video.contentUri)
+            when (uri.scheme?.lowercase()) {
+                "file" -> uri.path?.let { p -> File(p).takeIf { it.exists() }?.let(::FileInputStream) }
+                "content" -> resolver.openInputStream(uri)
+                else -> null
+            }
+        }.getOrNull()
+
+        fun resolveUniqueFile(dir: File, base: String, ext: String): File {
+            val candidate = if (ext.isNotEmpty()) File(dir, "$base.$ext") else File(dir, base)
+            if (!candidate.exists()) return candidate
+            var i = 1
+            while (i < 500) {
+                val next = if (ext.isNotEmpty()) File(dir, "$base ($i).$ext") else File(dir, "$base ($i)")
+                if (!next.exists()) return next
+                i++
+            }
+            return candidate
+        }
+
+        fun resolveExt(video: VideoItem): String {
+            val uriExt = video.contentUri.substringAfterLast('.', "").substringBefore('?').lowercase()
+            if (uriExt in videoExtensions) return uriExt
+            val mimeExt = video.mimeType.substringAfterLast('/', "").lowercase()
+            if (mimeExt in videoExtensions) return mimeExt
+            return "mp4"
+        }
+
+        for (video in videos) {
+            val safeBase = video.title
+                .replace(Regex("[/\\\\:*?\"<>|\\u0000-\\u001F]"), "_")
+                .trim('.', ' ')
+                .ifBlank { "video_${System.currentTimeMillis()}" }
+            val ext = resolveExt(video)
+            val mime = video.mimeType.takeIf { it.startsWith("video/") } ?: "video/mp4"
+            var transferred = false
+
+            if (!targetTreeUri.isNullOrBlank()) {
+                val treeUri = runCatching { Uri.parse(targetTreeUri) }.getOrNull()
+                val rootDoc = treeUri?.let { DocumentFile.fromTreeUri(context, it) }
+                val destParent = if (rootDoc != null && cleanSub != null) {
+                    rootDoc.findFile(cleanSub)?.takeIf { it.isDirectory } ?: rootDoc.createDirectory(cleanSub)
+                } else rootDoc
+                val destDoc = destParent?.createFile(mime, safeBase)
+                if (destDoc != null) {
+                    val copiedOk = runCatching {
+                        openVideoStream(video)?.use { inp ->
+                            resolver.openOutputStream(destDoc.uri)?.use { out ->
+                                inp.copyTo(out, 32 * 1024)
+                            } ?: return@runCatching false
+                        } ?: return@runCatching false
+                        true
+                    }.getOrDefault(false)
+                    if (copiedOk) {
+                        if (move) deleteVideoOnDevice(context, video, deletedBySystemPrompt = false)
+                        transferred = true
+                    } else {
+                        runCatching { destDoc.delete() }
+                    }
+                }
+            } else if (!targetFolderPath.isNullOrBlank()) {
+                val targetDir = if (cleanSub != null) File(targetFolderPath, cleanSub) else File(targetFolderPath)
+                if (runCatching { if (!targetDir.exists()) targetDir.mkdirs(); targetDir.exists() && targetDir.canWrite() }.getOrDefault(false)) {
+                    val destFile = resolveUniqueFile(targetDir, safeBase, ext)
+                    val copiedOk = runCatching {
+                        openVideoStream(video)?.use { inp ->
+                            FileOutputStream(destFile).use { out ->
+                                inp.copyTo(out, 32 * 1024)
+                            }
+                            true
+                        } ?: false
+                    }.getOrDefault(false) && destFile.exists() && destFile.length() > 0L
+                    if (copiedOk) {
+                        if (move) deleteVideoOnDevice(context, video, deletedBySystemPrompt = false)
+                        runCatching {
+                            MediaScannerConnection.scanFile(context, arrayOf(destFile.absolutePath), arrayOf(mime), null)
+                        }
+                        transferred = true
+                    } else {
+                        runCatching { destFile.delete() }
+                    }
+                }
+                if (!transferred && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    @Suppress("DEPRECATION")
+                    val extRoot = Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
+                    val rawRel = targetDir.absolutePath.removePrefix(extRoot).trim('/')
+                    val relPath = (if (rawRel.isNotBlank() && !rawRel.startsWith("/")) rawRel else "${Environment.DIRECTORY_MOVIES}/Mika").trimEnd('/') + "/"
+                    val displayName = if (ext.isNotEmpty()) "$safeBase.$ext" else safeBase
+                    val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    val inserted = runCatching { resolver.insert(collection, values) }.getOrNull()
+                    if (inserted != null) {
+                        val written = runCatching {
+                            openVideoStream(video)?.use { inp ->
+                                resolver.openOutputStream(inserted)?.use { out ->
+                                    inp.copyTo(out, 32 * 1024)
+                                } ?: return@runCatching false
+                            } ?: return@runCatching false
+                            true
+                        }.getOrDefault(false)
+                        if (written) {
+                            runCatching {
+                                resolver.update(
+                                    inserted,
+                                    ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                                    null,
+                                    null
+                                )
+                            }
+                            if (move) deleteVideoOnDevice(context, video, deletedBySystemPrompt = false)
+                            transferred = true
+                        } else {
+                            runCatching { resolver.delete(inserted, null, null) }
+                        }
+                    }
+                }
+            }
+
+            if (transferred) success++ else fail++
+        }
+        success to fail
     }
 
     fun clearCache(context: Context): Long {

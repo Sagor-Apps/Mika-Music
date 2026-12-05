@@ -4,17 +4,23 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import com.example.data.db.SongEntity
+import com.example.model.Song
 import com.example.model.computeTrackKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 
 object MediaScanner {
 
@@ -317,6 +323,274 @@ object MediaScanner {
             }
             ids
         }.getOrNull()
+    }
+
+    fun stripTrashedAudioPrefix(name: String): String {
+        val trimmed = name.trim()
+        val androidTrashedRegex = Regex("^\\.trashed-\\d+-", RegexOption.IGNORE_CASE)
+        if (androidTrashedRegex.containsMatchIn(trimmed)) {
+            return trimmed.replaceFirst(androidTrashedRegex, "").trim()
+        }
+        val dotTrashRegex = Regex("^\\.trash[-_]\\d*-?", RegexOption.IGNORE_CASE)
+        if (dotTrashRegex.containsMatchIn(trimmed)) {
+            return trimmed.replaceFirst(dotTrashRegex, "").trim()
+        }
+        return trimmed.removePrefix(".")
+    }
+
+    suspend fun scanAllDeviceTrashedAudio(context: Context): List<Song> = withContext(Dispatchers.IO) {
+        val merged = LinkedHashMap<String, Song>()
+        val seenSignatures = HashSet<String>()
+
+        fun sigOf(title: String, sizeBytes: Long): String {
+            val clean = stripTrashedAudioPrefix(title).substringBeforeLast('.').lowercase().trim()
+            return "$clean|$sizeBytes"
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && hasAudioPermission(context)) {
+            val volumes = runCatching { MediaStore.getExternalVolumeNames(context) }
+                .getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: setOf(MediaStore.VOLUME_EXTERNAL)
+            val queryArgs = Bundle().apply {
+                putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_ONLY)
+                putString(
+                    android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
+                    "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+                )
+            }
+            val projection = arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.ALBUM,
+                MediaStore.Audio.Media.ALBUM_ID,
+                MediaStore.Audio.Media.ARTIST_ID,
+                MediaStore.Audio.Media.DURATION,
+                MediaStore.Audio.Media.DATE_ADDED,
+                MediaStore.Audio.Media.DATE_MODIFIED,
+                MediaStore.Audio.Media.SIZE,
+                MediaStore.Audio.Media.MIME_TYPE,
+                MediaStore.Audio.Media.DISPLAY_NAME,
+                @Suppress("DEPRECATION") MediaStore.Audio.Media.DATA
+            )
+            for (vol in volumes) {
+                val collection = MediaStore.Audio.Media.getContentUri(vol)
+                runCatching {
+                    context.contentResolver.query(collection, projection, queryArgs, null)?.use { cursor ->
+                        val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                        val titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
+                        val artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+                        val albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+                        val albumIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
+                        val artistIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST_ID)
+                        val durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
+                        val addedCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
+                        val modCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_MODIFIED)
+                        val sizeCol = cursor.getColumnIndex(MediaStore.Audio.Media.SIZE)
+                        val mimeCol = cursor.getColumnIndex(MediaStore.Audio.Media.MIME_TYPE)
+                        val nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
+                        @Suppress("DEPRECATION")
+                        val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+
+                        while (cursor.moveToNext()) {
+                            val id = cursor.getLong(idCol)
+                            val uriStr = ContentUris.withAppendedId(collection, id).toString()
+                            val displayName = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
+                            val filePath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                            val rawTitle = if (titleCol >= 0) cursor.getString(titleCol) ?: "" else ""
+                            val cleanTitle = stripTrashedAudioPrefix(rawTitle.ifBlank { displayName })
+                                .substringBeforeLast('.').ifBlank { "Trashed Track" }
+                            val artist = (if (artistCol >= 0) cursor.getString(artistCol) else null)
+                                ?.trim()?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown Artist"
+                            val album = (if (albumCol >= 0) cursor.getString(albumCol) else null)
+                                ?.trim()?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Device Trash"
+                            val sz = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
+                            val dur = if (durCol >= 0) cursor.getLong(durCol) else 0L
+                            val modSec = if (modCol >= 0) cursor.getLong(modCol) else (System.currentTimeMillis() / 1000L)
+                            val addedSec = if (addedCol >= 0) cursor.getLong(addedCol) else modSec
+                            val mime = if (mimeCol >= 0) cursor.getString(mimeCol) ?: "audio/*" else "audio/*"
+                            val albumId = if (albumIdCol >= 0) cursor.getLong(albumIdCol) else -1L
+                            val artistId = if (artistIdCol >= 0) cursor.getLong(artistIdCol) else -1L
+
+                            val song = Song(
+                                id = id,
+                                title = cleanTitle,
+                                artist = artist,
+                                album = album,
+                                albumId = albumId,
+                                artistId = artistId,
+                                durationMs = dur,
+                                contentUri = uriStr,
+                                filePath = filePath,
+                                folderPath = if (filePath.isNotBlank()) File(filePath).parent ?: "/.Trash" else "/.Trash",
+                                folderName = "Device Trash",
+                                mimeType = mime,
+                                sizeBytes = sz,
+                                dateAddedSec = addedSec,
+                                dateModifiedSec = modSec,
+                                isTrashed = true,
+                                trashedAt = modSec * 1000L,
+                                trackKey = computeTrackKey(filePath, uriStr, id)
+                            )
+                            val sig = sigOf(cleanTitle, sz)
+                            if (sz > 0L && sig in seenSignatures) continue
+                            if (sz > 0L) seenSignatures.add(sig)
+                            merged[uriStr] = song
+                        }
+                    }
+                }
+            }
+        }
+
+        // Source 2: Readable storage `.Trash`, `Trash`, `.trashed*` audio files
+        val trashedRoots = LinkedHashSet<File>()
+        runCatching {
+            @Suppress("DEPRECATION")
+            val extRoot = Environment.getExternalStorageDirectory()
+            if (extRoot != null) {
+                trashedRoots.add(File(extRoot, ".Trash"))
+                trashedRoots.add(File(extRoot, "Trash"))
+                listOf("Music", "Download", "Downloads", "Audio", "Recordings", "Ringtones", "Podcasts").forEach { sub ->
+                    trashedRoots.add(File(File(extRoot, sub), ".Trash"))
+                    trashedRoots.add(File(File(extRoot, sub), "Trash"))
+                    trashedRoots.add(File(extRoot, sub))
+                }
+            }
+        }
+        val visitedDirs = HashSet<String>()
+        val existingPaths = merged.values.map { it.filePath }.filter { it.isNotBlank() }.toHashSet()
+        fun scanDir(dir: File, inTrashDir: Boolean, depth: Int) {
+            if (depth > 3 || !dir.exists() || !dir.isDirectory || !dir.canRead()) return
+            val canonical = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+            if (!visitedDirs.add(canonical)) return
+            val nowTrash = inTrashDir || dir.name.equals(".Trash", true) || dir.name.equals("Trash", true)
+            dir.listFiles()?.forEach { child ->
+                if (child.isDirectory) {
+                    if (nowTrash || child.name.equals(".Trash", true) || child.name.equals("Trash", true)) {
+                        scanDir(child, inTrashDir = true, depth = depth + 1)
+                    }
+                } else if (child.isFile && child.canRead() && child.length() > 0L) {
+                    val name = child.name
+                    val isTrashedName = name.startsWith(".trashed", true) || name.startsWith(".trash", true)
+                    if (!nowTrash && !isTrashedName) return@forEach
+                    if (child.absolutePath in existingPaths) return@forEach
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    if (ext !in supportedExtensions || ext == "mp4" || ext == "webm") return@forEach
+                    val fileUri = Uri.fromFile(child).toString()
+                    if (fileUri in merged) return@forEach
+                    val cleanTitle = stripTrashedAudioPrefix(name).substringBeforeLast('.').ifBlank { "Trashed Track" }
+                    val sz = child.length()
+                    val sig = sigOf(cleanTitle, sz)
+                    if (sz > 0L && sig in seenSignatures) return@forEach
+                    seenSignatures.add(sig)
+                    val stableId = -kotlin.math.abs(fileUri.hashCode().toLong()).coerceAtLeast(10_000L)
+                    var durMs = 0L
+                    var artist = "Unknown Artist"
+                    var album = dir.name.ifBlank { "Trash" }
+                    val retriever = MediaMetadataRetriever()
+                    runCatching {
+                        retriever.setDataSource(child.absolutePath)
+                        durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                            ?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: artist
+                        album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                            ?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: album
+                    }
+                    runCatching { retriever.release() }
+                    val modMs = child.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis()
+                    merged[fileUri] = Song(
+                        id = stableId,
+                        title = cleanTitle,
+                        artist = artist,
+                        album = album,
+                        albumId = stableId,
+                        artistId = stableId,
+                        durationMs = durMs,
+                        contentUri = fileUri,
+                        filePath = child.absolutePath,
+                        folderPath = dir.absolutePath,
+                        folderName = dir.name.ifBlank { ".Trash" },
+                        mimeType = "audio/*",
+                        sizeBytes = sz,
+                        dateAddedSec = modMs / 1000L,
+                        dateModifiedSec = modMs / 1000L,
+                        isTrashed = true,
+                        trashedAt = modMs,
+                        trackKey = computeTrackKey(child.absolutePath, fileUri, stableId)
+                    )
+                }
+            }
+        }
+        trashedRoots.forEach { root ->
+            val startInTrash = root.name.equals(".Trash", true) || root.name.equals("Trash", true)
+            scanDir(root, inTrashDir = startInTrash, depth = 0)
+        }
+
+        merged.values.sortedByDescending { it.trashedAt }
+    }
+
+    fun restoreExternalTrashedAudio(context: Context, song: Song): Boolean {
+        val path = song.filePath
+        if (path.isBlank()) return false
+        val src = File(path)
+        if (!src.exists()) return false
+        val cleanName = stripTrashedAudioPrefix(src.name).ifBlank { src.name }
+        val parent = src.parentFile
+        val targetDir = if (parent != null && (parent.name.equals(".Trash", true) || parent.name.equals("Trash", true))) {
+            parent.parentFile ?: Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+        } else {
+            parent
+        } ?: Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+        if (!targetDir.exists()) targetDir.mkdirs()
+        var dest = File(targetDir, cleanName)
+        var counter = 1
+        while (dest.exists() && counter < 200) {
+            val base = cleanName.substringBeforeLast('.')
+            val ext = cleanName.substringAfterLast('.', "")
+            dest = if (ext.isNotEmpty()) File(targetDir, "$base ($counter).$ext") else File(targetDir, "$cleanName ($counter)")
+            counter++
+        }
+        if (src == dest) return false
+        var ok = runCatching { src.renameTo(dest) }.getOrDefault(false)
+        if (!ok) {
+            ok = runCatching {
+                FileInputStream(src).use { inp ->
+                    FileOutputStream(dest).use { out -> inp.copyTo(out, 32 * 1024) }
+                }
+                if (dest.exists() && dest.length() > 0L) src.delete() else false
+            }.getOrDefault(false)
+        }
+        if (ok) {
+            runCatching {
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(src.absolutePath, dest.absolutePath),
+                    arrayOf(song.mimeType.ifBlank { "audio/*" }),
+                    null
+                )
+            }
+        }
+        return ok
+    }
+
+    fun deleteExternalTrashedAudio(context: Context, song: Song): Boolean {
+        var deleted = false
+        if (song.contentUri.startsWith("content://")) {
+            deleted = runCatching {
+                context.contentResolver.delete(Uri.parse(song.contentUri), null, null) > 0
+            }.getOrDefault(false)
+        }
+        if (song.filePath.isNotBlank()) {
+            val f = File(song.filePath)
+            if (f.exists() && f.delete()) {
+                deleted = true
+                runCatching {
+                    MediaScannerConnection.scanFile(context, arrayOf(f.absolutePath), null, null)
+                }
+            }
+        }
+        return deleted
     }
 
     private fun isTrashedPathOrName(filePath: String, displayName: String, relPath: String = ""): Boolean {
