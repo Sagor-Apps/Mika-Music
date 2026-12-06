@@ -80,6 +80,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -452,12 +453,14 @@ fun FullPlayerScreen(
                 .navigationBarsPadding()
                 .widthIn(max = 580.dp)
                 .align(Alignment.Center)
-                .padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 0.dp),
+                .padding(top = 4.dp, bottom = 0.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Top Bar (SS1: Down chevron | Index/Total + Artist | Circular ••• menu pill)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -709,13 +712,12 @@ fun FullPlayerScreen(
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
-
             // Centerpiece: Large Individual Artwork (5 Styles) OR Synchronized Lyrics View
             BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp),
                 contentAlignment = Alignment.Center
             ) {
                 val artworkScale = fpConfig.artworkScale.coerceIn(0.60f, 1.15f)
@@ -777,7 +779,7 @@ fun FullPlayerScreen(
                     val containerMaxHeight = maxHeight
 
                     Box(
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = BiasAlignment(0f, -0.60f),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         if (settings.enableGlowEffect) {
@@ -1219,13 +1221,15 @@ fun FullPlayerScreen(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
 
             // Title & Artist Metadata Row
             val isEditorial = fpConfig.style == FullPlayerStyle.EDITORIAL
             val alignCenter = if (isEditorial) false else fpConfig.centerMetadata
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp),
                 horizontalAlignment = if (alignCenter) Alignment.CenterHorizontally else Alignment.Start
             ) {
                 Text(
@@ -1248,14 +1252,14 @@ fun FullPlayerScreen(
             }
 
             if (fpConfig.showQuickActionsRow && fpConfig.style != FullPlayerStyle.ZEN) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(12.dp))
 
                 // 5-Icon Quick Action Row: Mood & Rate > Equalizer > Play Mode > Speed controller > Like button
                 val hasMarks = song.rating > 0 || song.mood.isNotBlank()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = 26.dp)
                         .testTag("full_player_quick_actions"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -1750,14 +1754,14 @@ fun FullPlayerScreen(
                 }
             }
 
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(14.dp))
 
             val effectiveSeekBarStyle = when {
                 settings.showLiveWaveformSeekbar -> SeekBarStyle.LIVE_FLOW_WAVEFORM
                 settings.showActualWaveformSeekbar -> SeekBarStyle.REAL_WAVEFORM
                 else -> settings.seekBarStyle
             }
-            // Thicker Rounded Seekbar / Waveform
+            // Thicker Rounded Seekbar / Waveform (slightly wider than surrounding rows)
             FullPlayerProgressSection(
                 trackKey = song.id,
                 progressFlow = progressFlow,
@@ -1770,10 +1774,13 @@ fun FullPlayerScreen(
                 accentColor = accent,
                 secondaryColor = secondaryAccent,
                 fgPrimary = fgPrimary,
-                onSeekTo = onSeekTo
+                onSeekTo = onSeekTo,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
             )
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(16.dp))
 
             // Primary Playback Controls Row (Duration Backward, Previous, Play/Pause, Next, Duration Forward)
             val ctrlScale = fpConfig.controlsScale.coerceIn(0.82f, 1.18f)
@@ -1802,6 +1809,7 @@ fun FullPlayerScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 22.dp)
                     .testTag("full_player_transport_row"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (showDurationChips) {
@@ -1919,14 +1927,14 @@ fun FullPlayerScreen(
                 }
             }
 
-            // Bottom Utility Bar moved upward by 1dp from bottom edge without shifting playback controls above
+            // Bottom Utility Bar with balanced spacing from transport controls
             if (fpConfig.showBottomUtilityBar && fpConfig.style != FullPlayerStyle.ZEN) {
-                Spacer(Modifier.height(39.dp))
+                Spacer(Modifier.height(22.dp))
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 3.dp),
+                        .padding(start = 22.dp, end = 22.dp, bottom = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -2063,7 +2071,8 @@ private fun FullPlayerProgressSection(
     accentColor: Color,
     secondaryColor: Color,
     fgPrimary: Color,
-    onSeekTo: (Long) -> Unit
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val progressState by progressFlow.collectAsStateWithLifecycle()
     val totalMs = progressState.durationMs.coerceAtLeast(1L)
@@ -2089,7 +2098,8 @@ private fun FullPlayerProgressSection(
         waveformBarCount = waveformBarCount,
         accentColor = accentColor,
         secondaryColor = secondaryColor,
-        fgPrimary = fgPrimary
+        fgPrimary = fgPrimary,
+        modifier = modifier
     )
 }
 
@@ -2202,7 +2212,8 @@ private fun FullPlayerSeekBarBridge(
     waveformBarCount: Int,
     accentColor: Color,
     secondaryColor: Color,
-    fgPrimary: Color
+    fgPrimary: Color,
+    modifier: Modifier = Modifier
 ) {
     val liveWaveformHistory = if (seekBarStyle == SeekBarStyle.LIVE_FLOW_WAVEFORM) {
         liveWaveformHistoryFlow.collectAsStateWithLifecycle().value
@@ -2232,9 +2243,8 @@ private fun FullPlayerSeekBarBridge(
         trackHeight = 8.dp,
         thumbRadius = 10.dp,
         touchHeight = 40.dp,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 2.dp)
             .testTag("full_player_slider")
     )
 }

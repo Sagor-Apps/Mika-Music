@@ -3426,6 +3426,106 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Show Play Mode Button").performScrollTo().assertIsDisplayed()
     }
 
+    @Test
+    fun `player settings clamps waveform seekbar bar count between 40 and 120`() {
+        var config by mutableStateOf(FullPlayerConfig(waveformBarCount = 20))
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings(fullPlayerConfig = config)) {
+                com.example.ui.screens.PlayerSettingsScreen(
+                    settings = AppSettings(fullPlayerConfig = config),
+                    currentSong = null,
+                    artworkAccentPair = null,
+                    onBack = {},
+                    onUpdateFullPlayerConfig = { config = it },
+                    onResetFullPlayerConfig = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("player_settings_screen")
+            .performScrollToNode(hasText("Waveform Seekbar Bar Count"))
+        composeTestRule.onNodeWithText("40 bars").performScrollTo().assertIsDisplayed()
+
+        config = FullPlayerConfig(waveformBarCount = 150)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("120 bars").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `full player progress bar is wider than surrounding rows and has spacing between controls`() {
+        val song = sampleHomeSong(
+            id = 883L,
+            title = "Layout Check",
+            artistId = 1L,
+            artist = "Artist",
+            albumId = 2L,
+            album = "Album",
+            playCount = 1,
+            lastPlayedAt = 0L,
+            dateAddedSec = 0L,
+            mood = "",
+            rating = 0
+        )
+        val progressFlow = MutableStateFlow(PlaybackProgressState(positionMs = 30_000L, durationMs = 200_000L))
+        composeTestRule.setContent {
+            com.example.ui.theme.MikaTheme(settings = AppSettings()) {
+                com.example.ui.screens.FullPlayerScreen(
+                    playbackState = PlaybackUiState(currentSong = song, isPlaying = false),
+                    isFavorite = false,
+                    progressFlow = progressFlow,
+                    lyrics = null,
+                    artworkAccentPair = null,
+                    sleepTimerState = SleepTimerState(),
+                    skipIntervalSec = 10,
+                    onMinimize = {},
+                    onDragExpansionDelta = {},
+                    onDragExpansionEnd = {},
+                    onTogglePlayPause = {},
+                    onSkipNext = {},
+                    onSkipPrevious = {},
+                    onSeekTo = {},
+                    onSeekRelative = {},
+                    onToggleFavorite = {},
+                    onOpenSpeedPitch = {},
+                    onOpenEqualizer = {},
+                    onOpenQueue = {},
+                    onOpenSleepTimer = {},
+                    onOpenFullLyrics = {},
+                    onImportLyrics = {},
+                    onEditTags = {},
+                    onShowSongInfo = {},
+                    onMoreClick = {},
+                    settings = AppSettings(
+                        seekBarStyle = com.example.model.SeekBarStyle.WAVEFORM_BARS,
+                        fullPlayerConfig = FullPlayerConfig(waveformBarCount = 120)
+                    )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val quickBounds = composeTestRule.onNodeWithTag("full_player_quick_actions").fetchSemanticsNode().boundsInRoot
+        val sliderBounds = composeTestRule.onNodeWithTag("full_player_slider").fetchSemanticsNode().boundsInRoot
+        val transportBounds = composeTestRule.onNodeWithTag("full_player_transport_row").fetchSemanticsNode().boundsInRoot
+
+        assertTrue(
+            "Expected progress bar (${sliderBounds.width}) to be wider than transport row (${transportBounds.width})",
+            sliderBounds.width > transportBounds.width
+        )
+        assertTrue(
+            "Expected progress bar (${sliderBounds.width}) to be wider than quick actions (${quickBounds.width})",
+            sliderBounds.width > quickBounds.width
+        )
+        assertTrue(
+            "Expected vertical gap between quick actions (${quickBounds.bottom}) and progress bar (${sliderBounds.top})",
+            sliderBounds.top - quickBounds.bottom >= 10f
+        )
+        assertTrue(
+            "Expected vertical gap between progress bar (${sliderBounds.bottom}) and transport row (${transportBounds.top})",
+            transportBounds.top - sliderBounds.bottom >= 12f
+        )
+    }
+
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {
         val size = 8 + payload.size
         return ByteArrayOutputStream().apply {

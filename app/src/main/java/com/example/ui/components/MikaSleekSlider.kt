@@ -118,7 +118,7 @@ fun MikaSeekBar(
     thumbRadius: Dp = 6.5.dp,
     touchHeight: Dp = 40.dp
 ) {
-    val targetBarCount = waveformBarCount.coerceIn(16, 80)
+    val targetBarCount = waveformBarCount.coerceIn(40, 120)
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
     val clampedValue = value.coerceIn(valueRange.start, valueRange.endInclusive)
     val fraction = ((clampedValue - valueRange.start) / span).coerceIn(0f, 1f)
@@ -268,7 +268,7 @@ fun MikaSeekBar(
         contentAlignment = Alignment.Center
     ) {
         val totalWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-        val horizontalPadPx = with(density) { (thumbRadius + 4.dp).toPx() }
+        val horizontalPadPx = with(density) { (thumbRadius + 2.dp).toPx() }
         val usableWidthPx = (totalWidthPx - horizontalPadPx * 2f).coerceAtLeast(1f)
 
         fun fractionFromX(x: Float): Float {
@@ -384,7 +384,7 @@ fun MikaSeekBar(
                         }
                         val barCount = targetBarCount
                         val step = usableW / barCount.toFloat()
-                        val barW = (step * 0.58f).coerceIn(1.6.dp.toPx(), 4.5.dp.toPx())
+                        val barW = (step * 0.58f).coerceIn(1.1.dp.toPx(), 4.5.dp.toPx())
                         val maxBarH = (size.height * (if (isReal) 0.78f else 0.64f))
                             .coerceAtLeast(14.dp.toPx())
                         val reveal = if (isReal) realWaveReveal else 1f
@@ -431,7 +431,7 @@ fun MikaSeekBar(
                 SeekBarStyle.LIVE_FLOW_WAVEFORM -> {
                     val liveCount = minOf(targetBarCount, smoothedLiveBars.size).coerceAtLeast(1)
                     val step = usableW / liveCount.toFloat()
-                    val barW = (step * 0.62f).coerceIn(1.8.dp.toPx(), 4.5.dp.toPx())
+                    val barW = (step * 0.62f).coerceIn(1.2.dp.toPx(), 4.5.dp.toPx())
                     val maxBarH = (size.height * 0.80f).coerceAtLeast(16.dp.toPx())
 
                     // Subtle progress baseline underneath live flowing bars

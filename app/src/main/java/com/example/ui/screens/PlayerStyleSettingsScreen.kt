@@ -581,11 +581,11 @@ fun PlayerSettingsScreen(
             item {
                 StudioSliderCard(
                     title = "Waveform Seekbar Bar Count",
-                    valueLabel = "${draftFull.waveformBarCount} bars",
-                    value = draftFull.waveformBarCount.coerceIn(16, 80).toFloat(),
-                    valueRange = 16f..80f,
+                    valueLabel = "${draftFull.waveformBarCount.coerceIn(40, 120)} bars",
+                    value = draftFull.waveformBarCount.coerceIn(40, 120).toFloat(),
+                    valueRange = 40f..120f,
                     onValueChange = {
-                        draftFull = draftFull.copy(waveformBarCount = it.roundToInt().coerceIn(16, 80))
+                        draftFull = draftFull.copy(waveformBarCount = it.roundToInt().coerceIn(40, 120))
                         onUpdateFullPlayerConfig(draftFull)
                     }
                 )
