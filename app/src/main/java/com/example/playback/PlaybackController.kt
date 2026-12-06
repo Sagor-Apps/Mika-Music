@@ -20,12 +20,14 @@ import com.example.media.ArtworkManager
 import com.example.model.AppSettings
 import com.example.model.EqPreset
 import com.example.model.EqualizerState
+import com.example.model.PlayMode
 import com.example.model.PlaybackProgressState
 import com.example.model.PlaybackUiState
 import com.example.model.RepeatMode
 import com.example.model.SleepTimerState
 import com.example.model.Song
 import com.example.model.SoundControlSettings
+import com.example.model.resolvedPlayMode
 import com.example.util.MikaLogManager
 import com.example.widget.MikaMusicWidgetProvider
 import com.google.common.util.concurrent.ListenableFuture
@@ -112,7 +114,22 @@ class PlaybackController(
     @Volatile
     private var lastSnapshotSavedPosMs: Long = -1L
     @Volatile
+    private var lastSnapshotSavedShuffle: Boolean? = null
+    @Volatile
+    private var lastSnapshotSavedRepeat: RepeatMode? = null
+    @Volatile
     private var cachedSettings: AppSettings = AppSettings()
+
+    private var isHoldFastForwarding = false
+    private var holdFastForwardPrevSpeed: Float = 1.0f
+    private var holdFastForwardPrevPitch: Float = 1.0f
+    private var holdFastForwardWasPlaying: Boolean = false
+    private var holdFastForwardTickerJob: Job? = null
+
+    private var isHoldRewinding = false
+    private var holdRewindPrevVolume: Float = 1f
+    private var holdRewindWasPlaying: Boolean = false
+    private var holdRewindPositionMs: Long = 0L
 
     init {
         scope.launch {
@@ -264,6 +281,10 @@ class PlaybackController(
         computeScaledVolume(cachedSettings.soundControl.playerVolumePct, 1f)
 
     companion object {
+        const val HOLD_FAST_FORWARD_SPEED = 2.0f
+        const val HOLD_REWIND_INTERVAL_MS = 100L
+        const val HOLD_REWIND_STEP_MS = 200L
+
         internal fun computeScaledVolume(playerVolumePct: Float, fadeFraction: Float = 1f): Float {
             val base = (playerVolumePct / 100f).coerceIn(0f, 1f)
             return (base * fadeFraction.coerceIn(0f, 1f)).coerceIn(0f, 1f)
@@ -409,6 +430,7 @@ class PlaybackController(
     private fun attachPlayerListener(player: Player) {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isHoldRewinding) return
                 _playbackState.value = _playbackState.value.copy(isPlaying = isPlaying)
                 if (isPlaying) {
                     startPositionTicker()
@@ -514,6 +536,7 @@ class PlaybackController(
             }
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+                if (isHoldFastForwarding) return
                 _playbackState.value = _playbackState.value.copy(
                     playbackSpeed = playbackParameters.speed,
                     playbackPitch = playbackParameters.pitch
@@ -1264,6 +1287,17 @@ class PlaybackController(
         persistCurrentSnapshot()
     }
 
+    fun cyclePlayMode(): PlayMode {
+        val next = _playbackState.value.resolvedPlayMode().next()
+        when (next) {
+            PlayMode.STOP_ON_LAST_TRACK -> setRepeatStopOnLastTrack()
+            PlayMode.REPEAT_ALL_QUEUE -> setRepeatAllQueue(shuffle = false)
+            PlayMode.REPEAT_ALL_SHUFFLE -> setRepeatAllQueue(shuffle = true)
+            PlayMode.REPEAT_CURRENT_TRACK -> setRepeatCurrentTrack()
+        }
+        return next
+    }
+
     fun setRepeatMode(mode: RepeatMode) {
         val player = mediaController
         if (player != null) {
@@ -1278,59 +1312,162 @@ class PlaybackController(
 
     fun setRepeatStopOnLastTrack() {
         val player = mediaController
-        if (player != null) {
-            player.repeatMode = Player.REPEAT_MODE_OFF
-            player.shuffleModeEnabled = false
-            persistCurrentSnapshot()
-        }
         _playbackState.value = _playbackState.value.copy(
             repeatMode = RepeatMode.OFF,
             shuffleEnabled = false,
             remainingTrackRepeats = 0
         )
+        if (player != null) {
+            player.repeatMode = Player.REPEAT_MODE_OFF
+            player.shuffleModeEnabled = false
+            persistCurrentSnapshot()
+        }
         MikaMusicWidgetProvider.requestWidgetUpdate(context)
     }
 
     fun setRepeatCurrentTrack() {
         val player = mediaController
-        if (player != null) {
-            player.repeatMode = Player.REPEAT_MODE_ONE
-            persistCurrentSnapshot()
-        }
         _playbackState.value = _playbackState.value.copy(
             repeatMode = RepeatMode.ONE,
+            shuffleEnabled = false,
             remainingTrackRepeats = 0
         )
+        if (player != null) {
+            player.repeatMode = Player.REPEAT_MODE_ONE
+            player.shuffleModeEnabled = false
+            persistCurrentSnapshot()
+        }
         MikaMusicWidgetProvider.requestWidgetUpdate(context)
     }
 
     fun setRepeatForMoreTimes(count: Int) {
         val safeCount = count.coerceIn(1, 99)
         val player = mediaController
-        if (player != null) {
-            player.repeatMode = Player.REPEAT_MODE_ONE
-            persistCurrentSnapshot()
-        }
         _playbackState.value = _playbackState.value.copy(
             repeatMode = RepeatMode.ONE,
             remainingTrackRepeats = safeCount
         )
+        if (player != null) {
+            player.repeatMode = Player.REPEAT_MODE_ONE
+            persistCurrentSnapshot()
+        }
         MikaMusicWidgetProvider.requestWidgetUpdate(context)
     }
 
     fun setRepeatAllQueue(shuffle: Boolean) {
         val player = mediaController
-        if (player != null) {
-            player.repeatMode = Player.REPEAT_MODE_ALL
-            player.shuffleModeEnabled = shuffle
-            persistCurrentSnapshot()
-        }
         _playbackState.value = _playbackState.value.copy(
             repeatMode = RepeatMode.ALL,
             shuffleEnabled = shuffle,
             remainingTrackRepeats = 0
         )
+        if (player != null) {
+            player.repeatMode = Player.REPEAT_MODE_ALL
+            player.shuffleModeEnabled = shuffle
+            persistCurrentSnapshot()
+        }
         MikaMusicWidgetProvider.requestWidgetUpdate(context)
+    }
+
+    fun beginHoldFastForward() {
+        if (isHoldFastForwarding) return
+        if (isHoldRewinding) endHoldRewind()
+        val player = mediaController ?: return
+        playPauseFadeJob?.cancel()
+        isHoldFastForwarding = true
+        holdFastForwardPrevSpeed = _playbackState.value.playbackSpeed.takeIf { it > 0f }
+            ?: player.playbackParameters.speed
+        holdFastForwardPrevPitch = _playbackState.value.playbackPitch.takeIf { it > 0f }
+            ?: player.playbackParameters.pitch
+        holdFastForwardWasPlaying = player.isPlaying
+        player.playbackParameters = PlaybackParameters(
+            HOLD_FAST_FORWARD_SPEED,
+            holdFastForwardPrevPitch.coerceIn(0.5f, 2.0f)
+        )
+        player.volume = targetPlayerVolume()
+        if (!holdFastForwardWasPlaying) {
+            if (player.playbackState == Player.STATE_ENDED) {
+                player.seekTo(0, 0L)
+            }
+            onBeforeAudioPlay?.invoke()
+            player.play()
+        }
+        holdFastForwardTickerJob?.cancel()
+        holdFastForwardTickerJob = scope.launch {
+            while (isActive && isHoldFastForwarding) {
+                mediaController?.let { syncProgressOnce(it) }
+                delay(100L)
+            }
+        }
+    }
+
+    fun endHoldFastForward() {
+        if (!isHoldFastForwarding) return
+        isHoldFastForwarding = false
+        holdFastForwardTickerJob?.cancel()
+        holdFastForwardTickerJob = null
+        val player = mediaController ?: return
+        val restoredSpeed = holdFastForwardPrevSpeed.coerceIn(0.25f, 2.5f)
+        val restoredPitch = holdFastForwardPrevPitch.coerceIn(0.5f, 2.0f)
+        player.playbackParameters = PlaybackParameters(restoredSpeed, restoredPitch)
+        if (!holdFastForwardWasPlaying && player.isPlaying) {
+            player.pause()
+        }
+        _playbackState.value = _playbackState.value.copy(
+            playbackSpeed = restoredSpeed,
+            playbackPitch = restoredPitch,
+            isPlaying = player.isPlaying
+        )
+        syncProgressOnce(player)
+        persistCurrentSnapshot()
+    }
+
+    fun beginHoldRewind() {
+        if (isHoldRewinding) return
+        if (isHoldFastForwarding) endHoldFastForward()
+        val player = mediaController ?: return
+        playPauseFadeJob?.cancel()
+        isHoldRewinding = true
+        holdRewindPrevVolume = targetPlayerVolume()
+        holdRewindWasPlaying = player.isPlaying
+        holdRewindPositionMs = currentEffectivePositionMs(player)
+        player.volume = 0f
+        if (player.isPlaying) {
+            player.pause()
+        }
+    }
+
+    fun stepHoldRewind(stepMs: Long = HOLD_REWIND_STEP_MS) {
+        if (!isHoldRewinding) return
+        val player = mediaController ?: return
+        val nextPos = (holdRewindPositionMs - stepMs.coerceAtLeast(1L)).coerceAtLeast(0L)
+        holdRewindPositionMs = nextPos
+        seekHoldUntilElapsedMs = android.os.SystemClock.elapsedRealtime() + 450L
+        player.seekTo(nextPos)
+        activeTrackedPosMs = nextPos
+        _playbackProgress.value = _playbackProgress.value.copy(positionMs = nextPos)
+    }
+
+    fun endHoldRewind() {
+        if (!isHoldRewinding) return
+        isHoldRewinding = false
+        val player = mediaController ?: return
+        player.volume = holdRewindPrevVolume
+        val finalPos = holdRewindPositionMs.coerceAtLeast(0L)
+        activeTrackedPosMs = finalPos
+        if (holdRewindWasPlaying) {
+            onBeforeAudioPlay?.invoke()
+            player.play()
+        } else {
+            player.pause()
+        }
+        val dur = player.duration.coerceAtLeast(0L)
+        _playbackState.value.currentSong?.let {
+            saveTrackPositionAsync(it, finalPos, forceResetToZero = (finalPos == 0L), durationOverrideMs = dur)
+        }
+        _playbackProgress.value = _playbackProgress.value.copy(positionMs = finalPos)
+        _playbackState.value = _playbackState.value.copy(isPlaying = player.isPlaying)
+        persistCurrentSnapshot(finalPos)
     }
 
     fun resetPlaybackSpeedAndPitch() {
@@ -1634,13 +1771,19 @@ class PlaybackController(
         val p = mediaController ?: return
         val song = _playbackState.value.currentSong ?: queueSongs.getOrNull(p.currentMediaItemIndex) ?: return
         val pos = (positionOverrideMs ?: currentEffectivePositionMs(p, song)).coerceAtLeast(0L)
-        if (lastSnapshotSavedSongId == song.id && kotlin.math.abs(lastSnapshotSavedPosMs - pos) < 500L) {
+        val shuffle = p.shuffleModeEnabled
+        val repeat = p.repeatMode.toDomainRepeat()
+        if (lastSnapshotSavedSongId == song.id &&
+            kotlin.math.abs(lastSnapshotSavedPosMs - pos) < 500L &&
+            lastSnapshotSavedShuffle == shuffle &&
+            lastSnapshotSavedRepeat == repeat
+        ) {
             return
         }
         lastSnapshotSavedSongId = song.id
         lastSnapshotSavedPosMs = pos
-        val shuffle = p.shuffleModeEnabled
-        val repeat = p.repeatMode.toDomainRepeat()
+        lastSnapshotSavedShuffle = shuffle
+        lastSnapshotSavedRepeat = repeat
         scope.launch(Dispatchers.IO + NonCancellable) {
             repository.savePlaybackSnapshot(song.id, pos, shuffle, repeat)
         }

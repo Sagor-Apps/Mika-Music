@@ -659,7 +659,7 @@ fun PlayerSettingsScreen(
                             draftFull = draftFull.copy(centerMetadata = v)
                             onUpdateFullPlayerConfig(draftFull)
                         },
-                        Triple("Show Shuffle & Repeat Buttons", draftFull.showShuffleRepeat) { v ->
+                        Triple("Show Play Mode Button", draftFull.showShuffleRepeat) { v ->
                             draftFull = draftFull.copy(showShuffleRepeat = v)
                             onUpdateFullPlayerConfig(draftFull)
                         }
@@ -798,11 +798,11 @@ private fun FullPlayerStylePreviewCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = if (config.showSkipChips) Arrangement.SpaceEvenly else Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (config.showShuffleRepeat) {
-                    Icon(MikaIcons.Shuffle, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                if (config.showSkipChips) {
+                    Icon(MikaIcons.Replay, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 }
                 Icon(MikaIcons.PreviousBold, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size((24f * config.controlsScale).dp))
                 Box(
@@ -815,8 +815,8 @@ private fun FullPlayerStylePreviewCard(
                     Icon(MikaIcons.PauseBold, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
                 }
                 Icon(MikaIcons.NextBold, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size((24f * config.controlsScale).dp))
-                if (config.showShuffleRepeat) {
-                    Icon(MikaIcons.Repeat, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                if (config.showSkipChips) {
+                    Icon(MikaIcons.Forward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                 }
             }
         }

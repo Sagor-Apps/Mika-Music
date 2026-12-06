@@ -152,6 +152,13 @@ import com.example.ui.theme.LocalMikaColors
 import com.example.ui.theme.mikaScaledIcon
 import com.example.ui.theme.rememberIsAppForeground
 import com.example.util.Formatters
+import android.widget.Toast
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.unit.sp
+import com.example.model.PlayMode
+import com.example.model.resolvedPlayMode
+import com.example.playback.PlaybackController
+import com.example.ui.components.holdToRepeat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
@@ -162,6 +169,12 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
+
+private const val DURATION_HOLD_INTERVAL_MS = 160L
+private const val DURATION_HOLD_BASE_SEEK_MS = 1200L
+private const val DURATION_HOLD_ACCEL_STEP_MS = 200L
+private const val DURATION_HOLD_MAX_SEEK_MS = 2000L
+private const val DURATION_HOLD_ACCEL_EVERY_TICKS = 6
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -184,12 +197,18 @@ fun FullPlayerScreen(
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSeekRelative: (Long) -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
+    onToggleShuffle: () -> Unit = {},
+    onCycleRepeat: () -> Unit = {},
+    onCyclePlayMode: (() -> PlayMode)? = null,
     onSetRepeatStopOnLastTrack: () -> Unit = {},
     onSetRepeatCurrentTrack: () -> Unit = {},
     onSetRepeatForMoreTimes: (Int) -> Unit = {},
     onSetRepeatAllQueue: (Boolean) -> Unit = {},
+    onBeginHoldFastForward: () -> Unit = {},
+    onEndHoldFastForward: () -> Unit = {},
+    onBeginHoldRewind: () -> Unit = {},
+    onStepHoldRewind: (Long) -> Unit = {},
+    onEndHoldRewind: () -> Unit = {},
     onToggleFavorite: (Long) -> Unit,
     onRateAndMood: (Song) -> Unit = {},
     onSaveArtwork: (Song) -> Unit = {},
@@ -227,16 +246,25 @@ fun FullPlayerScreen(
     val transportIcons = remember(settings.playbackIconStyle) {
         MikaIcons.transportIcons(settings.playbackIconStyle)
     }
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var showLyricsMode by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showArtworkPreviewDialog by remember { mutableStateOf(false) }
     var showVisualizerMenu by remember { mutableStateOf(false) }
     var showRepeatPopup by remember { mutableStateOf(false) }
+    var activePlayModeToast by remember { mutableStateOf<Toast?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            activePlayModeToast?.cancel()
+            activePlayModeToast = null
+        }
+    }
     var repeatMoreCount by remember(playbackState.remainingTrackRepeats) {
         mutableIntStateOf(maxOf(1, playbackState.remainingTrackRepeats))
     }
     var swipeTransitionDirection by remember { mutableIntStateOf(0) }
+    val sliderDragFractionState = remember(song.id) { mutableStateOf<Float?>(null) }
     val isAppForeground = rememberIsAppForeground()
 
     BackHandler(enabled = showLyricsMode) {
@@ -1222,7 +1250,7 @@ fun FullPlayerScreen(
             if (fpConfig.showQuickActionsRow && fpConfig.style != FullPlayerStyle.ZEN) {
                 Spacer(Modifier.height(6.dp))
 
-                // 5-Icon Quick Action Row: Mood & Rate > Equalizer > Sleep timer > Speed controller > Like button
+                // 5-Icon Quick Action Row: Mood & Rate > Equalizer > Play Mode > Speed controller > Like button
                 val hasMarks = song.rating > 0 || song.mood.isNotBlank()
                 Row(
                     modifier = Modifier
@@ -1274,30 +1302,407 @@ fun FullPlayerScreen(
                         }
                     }
 
-                    MikaIconTooltip(description = "Sleep timer (double-tap to cancel)") {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .semantics { contentDescription = "Sleep timer" }
-                                .combinedClickable(
-                                    onClick = onOpenSleepTimer,
-                                    onDoubleClick = {
-                                        if (sleepTimerState.isActive) {
+                    if (fpConfig.showShuffleRepeat) {
+                        val currentPlayMode = playbackState.resolvedPlayMode()
+                        val playModeDesc = if (playbackState.remainingTrackRepeats > 0) {
+                            "Play mode: Repeat ${playbackState.remainingTrackRepeats} more"
+                        } else {
+                            "Play mode: ${currentPlayMode.label}"
+                        }
+                        val playModeTint = if (currentPlayMode == PlayMode.STOP_ON_LAST_TRACK && playbackState.remainingTrackRepeats == 0) {
+                            fgSecondary
+                        } else {
+                            accent
+                        }
+
+                        Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .semantics { contentDescription = playModeDesc }
+                                    .combinedClickable(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            val nextMode = if (onCyclePlayMode != null) {
+                                                onCyclePlayMode()
+                                            } else {
+                                                val candidate = currentPlayMode.next()
+                                                when (candidate) {
+                                                    PlayMode.STOP_ON_LAST_TRACK -> onSetRepeatStopOnLastTrack()
+                                                    PlayMode.REPEAT_ALL_QUEUE -> onSetRepeatAllQueue(false)
+                                                    PlayMode.REPEAT_ALL_SHUFFLE -> onSetRepeatAllQueue(true)
+                                                    PlayMode.REPEAT_CURRENT_TRACK -> onSetRepeatCurrentTrack()
+                                                }
+                                                candidate
+                                            }
+                                            activePlayModeToast?.cancel()
+                                            activePlayModeToast = Toast.makeText(
+                                                context,
+                                                nextMode.label,
+                                                Toast.LENGTH_SHORT
+                                            ).apply { show() }
+                                        },
+                                        onLongClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onCancelSleepTimer()
+                                            repeatMoreCount = maxOf(1, playbackState.remainingTrackRepeats)
+                                            showRepeatPopup = true
+                                        }
+                                    )
+                                    .testTag("full_player_play_mode")
+                            ) {
+                                when {
+                                    playbackState.remainingTrackRepeats > 0 || currentPlayMode == PlayMode.REPEAT_CURRENT_TRACK -> {
+                                        Icon(
+                                            imageVector = MikaIcons.RepeatOne,
+                                            contentDescription = playModeDesc,
+                                            tint = playModeTint,
+                                            modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                        )
+                                    }
+                                    currentPlayMode == PlayMode.REPEAT_ALL_SHUFFLE -> {
+                                        Icon(
+                                            imageVector = MikaIcons.Shuffle,
+                                            contentDescription = playModeDesc,
+                                            tint = playModeTint,
+                                            modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                        )
+                                    }
+                                    currentPlayMode == PlayMode.REPEAT_ALL_QUEUE -> {
+                                        Icon(
+                                            imageVector = MikaIcons.Repeat,
+                                            contentDescription = playModeDesc,
+                                            tint = playModeTint,
+                                            modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                        )
+                                    }
+                                    else -> {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = MikaIcons.Repeat,
+                                                contentDescription = playModeDesc,
+                                                tint = playModeTint,
+                                                modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                            )
+                                            Icon(
+                                                imageVector = MikaIcons.Remove,
+                                                contentDescription = null,
+                                                tint = playModeTint,
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .align(Alignment.Center)
+                                            )
                                         }
                                     }
-                                )
-                                .testTag("full_player_quick_sleep")
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.SleepTimer,
-                                contentDescription = "Sleep timer",
-                                tint = if (sleepTimerState.isActive) accent else fgSecondary,
-                                modifier = Modifier.size(mikaScaledIcon(24.dp))
-                            )
+                                }
+                                if (playbackState.remainingTrackRepeats > 0) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = accent,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 4.dp, end = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "${playbackState.remainingTrackRepeats}",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 10.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            DropdownMenu(
+                                expanded = showRepeatPopup,
+                                onDismissRequest = { showRepeatPopup = false },
+                                shape = RoundedCornerShape(12.dp),
+                                containerColor = Color(0xFF141840),
+                                border = BorderStroke(1.2.dp, Color(0xFF4F5FFF).copy(alpha = 0.72f)),
+                                tonalElevation = 0.dp,
+                                shadowElevation = 14.dp
+                            ) {
+                                val activePill = Color(0xFF232C68)
+                                val itemTextColor = Color(0xFFE7EBFF)
+                                val itemIconColor = Color(0xFFA7B3EE)
+                                val isStopLastActive = playbackState.repeatMode == RepeatMode.OFF &&
+                                    playbackState.remainingTrackRepeats == 0
+                                val isCurrentTrackActive = playbackState.repeatMode == RepeatMode.ONE &&
+                                    playbackState.remainingTrackRepeats == 0
+                                val isMoreTimesActive = playbackState.remainingTrackRepeats > 0
+                                val isAllQueueActive = playbackState.repeatMode == RepeatMode.ALL &&
+                                    !playbackState.shuffleEnabled &&
+                                    playbackState.remainingTrackRepeats == 0
+                                val isAllShuffleActive = playbackState.repeatMode == RepeatMode.ALL &&
+                                    playbackState.shuffleEnabled &&
+                                    playbackState.remainingTrackRepeats == 0
+
+                                Column(
+                                    modifier = Modifier
+                                        .wrapContentWidth()
+                                        .widthIn(min = 200.dp, max = 220.dp)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .testTag("repeat_popup_menu"),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Surface(
+                                        onClick = {
+                                            showRepeatPopup = false
+                                            onSetRepeatStopOnLastTrack()
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isStopLastActive) activePill else Color.Transparent,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 42.dp)
+                                            .testTag("repeat_option_stop_last")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(18.dp)) {
+                                                Icon(
+                                                    imageVector = MikaIcons.Repeat,
+                                                    contentDescription = null,
+                                                    tint = itemIconColor,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Icon(
+                                                    imageVector = MikaIcons.Remove,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier
+                                                        .size(8.dp)
+                                                        .align(Alignment.Center)
+                                                )
+                                            }
+                                            Text(
+                                                text = "Stop on Last Track",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = itemTextColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                        }
+                                    }
+
+                                    Surface(
+                                        onClick = {
+                                            showRepeatPopup = false
+                                            onSetRepeatCurrentTrack()
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isCurrentTrackActive) activePill else Color.Transparent,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 42.dp)
+                                            .testTag("repeat_option_current_track")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.RepeatOne,
+                                                contentDescription = null,
+                                                tint = itemIconColor,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = "Repeat Current Track",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = itemTextColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                        }
+                                    }
+
+                                    Surface(
+                                        onClick = {
+                                            showRepeatPopup = false
+                                            onSetRepeatForMoreTimes(repeatMoreCount)
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isMoreTimesActive) activePill else Color.Transparent,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 42.dp)
+                                            .testTag("repeat_option_more_times")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .border(1.4.dp, itemIconColor, CircleShape)
+                                            ) {
+                                                Text(
+                                                    text = "$repeatMoreCount",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = itemIconColor
+                                                )
+                                            }
+                                            Text(
+                                                text = "Repeat for $repeatMoreCount more ${if (repeatMoreCount == 1) "time" else "times"}",
+                                                fontSize = 13.sp,
+                                                lineHeight = 15.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = itemTextColor,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(26.dp)
+                                                        .clip(CircleShape)
+                                                        .border(1.2.dp, itemIconColor.copy(alpha = 0.85f), CircleShape)
+                                                        .clickable {
+                                                            repeatMoreCount = (repeatMoreCount - 1).coerceAtLeast(1)
+                                                        }
+                                                        .testTag("repeat_more_decrement")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.Remove,
+                                                        contentDescription = "Decrease repeat count",
+                                                        tint = itemIconColor,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                }
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(26.dp)
+                                                        .clip(CircleShape)
+                                                        .border(1.2.dp, itemIconColor.copy(alpha = 0.85f), CircleShape)
+                                                        .clickable {
+                                                            repeatMoreCount = (repeatMoreCount + 1).coerceAtMost(99)
+                                                        }
+                                                        .testTag("repeat_more_increment")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.Add,
+                                                        contentDescription = "Increase repeat count",
+                                                        tint = itemIconColor,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Surface(
+                                        onClick = {
+                                            showRepeatPopup = false
+                                            onSetRepeatAllQueue(false)
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isAllQueueActive) activePill else Color.Transparent,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 42.dp)
+                                            .testTag("repeat_option_all_queue")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.Repeat,
+                                                contentDescription = null,
+                                                tint = itemIconColor,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = "Repeat All Queue",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = itemTextColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                        }
+                                    }
+
+                                    Surface(
+                                        onClick = {
+                                            showRepeatPopup = false
+                                            onSetRepeatAllQueue(true)
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isAllShuffleActive) activePill else Color.Transparent,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 42.dp)
+                                            .testTag("repeat_option_all_shuffle")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(modifier = Modifier.size(18.dp)) {
+                                                Icon(
+                                                    imageVector = MikaIcons.Repeat,
+                                                    contentDescription = null,
+                                                    tint = itemIconColor,
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .align(Alignment.TopStart)
+                                                )
+                                                Icon(
+                                                    imageVector = MikaIcons.Shuffle,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier
+                                                        .size(9.dp)
+                                                        .align(Alignment.BottomEnd)
+                                                )
+                                            }
+                                            Text(
+                                                text = "Repeat All Queue (Shuffle)",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = itemTextColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -1352,70 +1757,100 @@ fun FullPlayerScreen(
                 settings.showActualWaveformSeekbar -> SeekBarStyle.REAL_WAVEFORM
                 else -> settings.seekBarStyle
             }
-            // Thicker Rounded Seekbar + Skip Backward / Skip Forward buttons
+            // Thicker Rounded Seekbar / Waveform
             FullPlayerProgressSection(
                 trackKey = song.id,
                 progressFlow = progressFlow,
+                sliderDragFractionState = sliderDragFractionState,
                 seekBarStyle = effectiveSeekBarStyle,
                 isPlaying = playbackState.isPlaying,
-                skipIntervalSec = skipIntervalSec,
                 trackWaveform = trackWaveform,
                 liveWaveformHistoryFlow = liveWaveformHistoryFlow,
                 waveformBarCount = fpConfig.waveformBarCount,
                 accentColor = accent,
                 secondaryColor = secondaryAccent,
                 fgPrimary = fgPrimary,
-                fgSecondary = fgSecondary,
-                onSeekTo = onSeekTo,
-                onSeekRelative = onSeekRelative
+                onSeekTo = onSeekTo
             )
 
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
 
-            // Primary Playback Controls Row (elevated higher for balanced ergonomics)
+            // Primary Playback Controls Row (Duration Backward, Previous, Play/Pause, Next, Duration Forward)
             val ctrlScale = fpConfig.controlsScale.coerceIn(0.82f, 1.18f)
+            val showDurationChips = fpConfig.showSkipChips && fpConfig.style != FullPlayerStyle.ZEN
+            val prevNextSize = if (showDurationChips) {
+                (48f * ctrlScale).coerceIn(48f, 54f).dp
+            } else {
+                (56f * ctrlScale).coerceAtLeast(48f).dp
+            }
+            val prevNextIconSize = if (showDurationChips) {
+                mikaScaledIcon((30f * ctrlScale).coerceIn(26f, 36f).dp)
+            } else {
+                mikaScaledIcon((36f * ctrlScale).dp)
+            }
+            val playButtonSize = if (showDurationChips) {
+                (64f * ctrlScale).coerceIn(56f, 74f).dp
+            } else {
+                (72f * ctrlScale).coerceIn(58f, 84f).dp
+            }
+            val playIconSize = if (showDurationChips) {
+                mikaScaledIcon((34f * ctrlScale).coerceIn(30f, 40f).dp)
+            } else {
+                mikaScaledIcon((38f * ctrlScale).dp)
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer {
-                        scaleX = ctrlScale
-                        scaleY = ctrlScale
-                    },
+                    .testTag("full_player_transport_row"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = if (showDurationChips) {
+                    Arrangement.spacedBy(2.dp)
+                } else {
+                    Arrangement.spacedBy((18f * ctrlScale).coerceIn(12f, 26f).dp, Alignment.CenterHorizontally)
+                }
             ) {
-                if (fpConfig.showShuffleRepeat && fpConfig.style != FullPlayerStyle.ZEN) {
-                    MikaTooltipIconButton(
-                        description = if (playbackState.shuffleEnabled) "Shuffle (On)" else "Shuffle",
-                        onClick = onToggleShuffle,
-                        modifier = Modifier
-                            .size(50.dp)
-                            .testTag("full_player_shuffle")
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.Shuffle,
-                            contentDescription = "Shuffle",
-                            tint = if (playbackState.shuffleEnabled) accent else fgSecondary,
-                            modifier = Modifier.size(mikaScaledIcon(26.dp))
-                        )
-                    }
+                if (showDurationChips) {
+                    DurationSkipChip(
+                        isForward = false,
+                        skipIntervalSec = skipIntervalSec,
+                        progressFlow = progressFlow,
+                        sliderDragFractionState = sliderDragFractionState,
+                        fgPrimary = fgPrimary,
+                        fgSecondary = fgSecondary,
+                        onSeekRelative = onSeekRelative,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
-                MikaTooltipIconButton(
-                    description = "Previous track",
-                    onClick = {
-                        swipeTransitionDirection = 1
-                        onSkipPrevious()
-                    },
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(58.dp)
+                        .size(prevNextSize)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = "Previous track" }
+                        .holdToRepeat(
+                            repeatIntervalMs = PlaybackController.HOLD_REWIND_INTERVAL_MS,
+                            onTap = {
+                                swipeTransitionDirection = 1
+                                onSkipPrevious()
+                            },
+                            onHoldStart = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onBeginHoldRewind()
+                            },
+                            onRepeat = {
+                                onStepHoldRewind(PlaybackController.HOLD_REWIND_STEP_MS)
+                            },
+                            onHoldEnd = onEndHoldRewind
+                        )
                         .testTag("full_player_prev")
                 ) {
                     Icon(
                         imageVector = transportIcons.previous,
-                        contentDescription = "Previous track",
+                        contentDescription = null,
                         tint = fgPrimary,
-                        modifier = Modifier.size(mikaScaledIcon(38.dp))
+                        modifier = Modifier.size(prevNextIconSize)
                     )
                 }
 
@@ -1426,7 +1861,7 @@ fun FullPlayerScreen(
                         color = accent,
                         shadowElevation = 10.dp,
                         modifier = Modifier
-                            .size(74.dp)
+                            .size(playButtonSize)
                             .scale(playButtonScale)
                             .testTag("full_player_play_pause")
                     ) {
@@ -1435,354 +1870,52 @@ fun FullPlayerScreen(
                                 imageVector = if (playbackState.isPlaying) transportIcons.pause else transportIcons.play,
                                 contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(mikaScaledIcon(38.dp))
+                                modifier = Modifier.size(playIconSize)
                             )
                         }
                     }
                 }
 
-                MikaTooltipIconButton(
-                    description = "Next track",
-                    onClick = {
-                        swipeTransitionDirection = -1
-                        onSkipNext()
-                    },
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(58.dp)
+                        .size(prevNextSize)
+                        .clip(CircleShape)
+                        .semantics { contentDescription = "Next track" }
+                        .holdToRepeat(
+                            repeatIntervalMs = 200L,
+                            onTap = {
+                                swipeTransitionDirection = -1
+                                onSkipNext()
+                            },
+                            onHoldStart = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onBeginHoldFastForward()
+                            },
+                            onRepeat = {},
+                            onHoldEnd = onEndHoldFastForward
+                        )
                         .testTag("full_player_next")
                 ) {
                     Icon(
                         imageVector = transportIcons.next,
-                        contentDescription = "Next track",
+                        contentDescription = null,
                         tint = fgPrimary,
-                        modifier = Modifier.size(mikaScaledIcon(38.dp))
+                        modifier = Modifier.size(prevNextIconSize)
                     )
                 }
 
-                if (fpConfig.showShuffleRepeat && fpConfig.style != FullPlayerStyle.ZEN) {
-                    val repeatDesc = when {
-                        playbackState.remainingTrackRepeats > 0 ->
-                            "Repeat ${playbackState.remainingTrackRepeats} more"
-                        playbackState.repeatMode == RepeatMode.OFF -> "Repeat: Off"
-                        playbackState.repeatMode == RepeatMode.ALL -> "Repeat: All"
-                        else -> "Repeat: One"
-                    }
-                    val (repeatIcon, repeatTint) = when (playbackState.repeatMode) {
-                        RepeatMode.OFF -> MikaIcons.Repeat to fgSecondary
-                        RepeatMode.ALL -> MikaIcons.Repeat to accent
-                        RepeatMode.ONE -> MikaIcons.RepeatOne to accent
-                    }
-                    Box(contentAlignment = Alignment.Center) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(CircleShape)
-                                .semantics { contentDescription = repeatDesc }
-                                .combinedClickable(
-                                    onClick = onCycleRepeat,
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        repeatMoreCount = maxOf(1, playbackState.remainingTrackRepeats)
-                                        showRepeatPopup = true
-                                    }
-                                )
-                                .testTag("full_player_repeat")
-                        ) {
-                            Icon(
-                                imageVector = repeatIcon,
-                                contentDescription = "Repeat mode",
-                                tint = repeatTint,
-                                modifier = Modifier.size(mikaScaledIcon(26.dp))
-                            )
-                            if (playbackState.remainingTrackRepeats > 0) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = accent,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 5.dp, end = 5.dp)
-                                ) {
-                                    Text(
-                                        text = "${playbackState.remainingTrackRepeats}",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = showRepeatPopup,
-                            onDismissRequest = { showRepeatPopup = false },
-                            shape = RoundedCornerShape(22.dp),
-                            containerColor = Color(0xFF141840),
-                            border = BorderStroke(1.2.dp, Color(0xFF4F5FFF).copy(alpha = 0.72f)),
-                            tonalElevation = 0.dp,
-                            shadowElevation = 14.dp
-                        ) {
-                            val activePill = Color(0xFF232C68)
-                            val itemTextColor = Color(0xFFE7EBFF)
-                            val itemIconColor = Color(0xFFA7B3EE)
-                            val isStopLastActive = playbackState.repeatMode == RepeatMode.OFF &&
-                                playbackState.remainingTrackRepeats == 0
-                            val isCurrentTrackActive = playbackState.repeatMode == RepeatMode.ONE &&
-                                playbackState.remainingTrackRepeats == 0
-                            val isMoreTimesActive = playbackState.remainingTrackRepeats > 0
-                            val isAllQueueActive = playbackState.repeatMode == RepeatMode.ALL &&
-                                !playbackState.shuffleEnabled &&
-                                playbackState.remainingTrackRepeats == 0
-                            val isAllShuffleActive = playbackState.repeatMode == RepeatMode.ALL &&
-                                playbackState.shuffleEnabled &&
-                                playbackState.remainingTrackRepeats == 0
-
-                            Column(
-                                modifier = Modifier
-                                    .widthIn(min = 252.dp, max = 296.dp)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    .testTag("repeat_popup_menu"),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Surface(
-                                    onClick = {
-                                        showRepeatPopup = false
-                                        onSetRepeatStopOnLastTrack()
-                                    },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isStopLastActive) activePill else Color.Transparent,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("repeat_option_stop_last")
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(22.dp)) {
-                                            Icon(
-                                                imageVector = MikaIcons.Repeat,
-                                                contentDescription = null,
-                                                tint = itemIconColor,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Icon(
-                                                imageVector = MikaIcons.Remove,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier
-                                                    .size(9.dp)
-                                                    .align(Alignment.Center)
-                                            )
-                                        }
-                                        Text(
-                                            text = "Stop on Last Track",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = itemTextColor,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    onClick = {
-                                        showRepeatPopup = false
-                                        onSetRepeatCurrentTrack()
-                                    },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isCurrentTrackActive) activePill else Color.Transparent,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("repeat_option_current_track")
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = MikaIcons.RepeatOne,
-                                            contentDescription = null,
-                                            tint = itemIconColor,
-                                            modifier = Modifier.size(21.dp)
-                                        )
-                                        Text(
-                                            text = "Repeat Current Track",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = itemTextColor,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    onClick = {
-                                        showRepeatPopup = false
-                                        onSetRepeatForMoreTimes(repeatMoreCount)
-                                    },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isMoreTimesActive) activePill else Color.Transparent,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("repeat_option_more_times")
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(21.dp)
-                                                .border(1.6.dp, itemIconColor, CircleShape)
-                                        ) {
-                                            Text(
-                                                text = "$repeatMoreCount",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = itemIconColor
-                                            )
-                                        }
-                                        Text(
-                                            text = "Repeat for $repeatMoreCount more ${if (repeatMoreCount == 1) "time" else "times"}",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = itemTextColor,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Surface(
-                                                onClick = {
-                                                    repeatMoreCount = (repeatMoreCount - 1).coerceAtLeast(1)
-                                                },
-                                                shape = CircleShape,
-                                                color = Color.Transparent,
-                                                border = BorderStroke(1.3.dp, itemIconColor.copy(alpha = 0.85f)),
-                                                modifier = Modifier
-                                                    .size(28.dp)
-                                                    .testTag("repeat_more_decrement")
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = MikaIcons.Remove,
-                                                        contentDescription = "Decrease repeat count",
-                                                        tint = itemIconColor,
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                }
-                                            }
-                                            Surface(
-                                                onClick = {
-                                                    repeatMoreCount = (repeatMoreCount + 1).coerceAtMost(99)
-                                                },
-                                                shape = CircleShape,
-                                                color = Color.Transparent,
-                                                border = BorderStroke(1.3.dp, itemIconColor.copy(alpha = 0.85f)),
-                                                modifier = Modifier
-                                                    .size(28.dp)
-                                                    .testTag("repeat_more_increment")
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = MikaIcons.Add,
-                                                        contentDescription = "Increase repeat count",
-                                                        tint = itemIconColor,
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Surface(
-                                    onClick = {
-                                        showRepeatPopup = false
-                                        onSetRepeatAllQueue(false)
-                                    },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isAllQueueActive) activePill else Color.Transparent,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("repeat_option_all_queue")
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = MikaIcons.Repeat,
-                                            contentDescription = null,
-                                            tint = itemIconColor,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Text(
-                                            text = "Repeat All Queue",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = itemTextColor,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-
-                                Surface(
-                                    onClick = {
-                                        showRepeatPopup = false
-                                        onSetRepeatAllQueue(true)
-                                    },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (isAllShuffleActive) activePill else Color.Transparent,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("repeat_option_all_shuffle")
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(modifier = Modifier.size(22.dp)) {
-                                            Icon(
-                                                imageVector = MikaIcons.Repeat,
-                                                contentDescription = null,
-                                                tint = itemIconColor,
-                                                modifier = Modifier
-                                                    .size(19.dp)
-                                                    .align(Alignment.TopStart)
-                                            )
-                                            Icon(
-                                                imageVector = MikaIcons.Shuffle,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier
-                                                    .size(11.dp)
-                                                    .align(Alignment.BottomEnd)
-                                            )
-                                        }
-                                        Text(
-                                            text = "Repeat All Queue (Shuffle)",
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = itemTextColor,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                if (showDurationChips) {
+                    DurationSkipChip(
+                        isForward = true,
+                        skipIntervalSec = skipIntervalSec,
+                        progressFlow = progressFlow,
+                        sliderDragFractionState = sliderDragFractionState,
+                        fgPrimary = fgPrimary,
+                        fgSecondary = fgSecondary,
+                        onSeekRelative = onSeekRelative,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -1921,38 +2054,32 @@ fun FullPlayerScreen(
 private fun FullPlayerProgressSection(
     trackKey: Long,
     progressFlow: StateFlow<PlaybackProgressState>,
+    sliderDragFractionState: androidx.compose.runtime.MutableState<Float?>,
     seekBarStyle: SeekBarStyle,
     isPlaying: Boolean,
-    skipIntervalSec: Int,
     trackWaveform: FloatArray,
     liveWaveformHistoryFlow: StateFlow<FloatArray>,
     waveformBarCount: Int,
     accentColor: Color,
     secondaryColor: Color,
     fgPrimary: Color,
-    fgSecondary: Color,
-    onSeekTo: (Long) -> Unit,
-    onSeekRelative: (Long) -> Unit
+    onSeekTo: (Long) -> Unit
 ) {
     val progressState by progressFlow.collectAsStateWithLifecycle()
     val totalMs = progressState.durationMs.coerceAtLeast(1L)
-    var isDraggingSlider by remember(trackKey) { mutableStateOf(false) }
-    var sliderDraft by remember(trackKey) { mutableFloatStateOf(0f) }
-    val currentFraction = if (isDraggingSlider) {
-        sliderDraft
-    } else {
-        (progressState.positionMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
-    }
+    val dragFraction = sliderDragFractionState.value
+    val currentFraction = dragFraction
+        ?: (progressState.positionMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
 
     FullPlayerSeekBarBridge(
         currentFraction = currentFraction,
         onValueChange = {
-            isDraggingSlider = true
-            sliderDraft = it
+            sliderDragFractionState.value = it
         },
         onValueChangeFinished = {
-            onSeekTo((sliderDraft * totalMs).toLong())
-            isDraggingSlider = false
+            val draft = sliderDragFractionState.value ?: currentFraction
+            onSeekTo((draft * totalMs).toLong())
+            sliderDragFractionState.value = null
         },
         seekBarStyle = seekBarStyle,
         isPlaying = isPlaying,
@@ -1964,78 +2091,99 @@ private fun FullPlayerProgressSection(
         secondaryColor = secondaryColor,
         fgPrimary = fgPrimary
     )
+}
 
-    Spacer(Modifier.height(2.dp))
-
-    val safeSkipSec = skipIntervalSec.coerceIn(3, 120)
-    val displayedPosMs = if (isDraggingSlider) {
-        (sliderDraft * totalMs).toLong()
+@Composable
+private fun DurationSkipChip(
+    isForward: Boolean,
+    skipIntervalSec: Int,
+    progressFlow: StateFlow<PlaybackProgressState>,
+    sliderDragFractionState: State<Float?>,
+    fgPrimary: Color,
+    fgSecondary: Color,
+    onSeekRelative: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val progressState by progressFlow.collectAsStateWithLifecycle()
+    val totalMs = progressState.durationMs.coerceAtLeast(0L)
+    val dragFrac = sliderDragFractionState.value
+    val displayedPosMs = if (dragFrac != null && totalMs > 0L) {
+        (dragFrac * totalMs).toLong()
     } else {
         progressState.positionMs.coerceAtLeast(0L)
     }
-    val elapsedFormatted = Formatters.formatDuration(displayedPosMs)
-    val totalFormatted = Formatters.formatDuration(progressState.durationMs.coerceAtLeast(0L))
+    val labelText = Formatters.formatDuration(if (isForward) totalMs else displayedPosMs)
+    val safeSkipSec = skipIntervalSec.coerceIn(3, 120)
+    val desc = if (isForward) {
+        "Skip forward $safeSkipSec seconds"
+    } else {
+        "Skip backward $safeSkipSec seconds"
+    }
+    val tag = if (isForward) "full_player_skip_forward" else "full_player_skip_back"
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        contentAlignment = if (isForward) Alignment.CenterEnd else Alignment.CenterStart,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(50))
+            .semantics { contentDescription = desc }
+            .holdToRepeat(
+                boundedRipple = true,
+                repeatIntervalMs = DURATION_HOLD_INTERVAL_MS,
+                onTap = {
+                    onSeekRelative(if (isForward) safeSkipSec * 1000L else -safeSkipSec * 1000L)
+                },
+                onHoldStart = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                },
+                onRepeat = { tick ->
+                    val accelSteps = tick / DURATION_HOLD_ACCEL_EVERY_TICKS
+                    val stepMs = (DURATION_HOLD_BASE_SEEK_MS + accelSteps * DURATION_HOLD_ACCEL_STEP_MS)
+                        .coerceAtMost(DURATION_HOLD_MAX_SEEK_MS)
+                    onSeekRelative(if (isForward) stepMs else -stepMs)
+                }
+            )
+            .testTag(tag)
     ) {
         Surface(
-            onClick = { onSeekRelative(-safeSkipSec * 1000L) },
             shape = RoundedCornerShape(50),
-            color = fgPrimary.copy(alpha = 0.08f),
-            modifier = Modifier.testTag("full_player_skip_back")
+            color = fgPrimary.copy(alpha = 0.08f)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(
-                    imageVector = MikaIcons.Replay,
-                    contentDescription = "Skip backward $safeSkipSec seconds",
-                    tint = fgSecondary,
-                    modifier = Modifier.size(15.dp)
-                )
+                if (!isForward) {
+                    Icon(
+                        imageVector = MikaIcons.Replay,
+                        contentDescription = null,
+                        tint = fgSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
                 Text(
-                    text = elapsedFormatted,
+                    text = labelText,
                     style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum"
                     ),
-                    color = fgPrimary
+                    color = if (isForward) fgSecondary else fgPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-            }
-        }
-
-        Surface(
-            onClick = { onSeekRelative(safeSkipSec * 1000L) },
-            shape = RoundedCornerShape(50),
-            color = fgPrimary.copy(alpha = 0.08f),
-            modifier = Modifier.testTag("full_player_skip_forward")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Text(
-                    text = totalFormatted,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = fgSecondary
-                )
-                Icon(
-                    imageVector = MikaIcons.Forward,
-                    contentDescription = "Skip forward $safeSkipSec seconds",
-                    tint = fgSecondary,
-                    modifier = Modifier.size(15.dp)
-                )
+                if (isForward) {
+                    Icon(
+                        imageVector = MikaIcons.Forward,
+                        contentDescription = null,
+                        tint = fgSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
     }

@@ -8,6 +8,20 @@ enum class RepeatMode {
     ONE
 }
 
+enum class PlayMode(val label: String) {
+    STOP_ON_LAST_TRACK("Stop on Last Track"),
+    REPEAT_ALL_QUEUE("Repeat All Queue"),
+    REPEAT_ALL_SHUFFLE("Repeat All Queue (Shuffle)"),
+    REPEAT_CURRENT_TRACK("Repeat Current Track");
+
+    fun next(): PlayMode = when (this) {
+        STOP_ON_LAST_TRACK -> REPEAT_ALL_QUEUE
+        REPEAT_ALL_QUEUE -> REPEAT_ALL_SHUFFLE
+        REPEAT_ALL_SHUFFLE -> REPEAT_CURRENT_TRACK
+        REPEAT_CURRENT_TRACK -> STOP_ON_LAST_TRACK
+    }
+}
+
 enum class EqPreset(val label: String) {
     NORMAL("Normal"),
     CLASSICAL("Classical"),
@@ -62,3 +76,10 @@ data class PlaybackProgressState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L
 )
+
+fun PlaybackUiState.resolvedPlayMode(): PlayMode = when {
+    remainingTrackRepeats > 0 || repeatMode == RepeatMode.ONE -> PlayMode.REPEAT_CURRENT_TRACK
+    repeatMode == RepeatMode.ALL && shuffleEnabled -> PlayMode.REPEAT_ALL_SHUFFLE
+    repeatMode == RepeatMode.ALL -> PlayMode.REPEAT_ALL_QUEUE
+    else -> PlayMode.STOP_ON_LAST_TRACK
+}
