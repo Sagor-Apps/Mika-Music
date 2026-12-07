@@ -7,8 +7,8 @@ import android.provider.DocumentsContract
 import com.example.BuildConfig
 import com.example.data.db.MikaDao
 import com.example.data.db.PlayHistoryEntity
-import com.example.data.db.PlaylistEntity
-import com.example.data.db.PlaylistSongCrossRef
+import com.example.data.db.RestoredPlaylistRecord
+import com.example.data.db.RestoredSongStateRecord
 import com.example.data.db.SearchHistoryEntity
 import com.example.data.prefs.SettingsDataStore
 import com.example.media.LyricsParser
@@ -53,6 +53,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -192,7 +196,7 @@ data class BackupSettingsDto(
     val listArtworkDoubleTapAction: String = ArtworkGestureAction.NONE.name,
     val listArtworkLongPressAction: String = ArtworkGestureAction.ARTWORK_OPEN.name,
     val listArtworkSwipeAction: String = ArtworkGestureAction.NONE.name,
-    val appIconPreset: String = AppIconPreset.HEADPHONE_M.name,
+    val appIconPreset: String = AppIconPreset.BOY.name,
     val widgetConfig: WidgetConfig = WidgetConfig(),
     val miniPlayerConfig: MiniPlayerConfig = MiniPlayerConfig(),
     val fullPlayerConfig: FullPlayerConfig = FullPlayerConfig(),
@@ -522,6 +526,41 @@ object BackupManager {
         return baos.toByteArray()
     }
 
+    private fun decodeSettingsResilient(raw: String): BackupSettingsDto {
+        runCatching { return json.decodeFromString<BackupSettingsDto>(raw) }
+        val rootObj = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull()
+            ?: return BackupSettingsDto()
+        val parsedWidget = rootObj["widgetConfig"]?.let { el ->
+            runCatching { json.decodeFromJsonElement<WidgetConfig>(el) }.getOrNull()
+        }?.sanitized() ?: WidgetConfig()
+        val parsedMini = rootObj["miniPlayerConfig"]?.let { el ->
+            runCatching { json.decodeFromJsonElement<MiniPlayerConfig>(el) }.getOrNull()
+        }?.sanitized() ?: MiniPlayerConfig()
+        val parsedFull = rootObj["fullPlayerConfig"]?.let { el ->
+            runCatching { json.decodeFromJsonElement<FullPlayerConfig>(el) }.getOrNull()
+        }?.sanitized() ?: FullPlayerConfig()
+        val parsedSound = rootObj["soundControl"]?.let { el ->
+            runCatching { json.decodeFromJsonElement<SoundControlSettings>(el) }.getOrNull()
+        }?.sanitized() ?: SoundControlSettings()
+
+        val cleanedMap = rootObj.toMutableMap().apply {
+            put("widgetConfig", json.encodeToJsonElement(parsedWidget))
+            put("miniPlayerConfig", json.encodeToJsonElement(parsedMini))
+            put("fullPlayerConfig", json.encodeToJsonElement(parsedFull))
+            put("soundControl", json.encodeToJsonElement(parsedSound))
+        }
+        return runCatching {
+            json.decodeFromJsonElement<BackupSettingsDto>(JsonObject(cleanedMap))
+        }.getOrElse {
+            BackupSettingsDto(
+                widgetConfig = parsedWidget,
+                miniPlayerConfig = parsedMini,
+                fullPlayerConfig = parsedFull,
+                soundControl = parsedSound
+            )
+        }
+    }
+
     private fun decodePayloadFromBytes(bytes: ByteArray): MikaBackupPayload {
         // Detect ZIP archive header ('P','K')
         if (bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) {
@@ -540,7 +579,7 @@ object BackupManager {
                 runCatching { json.decodeFromString<BackupMetadataDto>(it) }.getOrNull()
             } ?: BackupMetadataDto()
             val settings = entries["settings.json"]?.let {
-                runCatching { json.decodeFromString<BackupSettingsDto>(it) }.getOrNull()
+                decodeSettingsResilient(it)
             } ?: BackupSettingsDto()
             val eq = entries["equalizer.json"]?.let {
                 runCatching { json.decodeFromString<BackupEqualizerDto>(it) }.getOrNull()
@@ -576,7 +615,18 @@ object BackupManager {
             )
         }
         // Fallback: legacy single JSON backup file
-        return json.decodeFromString<MikaBackupPayload>(bytes.toString(Charsets.UTF_8))
+        val rawText = bytes.toString(Charsets.UTF_8)
+        runCatching { return json.decodeFromString<MikaBackupPayload>(rawText) }
+        val rootObj = json.parseToJsonElement(rawText).jsonObject
+        val repairedSettings = rootObj["settings"]?.let {
+            decodeSettingsResilient(it.toString())
+        } ?: BackupSettingsDto()
+        val repairedObj = JsonObject(
+            rootObj.toMutableMap().apply {
+                put("settings", json.encodeToJsonElement(repairedSettings))
+            }
+        )
+        return json.decodeFromJsonElement<MikaBackupPayload>(repairedObj)
     }
 
     suspend fun createInternalBackup(
@@ -710,52 +760,55 @@ object BackupManager {
         dao: MikaDao,
         settingsDataStore: SettingsDataStore
     ): BackupRestoreSummary = withContext(Dispatchers.IO) {
-        settingsDataStore.restoreSettings(payload.settings.toDomain())
-        settingsDataStore.saveEqualizerState(
-            EqualizerState(
-                enabled = payload.equalizer.enabled,
-                preset = runCatching { EqPreset.valueOf(payload.equalizer.preset) }.getOrDefault(EqPreset.NORMAL),
-                bandLevelsMb = payload.equalizer.bandLevelsMb.ifEmpty { listOf(0, 0, 0, 0, 0) },
-                bassBoostStrength = payload.equalizer.bassBoostStrength,
-                virtualizerStrength = payload.equalizer.virtualizerStrength
-            )
-        )
-
         val existingSongs = dao.getAllSongsOnce()
         val byId = existingSongs.associateBy { it.id }
         val byPath = existingSongs.filter { it.filePath.isNotBlank() }.associateBy { it.filePath }
-        val byTitleArtist = existingSongs.associateBy {
-            "${it.title.trim().lowercase()}|${it.artist.trim().lowercase()}"
-        }
-        val byTitle = existingSongs.associateBy { it.title.trim().lowercase() }
+        val byTitleArtist = existingSongs
+            .filter { it.title.isNotBlank() && it.artist.isNotBlank() }
+            .groupBy { "${it.title.trim().lowercase()}|${it.artist.trim().lowercase()}" }
+        val byTitle = existingSongs
+            .filter { it.title.isNotBlank() }
+            .groupBy { it.title.trim().lowercase() }
 
         fun resolveSongId(songId: Long, filePath: String, title: String, artist: String = ""): Long? {
-            if (byId.containsKey(songId)) return songId
-            if (filePath.isNotBlank()) byPath[filePath]?.let { return it.id }
-            if (title.isNotBlank() && artist.isNotBlank()) {
-                byTitleArtist["${title.trim().lowercase()}|${artist.trim().lowercase()}"]?.let { return it.id }
+            if (filePath.isNotBlank()) {
+                byPath[filePath]?.let { return it.id }
             }
-            if (title.isNotBlank()) byTitle[title.trim().lowercase()]?.let { return it.id }
-            return null
+            if (title.isNotBlank() && artist.isNotBlank()) {
+                val key = "${title.trim().lowercase()}|${artist.trim().lowercase()}"
+                byTitleArtist[key]?.let { matches ->
+                    return (matches.firstOrNull { it.id == songId } ?: matches.first()).id
+                }
+            }
+            if (title.isNotBlank()) {
+                val key = title.trim().lowercase()
+                byTitle[key]?.let { matches ->
+                    return (matches.firstOrNull { it.id == songId } ?: matches.first()).id
+                }
+            }
+            val idCandidate = byId[songId] ?: return null
+            val hasNoIdentifyingMeta = filePath.isBlank() && title.isBlank()
+            val matchesPath = filePath.isNotBlank() && idCandidate.filePath == filePath
+            val matchesTitle = title.isNotBlank() && idCandidate.title.trim().equals(title.trim(), ignoreCase = true)
+            return if (hasNoIdentifyingMeta || matchesPath || matchesTitle) idCandidate.id else null
         }
 
-        var restoredStates = 0
-        for (state in payload.songUserStates) {
-            val resolvedId = resolveSongId(state.songId, state.filePath, state.title, state.artist) ?: continue
-            dao.restoreSongUserState(
+        val songStateRecords = payload.songUserStates.mapNotNull { state ->
+            val resolvedId = resolveSongId(state.songId, state.filePath, state.title, state.artist)
+                ?: return@mapNotNull null
+            RestoredSongStateRecord(
                 songId = resolvedId,
-                playCount = state.playCount,
-                lastPlayedAt = state.lastPlayedAt,
+                playCount = state.playCount.coerceAtLeast(0),
+                lastPlayedAt = state.lastPlayedAt.coerceAtLeast(0L),
                 isFavorite = state.isFavorite,
                 hasLyrics = state.hasLyrics,
                 isHidden = state.isHidden,
                 mood = state.mood,
-                rating = state.rating
+                rating = state.rating.coerceIn(0, 5)
             )
-            restoredStates++
         }
 
-        if (context != null && payload.customLyrics.isNotEmpty()) {
+        val resolvedLyricsEntries = if (context != null && payload.customLyrics.isNotEmpty()) {
             val metaByOldId = HashMap<Long, Triple<String, String, String>>()
             payload.songUserStates.forEach { st ->
                 metaByOldId[st.songId] = Triple(st.filePath, st.title, st.artist)
@@ -768,67 +821,72 @@ object BackupManager {
             payload.playHistory.forEach { h ->
                 metaByOldId.putIfAbsent(h.songId, Triple(h.filePath, h.title, ""))
             }
-            payload.customLyrics.forEach { (oldId, rawLyrics) ->
+            payload.customLyrics.mapNotNull { (oldId, rawLyrics) ->
                 val meta = metaByOldId[oldId]
                 val resolvedId = resolveSongId(
                     songId = oldId,
                     filePath = meta?.first.orEmpty(),
                     title = meta?.second.orEmpty(),
                     artist = meta?.third.orEmpty()
-                )
-                if (resolvedId != null) {
-                    LyricsParser.saveCustomLyrics(context, resolvedId, rawLyrics)
-                    dao.setHasLyrics(resolvedId, true)
-                }
+                ) ?: return@mapNotNull null
+                resolvedId to rawLyrics
             }
+        } else {
+            emptyList()
         }
 
-        val existingPlaylistsByName = dao.getPlaylistsOnce().associateBy { it.name.trim().lowercase() }
-        var restoredPlaylists = 0
-        for (plDto in payload.playlists) {
+        val playlistRecords = payload.playlists.map { plDto ->
             val resolvedIds = plDto.tracks.mapNotNull { t ->
                 resolveSongId(t.songId, t.filePath, t.title)
             }.distinct()
-
-            val existingPl = existingPlaylistsByName[plDto.name.trim().lowercase()]
-            val playlistId = existingPl?.id ?: dao.insertPlaylist(
-                PlaylistEntity(
-                    name = plDto.name,
-                    createdAt = if (plDto.createdAt > 0L) plDto.createdAt else System.currentTimeMillis(),
-                    lastPlayedAt = plDto.lastPlayedAt
-                )
+            RestoredPlaylistRecord(
+                name = plDto.name,
+                createdAt = plDto.createdAt,
+                lastPlayedAt = plDto.lastPlayedAt,
+                songIds = resolvedIds
             )
-            if (resolvedIds.isNotEmpty()) {
-                val existingRefs = dao.getPlaylistSongRefsOnce(playlistId).map { it.songId }.toSet()
-                var order = (dao.getMaxSortOrder(playlistId)) + 1
-                val newRefs = resolvedIds.filter { it !in existingRefs }.map { songId ->
-                    PlaylistSongCrossRef(playlistId = playlistId, songId = songId, sortOrder = order++)
-                }
-                if (newRefs.isNotEmpty()) {
-                    dao.insertPlaylistSongs(newRefs)
-                }
-            }
-            restoredPlaylists++
         }
 
         val resolvedHistory = payload.playHistory.mapNotNull { entry ->
             val resolvedId = resolveSongId(entry.songId, entry.filePath, entry.title) ?: return@mapNotNull null
             PlayHistoryEntity(songId = resolvedId, playedAt = entry.playedAt)
         }
-        if (resolvedHistory.isNotEmpty()) {
-            dao.clearPlayHistory()
-            dao.insertPlayHistoryList(resolvedHistory)
+
+        val searchEntries = payload.searchHistory
+            .filter { it.query.isNotBlank() }
+            .map { SearchHistoryEntity(it.query, it.searchedAt) }
+
+        val restoredPlaylists = dao.restoreUserDataTransaction(
+            songStates = songStateRecords,
+            lyricsSongIds = resolvedLyricsEntries.map { it.first },
+            playlists = playlistRecords,
+            playHistory = resolvedHistory,
+            searchHistory = searchEntries
+        )
+
+        if (context != null && resolvedLyricsEntries.isNotEmpty()) {
+            resolvedLyricsEntries.forEach { (resolvedId, rawLyrics) ->
+                runCatching { LyricsParser.saveCustomLyrics(context, resolvedId, rawLyrics) }
+            }
         }
 
-        val searchEntries = payload.searchHistory.map { SearchHistoryEntity(it.query, it.searchedAt) }
-        if (searchEntries.isNotEmpty()) {
-            dao.upsertSearchHistoryList(searchEntries)
-        }
+        settingsDataStore.restoreSettings(payload.settings.toDomain())
+        settingsDataStore.saveEqualizerState(
+            EqualizerState(
+                enabled = payload.equalizer.enabled,
+                preset = runCatching { EqPreset.valueOf(payload.equalizer.preset) }.getOrDefault(EqPreset.NORMAL),
+                bandLevelsMb = payload.equalizer.bandLevelsMb
+                    .map { it.coerceIn(-1500, 1500) }
+                    .ifEmpty { listOf(0, 0, 0, 0, 0) },
+                bassBoostStrength = payload.equalizer.bassBoostStrength.coerceIn(0, 1000),
+                virtualizerStrength = payload.equalizer.virtualizerStrength.coerceIn(0, 1000)
+            )
+        )
 
         BackupRestoreSummary(
             createdAtMs = payload.createdAtMs,
             restoredPlaylists = restoredPlaylists,
-            restoredSongStates = restoredStates,
+            restoredSongStates = songStateRecords.size,
             restoredHistoryEntries = resolvedHistory.size,
             restoredSearchEntries = searchEntries.size
         )
@@ -996,6 +1054,8 @@ object BackupManager {
         soundControl = soundControl
     )
 
+    private fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
+
     private fun BackupSettingsDto.toDomain(): AppSettings {
         val defaultLibraryTabs = listOf(
             MainTab.SONGS,
@@ -1011,7 +1071,24 @@ object BackupManager {
         val parsedNavOrder = bottomNavOrder.mapNotNull { runCatching { BottomNavDest.valueOf(it) }.getOrNull() }
             .distinct()
             .let { list -> (list + BottomNavDest.entries.filter { it !in list }) }
-        val parsedHiddenNav = hiddenBottomNavItems.mapNotNull { runCatching { BottomNavDest.valueOf(it) }.getOrNull() }.toSet()
+        val parsedHiddenNav = hiddenBottomNavItems
+            .mapNotNull { runCatching { BottomNavDest.valueOf(it) }.getOrNull() }
+            .toSet()
+            .let { hidden ->
+                if (hidden.size >= BottomNavDest.entries.size) hidden - BottomNavDest.HOME else hidden
+            }
+        val parsedHiddenStats = hiddenStatsSections
+            .mapNotNull { runCatching { StatsSectionId.valueOf(it) }.getOrNull() }
+            .toSet()
+            .let { hidden ->
+                if (hidden.size >= StatsSectionId.entries.size) hidden - StatsSectionId.OVERVIEW else hidden
+            }
+        val parsedHiddenHome = hiddenHomeSections
+            .mapNotNull { runCatching { HomeSectionId.valueOf(it) }.getOrNull() }
+            .toSet()
+            .let { hidden ->
+                if (hidden.size >= HomeSectionId.entries.size) hidden - HomeSectionId.QUICK_ACCESS else hidden
+            }
 
         return AppSettings(
             themeMode = runCatching { ThemeMode.valueOf(themeMode) }.getOrDefault(ThemeMode.SYSTEM),
@@ -1027,16 +1104,16 @@ object BackupManager {
             sortField = runCatching { SortField.valueOf(sortField) }.getOrDefault(SortField.TITLE),
             sortDirection = runCatching { SortDirection.valueOf(sortDirection) }.getOrDefault(SortDirection.ASCENDING),
             gaplessPlayback = gaplessPlayback,
-            crossfadeDurationSec = crossfadeDurationSec,
-            playbackSpeed = playbackSpeed,
-            playbackPitch = playbackPitch,
-            skipIntervalSec = skipIntervalSec,
+            crossfadeDurationSec = crossfadeDurationSec.coerceIn(0, 12),
+            playbackSpeed = playbackSpeed.finiteOr(1.0f).coerceIn(0.25f, 2.5f),
+            playbackPitch = playbackPitch.finiteOr(1.0f).coerceIn(0.5f, 2.0f),
+            skipIntervalSec = skipIntervalSec.coerceIn(3, 60),
             rememberLastPosition = rememberLastPosition,
             showLyricsBadges = showLyricsBadges,
-            fontScale = fontScale,
+            fontScale = fontScale.finiteOr(0.95f).coerceIn(0.85f, 1.30f),
             generalFont = runCatching { MikaFontOption.valueOf(generalFont) }.getOrDefault(MikaFontOption.LEXEND_DECA),
             headingFont = runCatching { MikaFontOption.valueOf(headingFont) }.getOrDefault(MikaFontOption.LEXEND_DECA),
-            appIconScale = appIconScale.coerceIn(0.80f, 1.30f),
+            appIconScale = appIconScale.finiteOr(0.95f).coerceIn(0.80f, 1.30f),
             cornerRadiusDp = cornerRadiusDp.coerceIn(4, 28),
             seekBarStyle = if (seekBarStyle == "TICK_RULER") SeekBarStyle.SLEEK_CAPSULE
                 else runCatching { SeekBarStyle.valueOf(seekBarStyle) }.getOrDefault(SeekBarStyle.SLEEK_CAPSULE),
@@ -1048,8 +1125,8 @@ object BackupManager {
             tabTapAction = runCatching { TabTapAction.valueOf(tabTapAction) }.getOrDefault(TabTapAction.SCROLL_TOP),
             tabLongPressAction = runCatching { TabLongPressAction.valueOf(tabLongPressAction) }.getOrDefault(TabLongPressAction.CUSTOMIZE_TABS),
             excludedFolders = excludedFolders.toSet(),
-            minDurationSec = minDurationSec,
-            minFileSizeKb = minFileSizeKb,
+            minDurationSec = minDurationSec.coerceIn(0, 300),
+            minFileSizeKb = minFileSizeKb.coerceIn(0, 10240),
             obeyNoMedia = obeyNoMedia,
             autoScanOnStartup = autoScanOnStartup,
             extensionBlacklist = extensionBlacklist.toSet(),
@@ -1069,7 +1146,7 @@ object BackupManager {
             statsSectionOrder = statsSectionOrder.mapNotNull { runCatching { StatsSectionId.valueOf(it) }.getOrNull() }
                 .distinct()
                 .let { list -> (list + StatsSectionId.entries.filter { it !in list }) },
-            hiddenStatsSections = hiddenStatsSections.mapNotNull { runCatching { StatsSectionId.valueOf(it) }.getOrNull() }.toSet(),
+            hiddenStatsSections = parsedHiddenStats,
             swipeToOpenDrawer = swipeToOpenDrawer,
             playlistSortField = runCatching { PlaylistSortField.valueOf(playlistSortField) }.getOrDefault(PlaylistSortField.CREATED_AT),
             playlistSortDirection = runCatching { SortDirection.valueOf(playlistSortDirection) }.getOrDefault(SortDirection.DESCENDING),
@@ -1091,20 +1168,20 @@ object BackupManager {
             includeVideosInLibrary = includeVideosInLibrary,
             videoGridView = videoGridView,
             hiddenVideoUris = hiddenVideoUris.toSet(),
-            autoBackupIntervalDays = autoBackupIntervalDays,
+            autoBackupIntervalDays = autoBackupIntervalDays.coerceIn(0, 90),
             enableFoldersHierarchy = enableFoldersHierarchy,
             skipSingleSubfolder = skipSingleSubfolder,
             skipSilence = skipSilence,
             crossfadeEnabled = crossfadeEnabled,
-            crossfadeDurationMs = crossfadeDurationMs,
-            crossfadeTriggerLastSec = crossfadeTriggerLastSec,
+            crossfadeDurationMs = crossfadeDurationMs.coerceIn(200, 12000),
+            crossfadeTriggerLastSec = crossfadeTriggerLastSec.coerceIn(1, 15),
             crossfadeStyle = runCatching { CrossfadeStyle.valueOf(crossfadeStyle) }.getOrDefault(CrossfadeStyle.DEFAULT),
             playPauseFadeEnabled = playPauseFadeEnabled,
-            playFadeDurationMs = playFadeDurationMs,
-            pauseFadeDurationMs = pauseFadeDurationMs,
+            playFadeDurationMs = playFadeDurationMs.coerceIn(0, 3000),
+            pauseFadeDurationMs = pauseFadeDurationMs.coerceIn(0, 3000),
             jumpToFirstAfterQueue = jumpToFirstAfterQueue,
             previousButtonReplays = previousButtonReplays,
-            restorePositionMinDurationMin = restorePositionMinDurationMin,
+            restorePositionMinDurationMin = restorePositionMinDurationMin.coerceIn(0, 60),
             enableBlurEffect = enableBlurEffect,
             enableGlowEffect = enableGlowEffect,
             enableParallaxEffect = enableParallaxEffect,
@@ -1114,13 +1191,13 @@ object BackupManager {
             playerBackgroundAnimated = playerBackgroundAnimated,
             playerBackgroundColorWhenExpanded = playerBackgroundColorWhenExpanded,
             playerBackgroundBlurDp = playerBackgroundBlurDp.coerceIn(0, 40),
-            playerBackgroundDimAlpha = playerBackgroundDimAlpha.coerceIn(0.15f, 0.75f),
-            playerBackgroundIntensity = playerBackgroundIntensity.coerceIn(0.4f, 1.6f),
+            playerBackgroundDimAlpha = playerBackgroundDimAlpha.finiteOr(0.40f).coerceIn(0.15f, 0.75f),
+            playerBackgroundIntensity = playerBackgroundIntensity.finiteOr(1.0f).coerceIn(0.4f, 1.6f),
             showHomeGreeting = showHomeGreeting,
             homeSectionOrder = homeSectionOrder.mapNotNull { runCatching { HomeSectionId.valueOf(it) }.getOrNull() }
                 .distinct()
                 .let { list -> list + HomeSectionId.entries.filter { it !in list } },
-            hiddenHomeSections = hiddenHomeSections.mapNotNull { runCatching { HomeSectionId.valueOf(it) }.getOrNull() }.toSet(),
+            hiddenHomeSections = parsedHiddenHome,
             showStatisticsFeature = showStatisticsFeature,
             hideStatusBar = hideStatusBar,
             pinnedFolders = pinnedFolders.toSet(),
@@ -1144,13 +1221,15 @@ object BackupManager {
             listArtworkLongPressAction = runCatching { ArtworkGestureAction.valueOf(listArtworkLongPressAction) }.getOrDefault(ArtworkGestureAction.ARTWORK_OPEN),
             listArtworkSwipeAction = runCatching { ArtworkGestureAction.valueOf(listArtworkSwipeAction) }.getOrDefault(ArtworkGestureAction.NONE),
             appIconPreset = when (appIconPreset) {
-                "CLASSIC", "PRISM_PULSE" -> AppIconPreset.HEADPHONE_M
-                else -> runCatching { AppIconPreset.valueOf(appIconPreset) }.getOrDefault(AppIconPreset.HEADPHONE_M)
+                "MIKA_GIRL" -> AppIconPreset.GIRL
+                "VIOLET_LINE" -> AppIconPreset.HEADPHONE_M
+                "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE" -> AppIconPreset.BOY
+                else -> runCatching { AppIconPreset.valueOf(appIconPreset) }.getOrDefault(AppIconPreset.BOY)
             },
-            widgetConfig = widgetConfig,
-            miniPlayerConfig = miniPlayerConfig,
-            fullPlayerConfig = fullPlayerConfig,
-            soundControl = soundControl
+            widgetConfig = widgetConfig.sanitized(),
+            miniPlayerConfig = miniPlayerConfig.sanitized(),
+            fullPlayerConfig = fullPlayerConfig.sanitized(),
+            soundControl = soundControl.sanitized()
         )
     }
 }

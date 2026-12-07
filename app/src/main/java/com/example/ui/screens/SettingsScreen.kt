@@ -1258,12 +1258,13 @@ fun SettingsScreen(
                                             items(AppIconPreset.entries, key = { it.name }) { preset ->
                                                 val selected = settings.appIconPreset == preset
                                                 val previewRes = when (preset) {
+                                                    AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
+                                                    AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
+                                                    AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
+                                                    AppIconPreset.BLUE -> R.drawable.ic_app_preset_blue
+                                                    AppIconPreset.MI -> R.drawable.ic_app_preset_mi
                                                     AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
-                                                    AppIconPreset.AURORA_GLASS -> R.drawable.ic_app_preset_aurora
-                                                    AppIconPreset.MONO_OUTLINE -> R.drawable.ic_app_preset_mono
-                                                    AppIconPreset.VIOLET_LINE -> R.drawable.ic_app_preset_violet
-                                                    AppIconPreset.MIKA_GIRL -> R.drawable.ic_app_preset_mika_girl
-                                                    AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_headphone
+                                                    AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_boy
                                                 }
                                                 Surface(
                                                     onClick = {

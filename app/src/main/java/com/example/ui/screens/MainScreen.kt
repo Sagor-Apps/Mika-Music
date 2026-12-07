@@ -235,24 +235,23 @@ fun MikaNavigationDrawerContent(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF0B1431),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.size(42.dp)
                         ) {
                             val drawerIconRes = when (settings.appIconPreset) {
-                                AppIconPreset.HEADPHONE_M -> R.drawable.ic_launcher_fg_headphone
-                                AppIconPreset.AURORA_GLASS -> R.drawable.ic_launcher_fg_aurora
-                                AppIconPreset.MONO_OUTLINE -> R.drawable.ic_launcher_fg_mono
-                                AppIconPreset.MIKA_GIRL -> R.drawable.ic_launcher_fg_mika_girl
-                                AppIconPreset.VIOLET_LINE,
-                                AppIconPreset.CUSTOM -> R.drawable.ic_launcher_fg_violet
+                                AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
+                                AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
+                                AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
+                                AppIconPreset.BLUE -> R.drawable.ic_app_preset_blue
+                                AppIconPreset.MI -> R.drawable.ic_app_preset_mi
+                                AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
+                                AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_boy
                             }
                             Image(
                                 painter = painterResource(id = drawerIconRes),
                                 contentDescription = "Mika Player Icon",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(5.dp)
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
                         Spacer(Modifier.width(10.dp))

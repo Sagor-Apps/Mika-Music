@@ -105,7 +105,13 @@ data class SoundControlSettings(
     val echoEnabled: Boolean = false,
     val tubeWarmthEnabled: Boolean = false,
     val chorusEnabled: Boolean = false
-)
+) {
+    fun sanitized(): SoundControlSettings = copy(
+        pitchSemitones = (if (pitchSemitones.isFinite()) pitchSemitones else 0f).coerceIn(-12f, 12f),
+        playerVolumePct = (if (playerVolumePct.isFinite()) playerVolumePct else 100f).coerceIn(0f, 100f),
+        preAmpDb = (if (preAmpDb.isFinite()) preAmpDb else 0f).coerceIn(0f, 15f)
+    )
+}
 
 enum class WidgetPreviewSize(val label: String) {
     WIDE("Wide"),
@@ -173,7 +179,15 @@ data class WidgetConfig(
     val artworkTapAction: WidgetTapAction = WidgetTapAction.PLAY_PAUSE,
     val showBorder: Boolean = false,
     val pillButtons: Boolean = true
-)
+) {
+    fun sanitized(): WidgetConfig = copy(
+        backgroundOpacity = (if (backgroundOpacity.isFinite()) backgroundOpacity else 1.0f).coerceIn(0.1f, 1.0f),
+        cornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
+        artworkRoundingPct = artworkRoundingPct.coerceIn(0, 50),
+        contentSizePct = contentSizePct.coerceIn(50, 150),
+        artworkSizePct = artworkSizePct.coerceIn(50, 150)
+    )
+}
 
 enum class MiniPlayerStyle(val label: String, val description: String) {
     CLASSIC("Classic Dock", "Frosted glass dock with progress ring"),
@@ -213,7 +227,13 @@ data class MiniPlayerConfig(
     val showArtist: Boolean = true,
     val compactHeight: Boolean = false,
     val swipeToChangeTrack: Boolean = true
-)
+) {
+    fun sanitized(): MiniPlayerConfig = copy(
+        cornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
+        artworkSizeDp = artworkSizeDp.coerceIn(32, 80),
+        artworkCornerDp = artworkCornerDp.coerceIn(0, 32)
+    )
+}
 
 enum class FullPlayerStyle(val label: String, val description: String) {
     CLASSIC("Mika Signature", "Balanced layout with glow, quick icons & visualizer"),
@@ -309,11 +329,12 @@ enum class TabLongPressAction(val label: String) {
 }
 
 enum class AppIconPreset(val label: String, val subtitle: String) {
-    HEADPHONE_M("Mika Headphone", "Glowing violet M"),
-    AURORA_GLASS("Aurora Glass", "Glowing cyan M"),
-    MONO_OUTLINE("Mono Minimal", "Clean monochrome"),
-    VIOLET_LINE("Violet Line", "Ice blue crest"),
-    MIKA_GIRL("Mika Girl", "Anime headphones"),
+    BOY("Mika Boy", "Main anime boy"),
+    GIRL("Mika Girl", "Anime headphones"),
+    BLACK("Mika Dark", "Dark M crest"),
+    BLUE("Sky Blue", "Blue gradient M"),
+    MI("Ice Line", "Soft ice-blue M"),
+    HEADPHONE_M("Mika Violet", "Neon purple M"),
     CUSTOM("From Storage", "Pick your own")
 }
 
@@ -354,7 +375,15 @@ data class FullPlayerConfig(
     val centerMetadata: Boolean = true,
     val controlsScale: Float = 1.0f,
     val showShuffleRepeat: Boolean = true
-)
+) {
+    fun sanitized(): FullPlayerConfig = copy(
+        artworkCornerDp = artworkCornerDp.coerceIn(0, 40),
+        artworkBorderDp = artworkBorderDp.coerceIn(0, 8),
+        artworkScale = (if (artworkScale.isFinite()) artworkScale else 1.10f).coerceIn(0.6f, 1.5f),
+        waveformBarCount = waveformBarCount.coerceIn(40, 120),
+        controlsScale = (if (controlsScale.isFinite()) controlsScale else 1.0f).coerceIn(0.75f, 1.4f)
+    )
+}
 
 enum class SongTileStyle(val label: String, val description: String) {
     CLASSIC_ROW("Classic List", "Minimal clean row with crisp artwork"),

@@ -2,9 +2,11 @@ package com.example.data.prefs
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -53,7 +55,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-private val Context.mikaDataStore: DataStore<Preferences> by preferencesDataStore(name = "mika_preferences")
+private val Context.mikaDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "mika_preferences",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+)
+
+private fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
 
 data class PersistedPlaybackSnapshot(
     val lastSongId: Long = -1L,
@@ -255,12 +262,15 @@ class SettingsDataStore(private val context: Context) {
         } else {
             (rawNavOrder + BottomNavDest.entries.filter { it !in rawNavOrder })
         }
-        val hiddenBottomNavItems = prefs[Keys.HIDDEN_BOTTOM_NAV_ITEMS]
+        val hiddenBottomNavItems = (prefs[Keys.HIDDEN_BOTTOM_NAV_ITEMS]
             ?.split(",")
             ?.filter { it.isNotBlank() }
             ?.mapNotNull { name -> runCatching { BottomNavDest.valueOf(name) }.getOrNull() }
             ?.toSet()
-            ?: emptySet()
+            ?: emptySet())
+            .let { hidden ->
+                if (hidden.size >= BottomNavDest.entries.size) hidden - BottomNavDest.HOME else hidden
+            }
 
         val rawStatsOrder = prefs[Keys.STATS_SECTION_ORDER]
             ?.split(",")
@@ -272,12 +282,15 @@ class SettingsDataStore(private val context: Context) {
         } else {
             (rawStatsOrder + StatsSectionId.entries.filter { it !in rawStatsOrder })
         }
-        val hiddenStatsSections = prefs[Keys.HIDDEN_STATS_SECTIONS]
+        val hiddenStatsSections = (prefs[Keys.HIDDEN_STATS_SECTIONS]
             ?.split(",")
             ?.filter { it.isNotBlank() }
             ?.mapNotNull { name -> runCatching { StatsSectionId.valueOf(name) }.getOrNull() }
             ?.toSet()
-            ?: emptySet()
+            ?: emptySet())
+            .let { hidden ->
+                if (hidden.size >= StatsSectionId.entries.size) hidden - StatsSectionId.OVERVIEW else hidden
+            }
 
         val rawHomeOrder = prefs[Keys.HOME_SECTION_ORDER]
             ?.split(",")
@@ -289,30 +302,33 @@ class SettingsDataStore(private val context: Context) {
         } else {
             (rawHomeOrder + HomeSectionId.entries.filter { it !in rawHomeOrder })
         }
-        val hiddenHomeSections = prefs[Keys.HIDDEN_HOME_SECTIONS]
+        val hiddenHomeSections = (prefs[Keys.HIDDEN_HOME_SECTIONS]
             ?.split(",")
             ?.filter { it.isNotBlank() }
             ?.mapNotNull { name -> runCatching { HomeSectionId.valueOf(name) }.getOrNull() }
             ?.toSet()
-            ?: emptySet()
+            ?: emptySet())
+            .let { hidden ->
+                if (hidden.size >= HomeSectionId.entries.size) hidden - HomeSectionId.QUICK_ACCESS else hidden
+            }
 
         val legacyCrossfadeSec = prefs[Keys.CROSSFADE_SEC] ?: 0
         val crossfadeMs = (prefs[Keys.CROSSFADE_DURATION_MS]
             ?: if (legacyCrossfadeSec > 0) legacyCrossfadeSec * 1000 else 500).coerceIn(200, 12000)
         val crossfadeEnabled = prefs[Keys.CROSSFADE_ENABLED] ?: (legacyCrossfadeSec > 0)
 
-        val parsedWidgetConfig = prefs[Keys.WIDGET_CONFIG_JSON]?.let { raw ->
+        val parsedWidgetConfig = (prefs[Keys.WIDGET_CONFIG_JSON]?.let { raw ->
             runCatching { widgetJson.decodeFromString<WidgetConfig>(raw) }.getOrNull()
-        } ?: WidgetConfig()
-        val parsedMiniPlayerConfig = prefs[Keys.MINI_PLAYER_CONFIG_JSON]?.let { raw ->
+        } ?: WidgetConfig()).sanitized()
+        val parsedMiniPlayerConfig = (prefs[Keys.MINI_PLAYER_CONFIG_JSON]?.let { raw ->
             runCatching { widgetJson.decodeFromString<MiniPlayerConfig>(raw) }.getOrNull()
-        } ?: MiniPlayerConfig()
-        val parsedFullPlayerConfig = prefs[Keys.FULL_PLAYER_CONFIG_JSON]?.let { raw ->
+        } ?: MiniPlayerConfig()).sanitized()
+        val parsedFullPlayerConfig = (prefs[Keys.FULL_PLAYER_CONFIG_JSON]?.let { raw ->
             runCatching { widgetJson.decodeFromString<FullPlayerConfig>(raw) }.getOrNull()
-        } ?: FullPlayerConfig()
-        val parsedSoundControl = prefs[Keys.SOUND_CONTROL_JSON]?.let { raw ->
+        } ?: FullPlayerConfig()).sanitized()
+        val parsedSoundControl = (prefs[Keys.SOUND_CONTROL_JSON]?.let { raw ->
             runCatching { widgetJson.decodeFromString<SoundControlSettings>(raw) }.getOrNull()
-        } ?: SoundControlSettings()
+        } ?: SoundControlSettings()).sanitized()
 
         AppSettings(
             themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
@@ -349,17 +365,17 @@ class SettingsDataStore(private val context: Context) {
             jumpToFirstAfterQueue = prefs[Keys.JUMP_TO_FIRST_AFTER_QUEUE] ?: true,
             previousButtonReplays = prefs[Keys.PREVIOUS_BUTTON_REPLAYS] ?: false,
             restorePositionMinDurationMin = (prefs[Keys.RESTORE_MIN_DURATION_MIN] ?: 10).coerceIn(0, 60),
-            playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: 1.0f).coerceIn(0.25f, 2.5f),
-            playbackPitch = prefs[Keys.PLAYBACK_PITCH] ?: 1.0f,
+            playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: 1.0f).finiteOr(1.0f).coerceIn(0.25f, 2.5f),
+            playbackPitch = (prefs[Keys.PLAYBACK_PITCH] ?: 1.0f).finiteOr(1.0f).coerceIn(0.5f, 2.0f),
             skipIntervalSec = (prefs[Keys.SKIP_INTERVAL_SEC] ?: 10).coerceIn(3, 60),
             rememberLastPosition = prefs[Keys.REMEMBER_LAST_POSITION] ?: true,
             showLyricsBadges = prefs[Keys.SHOW_LYRICS_BADGES] ?: true,
-            fontScale = (prefs[Keys.FONT_SCALE] ?: 0.95f).coerceIn(0.85f, 1.30f),
+            fontScale = (prefs[Keys.FONT_SCALE] ?: 0.95f).finiteOr(0.95f).coerceIn(0.85f, 1.30f),
             generalFont = prefs[Keys.GENERAL_FONT]?.let { runCatching { MikaFontOption.valueOf(it) }.getOrNull() }
                 ?: MikaFontOption.LEXEND_DECA,
             headingFont = prefs[Keys.HEADING_FONT]?.let { runCatching { MikaFontOption.valueOf(it) }.getOrNull() }
                 ?: MikaFontOption.LEXEND_DECA,
-            appIconScale = (prefs[Keys.APP_ICON_SCALE] ?: 0.95f).coerceIn(0.80f, 1.30f),
+            appIconScale = (prefs[Keys.APP_ICON_SCALE] ?: 0.95f).finiteOr(0.95f).coerceIn(0.80f, 1.30f),
             cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 16).coerceIn(4, 28),
             seekBarStyle = prefs[Keys.SEEK_BAR_STYLE]
                 ?.let { raw ->
@@ -428,8 +444,8 @@ class SettingsDataStore(private val context: Context) {
             playerBackgroundAnimated = prefs[Keys.PLAYER_BG_ANIMATED] ?: true,
             playerBackgroundColorWhenExpanded = prefs[Keys.PLAYER_BG_COLOR_EXPANDED] ?: true,
             playerBackgroundBlurDp = (prefs[Keys.PLAYER_BG_BLUR_DP] ?: 20).coerceIn(0, 40),
-            playerBackgroundDimAlpha = (prefs[Keys.PLAYER_BG_DIM_ALPHA] ?: 0.40f).coerceIn(0.15f, 0.75f),
-            playerBackgroundIntensity = (prefs[Keys.PLAYER_BG_INTENSITY] ?: 1.0f).coerceIn(0.4f, 1.6f),
+            playerBackgroundDimAlpha = (prefs[Keys.PLAYER_BG_DIM_ALPHA] ?: 0.40f).finiteOr(0.40f).coerceIn(0.15f, 0.75f),
+            playerBackgroundIntensity = (prefs[Keys.PLAYER_BG_INTENSITY] ?: 1.0f).finiteOr(1.0f).coerceIn(0.4f, 1.6f),
             showHomeGreeting = prefs[Keys.SHOW_HOME_GREETING] ?: true,
             homeSectionOrder = homeSectionOrder,
             hiddenHomeSections = hiddenHomeSections,
@@ -490,10 +506,12 @@ class SettingsDataStore(private val context: Context) {
             },
             appIconPreset = prefs[Keys.APP_ICON_PRESET]?.let { raw ->
                 when (raw) {
-                    "CLASSIC", "PRISM_PULSE" -> AppIconPreset.HEADPHONE_M
+                    "MIKA_GIRL" -> AppIconPreset.GIRL
+                    "VIOLET_LINE" -> AppIconPreset.HEADPHONE_M
+                    "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE" -> AppIconPreset.BOY
                     else -> runCatching { AppIconPreset.valueOf(raw) }.getOrNull()
                 }
-            } ?: AppIconPreset.HEADPHONE_M,
+            } ?: AppIconPreset.BOY,
             customAppIconPath = prefs[Keys.CUSTOM_APP_ICON_PATH] ?: "",
             widgetConfig = parsedWidgetConfig,
             miniPlayerConfig = parsedMiniPlayerConfig,
@@ -1198,6 +1216,15 @@ class SettingsDataStore(private val context: Context) {
         val orderedTabs = restored.enabledTabs.distinct().ifEmpty { defaultLibraryTabs }
         val defaultTab = if (restored.defaultTab in orderedTabs) restored.defaultTab else orderedTabs.first()
         val navOrder = (restored.bottomNavOrder.distinct() + BottomNavDest.entries.filter { it !in restored.bottomNavOrder })
+        val safeHiddenNav = if (restored.hiddenBottomNavItems.size >= BottomNavDest.entries.size) {
+            restored.hiddenBottomNavItems - BottomNavDest.HOME
+        } else restored.hiddenBottomNavItems
+        val safeHiddenStats = if (restored.hiddenStatsSections.size >= StatsSectionId.entries.size) {
+            restored.hiddenStatsSections - StatsSectionId.OVERVIEW
+        } else restored.hiddenStatsSections
+        val safeHiddenHome = if (restored.hiddenHomeSections.size >= HomeSectionId.entries.size) {
+            restored.hiddenHomeSections - HomeSectionId.QUICK_ACCESS
+        } else restored.hiddenHomeSections
         context.mikaDataStore.edit {
             it[Keys.THEME_MODE] = restored.themeMode.name
             it[Keys.ACCENT_COLOR_ID] = restored.accentColorId
@@ -1228,15 +1255,15 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.JUMP_TO_FIRST_AFTER_QUEUE] = restored.jumpToFirstAfterQueue
             it[Keys.PREVIOUS_BUTTON_REPLAYS] = restored.previousButtonReplays
             it[Keys.RESTORE_MIN_DURATION_MIN] = restored.restorePositionMinDurationMin.coerceIn(0, 60)
-            it[Keys.PLAYBACK_SPEED] = restored.playbackSpeed.coerceIn(0.25f, 2.5f)
-            it[Keys.PLAYBACK_PITCH] = restored.playbackPitch.coerceIn(0.5f, 2.0f)
+            it[Keys.PLAYBACK_SPEED] = restored.playbackSpeed.finiteOr(1.0f).coerceIn(0.25f, 2.5f)
+            it[Keys.PLAYBACK_PITCH] = restored.playbackPitch.finiteOr(1.0f).coerceIn(0.5f, 2.0f)
             it[Keys.SKIP_INTERVAL_SEC] = restored.skipIntervalSec.coerceIn(3, 60)
             it[Keys.REMEMBER_LAST_POSITION] = restored.rememberLastPosition
             it[Keys.SHOW_LYRICS_BADGES] = restored.showLyricsBadges
-            it[Keys.FONT_SCALE] = restored.fontScale.coerceIn(0.85f, 1.30f)
+            it[Keys.FONT_SCALE] = restored.fontScale.finiteOr(0.95f).coerceIn(0.85f, 1.30f)
             it[Keys.GENERAL_FONT] = restored.generalFont.name
             it[Keys.HEADING_FONT] = restored.headingFont.name
-            it[Keys.APP_ICON_SCALE] = restored.appIconScale.coerceIn(0.80f, 1.30f)
+            it[Keys.APP_ICON_SCALE] = restored.appIconScale.finiteOr(0.95f).coerceIn(0.80f, 1.30f)
             it[Keys.CORNER_RADIUS_DP] = restored.cornerRadiusDp.coerceIn(4, 28)
             it[Keys.SEEK_BAR_STYLE] = restored.seekBarStyle.name
             it[Keys.SHOW_ACTUAL_WAVEFORM] = restored.showActualWaveformSeekbar
@@ -1269,7 +1296,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.PLAYING_TRACK_HIGHLIGHT_STYLE] = restored.playingTrackHighlightStyle.name
             it[Keys.SONG_TILE_STYLE] = restored.songTileStyle.name
             it[Keys.STATS_SECTION_ORDER] = (restored.statsSectionOrder.distinct() + StatsSectionId.entries.filter { s -> s !in restored.statsSectionOrder }).joinToString(",") { s -> s.name }
-            it[Keys.HIDDEN_STATS_SECTIONS] = restored.hiddenStatsSections.joinToString(",") { s -> s.name }
+            it[Keys.HIDDEN_STATS_SECTIONS] = safeHiddenStats.joinToString(",") { s -> s.name }
             it[Keys.SWIPE_TO_OPEN_DRAWER] = restored.swipeToOpenDrawer
             it[Keys.AUTO_SCAN_AUDIO] = restored.autoScanAudio
             it[Keys.AUTO_SCAN_VIDEO] = restored.autoScanVideo
@@ -1284,11 +1311,11 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.PLAYER_BG_ANIMATED] = restored.playerBackgroundAnimated
             it[Keys.PLAYER_BG_COLOR_EXPANDED] = restored.playerBackgroundColorWhenExpanded
             it[Keys.PLAYER_BG_BLUR_DP] = restored.playerBackgroundBlurDp.coerceIn(0, 40)
-            it[Keys.PLAYER_BG_DIM_ALPHA] = restored.playerBackgroundDimAlpha.coerceIn(0.15f, 0.75f)
-            it[Keys.PLAYER_BG_INTENSITY] = restored.playerBackgroundIntensity.coerceIn(0.4f, 1.6f)
+            it[Keys.PLAYER_BG_DIM_ALPHA] = restored.playerBackgroundDimAlpha.finiteOr(0.40f).coerceIn(0.15f, 0.75f)
+            it[Keys.PLAYER_BG_INTENSITY] = restored.playerBackgroundIntensity.finiteOr(1.0f).coerceIn(0.4f, 1.6f)
             it[Keys.SHOW_HOME_GREETING] = restored.showHomeGreeting
             it[Keys.HOME_SECTION_ORDER] = (restored.homeSectionOrder.distinct() + HomeSectionId.entries.filter { s -> s !in restored.homeSectionOrder }).joinToString(",") { s -> s.name }
-            it[Keys.HIDDEN_HOME_SECTIONS] = restored.hiddenHomeSections.joinToString(",") { s -> s.name }
+            it[Keys.HIDDEN_HOME_SECTIONS] = safeHiddenHome.joinToString(",") { s -> s.name }
             it[Keys.SHOW_STATISTICS_FEATURE] = restored.showStatisticsFeature
             it[Keys.HIDE_STATUS_BAR] = restored.hideStatusBar
             it[Keys.PINNED_FOLDERS] = restored.pinnedFolders
@@ -1316,16 +1343,16 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.HIDE_TOP_LIBRARY_TABS] = restored.hideTopLibraryTabs
             it[Keys.BOTTOM_NAV_STYLE] = restored.bottomNavStyle.name
             it[Keys.BOTTOM_NAV_ORDER] = navOrder.joinToString(",") { d -> d.name }
-            it[Keys.HIDDEN_BOTTOM_NAV_ITEMS] = restored.hiddenBottomNavItems.joinToString(",") { d -> d.name }
+            it[Keys.HIDDEN_BOTTOM_NAV_ITEMS] = safeHiddenNav.joinToString(",") { d -> d.name }
             it[Keys.ALLOW_SIMULTANEOUS_PLAYBACK] = restored.allowSimultaneousPlayback
             it[Keys.AUTO_BACKUP_INTERVAL_DAYS] = restored.autoBackupIntervalDays.coerceIn(0, 90)
             it[Keys.BACKUP_LOCATION_LABEL] = restored.backupLocationLabel.ifBlank { "Internal Storage/Mika/Backups" }
             it[Keys.APP_ICON_PRESET] = restored.appIconPreset.name
             it[Keys.CUSTOM_APP_ICON_PATH] = restored.customAppIconPath
-            it[Keys.WIDGET_CONFIG_JSON] = widgetJson.encodeToString(restored.widgetConfig)
-            it[Keys.MINI_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(restored.miniPlayerConfig)
-            it[Keys.FULL_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(restored.fullPlayerConfig)
-            it[Keys.SOUND_CONTROL_JSON] = widgetJson.encodeToString(restored.soundControl)
+            it[Keys.WIDGET_CONFIG_JSON] = widgetJson.encodeToString(restored.widgetConfig.sanitized())
+            it[Keys.MINI_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(restored.miniPlayerConfig.sanitized())
+            it[Keys.FULL_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(restored.fullPlayerConfig.sanitized())
+            it[Keys.SOUND_CONTROL_JSON] = widgetJson.encodeToString(restored.soundControl.sanitized())
         }
     }
 }

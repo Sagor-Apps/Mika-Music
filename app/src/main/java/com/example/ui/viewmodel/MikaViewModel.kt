@@ -2771,11 +2771,12 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun shareVideo(context: Context, video: VideoItem) {
         runCatching {
             val rawUri = Uri.parse(video.contentUri)
-            val shareUri = if (rawUri.scheme.equals("file", ignoreCase = true) && !rawUri.path.isNullOrBlank()) {
+            val filePath = rawUri.path
+            val shareUri = if (rawUri.scheme.equals("file", ignoreCase = true) && !filePath.isNullOrBlank()) {
                 FileProvider.getUriForFile(
                     context,
                     "${context.packageName}.fileprovider",
-                    File(rawUri.path!!)
+                    File(filePath)
                 )
             } else {
                 rawUri
@@ -2803,8 +2804,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 songs.mapNotNull { s ->
                     runCatching {
                         val rawUri = Uri.parse(s.contentUri)
-                        if (rawUri.scheme.equals("file", ignoreCase = true) && !rawUri.path.isNullOrBlank()) {
-                            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(rawUri.path!!))
+                        val filePath = rawUri.path
+                        if (rawUri.scheme.equals("file", ignoreCase = true) && !filePath.isNullOrBlank()) {
+                            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(filePath))
                         } else {
                             rawUri
                         }
@@ -2834,8 +2836,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 videos.mapNotNull { v ->
                     runCatching {
                         val rawUri = Uri.parse(v.contentUri)
-                        if (rawUri.scheme.equals("file", ignoreCase = true) && !rawUri.path.isNullOrBlank()) {
-                            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(rawUri.path!!))
+                        val filePath = rawUri.path
+                        if (rawUri.scheme.equals("file", ignoreCase = true) && !filePath.isNullOrBlank()) {
+                            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(filePath))
                         } else {
                             rawUri
                         }

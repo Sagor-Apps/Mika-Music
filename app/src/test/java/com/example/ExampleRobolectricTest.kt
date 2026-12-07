@@ -1318,11 +1318,11 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `settings store persists artworkScale resume settings and defaults icon preset to HEADPHONE_M`() = runBlocking {
+    fun `settings store persists artworkScale resume settings and defaults icon preset to BOY`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = SettingsDataStore(context)
         val initial = store.settingsFlow.first()
-        assertEquals(com.example.model.AppIconPreset.HEADPHONE_M, initial.appIconPreset)
+        assertEquals(com.example.model.AppIconPreset.BOY, initial.appIconPreset)
 
         store.updateRememberLastPosition(true)
         store.updateRestorePositionMinDurationMin(5)
@@ -1570,12 +1570,14 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `app icon presets include Headphone M Violet Line and Mika Girl and bottom nav library tabs default cleanly`() = runBlocking {
-        assertEquals("Mika Headphone", com.example.model.AppIconPreset.HEADPHONE_M.label)
-        assertEquals("Aurora Glass", com.example.model.AppIconPreset.AURORA_GLASS.label)
-        assertEquals("Violet Line", com.example.model.AppIconPreset.VIOLET_LINE.label)
-        assertEquals("Mika Girl", com.example.model.AppIconPreset.MIKA_GIRL.label)
-        assertEquals(6, com.example.model.AppIconPreset.entries.size)
+    fun `app icon presets include Boy Girl Black Blue Mi Headphone and Custom and bottom nav library tabs default cleanly`() = runBlocking {
+        assertEquals("Mika Boy", com.example.model.AppIconPreset.BOY.label)
+        assertEquals("Mika Girl", com.example.model.AppIconPreset.GIRL.label)
+        assertEquals("Mika Dark", com.example.model.AppIconPreset.BLACK.label)
+        assertEquals("Sky Blue", com.example.model.AppIconPreset.BLUE.label)
+        assertEquals("Ice Line", com.example.model.AppIconPreset.MI.label)
+        assertEquals("Mika Violet", com.example.model.AppIconPreset.HEADPHONE_M.label)
+        assertEquals(7, com.example.model.AppIconPreset.entries.size)
 
         val defaults = AppSettings()
         assertEquals(com.example.model.BottomNavMode.DESTINATIONS, defaults.bottomNavMode)
@@ -3671,6 +3673,214 @@ class ExampleRobolectricTest {
         }
 
         db.close()
+    }
+
+    @Test
+    fun `restorePayload resolves songs by path then title-artist then title without cross-device id collision`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, MikaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.mikaDao()
+            val dataStore = SettingsDataStore(context)
+            dao.upsertSongs(
+                listOf(
+                    SongEntity(
+                        id = 101L,
+                        title = "Other Local Track",
+                        artist = "Local Artist",
+                        album = "Local Album",
+                        albumId = 1L,
+                        artistId = 1L,
+                        durationMs = 180_000L,
+                        contentUri = "content://media/external/audio/media/101",
+                        filePath = "/storage/emulated/0/Music/other_local.mp3",
+                        folderPath = "/storage/emulated/0/Music",
+                        folderName = "Music",
+                        mimeType = "audio/mpeg",
+                        sizeBytes = 3_000_000L,
+                        dateAddedSec = 1_700_000_000L,
+                        dateModifiedSec = 1_700_000_000L
+                    ),
+                    SongEntity(
+                        id = 202L,
+                        title = "Night Drive",
+                        artist = "Mika Synth",
+                        album = "Neon",
+                        albumId = 2L,
+                        artistId = 2L,
+                        durationMs = 210_000L,
+                        contentUri = "content://media/external/audio/media/202",
+                        filePath = "/storage/emulated/0/Music/night_drive.mp3",
+                        folderPath = "/storage/emulated/0/Music",
+                        folderName = "Music",
+                        mimeType = "audio/mpeg",
+                        sizeBytes = 4_000_000L,
+                        dateAddedSec = 1_700_000_000L,
+                        dateModifiedSec = 1_700_000_000L
+                    )
+                )
+            )
+
+            // Cross-device backup: id 101 collided with a different song on the source device
+            val payload = MikaBackupPayload(
+                songUserStates = listOf(
+                    BackupSongUserStateDto(
+                        songId = 101L,
+                        filePath = "/old_phone/Music/night_drive.mp3",
+                        title = "Night Drive",
+                        artist = "Mika Synth",
+                        playCount = 9,
+                        isFavorite = true
+                    ),
+                    BackupSongUserStateDto(
+                        songId = 101L,
+                        filePath = "/old_phone/Music/does_not_exist.mp3",
+                        title = "Does Not Exist",
+                        artist = "Unknown",
+                        playCount = 4,
+                        isFavorite = true
+                    )
+                )
+            )
+
+            val summary = BackupManager.restorePayload(payload, dao, dataStore)
+            assertEquals(1, summary.restoredSongStates)
+            val song101 = dao.getSongById(101L)!!
+            val song202 = dao.getSongById(202L)!!
+            assertFalse(song101.isFavorite)
+            assertEquals(0, song101.playCount)
+            assertTrue(song202.isFavorite)
+            assertEquals(9, song202.playCount)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `restoreUserDataTransaction rolls back all DB changes on mid-transaction failure`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, MikaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.mikaDao()
+            dao.upsertSongs(
+                listOf(
+                    SongEntity(
+                        id = 11L,
+                        title = "Atomic Song",
+                        artist = "Artist",
+                        album = "Album",
+                        albumId = 1L,
+                        artistId = 1L,
+                        durationMs = 180_000L,
+                        contentUri = "content://media/external/audio/media/11",
+                        filePath = "/storage/emulated/0/Music/atomic.mp3",
+                        folderPath = "/storage/emulated/0/Music",
+                        folderName = "Music",
+                        mimeType = "audio/mpeg",
+                        sizeBytes = 3_000_000L,
+                        dateAddedSec = 1_700_000_000L,
+                        dateModifiedSec = 1_700_000_000L
+                    )
+                )
+            )
+
+            // Duplicate primary keys in playHistory force a constraint error after song state & playlist writes
+            val result = runCatching {
+                dao.restoreUserDataTransaction(
+                    songStates = listOf(
+                        com.example.data.db.RestoredSongStateRecord(
+                            songId = 11L,
+                            playCount = 42,
+                            lastPlayedAt = 1_700_100_000L,
+                            isFavorite = true,
+                            hasLyrics = false,
+                            isHidden = false,
+                            mood = "Chill",
+                            rating = 5
+                        )
+                    ),
+                    lyricsSongIds = emptyList(),
+                    playlists = listOf(
+                        com.example.data.db.RestoredPlaylistRecord(
+                            name = "Should Rollback",
+                            createdAt = 1_700_100_000L,
+                            lastPlayedAt = 0L,
+                            songIds = listOf(11L)
+                        )
+                    ),
+                    playHistory = listOf(
+                        com.example.data.db.PlayHistoryEntity(id = 77L, songId = 11L, playedAt = 1_700_100_000L),
+                        com.example.data.db.PlayHistoryEntity(id = 77L, songId = 11L, playedAt = 1_700_100_001L)
+                    ),
+                    searchHistory = emptyList()
+                )
+            }
+            assertTrue(result.isFailure)
+            val after = dao.getSongById(11L)!!
+            assertFalse(after.isFavorite)
+            assertEquals(0, after.playCount)
+            assertTrue(dao.getPlaylistsOnce().isEmpty())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `restorePayload sanitizes degenerate settings and corrupt sub-config JSON safely`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, MikaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val backupFile = File(context.cacheDir, "corrupt_subconfig_backup.zip")
+        try {
+            val dao = db.mikaDao()
+            val dataStore = SettingsDataStore(context)
+            val badSettingsJson = """
+                {
+                  "accentColorId": "rose_coral",
+                  "enabledTabs": [],
+                  "defaultTab": "GENRES",
+                  "hiddenBottomNavItems": ["HOME", "FOLDERS", "LIBRARY", "VIDEOS"],
+                  "homeSectionOrder": [],
+                  "hiddenHomeSections": ["QUICK_ACCESS", "MIXES", "RECENT_LISTENS", "RECENTLY_ADDED", "RANDOM_SONGS", "UNPLAYED_SONGS", "MOST_PLAYED", "TOP_ARTISTS", "TOP_ALBUMS", "MOOD_MIXES", "RATED_TRACKS", "PLAYLISTS", "FAVORITES", "VIDEOS"],
+                  "fontScale": 99.0,
+                  "widgetConfig": "corrupt_non_object",
+                  "miniPlayerConfig": { "artworkSizeDp": -10 },
+                  "fullPlayerConfig": { "waveformBarCount": 5, "controlsScale": 9.0 },
+                  "soundControl": { "playerVolumePct": 500.0 }
+                }
+            """.trimIndent()
+
+            java.util.zip.ZipOutputStream(backupFile.outputStream()).use { zos ->
+                zos.putNextEntry(java.util.zip.ZipEntry("settings.json"))
+                zos.write(badSettingsJson.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+
+            val parsed = BackupManager.parseFromFile(backupFile)
+            BackupManager.restorePayload(context, parsed, dao, dataStore)
+            val restored = dataStore.settingsFlow.first()
+
+            assertEquals("rose_coral", restored.accentColorId)
+            assertTrue(restored.enabledTabs.isNotEmpty())
+            assertTrue(restored.defaultTab in restored.enabledTabs)
+            assertFalse(com.example.model.BottomNavDest.HOME in restored.hiddenBottomNavItems)
+            assertTrue(restored.homeSectionOrder.isNotEmpty())
+            assertFalse(com.example.model.HomeSectionId.QUICK_ACCESS in restored.hiddenHomeSections)
+            assertEquals(1.30f, restored.fontScale, 0.001f)
+            assertEquals(com.example.model.WidgetConfig(), restored.widgetConfig)
+            assertEquals(32, restored.miniPlayerConfig.artworkSizeDp)
+            assertEquals(40, restored.fullPlayerConfig.waveformBarCount)
+            assertEquals(1.4f, restored.fullPlayerConfig.controlsScale, 0.001f)
+            assertEquals(100f, restored.soundControl.playerVolumePct, 0.001f)
+        } finally {
+            backupFile.delete()
+            db.close()
+        }
     }
 
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {

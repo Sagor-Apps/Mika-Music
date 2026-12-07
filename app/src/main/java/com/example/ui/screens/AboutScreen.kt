@@ -94,7 +94,7 @@ private const val MIKA_SUPPORT_EMAIL = "s1.sagor.main@gmail.com"
 @Composable
 fun AboutScreen(
     stats: LibraryStats,
-    appIconPreset: AppIconPreset = AppIconPreset.VIOLET_LINE,
+    appIconPreset: AppIconPreset = AppIconPreset.BOY,
     settings: AppSettings = AppSettings(),
     onBack: () -> Unit,
     onOpenBackup: () -> Unit,
@@ -264,12 +264,13 @@ fun AboutScreen(
             Build.SUPPORTED_ABIS.joinToString(", ").ifBlank { "arm64-v8a" }
         }
         val aboutIconRes = when (appIconPreset) {
-            AppIconPreset.HEADPHONE_M -> R.drawable.ic_launcher_fg_headphone
-            AppIconPreset.AURORA_GLASS -> R.drawable.ic_launcher_fg_aurora
-            AppIconPreset.MONO_OUTLINE -> R.drawable.ic_launcher_fg_mono
-            AppIconPreset.MIKA_GIRL -> R.drawable.ic_launcher_fg_mika_girl
-            AppIconPreset.VIOLET_LINE,
-            AppIconPreset.CUSTOM -> R.drawable.ic_launcher_fg_violet
+            AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
+            AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
+            AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
+            AppIconPreset.BLUE -> R.drawable.ic_app_preset_blue
+            AppIconPreset.MI -> R.drawable.ic_app_preset_mi
+            AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
+            AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_boy
         }
         Dialog(
             onDismissRequest = { showAppInfoDialog = false },
@@ -685,20 +686,19 @@ fun AboutScreen(
                             modifier = Modifier.size(88.dp)
                         ) {
                             val aboutIconRes = when (appIconPreset) {
-                                AppIconPreset.HEADPHONE_M -> R.drawable.ic_launcher_fg_headphone
-                                AppIconPreset.AURORA_GLASS -> R.drawable.ic_launcher_fg_aurora
-                                AppIconPreset.MONO_OUTLINE -> R.drawable.ic_launcher_fg_mono
-                                AppIconPreset.MIKA_GIRL -> R.drawable.ic_launcher_fg_mika_girl
-                                AppIconPreset.VIOLET_LINE,
-                                AppIconPreset.CUSTOM -> R.drawable.ic_launcher_fg_violet
+                                AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
+                                AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
+                                AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
+                                AppIconPreset.BLUE -> R.drawable.ic_app_preset_blue
+                                AppIconPreset.MI -> R.drawable.ic_app_preset_mi
+                                AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
+                                AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_boy
                             }
                             Image(
                                 painter = painterResource(id = aboutIconRes),
                                 contentDescription = "Mika Player icon",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(10.dp)
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
                     }

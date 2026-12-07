@@ -33,6 +33,24 @@ data class TrackExtractionResult(
     val extractedAt: Long
 )
 
+data class RestoredSongStateRecord(
+    val songId: Long,
+    val playCount: Int,
+    val lastPlayedAt: Long,
+    val isFavorite: Boolean,
+    val hasLyrics: Boolean,
+    val isHidden: Boolean,
+    val mood: String,
+    val rating: Int
+)
+
+data class RestoredPlaylistRecord(
+    val name: String,
+    val createdAt: Long,
+    val lastPlayedAt: Long,
+    val songIds: List<Long>
+)
+
 @Dao
 interface MikaDao {
 
@@ -176,6 +194,80 @@ interface MikaDao {
         mood: String = "",
         rating: Int = 0
     )
+
+    @Transaction
+    suspend fun restoreUserDataTransaction(
+        songStates: List<RestoredSongStateRecord>,
+        lyricsSongIds: List<Long>,
+        playlists: List<RestoredPlaylistRecord>,
+        playHistory: List<PlayHistoryEntity>,
+        searchHistory: List<SearchHistoryEntity>
+    ): Int {
+        for (state in songStates) {
+            restoreSongUserState(
+                songId = state.songId,
+                playCount = state.playCount,
+                lastPlayedAt = state.lastPlayedAt,
+                isFavorite = state.isFavorite,
+                hasLyrics = state.hasLyrics,
+                isHidden = state.isHidden,
+                mood = state.mood,
+                rating = state.rating
+            )
+        }
+        for (songId in lyricsSongIds.distinct()) {
+            setHasLyrics(songId, true)
+        }
+        val existingPlaylistsByName = getPlaylistsOnce()
+            .associateBy { it.name.trim().lowercase() }
+            .toMutableMap()
+        var restoredPlaylists = 0
+        for (pl in playlists) {
+            val trimmedName = pl.name.trim()
+            if (trimmedName.isEmpty()) continue
+            val key = trimmedName.lowercase()
+            val existingPl = existingPlaylistsByName[key]
+            val playlistId = existingPl?.id ?: insertPlaylist(
+                PlaylistEntity(
+                    name = trimmedName,
+                    createdAt = if (pl.createdAt > 0L) pl.createdAt else System.currentTimeMillis(),
+                    lastPlayedAt = pl.lastPlayedAt
+                )
+            ).also { insertedId ->
+                existingPlaylistsByName[key] = PlaylistEntity(
+                    id = insertedId,
+                    name = trimmedName,
+                    createdAt = if (pl.createdAt > 0L) pl.createdAt else System.currentTimeMillis(),
+                    lastPlayedAt = pl.lastPlayedAt
+                )
+            }
+            if (pl.songIds.isNotEmpty()) {
+                val existingRefs = getPlaylistSongRefsOnce(playlistId).map { it.songId }.toSet()
+                var order = getMaxSortOrder(playlistId) + 1
+                val newRefs = pl.songIds.distinct()
+                    .filter { it !in existingRefs }
+                    .map { songId ->
+                        PlaylistSongCrossRef(
+                            playlistId = playlistId,
+                            songId = songId,
+                            sortOrder = order++
+                        )
+                    }
+                if (newRefs.isNotEmpty()) {
+                    insertPlaylistSongs(newRefs)
+                }
+            }
+            restoredPlaylists++
+        }
+        if (playHistory.isNotEmpty()) {
+            clearPlayHistory()
+            insertPlayHistoryList(playHistory)
+        }
+        if (searchHistory.isNotEmpty()) {
+            upsertSearchHistoryList(searchHistory)
+        }
+        return restoredPlaylists
+    }
 
     @Query("UPDATE songs SET playCount = 0, lastPlayedAt = 0, isFavorite = 0, isHidden = 0, mood = '', rating = 0, lastPlaybackPositionMs = 0")
     suspend fun resetAllSongStates()
