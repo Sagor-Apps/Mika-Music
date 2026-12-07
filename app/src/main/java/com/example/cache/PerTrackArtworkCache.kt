@@ -27,11 +27,11 @@ object PerTrackArtworkCache {
 
     private val versionLock = Any()
 
-    fun fullDir(context: Context): File = File(context.filesDir, DIR_FULL)
+    fun fullDir(context: Context): File = File(CacheStorage.baseDir(context), DIR_FULL)
 
-    fun thumbDir(context: Context): File = File(context.filesDir, DIR_THUMB)
+    fun thumbDir(context: Context): File = File(CacheStorage.baseDir(context), DIR_THUMB)
 
-    fun versionFile(context: Context): File = File(context.filesDir, FILE_VERSION)
+    fun versionFile(context: Context): File = File(CacheStorage.baseDir(context), FILE_VERSION)
 
     fun fullArtworkFile(context: Context, trackKey: String): File =
         File(fullDir(context), "${sanitizeKey(trackKey)}.webp")

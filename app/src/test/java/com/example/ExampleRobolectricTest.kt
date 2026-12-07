@@ -2320,9 +2320,10 @@ class ExampleRobolectricTest {
         val userLyricsFile = File(userLyricsDir, "song_99.lrc").apply { writeText("[00:01.00]Mika") }
 
         try {
-            // 1. Stored strictly under filesDir/mika_cache (not cacheDir)
+            // 1. Stored under CacheStorage.baseDir(context)/mika_cache (external files dir when mounted, never cacheDir)
             val root = MikaPersistentCache.rootDir(context)
-            assertTrue(root.absolutePath.startsWith(context.filesDir.absolutePath))
+            val expectedBase = com.example.cache.CacheStorage.baseDir(context)
+            assertTrue(root.absolutePath.startsWith(expectedBase.absolutePath))
             assertFalse(root.absolutePath.startsWith(context.cacheDir.absolutePath))
 
             // 2. Write & read back bytes + schema marker preservation across categories
@@ -3524,6 +3525,152 @@ class ExampleRobolectricTest {
             "Expected vertical gap between progress bar (${sliderBounds.bottom}) and transport row (${transportBounds.top})",
             transportBounds.top - sliderBounds.bottom >= 12f
         )
+    }
+
+    @Test
+    fun `CacheStorage uses external files dir with filesDir fallback and migrates legacy caches without touching user data`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val extDir = context.getExternalFilesDir(null)
+        assertNotNull(extDir)
+        assertEquals(extDir!!.absolutePath, com.example.cache.CacheStorage.baseDir(context).absolutePath)
+
+        // Fallback to filesDir when getExternalFilesDir(null) returns null
+        val noExternalContext = object : android.content.ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getExternalFilesDir(type: String?): File? = null
+        }
+        assertEquals(context.filesDir.absolutePath, com.example.cache.CacheStorage.baseDir(noExternalContext).absolutePath)
+
+        // Prepare legacy internal cache entries AND user-authored data inside context.filesDir
+        val marker = File(context.filesDir, ".ext_cache_migrated_v1").apply { delete() }
+        val legacyMikaCache = File(context.filesDir, "mika_cache").apply { mkdirs() }
+        File(legacyMikaCache, "metadata").apply { mkdirs() }.let { File(it, "old.mkc").writeText("old") }
+        val legacyFull = File(context.filesDir, "artwork_full").apply { mkdirs() }
+        File(legacyFull, "k1.webp").writeText("old-full")
+        val legacyThumb = File(context.filesDir, "artwork_thumb").apply { mkdirs() }
+        File(legacyThumb, "k1.webp").writeText("old-thumb")
+        val legacyVersion = File(context.filesDir, "cache_version.txt").apply { writeText("1") }
+
+        val customArt = File(File(context.filesDir, "custom_artwork").apply { mkdirs() }, "cover_1.jpg").apply { writeText("user-art") }
+        val lyrics = File(File(context.filesDir, "lyrics").apply { mkdirs() }, "1.lrc").apply { writeText("user-lyrics") }
+        val customLyrics = File(File(context.filesDir, "custom_lyrics").apply { mkdirs() }, "2.lrc").apply { writeText("user-custom-lyrics") }
+        val customIcon = File(context.filesDir, "custom_app_icon.png").apply { writeText("user-icon") }
+        val customBg = File(context.filesDir, "player_bg_custom_123.jpg").apply { writeText("user-bg") }
+
+        try {
+            com.example.cache.CacheStorage.migrateLegacyInternalCachesIfNeeded(context)
+
+            assertFalse(legacyMikaCache.exists())
+            assertFalse(legacyFull.exists())
+            assertFalse(legacyThumb.exists())
+            assertFalse(legacyVersion.exists())
+            assertTrue(marker.exists())
+
+            assertTrue(customArt.exists())
+            assertTrue(lyrics.exists())
+            assertTrue(customLyrics.exists())
+            assertTrue(customIcon.exists())
+            assertTrue(customBg.exists())
+
+            // Verify PerTrackArtworkCache paths point to external files dir & missing cache_version.txt resets DB flags
+            assertTrue(
+                com.example.cache.PerTrackArtworkCache.fullDir(context).absolutePath
+                    .startsWith(extDir.absolutePath)
+            )
+            assertTrue(
+                com.example.cache.PerTrackArtworkCache.thumbDir(context).absolutePath
+                    .startsWith(extDir.absolutePath)
+            )
+            com.example.cache.PerTrackArtworkCache.versionFile(context).delete()
+            val db = Room.inMemoryDatabaseBuilder(context, MikaDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+            val dao = db.mikaDao()
+            dao.upsertSongs(
+                listOf(
+                    SongEntity(
+                        id = 501L,
+                        title = "Upgrade Track",
+                        artist = "Artist",
+                        artistId = 1L,
+                        album = "Album",
+                        albumId = 1L,
+                        durationMs = 120_000L,
+                        trackNumber = 1,
+                        year = 2026,
+                        filePath = "/storage/music/upgrade.mp3",
+                        folderName = "music",
+                        folderPath = "/storage/music",
+                        contentUri = "content://media/external/audio/501",
+                        dateAddedSec = 100L,
+                        dateModifiedSec = 100L,
+                        sizeBytes = 2048L,
+                        mimeType = "audio/mpeg",
+                        trackKey = "k_501",
+                        hasArtwork = true,
+                        artworkExtracted = true,
+                        extractedAt = 999L
+                    )
+                )
+            )
+            com.example.cache.PerTrackArtworkCache.ensureCacheVersionReady(context, dao)
+            assertTrue(com.example.cache.PerTrackArtworkCache.versionFile(context).exists())
+            assertEquals(1, dao.countTracksNeedingExtraction())
+            db.close()
+        } finally {
+            marker.delete()
+            customArt.delete()
+            lyrics.delete()
+            customLyrics.delete()
+            customIcon.delete()
+            customBg.delete()
+        }
+    }
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    @Test
+    fun `clearAllAppCaches clears Coil diskCache via ImageLoader without corrupting journal`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, MikaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val dao = db.mikaDao()
+        val settingsDataStore = SettingsDataStore(context)
+        val repository = MusicRepository(context, dao, settingsDataStore)
+
+        // Ensure Coil ImageLoader & its DiskCache are initialized cleanly
+        val imageLoader = coil.Coil.imageLoader(context)
+        val diskCache = imageLoader.diskCache
+        assertNotNull(diskCache)
+
+        // Write into a cache category + PerTrackArtworkCache
+        assertTrue(
+            MikaPersistentCache.putBytesSync(
+                context,
+                MikaPersistentCache.CacheCategory.WAVEFORMS,
+                "wf_coil_test",
+                ByteArray(256) { 5 }
+            )
+        )
+        val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        assertTrue(com.example.cache.PerTrackArtworkCache.writeBitmapForTrack(context, "k_coil_test", bmp))
+        bmp.recycle()
+
+        val sizeBefore = repository.getTotalCacheSizeBytes()
+        assertTrue(sizeBefore > 0L)
+
+        // MikaPersistentCache.clearAll skips COIL_DISK so Coil's live journal is never directly unlinked
+        val coilDir = MikaPersistentCache.categoryDir(context, MikaPersistentCache.CacheCategory.COIL_DISK)
+        val journalBefore = File(coilDir, "journal").exists()
+
+        val freed = repository.clearAllAppCaches()
+        assertTrue(freed >= sizeBefore)
+        assertEquals(0L, repository.getTotalCacheSizeBytes())
+        if (journalBefore) {
+            assertTrue(File(coilDir, "journal").exists())
+        }
+
+        db.close()
     }
 
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {

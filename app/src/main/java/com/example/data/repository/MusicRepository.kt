@@ -11,6 +11,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
+import coil.imageLoader
 import com.example.cache.MikaPersistentCache
 import com.example.cache.PerTrackArtworkCache
 import com.example.cache.TrackCacheExtractionManager
@@ -1245,12 +1246,19 @@ class MusicRepository(
 
     fun getArtworkCacheSizeBytes(): Long = ArtworkManager.getCacheSizeBytes(context)
 
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
     suspend fun clearAllAppCaches(): Long {
         var freed = ArtworkManager.clearCache(context)
         dao.resetArtworkExtractionFlags()
         freed += WaveformExtractor.clearCache(context)
         freed += VideoScanner.clearCache(context)
         freed += MikaPersistentCache.clearAll(context)
+        val coilDiskCache = runCatching { context.applicationContext.imageLoader.diskCache }.getOrNull()
+        if (coilDiskCache != null) {
+            val diskSizeBefore = runCatching { coilDiskCache.size }.getOrDefault(0L)
+            runCatching { coilDiskCache.clear() }
+            freed += diskSizeBefore
+        }
         listOf("coil_image_cache", "track_artwork_cache", "waveform_cache", "video_thumbs").forEach { name ->
             val legacyDir = File(context.cacheDir, name)
             if (legacyDir.exists()) {

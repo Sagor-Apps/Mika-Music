@@ -5,7 +5,7 @@
 # Preserve Kotlin metadata, @Serializable routes/backup models, and KSerializer companions
 -keepattributes *Annotation*,InnerClasses,Signature,EnclosingMethod
 -keep,includedescriptorclasses class com.example.ui.navigation.MikaRoute** { *; }
--keep,includedescriptorclasses class com.example.media.BackupManager** { *; }
+-keep,includedescriptorclasses class com.example.data.backup.BackupManager** { *; }
 -keepclasseswithmembers class * {
     kotlinx.serialization.KSerializer serializer(...);
 }

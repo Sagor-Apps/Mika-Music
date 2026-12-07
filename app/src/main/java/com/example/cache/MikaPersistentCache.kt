@@ -20,10 +20,11 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Centralized, persistent, versioned, thread-safe disk cache rooted strictly inside `context.filesDir/mika_cache`.
+ * Centralized, persistent, versioned, thread-safe disk cache rooted inside `CacheStorage.baseDir(context)/mika_cache`.
  *
  * Design guarantees:
- * - Stored in `context.filesDir`, so Android never wipes cached artifacts unexpectedly on memory/storage trim.
+ * - Stored in app-specific external files storage (`getExternalFilesDir(null)`, with `filesDir` fallback),
+ *   so Android's "Clear cache" action never wipes extracted artifacts unexpectedly.
  * - Never wipes the entire cache on startup; only migrates/invalidates an individual category if its schema version bumps.
  * - Enforces atomic temp-file writes, TTL expiration checks, per-key Mutex coalescing (single-flight),
  *   and throttled background LRU eviction to keep disk usage bounded cleanly.
@@ -107,7 +108,7 @@ object MikaPersistentCache {
     internal var clockMs: () -> Long = { System.currentTimeMillis() }
 
     fun rootDir(context: Context): File {
-        val root = File(context.applicationContext.filesDir, ROOT_DIR_NAME)
+        val root = File(CacheStorage.baseDir(context), ROOT_DIR_NAME)
         if (!root.exists()) root.mkdirs()
         return root
     }
@@ -419,7 +420,10 @@ object MikaPersistentCache {
     fun clearAll(context: Context): Long {
         var freed = 0L
         CacheCategory.entries.forEach { cat ->
-            freed += clearCategory(context, cat)
+            // COIL_DISK is managed by Coil's live ImageLoader (cleared via diskCache.clear())
+            if (cat != CacheCategory.COIL_DISK) {
+                freed += clearCategory(context, cat)
+            }
         }
         return freed
     }
@@ -429,9 +433,13 @@ object MikaPersistentCache {
         if (!dir.exists()) return 0L
         var total = 0L
         dir.walkTopDown().forEach { f ->
-            if (f.isFile && f.name != VERSION_MARKER_FILE && !f.name.endsWith(".tmp")) {
-                total += f.length()
+            if (!f.isFile || f.name == VERSION_MARKER_FILE || f.name.endsWith(".tmp")) return@forEach
+            if (category == CacheCategory.COIL_DISK &&
+                (f.name == "journal" || f.name == "journal.tmp" || f.name == "journal.bkp")
+            ) {
+                return@forEach
             }
+            total += f.length()
         }
         return total
     }

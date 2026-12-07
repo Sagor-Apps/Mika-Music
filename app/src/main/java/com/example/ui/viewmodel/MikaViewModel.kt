@@ -767,6 +767,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }.also { it.register() }
         viewModelScope.launch(Dispatchers.IO) {
             delay(350L)
+            com.example.cache.CacheStorage.migrateLegacyInternalCachesIfNeeded(app)
             runCatching { com.example.data.backup.BackupManager.ensureMikaStorageFolders(app) }
             PerTrackArtworkCache.ensureCacheVersionReady(app, app.database.mikaDao())
             com.example.cache.MikaPersistentCache.runStartupMaintenance(app)

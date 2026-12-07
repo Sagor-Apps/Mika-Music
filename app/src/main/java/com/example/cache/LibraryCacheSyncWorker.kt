@@ -16,6 +16,7 @@ class LibraryCacheSyncWorker(
         return runCatching {
             val database = MikaDatabase.getInstance(applicationContext)
             val dao = database.mikaDao()
+            CacheStorage.migrateLegacyInternalCachesIfNeeded(applicationContext)
             PerTrackArtworkCache.ensureCacheVersionReady(applicationContext, dao)
 
             val settingsDataStore = SettingsDataStore(applicationContext)
