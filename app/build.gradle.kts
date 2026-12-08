@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -80,7 +82,7 @@ android {
           "Missing release signing environment variables: ${missingSigningVars.joinToString(", ")}"
         )
       }
-      val ksFile = java.io.File(keystorePathForCheck)
+      val ksFile = File(keystorePathForCheck)
       if (!ksFile.exists() || ksFile.length() == 0L) {
         throw GradleException("Release keystore file not found or empty: ${ksFile.path}")
       }
