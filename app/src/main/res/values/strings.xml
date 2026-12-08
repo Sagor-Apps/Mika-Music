@@ -12,4 +12,8 @@
     <string name="widget_compact_description">Compact 2x1 mini player widget</string>
     <string name="widget_expanded_description">Expanded 4x2 album art player widget</string>
     <string name="widget_square_description">Square 2x2 album art and quick controls widget</string>
+    <string name="pip_action_previous">Previous</string>
+    <string name="pip_action_play">Play</string>
+    <string name="pip_action_pause">Pause</string>
+    <string name="pip_action_next">Next</string>
 </resources>

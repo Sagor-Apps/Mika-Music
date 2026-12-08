@@ -2,10 +2,17 @@ package com.example
 
 import android.Manifest
 import android.app.Activity
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Rect
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +20,8 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Rational
+import android.view.SurfaceView
+import androidx.annotation.RequiresApi
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -122,8 +131,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -149,11 +163,14 @@ import com.example.model.PlaylistSortField
 import com.example.model.Song
 import com.example.model.TrackSwipeAction
 import com.example.model.VideoItem
+import com.example.model.VideoPlaybackUiState
 import com.example.ui.components.AddToPlaylistSheet
 import com.example.ui.components.BottomNavCustomizationSheet
 import com.example.ui.components.FloatingVideoPipOverlay
 import com.example.ui.components.FolderTransferDialog
 import com.example.ui.components.FullscreenArtworkViewer
+import com.example.ui.components.MINI_PIP_SCALE_MEDIUM
+import com.example.ui.components.MiniPipCorner
 import com.example.ui.components.MikaSelectionAction
 import com.example.ui.components.MikaSelectionBottomBar
 import com.example.ui.components.MiniPlayer
@@ -206,6 +223,8 @@ import com.example.ui.theme.MikaTheme
 import com.example.ui.theme.mikaScaledIcon
 import com.example.ui.viewmodel.MikaViewModel
 import com.example.util.AppIconManager
+import com.example.util.MikaLogManager
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import java.io.File
 import java.text.SimpleDateFormat
@@ -213,6 +232,10 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -226,16 +249,105 @@ private enum class ActiveSortSheet {
     GENRES
 }
 
+internal enum class PipActionKind {
+    PREVIOUS,
+    PLAY_PAUSE,
+    NEXT
+}
+
+internal fun clampPipAspectRatio(aspectRatio: Float): Float {
+    val valid = if (aspectRatio.isFinite() && aspectRatio > 0f) aspectRatio else (16f / 9f)
+    return valid.coerceIn(0.42f, 2.39f)
+}
+
+internal fun computePipRational(aspectRatio: Float): Rational {
+    val clamped = clampPipAspectRatio(aspectRatio)
+    return Rational((clamped * 1000f).roundToInt().coerceIn(420, 2390), 1000)
+}
+
+internal fun selectPipActionKinds(hasVideo: Boolean, maxActions: Int): List<PipActionKind> {
+    if (!hasVideo || maxActions <= 0) return emptyList()
+    return when {
+        maxActions >= 3 -> listOf(PipActionKind.PREVIOUS, PipActionKind.PLAY_PAUSE, PipActionKind.NEXT)
+        maxActions == 2 -> listOf(PipActionKind.PLAY_PAUSE, PipActionKind.NEXT)
+        else -> listOf(PipActionKind.PLAY_PAUSE)
+    }
+}
+
+private data class PipParamsSnapshot(
+    val hasVideo: Boolean,
+    val isPlaying: Boolean,
+    val aspectRatio: Float,
+    val sourceRect: Rect?
+)
+
 class MainActivity : ComponentActivity() {
+
+    companion object {
+        private const val ACTION_PIP_PREV = "dev.sagor.mika.PIP_PREV"
+        private const val ACTION_PIP_PLAY_PAUSE = "dev.sagor.mika.PIP_PLAY_PAUSE"
+        private const val ACTION_PIP_NEXT = "dev.sagor.mika.PIP_NEXT"
+        private const val REQ_PIP_PREV = 4101
+        private const val REQ_PIP_PLAY_PAUSE = 4102
+        private const val REQ_PIP_NEXT = 4103
+    }
 
     private val viewModel: MikaViewModel by viewModels()
     private val lastInteractionElapsedMs = mutableLongStateOf(SystemClock.elapsedRealtime())
     private var isInPipState by mutableStateOf(false)
+    private var wasFullScreenBeforePip: Boolean? = null
+    private var isPipReceiverRegistered = false
+
+    private val fullScreenVideoBounds = MutableStateFlow<Rect?>(null)
+    private val miniVideoBounds = MutableStateFlow<Rect?>(null)
+    private val miniVideoVisible = MutableStateFlow(false)
+
+    private val pipActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ACTION_PIP_PREV -> viewModel.videoPlaybackController.skipPrevious()
+                ACTION_PIP_PLAY_PAUSE -> viewModel.videoPlaybackController.togglePlayPause()
+                ACTION_PIP_NEXT -> viewModel.videoPlaybackController.skipNext()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleIncomingMediaIntent(intent)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    combine(
+                        viewModel.videoState
+                            .map { Triple(it.currentVideo?.id, it.isPlaying, it.isFullScreenOpen) }
+                            .distinctUntilChanged(),
+                        viewModel.videoAspectRatio,
+                        fullScreenVideoBounds,
+                        miniVideoBounds,
+                        miniVideoVisible
+                    ) { (videoId, isPlaying, isFullScreen), ratio, fullBounds, miniBounds, miniVisible ->
+                        PipParamsSnapshot(
+                            hasVideo = videoId != null,
+                            isPlaying = isPlaying,
+                            aspectRatio = ratio,
+                            sourceRect = when {
+                                videoId == null -> null
+                                isFullScreen -> fullBounds
+                                miniVisible -> miniBounds
+                                else -> null
+                            }
+                        )
+                    }.distinctUntilChanged().collect { snapshot ->
+                        updatePictureInPictureParams(snapshot)
+                    }
+                }
+            }
+        }
 
         setContent {
             MikaAppRoot(
@@ -243,6 +355,9 @@ class MainActivity : ComponentActivity() {
                 lastInteractionElapsedMs = lastInteractionElapsedMs.longValue,
                 isInPipMode = isInPipState,
                 onEnterPip = ::enterVideoPipMode,
+                onFullScreenVideoBoundsChanged = { fullScreenVideoBounds.value = it },
+                onMiniVideoBoundsChanged = { miniVideoBounds.value = it },
+                onMiniVideoVisibleChanged = { miniVideoVisible.value = it },
                 onTouchActivity = { lastInteractionElapsedMs.longValue = SystemClock.elapsedRealtime() },
                 onAutoCloseInactiveApp = {
                     stopService(Intent(this, MikaPlaybackService::class.java))
@@ -252,29 +367,146 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun registerPipActionReceiver() {
+        if (isPipReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(ACTION_PIP_PREV)
+            addAction(ACTION_PIP_PLAY_PAUSE)
+            addAction(ACTION_PIP_NEXT)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                pipActionReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            isPipReceiverRegistered = true
+        }.onFailure { throwable ->
+            MikaLogManager.log("PiP", "Failed to register PiP BroadcastReceiver", throwable)
+        }
+    }
+
+    private fun unregisterPipActionReceiver() {
+        if (!isPipReceiverRegistered) return
+        runCatching {
+            unregisterReceiver(pipActionReceiver)
+        }.onFailure { throwable ->
+            MikaLogManager.log("PiP", "Failed to unregister PiP BroadcastReceiver", throwable)
+        }
+        isPipReceiverRegistered = false
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun buildPipRemoteAction(kind: PipActionKind, isPlaying: Boolean): RemoteAction {
+        val actionName: String
+        val reqCode: Int
+        val iconRes: Int
+        val title: String
+        when (kind) {
+            PipActionKind.PREVIOUS -> {
+                actionName = ACTION_PIP_PREV
+                reqCode = REQ_PIP_PREV
+                iconRes = R.drawable.ic_pip_prev
+                title = getString(R.string.pip_action_previous)
+            }
+            PipActionKind.PLAY_PAUSE -> {
+                actionName = ACTION_PIP_PLAY_PAUSE
+                reqCode = REQ_PIP_PLAY_PAUSE
+                iconRes = if (isPlaying) R.drawable.ic_pip_pause else R.drawable.ic_pip_play
+                title = getString(if (isPlaying) R.string.pip_action_pause else R.string.pip_action_play)
+            }
+            PipActionKind.NEXT -> {
+                actionName = ACTION_PIP_NEXT
+                reqCode = REQ_PIP_NEXT
+                iconRes = R.drawable.ic_pip_next
+                title = getString(R.string.pip_action_next)
+            }
+        }
+        val intent = Intent(actionName).setPackage(packageName)
+        val pendingIntent = PendingIntent.getBroadcast(
+            this,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val icon = Icon.createWithResource(this, iconRes)
+        return RemoteAction(icon, title, title, pendingIntent)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun buildVideoPipParams(snapshot: PipParamsSnapshot): PictureInPictureParams {
+        val rational = computePipRational(snapshot.aspectRatio)
+        val builder = PictureInPictureParams.Builder().setAspectRatio(rational)
+        snapshot.sourceRect?.let { rect ->
+            if (!rect.isEmpty && rect.width() > 0 && rect.height() > 0) {
+                builder.setSourceRectHint(rect)
+            }
+        }
+        val maxActions = runCatching { maxNumPictureInPictureActions }.getOrDefault(3)
+        val actions = selectPipActionKinds(snapshot.hasVideo, maxActions)
+            .map { buildPipRemoteAction(it, snapshot.isPlaying) }
+        builder.setActions(actions)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(snapshot.hasVideo && snapshot.isPlaying)
+            builder.setSeamlessResizeEnabled(false)
+        }
+        return builder.build()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun updatePictureInPictureParams(snapshot: PipParamsSnapshot) {
+        runCatching {
+            setPictureInPictureParams(buildVideoPipParams(snapshot))
+        }.onFailure { throwable ->
+            MikaLogManager.log("PiP", "Failed to update PiP params", throwable)
+        }
+    }
+
+    private fun currentPipSourceRect(vs: VideoPlaybackUiState): Rect? = when {
+        vs.currentVideo == null -> null
+        vs.isFullScreenOpen -> fullScreenVideoBounds.value
+        miniVideoVisible.value -> miniVideoBounds.value
+        else -> null
+    }
+
     private fun enterVideoPipMode() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
         val vs = viewModel.videoState.value
         if (vs.currentVideo == null) return
-        val ratio = viewModel.videoAspectRatio.value.takeIf { it.isFinite() && it > 0f } ?: (16f / 9f)
-        val clampedRatio = ratio.coerceIn(0.45f, 2.2f)
-        val rational = Rational((clampedRatio * 1000f).roundToInt().coerceAtLeast(450), 1000)
-        runCatching {
-            val builder = PictureInPictureParams.Builder().setAspectRatio(rational)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                builder.setAutoEnterEnabled(vs.isPlaying && vs.isFullScreenOpen)
-            }
-            enterPictureInPictureMode(builder.build())
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            MikaLogManager.log("PiP", "Picture-in-Picture not supported on this device; pausing video")
+            viewModel.videoPlaybackController.pause()
+            return
+        }
+        if (isInPictureInPictureMode || isInPipState) return
+
+        wasFullScreenBeforePip = vs.isFullScreenOpen
+        val snapshot = PipParamsSnapshot(
+            hasVideo = true,
+            isPlaying = vs.isPlaying,
+            aspectRatio = viewModel.videoAspectRatio.value,
+            sourceRect = currentPipSourceRect(vs)
+        )
+        val entered = runCatching {
+            enterPictureInPictureMode(buildVideoPipParams(snapshot))
+        }.onFailure { throwable ->
+            MikaLogManager.log("PiP", "enterPictureInPictureMode failed", throwable)
+        }.getOrDefault(false)
+
+        if (!entered) {
+            MikaLogManager.log("PiP", "enterPictureInPictureMode returned false; pausing video")
+            viewModel.videoPlaybackController.pause()
         }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val vs = viewModel.videoState.value
-        if (!isInPipState &&
+        if (!isInPictureInPictureMode &&
+            !isInPipState &&
             vs.currentVideo != null &&
-            vs.isFullScreenOpen &&
             vs.isPlaying
         ) {
             enterVideoPipMode()
@@ -287,6 +519,26 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         isInPipState = isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            if (wasFullScreenBeforePip == null) {
+                wasFullScreenBeforePip = viewModel.videoState.value.isFullScreenOpen
+            }
+        } else {
+            val closedFromPip = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            if (closedFromPip) {
+                MikaLogManager.log("PiP", "PiP dismissed by user; pausing video")
+                viewModel.videoPlaybackController.pause()
+            }
+            wasFullScreenBeforePip?.let { restoreFullScreen ->
+                viewModel.videoPlaybackController.setFullScreen(restoreFullScreen)
+            }
+            wasFullScreenBeforePip = null
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        registerPipActionReceiver()
     }
 
     override fun onUserInteraction() {
@@ -301,7 +553,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        unregisterPipActionReceiver()
         viewModel.playbackController.flushPlaybackStateForBackground()
+        val shouldPauseVideo = !isChangingConfigurations &&
+            !isInPictureInPictureMode &&
+            viewModel.videoState.value.isPlaying
+        if (shouldPauseVideo) {
+            MikaLogManager.log("PiP", "Activity stopped outside PiP; pausing video")
+            viewModel.videoPlaybackController.pause()
+        }
+    }
+
+    override fun onDestroy() {
+        unregisterPipActionReceiver()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -330,6 +595,9 @@ fun MikaAppRoot(
     lastInteractionElapsedMs: Long = SystemClock.elapsedRealtime(),
     isInPipMode: Boolean = false,
     onEnterPip: (() -> Unit)? = null,
+    onFullScreenVideoBoundsChanged: (Rect?) -> Unit = {},
+    onMiniVideoBoundsChanged: (Rect?) -> Unit = {},
+    onMiniVideoVisibleChanged: (Boolean) -> Unit = {},
     onTouchActivity: () -> Unit = {},
     onAutoCloseInactiveApp: () -> Unit = {}
 ) {
@@ -954,9 +1222,13 @@ fun MikaAppRoot(
                 }
             }
 
+            var miniPipScale by remember { mutableFloatStateOf(MINI_PIP_SCALE_MEDIUM) }
+            var miniPipCorner by remember { mutableStateOf(MiniPipCorner.BOTTOM_RIGHT) }
+
             ModalNavigationDrawer(
                 drawerState = drawerState,
-                gesturesEnabled = settings.swipeToOpenDrawer &&
+                gesturesEnabled = !isInPipMode &&
+                    settings.swipeToOpenDrawer &&
                     selectedSongIds.isEmpty() &&
                     isPlayerCollapsed &&
                     !videoState.isFullScreenOpen &&
@@ -2435,21 +2707,32 @@ fun MikaAppRoot(
                     }
 
                     // Floating PiP Video Window overlay
-                    if (!isInPipMode &&
+                    val showMiniVideoPip = !isInPipMode &&
                         !isOnLyricsRoute &&
                         videoState.currentVideo != null &&
                         !videoState.isFullScreenOpen &&
                         !isPlayerMostlyExpanded
-                    ) {
+                    LaunchedEffect(showMiniVideoPip) {
+                        onMiniVideoVisibleChanged(showMiniVideoPip)
+                    }
+                    if (showMiniVideoPip) {
                         FloatingVideoPipOverlay(
                             videoState = videoState,
                             videoAspectRatio = videoAspectRatio,
                             bottomNavVisible = showBottomNav,
-                            onAttachSurface = viewModel.videoPlaybackController::attachSurfaceView,
-                            onDetachSurface = viewModel.videoPlaybackController::detachSurfaceView,
+                            onAttachTextureView = viewModel.videoPlaybackController::attachTextureView,
+                            onDetachTextureView = viewModel.videoPlaybackController::detachTextureView,
                             onExpand = { viewModel.videoPlaybackController.setFullScreen(true) },
                             onTogglePlayPause = viewModel.videoPlaybackController::togglePlayPause,
+                            onSkipNext = viewModel.videoPlaybackController::skipNext,
+                            onSkipPrevious = viewModel.videoPlaybackController::skipPrevious,
+                            onSeekTo = viewModel.videoPlaybackController::seekTo,
                             onDismiss = viewModel.videoPlaybackController::stopAndDismiss,
+                            scaleFactor = miniPipScale,
+                            onScaleFactorChange = { miniPipScale = it },
+                            corner = miniPipCorner,
+                            onCornerChange = { miniPipCorner = it },
+                            onVideoSurfaceBoundsChanged = onMiniVideoBoundsChanged,
                             modifier = Modifier.zIndex(15f)
                         )
                     }
@@ -2458,7 +2741,7 @@ fun MikaAppRoot(
             }
 
             // Full-Screen Player Overlay with continuous 1:1 finger-drag expansion/minimize morph
-            if (playbackState.currentSong != null && showFullPlayer) {
+            if (!isInPipMode && playbackState.currentSong != null && showFullPlayer) {
                 val currentFavorite = playbackState.currentSong?.let { song ->
                     song.id in favoriteSongIds || song.isFavorite
                 } == true
@@ -2545,7 +2828,7 @@ fun MikaAppRoot(
                 }
             }
 
-            // Full-Screen Video Player Overlay
+            // Full-Screen Video Player Overlay (also hosts clean PiP surface when entered from fullscreen)
             if (videoState.currentVideo != null && videoState.isFullScreenOpen) {
                 FullVideoPlayerScreen(
                     videoState = videoState,
@@ -2573,10 +2856,21 @@ fun MikaAppRoot(
                     onToggleLoop = viewModel.videoPlaybackController::toggleLoop,
                     isInPipMode = isInPipMode,
                     onEnterPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) onEnterPip else null,
+                    onVideoSurfaceBoundsChanged = onFullScreenVideoBoundsChanged,
+                    modifier = Modifier.zIndex(20f)
+                )
+            } else if (isInPipMode && videoState.currentVideo != null) {
+                // Entered System PiP from floating mini player: render pure video surface filling PiP window
+                SystemPipVideoSurface(
+                    isPlaying = videoState.isPlaying,
+                    videoAspectRatio = videoAspectRatio,
+                    onAttachSurface = viewModel.videoPlaybackController::attachSurfaceView,
+                    onDetachSurface = viewModel.videoPlaybackController::detachSurfaceView,
                     modifier = Modifier.zIndex(20f)
                 )
             }
 
+            if (!isInPipMode) {
             // Shared Bottom Sheets & Per-Tab Sort Pickers
             when (activeSortSheet) {
                 ActiveSortSheet.SONGS -> {
@@ -2974,8 +3268,59 @@ fun MikaAppRoot(
             ) { data ->
                 MikaTopNotificationBanner(data = data)
             }
+            }
         }
         }
+    }
+}
+
+@Composable
+private fun SystemPipVideoSurface(
+    isPlaying: Boolean,
+    videoAspectRatio: Float,
+    onAttachSurface: (SurfaceView) -> Unit,
+    onDetachSurface: (SurfaceView) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black),
+        contentAlignment = Alignment.Center
+    ) {
+        val density = LocalDensity.current
+        val maxW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val maxH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val safeRatio = videoAspectRatio
+            .takeIf { it.isFinite() && it > 0.05f }
+            ?.coerceIn(0.25f, 4.0f)
+            ?: (16f / 9f)
+        val containerRatio = maxW / maxH
+        val (targetW, targetH) = if (containerRatio > safeRatio) {
+            (maxH * safeRatio) to maxH
+        } else {
+            maxW to (maxW / safeRatio)
+        }
+        val wDp = with(density) { targetW.toDp() }
+        val hDp = with(density) { targetH.toDp() }
+
+        AndroidView(
+            factory = { ctx ->
+                SurfaceView(ctx).apply {
+                    keepScreenOn = isPlaying
+                    onAttachSurface(this)
+                }
+            },
+            update = { sv ->
+                sv.keepScreenOn = isPlaying
+                onAttachSurface(sv)
+            },
+            onRelease = { sv ->
+                sv.keepScreenOn = false
+                onDetachSurface(sv)
+            },
+            modifier = Modifier.size(width = wDp, height = hDp)
+        )
     }
 }
 

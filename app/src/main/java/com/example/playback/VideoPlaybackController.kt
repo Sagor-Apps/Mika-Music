@@ -3,6 +3,8 @@ package com.example.playback
 import android.content.Context
 import android.net.Uri
 import android.view.SurfaceView
+import android.view.TextureView
+import android.view.View
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -34,7 +36,7 @@ class VideoPlaybackController(
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + videoExceptionHandler)
     private var exoPlayer: ExoPlayer? = null
-    private var attachedSurfaceView: SurfaceView? = null
+    private var attachedVideoOutput: View? = null
     private var positionTickerJob: Job? = null
 
     private val _state = MutableStateFlow(VideoPlaybackUiState())
@@ -104,20 +106,37 @@ class VideoPlaybackController(
                         }
                     }
                 })
-                attachedSurfaceView?.let { player.setVideoSurfaceView(it) }
+                when (val target = attachedVideoOutput) {
+                    is SurfaceView -> player.setVideoSurfaceView(target)
+                    is TextureView -> player.setVideoTextureView(target)
+                }
                 exoPlayer = player
             }
     }
 
     fun attachSurfaceView(surfaceView: SurfaceView) {
-        attachedSurfaceView = surfaceView
+        if (attachedVideoOutput === surfaceView) return
+        attachedVideoOutput = surfaceView
         exoPlayer?.setVideoSurfaceView(surfaceView)
     }
 
     fun detachSurfaceView(surfaceView: SurfaceView) {
-        if (attachedSurfaceView === surfaceView) {
+        if (attachedVideoOutput === surfaceView) {
             exoPlayer?.clearVideoSurfaceView(surfaceView)
-            attachedSurfaceView = null
+            attachedVideoOutput = null
+        }
+    }
+
+    fun attachTextureView(textureView: TextureView) {
+        if (attachedVideoOutput === textureView) return
+        attachedVideoOutput = textureView
+        exoPlayer?.setVideoTextureView(textureView)
+    }
+
+    fun detachTextureView(textureView: TextureView) {
+        if (attachedVideoOutput === textureView) {
+            exoPlayer?.clearVideoTextureView(textureView)
+            attachedVideoOutput = null
         }
     }
 
@@ -260,7 +279,7 @@ class VideoPlaybackController(
         stopTicker()
         exoPlayer?.release()
         exoPlayer = null
-        attachedSurfaceView = null
+        attachedVideoOutput = null
     }
 
     private fun startTicker() {

@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.graphics.Rect
 import android.media.AudioManager
 import android.view.SurfaceView
 import android.view.WindowManager
@@ -62,6 +63,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -114,6 +117,7 @@ fun FullVideoPlayerScreen(
     onToggleLoop: () -> Unit = {},
     isInPipMode: Boolean = false,
     onEnterPip: (() -> Unit)? = null,
+    onVideoSurfaceBoundsChanged: (Rect?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val video = videoState.currentVideo ?: return
@@ -180,6 +184,7 @@ fun FullVideoPlayerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            onVideoSurfaceBoundsChanged(null)
             restoreWindowBrightness()
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
@@ -198,7 +203,7 @@ fun FullVideoPlayerScreen(
         }
     }
 
-    BackHandler {
+    BackHandler(enabled = !isInPipMode) {
         if (videoState.isControlsLocked) {
             onToggleLock()
             controlsVisible = true
@@ -459,7 +464,8 @@ fun FullVideoPlayerScreen(
             val safeRatio = videoAspectRatio.coerceIn(0.25f, 4.0f)
             val containerRatio = maxW / maxH
 
-            val (targetW, targetH) = when (videoState.resizeMode) {
+            val effectiveResizeMode = if (isInPipMode) VideoResizeMode.FIT else videoState.resizeMode
+            val (targetW, targetH) = when (effectiveResizeMode) {
                 VideoResizeMode.FIT -> {
                     if (containerRatio > safeRatio) (maxH * safeRatio) to maxH
                     else maxW to (maxW / safeRatio)
@@ -479,31 +485,41 @@ fun FullVideoPlayerScreen(
             val wDp = with(density) { targetW.toDp() }
             val hDp = with(density) { targetH.toDp() }
 
-            val surfaceHolder = remember { mutableStateOf<SurfaceView?>(null) }
-            DisposableEffect(Unit) {
-                onDispose {
-                    surfaceHolder.value?.let(onDetachSurface)
-                }
-            }
-
             AndroidView(
                 factory = { ctx ->
-                    SurfaceView(ctx).also { sv ->
-                        surfaceHolder.value = sv
-                        onAttachSurface(sv)
+                    SurfaceView(ctx).apply {
+                        keepScreenOn = videoState.isPlaying && !isInPipMode
+                        onAttachSurface(this)
                     }
                 },
                 update = { sv ->
-                    if (surfaceHolder.value !== sv) {
-                        surfaceHolder.value = sv
-                        onAttachSurface(sv)
-                    }
+                    sv.keepScreenOn = videoState.isPlaying && !isInPipMode
+                    onAttachSurface(sv)
+                },
+                onRelease = { sv ->
+                    sv.keepScreenOn = false
+                    onDetachSurface(sv)
                 },
                 modifier = Modifier
                     .size(width = wDp, height = hDp)
+                    .onGloballyPositioned { coords ->
+                        if (!isInPipMode) {
+                            val bounds = coords.boundsInWindow()
+                            if (bounds.width > 1f && bounds.height > 1f) {
+                                onVideoSurfaceBoundsChanged(
+                                    Rect(
+                                        bounds.left.roundToInt(),
+                                        bounds.top.roundToInt(),
+                                        bounds.right.roundToInt(),
+                                        bounds.bottom.roundToInt()
+                                    )
+                                )
+                            }
+                        }
+                    }
                     .graphicsLayer(
-                        scaleX = userZoomScale,
-                        scaleY = userZoomScale
+                        scaleX = if (isInPipMode) 1f else userZoomScale,
+                        scaleY = if (isInPipMode) 1f else userZoomScale
                     )
             )
         }
