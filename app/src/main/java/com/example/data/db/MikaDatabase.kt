@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlayHistoryEntity::class,
         SearchHistoryEntity::class,
         SavedQueueEntity::class,
-        TrackTagOverrideEntity::class
+        TrackTagOverrideEntity::class,
+        VideoEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class MikaDatabase : RoomDatabase() {
@@ -118,6 +119,36 @@ abstract class MikaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `videos` (
+                        `id` TEXT NOT NULL,
+                        `contentUri` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `width` INTEGER NOT NULL,
+                        `height` INTEGER NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `folderName` TEXT NOT NULL,
+                        `dateAddedSec` INTEGER NOT NULL,
+                        `dateModifiedSec` INTEGER NOT NULL,
+                        `thumbnailPath` TEXT,
+                        `lastPositionMs` INTEGER NOT NULL,
+                        `lastPlayedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_videos_contentUri` ON `videos` (`contentUri`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_videos_folderName` ON `videos` (`folderName`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_videos_dateAddedSec` ON `videos` (`dateAddedSec`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_videos_lastPlayedAt` ON `videos` (`lastPlayedAt`)")
+            }
+        }
+
         fun getInstance(context: Context): MikaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -134,9 +165,9 @@ abstract class MikaDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
-                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
             }

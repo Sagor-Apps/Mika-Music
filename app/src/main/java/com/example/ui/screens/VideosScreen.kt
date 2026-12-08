@@ -99,6 +99,7 @@ fun VideosScreen(
     onRemoveVideo: (VideoItem) -> Unit,
     onSetSort: (VideoSortField, SortDirection) -> Unit,
     onRefresh: () -> Unit,
+    onDeepScan: () -> Unit = {},
     onOpenDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
     onPickVideos: () -> Unit = {},
@@ -117,6 +118,8 @@ fun VideosScreen(
     val mikaColors = LocalMikaColors.current
     val listState = rememberLazyListState()
     var showSortMenu by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var pullRefreshing by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
@@ -124,9 +127,9 @@ fun VideosScreen(
     var dragSelectActive by remember { mutableStateOf(false) }
     var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
 
-    LaunchedEffect(Unit) {
-        if (videos.isEmpty() && !isLoading) {
-            onRefresh()
+    LaunchedEffect(isLoading) {
+        if (!isLoading) {
+            pullRefreshing = false
         }
     }
 
@@ -292,6 +295,16 @@ fun VideosScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        AnimatedVisibility(visible = isLoading) {
+                            Text(
+                                text = "Updating…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accent,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.testTag("videos_updating_indicator")
+                            )
+                        }
                     }
                     MikaTooltipIconButton(
                         description = if (searchExpanded) "Close search" else "Search videos",
@@ -322,6 +335,68 @@ fun VideosScreen(
                             contentDescription = "Settings",
                             modifier = Modifier.size(mikaScaledIcon(24.dp))
                         )
+                    }
+                    Box {
+                        MikaTooltipIconButton(
+                            description = "More options",
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("videos_more_menu")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.MoreVert,
+                                contentDescription = "More options",
+                                modifier = Modifier.size(mikaScaledIcon(24.dp))
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Refresh") },
+                                leadingIcon = {
+                                    Icon(MikaIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onRefresh()
+                                },
+                                modifier = Modifier.testTag("videos_refresh_action")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Deep scan") },
+                                leadingIcon = {
+                                    Icon(MikaIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onDeepScan()
+                                },
+                                modifier = Modifier.testTag("videos_deep_scan_action")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Add Folder") },
+                                leadingIcon = {
+                                    Icon(MikaIcons.FolderAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onPickVideoFolder()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Pick Videos") },
+                                leadingIcon = {
+                                    Icon(MikaIcons.VideoLinear, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onPickVideos()
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -458,13 +533,51 @@ fun VideosScreen(
             }
 
             PullToRefreshBox(
-                isRefreshing = isLoading,
-                onRefresh = onRefresh,
+                isRefreshing = pullRefreshing,
+                onRefresh = {
+                    pullRefreshing = true
+                    onRefresh()
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                if (videos.isEmpty() && !isLoading) {
+                if (videos.isEmpty() && isLoading) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(accent.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.VideoBold,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(38.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = "Updating…",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Indexing videos from your device library.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else if (videos.isEmpty()) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -494,18 +607,30 @@ fun VideosScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Mika scans public video folders automatically. You can also grant a video folder or rescan.",
+                            text = "Mika indexes MediaStore videos automatically. Try Refresh, Deep Scan, or Add Folder.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(18.dp))
-                        Button(
-                            onClick = onRefresh,
-                            modifier = Modifier.testTag("videos_empty_rescan_button")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(MikaIcons.Refresh, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Rescan Videos", fontWeight = FontWeight.Bold)
+                            Button(
+                                onClick = onRefresh,
+                                modifier = Modifier.testTag("videos_empty_rescan_button")
+                            ) {
+                                Icon(MikaIcons.Refresh, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Refresh", fontWeight = FontWeight.Bold)
+                            }
+                            FilterChip(
+                                selected = false,
+                                onClick = onDeepScan,
+                                leadingIcon = { Icon(MikaIcons.Search, null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("Deep scan", fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.testTag("videos_empty_deep_scan_button")
+                            )
                         }
                         Spacer(Modifier.height(10.dp))
                         FilterChip(

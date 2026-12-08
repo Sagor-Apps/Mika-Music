@@ -777,7 +777,8 @@ class ExampleRobolectricTest {
                 MikaDatabase.MIGRATION_6_7,
                 MikaDatabase.MIGRATION_7_8,
                 MikaDatabase.MIGRATION_8_9,
-                MikaDatabase.MIGRATION_9_10
+                MikaDatabase.MIGRATION_9_10,
+                MikaDatabase.MIGRATION_10_11
             )
             .allowMainThreadQueries()
             .build()
@@ -1300,7 +1301,12 @@ class ExampleRobolectricTest {
         v7Helper.close()
 
         val roomDb = androidx.room.Room.databaseBuilder(context, MikaDatabase::class.java, dbName)
-            .addMigrations(MikaDatabase.MIGRATION_7_8, MikaDatabase.MIGRATION_8_9, MikaDatabase.MIGRATION_9_10)
+            .addMigrations(
+                MikaDatabase.MIGRATION_7_8,
+                MikaDatabase.MIGRATION_8_9,
+                MikaDatabase.MIGRATION_9_10,
+                MikaDatabase.MIGRATION_10_11
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -3879,6 +3885,393 @@ class ExampleRobolectricTest {
             assertEquals(100f, restored.soundControl.playerVolumePct, 0.001f)
         } finally {
             backupFile.delete()
+            db.close()
+        }
+    }
+
+    @Test
+    fun `migration 10 to 11 creates videos table and indices cleanly`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_10_11_test_${System.currentTimeMillis()}.db"
+        val v10Db = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SupportSQLiteOpenHelper.Callback(10) {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `songs` (
+                                `id` INTEGER NOT NULL,
+                                `title` TEXT NOT NULL,
+                                `artist` TEXT NOT NULL,
+                                `album` TEXT NOT NULL,
+                                `albumId` INTEGER NOT NULL,
+                                `artistId` INTEGER NOT NULL,
+                                `durationMs` INTEGER NOT NULL,
+                                `contentUri` TEXT NOT NULL,
+                                `filePath` TEXT NOT NULL,
+                                `folderPath` TEXT NOT NULL,
+                                `folderName` TEXT NOT NULL,
+                                `mimeType` TEXT NOT NULL,
+                                `sizeBytes` INTEGER NOT NULL,
+                                `dateAddedSec` INTEGER NOT NULL,
+                                `dateModifiedSec` INTEGER NOT NULL,
+                                `trackNumber` INTEGER NOT NULL,
+                                `year` INTEGER NOT NULL,
+                                `genre` TEXT NOT NULL,
+                                `playCount` INTEGER NOT NULL,
+                                `lastPlayedAt` INTEGER NOT NULL,
+                                `isFavorite` INTEGER NOT NULL,
+                                `hasLyrics` INTEGER NOT NULL,
+                                `isTrashed` INTEGER NOT NULL,
+                                `trashedAt` INTEGER NOT NULL,
+                                PRIMARY KEY(`id`)
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_songs_contentUri` ON `songs` (`contentUri`)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_albumId` ON `songs` (`albumId`)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_artistId` ON `songs` (`artistId`)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_songs_folderPath` ON `songs` (`folderPath`)")
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `playlists` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `name` TEXT NOT NULL,
+                                `createdAt` INTEGER NOT NULL,
+                                `lastPlayedAt` INTEGER NOT NULL
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `playlist_songs` (
+                                `playlistId` INTEGER NOT NULL,
+                                `songId` INTEGER NOT NULL,
+                                `sortOrder` INTEGER NOT NULL,
+                                PRIMARY KEY(`playlistId`, `songId`)
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_songs_playlistId` ON `playlist_songs` (`playlistId`)")
+                        db.execSQL("CREATE INDEX IF NOT EXISTS `index_playlist_songs_songId` ON `playlist_songs` (`songId`)")
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `play_history` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `songId` INTEGER NOT NULL,
+                                `playedAt` INTEGER NOT NULL
+                            )
+                            """.trimIndent()
+                        )
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `search_history` (`query` TEXT NOT NULL, `searchedAt` INTEGER NOT NULL, PRIMARY KEY(`query`))")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS `saved_queue` (`positionIndex` INTEGER NOT NULL, `songId` INTEGER NOT NULL, PRIMARY KEY(`positionIndex`))")
+                        db.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS `track_tag_overrides` (
+                                `songId` INTEGER NOT NULL,
+                                `title` TEXT,
+                                `artist` TEXT,
+                                `album` TEXT,
+                                `genre` TEXT,
+                                `year` INTEGER,
+                                `trackNumber` INTEGER,
+                                `customArtworkPath` TEXT,
+                                `artworkCleared` INTEGER NOT NULL,
+                                `updatedAtMs` INTEGER NOT NULL,
+                                PRIMARY KEY(`songId`)
+                            )
+                            """.trimIndent()
+                        )
+                        MikaDatabase.MIGRATION_4_5.migrate(db)
+                        MikaDatabase.MIGRATION_5_6.migrate(db)
+                        MikaDatabase.MIGRATION_6_7.migrate(db)
+                        MikaDatabase.MIGRATION_7_8.migrate(db)
+                        MikaDatabase.MIGRATION_8_9.migrate(db)
+                        MikaDatabase.MIGRATION_9_10.migrate(db)
+                    }
+
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+        v10Db.writableDatabase.close()
+        v10Db.close()
+
+        val roomDb = Room.databaseBuilder(context, MikaDatabase::class.java, dbName)
+            .addMigrations(MikaDatabase.MIGRATION_10_11)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = roomDb.mikaDao()
+            val v = com.example.data.db.VideoEntity(
+                id = "content://media/external/video/media/90",
+                contentUri = "content://media/external/video/media/90",
+                title = "Sunset",
+                durationMs = 45_000L,
+                width = 1920,
+                height = 1080,
+                sizeBytes = 5_000_000L,
+                mimeType = "video/mp4",
+                folderName = "Movies",
+                dateAddedSec = 500L,
+                dateModifiedSec = 510L,
+                lastPositionMs = 12_500L,
+                lastPlayedAt = 999L
+            )
+            dao.upsertVideos(listOf(v))
+            val loaded = dao.getAllVideosOnce()
+            assertEquals(1, loaded.size)
+            assertEquals(12_500L, loaded.first().lastPositionMs)
+            assertEquals(510L, loaded.first().dateModifiedSec)
+        } finally {
+            roomDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun `VideoLibrarySync incremental diff preserves resume state and removes vanished videos`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, MikaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.mikaDao()
+            val v1 = com.example.media.VideoScanner.MediaStoreVideoRecord(
+                item = com.example.model.VideoItem(
+                    id = "content://media/external/video/media/1",
+                    contentUri = "content://media/external/video/media/1",
+                    title = "Clip One",
+                    durationMs = 60_000L,
+                    width = 1280,
+                    height = 720,
+                    sizeBytes = 1024L,
+                    mimeType = "video/mp4",
+                    folderName = "Movies",
+                    dateAddedSec = 100L
+                ),
+                dateModifiedSec = 100L
+            )
+            val v2 = com.example.media.VideoScanner.MediaStoreVideoRecord(
+                item = com.example.model.VideoItem(
+                    id = "content://media/external/video/media/2",
+                    contentUri = "content://media/external/video/media/2",
+                    title = "Clip Two",
+                    durationMs = 30_000L,
+                    width = 1280,
+                    height = 720,
+                    sizeBytes = 2048L,
+                    mimeType = "video/mp4",
+                    folderName = "Camera",
+                    dateAddedSec = 200L
+                ),
+                dateModifiedSec = 200L
+            )
+            val v3 = com.example.media.VideoScanner.MediaStoreVideoRecord(
+                item = com.example.model.VideoItem(
+                    id = "content://media/external/video/media/3",
+                    contentUri = "content://media/external/video/media/3",
+                    title = "Clip Three",
+                    durationMs = 90_000L,
+                    width = 1920,
+                    height = 1080,
+                    sizeBytes = 4096L,
+                    mimeType = "video/mp4",
+                    folderName = "Downloads",
+                    dateAddedSec = 300L
+                ),
+                dateModifiedSec = 300L
+            )
+
+            var currentRecords = listOf(v1, v2)
+            val provider = object : com.example.media.VideoLibrarySync.SyncSourceProvider {
+                override suspend fun loadTrashedUris(context: Context) = emptySet<String>()
+                override suspend fun queryMediaStoreRecords(context: Context) = currentRecords
+                override suspend fun queryMediaStoreFileRecords(context: Context, alreadyCollectedUris: Set<String>) =
+                    emptyList<com.example.media.VideoScanner.MediaStoreVideoRecord>()
+                override fun getVideoTreeUris(context: Context, settings: com.example.model.AppSettings, deepScan: Boolean) =
+                    emptySet<String>()
+                override suspend fun collectSafCandidates(
+                    context: Context,
+                    treeUris: Set<String>,
+                    obeyNoMedia: Boolean,
+                    excludedFolderNames: Set<String>,
+                    blacklist: Set<String>
+                ) = emptyList<com.example.media.VideoScanner.SafCandidateRecord>()
+                override suspend fun probeSafCandidate(context: Context, candidate: com.example.media.VideoScanner.SafCandidateRecord) =
+                    error("Unused")
+                override fun getPickedUris(context: Context) = emptySet<String>()
+                override fun inspectPickedHeader(context: Context, uri: android.net.Uri) =
+                    com.example.media.VideoScanner.PickedUriHeader(false, "", 0L, 0L)
+                override suspend fun probePickedUri(
+                    context: Context,
+                    uri: android.net.Uri,
+                    fallbackTitle: String?,
+                    fallbackSize: Long,
+                    fallbackDateSec: Long
+                ) = null
+                override fun removePersistedVideoUri(context: Context, uriStr: String) = Unit
+                override suspend fun findPublicVideoFiles(
+                    context: Context,
+                    obeyNoMedia: Boolean,
+                    excludedFolders: Set<String>,
+                    blacklist: Set<String>
+                ) = emptyList<File>()
+                override suspend fun probeFileVideo(context: Context, file: File) = null
+            }
+
+            com.example.media.VideoLibrarySync.syncInternal(
+                context = context,
+                dao = dao,
+                settingsProvider = { com.example.model.AppSettings() },
+                deepScan = false,
+                sourceProvider = provider
+            )
+            assertEquals(2, dao.getAllVideosOnce().size)
+
+            dao.updateVideoPlaybackProgress(v1.item.contentUri, 42_000L, 8888L)
+
+            // v1 updated (title/dateModified), v2 deleted, v3 added
+            val v1Updated = v1.copy(
+                item = v1.item.copy(title = "Clip One Edited"),
+                dateModifiedSec = 500L
+            )
+            currentRecords = listOf(v1Updated, v3)
+            com.example.media.VideoLibrarySync.syncInternal(
+                context = context,
+                dao = dao,
+                settingsProvider = { com.example.model.AppSettings() },
+                deepScan = false,
+                sourceProvider = provider
+            )
+
+            val allAfter = dao.getAllVideosOnce().associateBy { it.contentUri }
+            assertEquals(2, allAfter.size)
+            assertFalse(v2.item.contentUri in allAfter)
+            assertTrue(v3.item.contentUri in allAfter)
+            assertEquals("Clip One Edited", allAfter[v1.item.contentUri]?.title)
+            assertEquals(42_000L, allAfter[v1.item.contentUri]?.lastPositionMs)
+            assertEquals(8888L, allAfter[v1.item.contentUri]?.lastPlayedAt)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `VideoLibrarySync coalesces overlapping triggers without cancelling running pass and rethrows CancellationException`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, MikaDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.mikaDao()
+            val firstPassGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val firstPassEntered = kotlinx.coroutines.CompletableDeferred<Unit>()
+            var passCount = 0
+            val deepFlags = mutableListOf<Boolean>()
+
+            val coalescingProvider = object : com.example.media.VideoLibrarySync.SyncSourceProvider {
+                override suspend fun loadTrashedUris(context: Context) = emptySet<String>()
+                override suspend fun queryMediaStoreRecords(context: Context): List<com.example.media.VideoScanner.MediaStoreVideoRecord> {
+                    passCount++
+                    if (passCount == 1) {
+                        firstPassEntered.complete(Unit)
+                        firstPassGate.await()
+                    }
+                    return emptyList()
+                }
+                override suspend fun queryMediaStoreFileRecords(context: Context, alreadyCollectedUris: Set<String>) =
+                    emptyList<com.example.media.VideoScanner.MediaStoreVideoRecord>()
+                override fun getVideoTreeUris(context: Context, settings: com.example.model.AppSettings, deepScan: Boolean): Set<String> {
+                    deepFlags += deepScan
+                    return emptySet()
+                }
+                override suspend fun collectSafCandidates(
+                    context: Context,
+                    treeUris: Set<String>,
+                    obeyNoMedia: Boolean,
+                    excludedFolderNames: Set<String>,
+                    blacklist: Set<String>
+                ) = emptyList<com.example.media.VideoScanner.SafCandidateRecord>()
+                override suspend fun probeSafCandidate(context: Context, candidate: com.example.media.VideoScanner.SafCandidateRecord) =
+                    error("Unused")
+                override fun getPickedUris(context: Context) = emptySet<String>()
+                override fun inspectPickedHeader(context: Context, uri: android.net.Uri) =
+                    com.example.media.VideoScanner.PickedUriHeader(false, "", 0L, 0L)
+                override suspend fun probePickedUri(
+                    context: Context,
+                    uri: android.net.Uri,
+                    fallbackTitle: String?,
+                    fallbackSize: Long,
+                    fallbackDateSec: Long
+                ) = null
+                override fun removePersistedVideoUri(context: Context, uriStr: String) = Unit
+                override suspend fun findPublicVideoFiles(
+                    context: Context,
+                    obeyNoMedia: Boolean,
+                    excludedFolders: Set<String>,
+                    blacklist: Set<String>
+                ): List<File> = emptyList()
+                override suspend fun probeFileVideo(context: Context, file: File) = null
+            }
+
+            val firstJob = async {
+                com.example.media.VideoLibrarySync.syncInternal(
+                    context = context,
+                    dao = dao,
+                    settingsProvider = { com.example.model.AppSettings() },
+                    deepScan = false,
+                    sourceProvider = coalescingProvider
+                )
+            }
+            firstPassEntered.await()
+            assertTrue(com.example.media.VideoLibrarySync.isSyncing.value)
+
+            // Trigger twice while pass 1 is active: second promotes dirty flag to deepScan=true
+            com.example.media.VideoLibrarySync.syncInternal(
+                context = context,
+                dao = dao,
+                settingsProvider = { com.example.model.AppSettings() },
+                deepScan = false,
+                sourceProvider = coalescingProvider
+            )
+            com.example.media.VideoLibrarySync.syncInternal(
+                context = context,
+                dao = dao,
+                settingsProvider = { com.example.model.AppSettings() },
+                deepScan = true,
+                sourceProvider = coalescingProvider
+            )
+            firstPassGate.complete(Unit)
+            firstJob.await()
+
+            assertFalse(firstJob.isCancelled)
+            assertEquals(2, passCount)
+            assertEquals(listOf(false, true), deepFlags)
+            assertFalse(com.example.media.VideoLibrarySync.isSyncing.value)
+
+            // CancellationException must propagate and reset isSyncing
+            val cancellingProvider = object : com.example.media.VideoLibrarySync.SyncSourceProvider by coalescingProvider {
+                override suspend fun queryMediaStoreRecords(context: Context): List<com.example.media.VideoScanner.MediaStoreVideoRecord> {
+                    throw kotlinx.coroutines.CancellationException("cancelled")
+                }
+            }
+            var threwCancellation = false
+            try {
+                com.example.media.VideoLibrarySync.syncInternal(
+                    context = context,
+                    dao = dao,
+                    settingsProvider = { com.example.model.AppSettings() },
+                    deepScan = false,
+                    sourceProvider = cancellingProvider
+                )
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                threwCancellation = true
+            }
+            assertTrue(threwCancellation)
+            assertFalse(com.example.media.VideoLibrarySync.isSyncing.value)
+        } finally {
             db.close()
         }
     }

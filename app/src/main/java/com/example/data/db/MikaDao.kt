@@ -497,5 +497,64 @@ interface MikaDao {
         artworkExtracted: Boolean,
         extractedAt: Long
     )
+
+    // Persisted Video Library
+    @Query("SELECT * FROM videos ORDER BY dateAddedSec DESC")
+    fun observeAllVideos(): Flow<List<VideoEntity>>
+
+    @Query("SELECT * FROM videos")
+    suspend fun getAllVideosOnce(): List<VideoEntity>
+
+    @Query("SELECT * FROM videos WHERE contentUri = :contentUri LIMIT 1")
+    suspend fun getVideoByUri(contentUri: String): VideoEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVideos(videos: List<VideoEntity>)
+
+    @Query("DELETE FROM videos WHERE contentUri IN (:contentUris)")
+    suspend fun deleteVideosByUris(contentUris: List<String>)
+
+    @Query("DELETE FROM videos")
+    suspend fun clearAllVideos()
+
+    @Query("UPDATE videos SET lastPositionMs = :positionMs, lastPlayedAt = :playedAt WHERE contentUri = :contentUri")
+    suspend fun updateVideoPlaybackProgress(contentUri: String, positionMs: Long, playedAt: Long)
+
+    @Transaction
+    suspend fun upsertVideoPreservingResume(video: VideoEntity) {
+        val existing = getVideoByUri(video.contentUri)
+        val merged = if (existing != null) {
+            video.copy(
+                lastPositionMs = if (video.lastPositionMs > 0L) video.lastPositionMs else existing.lastPositionMs,
+                lastPlayedAt = maxOf(video.lastPlayedAt, existing.lastPlayedAt)
+            )
+        } else {
+            video
+        }
+        upsertVideos(listOf(merged))
+    }
+
+    @Transaction
+    suspend fun syncVideos(deletedUris: List<String>, upsertedVideos: List<VideoEntity>) {
+        if (deletedUris.isNotEmpty()) {
+            deletedUris.chunked(500).forEach { deleteVideosByUris(it) }
+        }
+        if (upsertedVideos.isNotEmpty()) {
+            val existingByUri = getAllVideosOnce().associateBy { it.contentUri }
+            val merged = upsertedVideos.map { item ->
+                val existing = existingByUri[item.contentUri]
+                if (existing != null) {
+                    item.copy(
+                        lastPositionMs = if (item.lastPositionMs > 0L) item.lastPositionMs else existing.lastPositionMs,
+                        lastPlayedAt = maxOf(item.lastPlayedAt, existing.lastPlayedAt)
+                    )
+                } else {
+                    item
+                }
+            }
+            merged.chunked(500).forEach { upsertVideos(it) }
+        }
+    }
 }
+
 

@@ -1991,7 +1991,8 @@ fun MikaAppRoot(
                                 onPlayVideo = viewModel::playVideo,
                                 onRemoveVideo = { video -> viewModel.requestMoveVideosToTrash(listOf(video)) },
                                 onSetSort = viewModel::setVideoSort,
-                                onRefresh = viewModel::refreshVideos,
+                                onRefresh = { viewModel.refreshVideos(deepScan = false) },
+                                onDeepScan = viewModel::deepScanVideos,
                                 onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
                                 onOpenSettings = {
                                     navController.navigate(MikaRoute.Settings()) { launchSingleTop = true }

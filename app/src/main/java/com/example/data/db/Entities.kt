@@ -176,3 +176,44 @@ data class TrackTagOverrideEntity(
     val updatedAtMs: Long = System.currentTimeMillis()
 )
 
+@Entity(
+    tableName = "videos",
+    indices = [
+        Index(value = ["contentUri"], unique = true),
+        Index(value = ["folderName"]),
+        Index(value = ["dateAddedSec"]),
+        Index(value = ["lastPlayedAt"])
+    ]
+)
+data class VideoEntity(
+    @PrimaryKey val id: String,
+    val contentUri: String,
+    val title: String,
+    val durationMs: Long,
+    val width: Int,
+    val height: Int,
+    val sizeBytes: Long,
+    val mimeType: String,
+    val folderName: String,
+    val dateAddedSec: Long,
+    val dateModifiedSec: Long = 0L,
+    val thumbnailPath: String? = null,
+    val lastPositionMs: Long = 0L,
+    val lastPlayedAt: Long = 0L
+) {
+    fun toDomain(): com.example.model.VideoItem = com.example.model.VideoItem(
+        id = id,
+        contentUri = contentUri,
+        title = title,
+        durationMs = durationMs,
+        width = width,
+        height = height,
+        sizeBytes = sizeBytes,
+        mimeType = mimeType,
+        folderName = folderName,
+        dateAddedSec = dateAddedSec,
+        thumbnailPath = thumbnailPath
+    )
+}
+
+

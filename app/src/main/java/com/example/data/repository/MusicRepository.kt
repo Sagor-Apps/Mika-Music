@@ -22,12 +22,14 @@ import com.example.data.db.PlaylistSongCrossRef
 import com.example.data.db.SearchHistoryEntity
 import com.example.data.db.SongEntity
 import com.example.data.db.TrackTagOverrideEntity
+import com.example.data.db.VideoEntity
 import com.example.data.prefs.PersistedPlaybackSnapshot
 import com.example.data.prefs.SettingsDataStore
 import com.example.media.ArtworkManager
 import com.example.media.AudioTagWriter
 import com.example.media.LyricsParser
 import com.example.media.MediaScanner
+import com.example.media.VideoLibrarySync
 import com.example.media.VideoScanner
 import com.example.media.WaveformExtractor
 import com.example.model.AppSettings
@@ -36,9 +38,11 @@ import com.example.model.LyricsData
 import com.example.model.Playlist
 import com.example.model.RepeatMode
 import com.example.model.Song
+import com.example.model.VideoItem
 import com.example.model.computeTrackKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -187,6 +191,50 @@ class MusicRepository(
 
     val settingsFlow: Flow<AppSettings> = settingsDataStore.settingsFlow
     val equalizerFlow: Flow<EqualizerState> = settingsDataStore.equalizerFlow
+
+    val allVideosFlow: Flow<List<VideoItem>> = dao.observeAllVideos()
+        .map { list -> list.map { it.toDomain() } }
+
+    val isVideoSyncing: StateFlow<Boolean> = VideoLibrarySync.isSyncing
+
+    suspend fun syncVideos(deepScan: Boolean = false) {
+        val currentSettings = settingsFlow.first()
+        VideoLibrarySync.sync(
+            context = context,
+            dao = dao,
+            settingsProvider = { currentSettings },
+            deepScan = deepScan
+        )
+    }
+
+    suspend fun upsertVideo(
+        video: VideoItem,
+        dateModifiedSec: Long = System.currentTimeMillis() / 1000L
+    ) {
+        dao.upsertVideoPreservingResume(
+            VideoEntity(
+                id = video.id,
+                contentUri = video.contentUri,
+                title = video.title,
+                durationMs = video.durationMs,
+                width = video.width,
+                height = video.height,
+                sizeBytes = video.sizeBytes,
+                mimeType = video.mimeType,
+                folderName = video.folderName,
+                dateAddedSec = video.dateAddedSec,
+                dateModifiedSec = dateModifiedSec,
+                thumbnailPath = video.thumbnailPath
+            )
+        )
+    }
+
+    suspend fun deleteVideosByUris(uris: Collection<String>) {
+        if (uris.isEmpty()) return
+        uris.toList().chunked(500).forEach { chunk ->
+            dao.deleteVideosByUris(chunk)
+        }
+    }
 
     suspend fun scanLibrary(): Int {
         val settings = settingsFlow.first()
@@ -1285,6 +1333,7 @@ class MusicRepository(
 
     suspend fun clearAllAppData() {
         dao.clearAllUserData()
+        dao.clearAllVideos()
         settingsDataStore.resetAllSettings()
         clearAllAppCaches()
         File(context.filesDir, "custom_artwork").deleteRecursively()

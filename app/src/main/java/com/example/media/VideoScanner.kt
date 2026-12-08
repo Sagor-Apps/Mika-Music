@@ -24,13 +24,16 @@ import com.example.cache.MikaPersistentCache
 import com.example.cache.MikaPersistentCache.CacheCategory
 import com.example.model.TrashedVideoRecord
 import com.example.model.VideoItem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -88,9 +91,25 @@ object VideoScanner {
         return "vthumb_$hash.jpg"
     }
 
-    private fun expectedThumbFile(context: Context, uriStr: String): File {
+    internal fun expectedThumbFile(context: Context, uriStr: String): File {
         return MikaPersistentCache.getDirectFile(context, CacheCategory.VIDEO_THUMBS, thumbFileName(uriStr))
     }
+
+    internal data class MediaStoreVideoRecord(
+        val item: VideoItem,
+        val dateModifiedSec: Long,
+        val filePath: String = "",
+        val relativePath: String = ""
+    )
+
+    internal data class SafCandidateRecord(
+        val uri: Uri,
+        val folderName: String,
+        val displayName: String,
+        val sizeBytes: Long,
+        val lastModSec: Long,
+        val mimeType: String
+    )
 
     fun suggestedVideosInitialTreeUri(): Uri? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1157,11 +1176,422 @@ object VideoScanner {
         collected.values.toList()
     }
 
-    private fun buildDedupSignature(title: String, sizeBytes: Long, durationMs: Long): String? {
+    internal fun buildDedupSignature(title: String, sizeBytes: Long, durationMs: Long): String? {
         if (sizeBytes <= 0L) return null
         val normTitle = title.trim().lowercase()
         val durBucket = if (durationMs > 0L) (durationMs / 1000L) else -1L
         return "$normTitle|$sizeBytes|$durBucket"
+    }
+
+    internal fun getPersistedPickedVideoUris(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getStringSet(KEY_FILE_URIS, emptySet())
+            .orEmpty()
+            .toSet()
+
+    internal fun getPersistedVideoFolderTreeUris(context: Context): Set<String> =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getStringSet(KEY_TREE_URIS, emptySet())
+            .orEmpty()
+            .toSet()
+
+    internal fun collectSafTreeCandidates(
+        context: Context,
+        treeUris: Set<String>,
+        obeyNoMedia: Boolean,
+        excludedFolderNames: Set<String>,
+        blacklist: Set<String>
+    ): List<SafCandidateRecord> {
+        val collector = CollectionsSafCollector()
+        for (treeStr in treeUris) {
+            val treeUri = runCatching { Uri.parse(treeStr) }.getOrNull() ?: continue
+            val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: continue
+            val folderTitle = rootDocId.substringAfterLast(':').substringAfterLast('/')
+                .ifBlank { "Videos" }
+            walkTreeCandidates(
+                context = context,
+                treeUri = treeUri,
+                parentDocId = rootDocId,
+                folderName = folderTitle,
+                visitedDocIds = HashSet(),
+                out = collector,
+                depth = 0,
+                obeyNoMedia = obeyNoMedia,
+                excludedFolderNames = excludedFolderNames,
+                blacklist = blacklist
+            )
+        }
+        return collector.items.map {
+            SafCandidateRecord(
+                uri = it.uri,
+                folderName = it.folderName,
+                displayName = it.displayName,
+                sizeBytes = it.sizeBytes,
+                lastModSec = it.lastModSec,
+                mimeType = it.mimeType
+            )
+        }
+    }
+
+    internal suspend fun probeSafCandidate(
+        context: Context,
+        candidate: SafCandidateRecord
+    ): VideoItem = withContext(Dispatchers.IO) {
+        coroutineContext.ensureActive()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val metaCache = loadMetaCache(context, prefs)
+        val dirty = AtomicBoolean(false)
+        val item = probeSemaphore.withPermit {
+            coroutineContext.ensureActive()
+            inspectCandidateFast(
+                context = context,
+                uri = candidate.uri,
+                folderName = candidate.folderName,
+                displayName = candidate.displayName,
+                sizeBytes = candidate.sizeBytes,
+                lastModSec = candidate.lastModSec,
+                mimeType = candidate.mimeType,
+                metaCache = metaCache,
+                metaCacheDirty = dirty
+            )
+        }
+        if (dirty.get()) saveMetaCache(context, metaCache)
+        item
+    }
+
+    internal fun findPublicVideoFiles(
+        context: Context,
+        obeyNoMedia: Boolean,
+        excludedFolders: Set<String>,
+        blacklist: Set<String>
+    ): List<File> = scanReadablePublicVideoFiles(
+        context = context,
+        obeyNoMedia = obeyNoMedia,
+        excludedFolders = excludedFolders,
+        blacklist = blacklist
+    )
+
+    internal suspend fun probeFileVideo(context: Context, file: File): VideoItem? = withContext(Dispatchers.IO) {
+        coroutineContext.ensureActive()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val metaCache = loadMetaCache(context, prefs)
+        val dirty = AtomicBoolean(false)
+        val item = probeSemaphore.withPermit {
+            coroutineContext.ensureActive()
+            resolveFileCandidate(context, file, metaCache, dirty)
+        }
+        if (dirty.get()) saveMetaCache(context, metaCache)
+        item
+    }
+
+    internal fun queryMediaStoreVideoRecords(context: Context): List<MediaStoreVideoRecord> {
+        val result = ArrayList<MediaStoreVideoRecord>()
+        val seenUris = HashSet<String>()
+        val collections: List<Pair<Uri, Uri>> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val volumes = runCatching { MediaStore.getExternalVolumeNames(context) }
+                .getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: setOf(MediaStore.VOLUME_EXTERNAL)
+            volumes.map { vol ->
+                val uri = MediaStore.Video.Media.getContentUri(vol)
+                uri to uri
+            }
+        } else {
+            listOf(MediaStore.Video.Media.EXTERNAL_CONTENT_URI to MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+        }
+        val projection = buildList {
+            add(MediaStore.Video.Media._ID)
+            add(MediaStore.Video.Media.TITLE)
+            add(MediaStore.Video.Media.DISPLAY_NAME)
+            add(MediaStore.Video.Media.DURATION)
+            add(MediaStore.Video.Media.WIDTH)
+            add(MediaStore.Video.Media.HEIGHT)
+            add(MediaStore.Video.Media.SIZE)
+            add(MediaStore.Video.Media.MIME_TYPE)
+            add(MediaStore.Video.Media.DATE_ADDED)
+            add(MediaStore.Video.Media.DATE_MODIFIED)
+            add(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+            @Suppress("DEPRECATION")
+            add(MediaStore.Video.Media.DATA)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.Video.Media.RELATIVE_PATH)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(MediaStore.MediaColumns.IS_TRASHED)
+            }
+        }.toTypedArray()
+
+        for ((collection, itemBaseUri) in collections) {
+            runCatching {
+                context.contentResolver.query(
+                    collection,
+                    projection,
+                    null,
+                    null,
+                    "${MediaStore.Video.Media.DATE_ADDED} DESC"
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+                    val titleCol = cursor.getColumnIndex(MediaStore.Video.Media.TITLE)
+                    val nameCol = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME)
+                    val durCol = cursor.getColumnIndex(MediaStore.Video.Media.DURATION)
+                    val widthCol = cursor.getColumnIndex(MediaStore.Video.Media.WIDTH)
+                    val heightCol = cursor.getColumnIndex(MediaStore.Video.Media.HEIGHT)
+                    val sizeCol = cursor.getColumnIndex(MediaStore.Video.Media.SIZE)
+                    val mimeCol = cursor.getColumnIndex(MediaStore.Video.Media.MIME_TYPE)
+                    val addedCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_ADDED)
+                    val modCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_MODIFIED)
+                    val bucketCol = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+                    @Suppress("DEPRECATION")
+                    val dataCol = cursor.getColumnIndex(MediaStore.Video.Media.DATA)
+                    val relCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
+                    } else -1
+                    val trashedCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        cursor.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED)
+                    } else -1
+
+                    while (cursor.moveToNext()) {
+                        if (trashedCol >= 0 && cursor.getInt(trashedCol) == 1) continue
+                        val displayName = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
+                        val dataPath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                        val relPath = if (relCol >= 0) cursor.getString(relCol) ?: "" else ""
+                        if (displayName.startsWith(".trashed", ignoreCase = true) ||
+                            displayName.startsWith(".trash", ignoreCase = true) ||
+                            dataPath.replace('\\', '/').lowercase().let { it.contains("/.trashed") || it.contains("/.trash") || it.contains("/trash/") } ||
+                            relPath.replace('\\', '/').lowercase().let { it.contains(".trashed") || it.contains(".trash") || it.contains("/trash/") }
+                        ) continue
+
+                        val id = cursor.getLong(idCol)
+                        val uri = ContentUris.withAppendedId(itemBaseUri, id)
+                        val uriStr = uri.toString()
+                        if (!seenUris.add(uriStr)) continue
+                        val rawTitle = if (titleCol >= 0) cursor.getString(titleCol) ?: "" else ""
+                        val title = rawTitle.ifBlank { displayName.substringBeforeLast('.') }.ifBlank { "Video" }
+                        val dur = if (durCol >= 0) cursor.getLong(durCol) else 0L
+                        val sz = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
+                        if (dur <= 0L && sz <= 0L) continue
+                        val w = if (widthCol >= 0) cursor.getInt(widthCol) else 0
+                        val h = if (heightCol >= 0) cursor.getInt(heightCol) else 0
+                        val mime = if (mimeCol >= 0) cursor.getString(mimeCol) ?: "video/*" else "video/*"
+                        val added = if (addedCol >= 0) cursor.getLong(addedCol) else 0L
+                        val mod = if (modCol >= 0) cursor.getLong(modCol) else added
+                        val bucket: String = (if (bucketCol >= 0) cursor.getString(bucketCol) else null)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: (if (dataPath.isNotBlank()) File(dataPath).parentFile?.name else null)?.takeIf { it.isNotBlank() }
+                            ?: "Videos"
+                        val cachedThumb = expectedThumbFile(context, uriStr).takeIf { it.exists() && it.length() > 0L }
+
+                        result.add(
+                            MediaStoreVideoRecord(
+                                item = VideoItem(
+                                    id = uriStr,
+                                    contentUri = uriStr,
+                                    title = title,
+                                    durationMs = dur,
+                                    width = w,
+                                    height = h,
+                                    sizeBytes = sz,
+                                    mimeType = mime,
+                                    folderName = bucket,
+                                    dateAddedSec = added,
+                                    thumbnailPath = cachedThumb?.absolutePath
+                                ),
+                                dateModifiedSec = mod,
+                                filePath = dataPath,
+                                relativePath = relPath
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    internal fun queryMediaStoreFileVideoRecords(
+        context: Context,
+        alreadyCollectedUris: Set<String>
+    ): List<MediaStoreVideoRecord> {
+        val result = ArrayList<MediaStoreVideoRecord>()
+        val seenUris = HashSet<String>(alreadyCollectedUris)
+        val volumeNames: List<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { MediaStore.getExternalVolumeNames(context).toList() }
+                .getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOf("external")
+        } else {
+            listOf("external")
+        }
+        val projection = buildList {
+            add(MediaStore.Files.FileColumns._ID)
+            add(MediaStore.Files.FileColumns.TITLE)
+            add(MediaStore.Files.FileColumns.DISPLAY_NAME)
+            add(MediaStore.Files.FileColumns.SIZE)
+            add(MediaStore.Files.FileColumns.MIME_TYPE)
+            add(MediaStore.Files.FileColumns.DATE_ADDED)
+            add(MediaStore.Files.FileColumns.DATE_MODIFIED)
+            add(MediaStore.Files.FileColumns.MEDIA_TYPE)
+            @Suppress("DEPRECATION")
+            add(MediaStore.Files.FileColumns.DATA)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.MediaColumns.DURATION)
+                add(MediaStore.MediaColumns.WIDTH)
+                add(MediaStore.MediaColumns.HEIGHT)
+                add(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME)
+                add(MediaStore.MediaColumns.RELATIVE_PATH)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(MediaStore.MediaColumns.IS_TRASHED)
+            }
+        }.toTypedArray()
+        val extSelectionClauses = videoExtensions.joinToString(" OR ") { ext ->
+            "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE '%.$ext'"
+        }
+        val selection = "(" +
+            "${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO} OR " +
+            "${MediaStore.Files.FileColumns.MIME_TYPE} LIKE 'video/%' OR " +
+            extSelectionClauses +
+            ")"
+
+        for (vol in volumeNames) {
+            val collection = MediaStore.Files.getContentUri(vol)
+            val videoBase = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                MediaStore.Video.Media.getContentUri(vol)
+            } else {
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            }
+            runCatching {
+                context.contentResolver.query(
+                    collection,
+                    projection,
+                    selection,
+                    null,
+                    "${MediaStore.Files.FileColumns.DATE_ADDED} DESC"
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                    val titleCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.TITLE)
+                    val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                    val sizeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+                    val mimeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
+                    val addedCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_ADDED)
+                    val modCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATE_MODIFIED)
+                    val mediaTypeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MEDIA_TYPE)
+                    @Suppress("DEPRECATION")
+                    val dataCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                    val durCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) cursor.getColumnIndex(MediaStore.MediaColumns.DURATION) else -1
+                    val widthCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) cursor.getColumnIndex(MediaStore.MediaColumns.WIDTH) else -1
+                    val heightCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT) else -1
+                    val bucketCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) cursor.getColumnIndex(MediaStore.MediaColumns.BUCKET_DISPLAY_NAME) else -1
+                    val relCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH) else -1
+                    val trashedCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) cursor.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED) else -1
+
+                    while (cursor.moveToNext()) {
+                        if (trashedCol >= 0 && cursor.getInt(trashedCol) == 1) continue
+                        val displayName = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
+                        val dataPath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                        val relPath = if (relCol >= 0) cursor.getString(relCol) ?: "" else ""
+                        if (displayName.startsWith(".trashed", ignoreCase = true) ||
+                            displayName.startsWith(".trash", ignoreCase = true) ||
+                            dataPath.replace('\\', '/').lowercase().let { it.contains("/.trashed") || it.contains("/.trash") || it.contains("/trash/") } ||
+                            relPath.replace('\\', '/').lowercase().let { it.contains(".trashed") || it.contains(".trash") || it.contains("/trash/") }
+                        ) continue
+
+                        val id = cursor.getLong(idCol)
+                        val mediaType = if (mediaTypeCol >= 0) cursor.getInt(mediaTypeCol) else MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                        val baseUri = if (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO) videoBase else collection
+                        val uri = ContentUris.withAppendedId(baseUri, id)
+                        val uriStr = uri.toString()
+                        if (!seenUris.add(uriStr)) continue
+
+                        val rawTitle = if (titleCol >= 0) cursor.getString(titleCol) ?: "" else ""
+                        val title = rawTitle.ifBlank { displayName.substringBeforeLast('.') }.ifBlank { "Video" }
+                        val sz = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
+                        val dur = if (durCol >= 0) cursor.getLong(durCol) else 0L
+                        if (sz <= 0L && dur <= 0L) continue
+                        val w = if (widthCol >= 0) cursor.getInt(widthCol) else 0
+                        val h = if (heightCol >= 0) cursor.getInt(heightCol) else 0
+                        val mime = if (mimeCol >= 0) cursor.getString(mimeCol) ?: "video/*" else "video/*"
+                        val added = if (addedCol >= 0) cursor.getLong(addedCol) else 0L
+                        val mod = if (modCol >= 0) cursor.getLong(modCol) else added
+                        val bucket: String = (if (bucketCol >= 0) cursor.getString(bucketCol) else null)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: (if (dataPath.isNotBlank()) File(dataPath).parentFile?.name else null)?.takeIf { it.isNotBlank() }
+                            ?: (if (relPath.isNotBlank()) relPath.trimEnd('/').substringAfterLast('/') else null)?.takeIf { it.isNotBlank() }
+                            ?: "Videos"
+                        val cachedThumb = expectedThumbFile(context, uriStr).takeIf { it.exists() && it.length() > 0L }
+
+                        result.add(
+                            MediaStoreVideoRecord(
+                                item = VideoItem(
+                                    id = uriStr,
+                                    contentUri = uriStr,
+                                    title = title,
+                                    durationMs = dur,
+                                    width = w,
+                                    height = h,
+                                    sizeBytes = sz,
+                                    mimeType = mime,
+                                    folderName = bucket,
+                                    dateAddedSec = added,
+                                    thumbnailPath = cachedThumb?.absolutePath
+                                ),
+                                dateModifiedSec = mod,
+                                filePath = dataPath,
+                                relativePath = relPath
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    internal data class PickedUriHeader(
+        val accessible: Boolean,
+        val displayName: String,
+        val sizeBytes: Long,
+        val lastModifiedSec: Long
+    )
+
+    internal fun inspectPickedUriHeader(context: Context, uri: Uri): PickedUriHeader {
+        return try {
+            var name = ""
+            var size = 0L
+            var lastModSec = 0L
+            val cols = arrayOf(
+                OpenableColumns.DISPLAY_NAME,
+                OpenableColumns.SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+            )
+            val queried = context.contentResolver.query(uri, cols, null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val nIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sIdx = c.getColumnIndex(OpenableColumns.SIZE)
+                    val mIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    if (nIdx >= 0) name = c.getString(nIdx).orEmpty()
+                    if (sIdx >= 0) size = c.getLong(sIdx)
+                    if (mIdx >= 0) lastModSec = (c.getLong(mIdx) / 1000L).coerceAtLeast(0L)
+                    true
+                } else {
+                    false
+                }
+            } ?: false
+            if (!queried) {
+                val pfdOk = runCatching {
+                    context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+                }.getOrDefault(false)
+                PickedUriHeader(accessible = pfdOk, displayName = name, sizeBytes = size, lastModifiedSec = lastModSec)
+            } else {
+                PickedUriHeader(accessible = true, displayName = name, sizeBytes = size, lastModifiedSec = lastModSec)
+            }
+        } catch (_: SecurityException) {
+            PickedUriHeader(accessible = false, displayName = "", sizeBytes = 0L, lastModifiedSec = 0L)
+        } catch (_: java.io.FileNotFoundException) {
+            PickedUriHeader(accessible = false, displayName = "", sizeBytes = 0L, lastModifiedSec = 0L)
+        } catch (_: Throwable) {
+            PickedUriHeader(accessible = false, displayName = "", sizeBytes = 0L, lastModifiedSec = 0L)
+        }
     }
 
     private data class SafVideoCandidate(
@@ -1922,6 +2352,7 @@ object VideoScanner {
                 }
 
                 thumbSemaphore.withPermit {
+                    coroutineContext.ensureActive()
                     thumbMemoryCache.get(video.contentUri)?.let { return@withPermit it }
                     val uri = runCatching { Uri.parse(video.contentUri) }.getOrNull() ?: return@withPermit null
 
@@ -1932,6 +2363,7 @@ object VideoScanner {
                         }.getOrNull()
                     }
 
+                    coroutineContext.ensureActive()
                     if (bitmap == null) {
                         val retriever = MediaMetadataRetriever()
                         bitmap = try {
@@ -1949,6 +2381,7 @@ object VideoScanner {
                         }
                     }
 
+                    coroutineContext.ensureActive()
                     val rawBmp = bitmap ?: return@withPermit null
                     val targetW = 480
                     val scale = targetW.toFloat() / rawBmp.width.coerceAtLeast(1)

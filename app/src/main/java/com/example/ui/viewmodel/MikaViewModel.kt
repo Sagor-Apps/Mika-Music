@@ -80,6 +80,7 @@ import com.example.model.computeTrackKey
 import com.example.playback.AudioSpectrumAnalyzer
 import com.example.util.AppIconManager
 import com.example.widget.MikaMusicWidgetProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -172,9 +173,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
-    private val _rawVideos = MutableStateFlow<List<VideoItem>>(emptyList())
-    private val _isLoadingVideos = MutableStateFlow(false)
-    val isLoadingVideos: StateFlow<Boolean> = _isLoadingVideos.asStateFlow()
+    private val _rawVideos: StateFlow<List<VideoItem>> = repository.allVideosFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val isLoadingVideos: StateFlow<Boolean> = repository.isVideoSyncing
 
     private val _videoSortField = MutableStateFlow(VideoSortField.DATE_ADDED)
     private val _videoSortDirection = MutableStateFlow(SortDirection.DESCENDING)
@@ -232,7 +233,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     val isScanningDuplicates: StateFlow<Boolean> = _isScanningDuplicates.asStateFlow()
 
     private var debouncedScanJob: Job? = null
-    private var refreshVideosJob: Job? = null
     private var hasAppliedInitialDefaultTab = false
 
     val settings: StateFlow<AppSettings> = repository.settingsFlow
@@ -762,9 +762,15 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                     TrackCacheExtractionManager.setPlaybackActive(active)
                 }
         }
-        mediaStoreObserver = MediaStoreContentObserver(app) {
-            scheduleDebouncedRescan()
-        }.also { it.register() }
+        mediaStoreObserver = MediaStoreContentObserver(
+            context = app,
+            onAudioMediaChanged = { scheduleDebouncedRescan() },
+            onVideoMediaChanged = {
+                if (settings.value.autoScanVideo) {
+                    refreshVideos(deepScan = false)
+                }
+            }
+        ).also { it.register() }
         viewModelScope.launch(Dispatchers.IO) {
             delay(350L)
             com.example.cache.CacheStorage.migrateLegacyInternalCachesIfNeeded(app)
@@ -836,32 +842,27 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Video library actions (Play-policy compliant automatic discovery)
-    fun refreshVideos() {
-        refreshVideosJob?.cancel()
-        refreshVideosJob = viewModelScope.launch {
-            _isLoadingVideos.value = true
-            val curSettings = settings.value
-            val extraTrees = curSettings.includedFolderUris + curSettings.videoFolderUris
-            val discovered = runCatching {
-                VideoScanner.loadAllVideos(
-                    context = app,
-                    extraTreeUris = extraTrees,
-                    obeyNoMedia = curSettings.obeyNoMedia,
-                    excludedFolders = curSettings.excludedFolders,
-                    extensionBlacklist = curSettings.extensionBlacklist
-                )
-            }.getOrDefault(_rawVideos.value)
-            _rawVideos.value = discovered
-            _isLoadingVideos.value = false
+    // Video library actions (incremental Room-backed sync; Play-policy compliant)
+    fun refreshVideos(deepScan: Boolean = false) {
+        viewModelScope.launch {
+            try {
+                repository.syncVideos(deepScan = deepScan)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+            }
         }
+    }
+
+    fun deepScanVideos() {
+        refreshVideos(deepScan = true)
     }
 
     fun onVideosPicked(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
             VideoScanner.persistPickedVideoUris(app, uris)
-            refreshVideos()
+            refreshVideos(deepScan = false)
             val label = if (uris.size == 1) "Added 1 video" else "Added ${uris.size} videos"
             _statusMessage.value = label
         }
@@ -872,7 +873,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             VideoScanner.persistVideoFolderTreeUri(app, treeUri)
             val updated = settings.value.videoFolderUris + treeUri.toString()
             repository.settingsDataStore.updateVideoFolderUris(updated)
-            refreshVideos()
+            refreshVideos(deepScan = true)
         }
     }
 
@@ -881,8 +882,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             VideoScanner.persistPickedVideoUris(app, listOf(uri))
             val item = VideoScanner.inspectVideoUri(app, uri)
             if (item != null) {
-                val merged = (_rawVideos.value.filterNot { it.contentUri == item.contentUri } + item)
-                _rawVideos.value = merged
+                repository.upsertVideo(item)
                 videoPlaybackController.playVideo(item, listOf(item), openFullScreen = true)
             } else {
                 _statusMessage.value = "Unable to open video file"
@@ -1122,10 +1122,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         if (videoState.value.currentVideo?.contentUri in uris) {
             videoPlaybackController.stopAndDismiss()
         }
-        _rawVideos.value = _rawVideos.value.filterNot { it.contentUri in uris }
         val resolvedSet = resolvedMediaStoreUris.map { it.toString() }.toSet()
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                repository.deleteVideosByUris(uris)
                 val now = System.currentTimeMillis()
                 val records = videos.map { vid ->
                     val canonicalUri = VideoScanner.resolveMediaStoreVideoUri(app, vid, includeTrashed = true)?.toString()
@@ -1186,9 +1186,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         if (videoState.value.currentVideo?.contentUri in uris) {
             videoPlaybackController.stopAndDismiss()
         }
-        _rawVideos.value = _rawVideos.value.filterNot { it.contentUri in uris }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                repository.deleteVideosByUris(uris)
                 val recordsByUri = _trashedVideos.value.associateBy { it.video.contentUri }
                 videos.forEach { video ->
                     val rec = recordsByUri[video.contentUri]
@@ -1239,10 +1239,15 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         if (_isScanning.value) return
         viewModelScope.launch {
             _isScanning.value = true
-            runCatching { repository.scanLibrary() }
-            _isScanning.value = false
+            try {
+                repository.scanLibrary()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+            } finally {
+                _isScanning.value = false
+            }
             _cacheSizeBytes.value = withContext(Dispatchers.IO) { repository.getTotalCacheSizeBytes() }
-            refreshVideos()
             refreshTrash()
         }
     }
@@ -2009,6 +2014,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.settingsDataStore.updateExcludedFolders(current)
             scheduleDebouncedRescan()
+            refreshVideos(deepScan = false)
         }
     }
 
@@ -2016,6 +2022,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.settingsDataStore.updateExcludedFolders(emptySet())
             scheduleDebouncedRescan()
+            refreshVideos(deepScan = false)
         }
     }
 
@@ -2258,7 +2265,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             repository.settingsDataStore.updateIncludedFolderUris(current)
             runCatching { repository.scanLibrary() }
             if (settings.value.autoScanVideo) {
-                refreshVideos()
+                refreshVideos(deepScan = true)
             }
         }
     }
@@ -2609,7 +2616,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             playbackController.clearQueue()
             repository.clearAllAppData()
             VideoScanner.clearAllPersistedVideoSources(app)
-            _rawVideos.value = emptyList()
             _cacheSizeBytes.value = withContext(Dispatchers.IO) { repository.getTotalCacheSizeBytes() }
             _statusMessage.value = "All Mika Player data cleared"
         }
