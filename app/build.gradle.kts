@@ -70,6 +70,7 @@ android {
     if (releaseKeyAlias.isEmpty()) add("KEY_ALIAS")
     if (releaseKeyPassword.isEmpty()) add("KEY_PASSWORD")
   }
+  val keystorePathForCheck = releaseKeystorePath
   tasks.matching {
     it.name == "validateSigningRelease" || it.name == "packageRelease" || it.name == "signReleaseBundle"
   }.configureEach {
@@ -79,7 +80,7 @@ android {
           "Missing release signing environment variables: ${missingSigningVars.joinToString(", ")}"
         )
       }
-      val ksFile = file(releaseKeystorePath)
+      val ksFile = java.io.File(keystorePathForCheck)
       if (!ksFile.exists() || ksFile.length() == 0L) {
         throw GradleException("Release keystore file not found or empty: ${ksFile.path}")
       }
