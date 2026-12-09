@@ -1,0 +1,1174 @@
+package dev.sagor.mika.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.sagor.mika.media.VideoScanner
+import dev.sagor.mika.model.FolderItem
+import dev.sagor.mika.model.FolderSortField
+import dev.sagor.mika.model.Song
+import dev.sagor.mika.model.SortDirection
+import dev.sagor.mika.model.SortField
+import dev.sagor.mika.model.TrackSwipeAction
+import dev.sagor.mika.model.VideoItem
+import dev.sagor.mika.ui.components.MikaGlassSurface
+import dev.sagor.mika.ui.components.MikaSelectionTopBar
+import dev.sagor.mika.ui.components.MikaTooltipIconButton
+import dev.sagor.mika.ui.components.MikaVerticalFastScroller
+import dev.sagor.mika.ui.components.SongRow
+import dev.sagor.mika.ui.components.SortBottomSheet
+import dev.sagor.mika.ui.components.TrackArtwork
+import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaColors
+import dev.sagor.mika.ui.viewmodel.FolderBrowserState
+import dev.sagor.mika.util.Formatters
+
+private enum class FolderMediaFilter(val label: String) {
+    ALL("All"),
+    AUDIO("Audio"),
+    VIDEOS("Videos")
+}
+
+private sealed interface UnifiedFolderRow {
+    val sortName: String
+    val sortCount: Int
+    val sortSize: Long
+    val sortDuration: Long
+
+    data class Audio(val folder: FolderItem) : UnifiedFolderRow {
+        override val sortName: String = folder.name
+        override val sortCount: Int = folder.songCount
+        override val sortSize: Long = folder.totalSizeBytes
+        override val sortDuration: Long = folder.totalDurationMs
+    }
+
+    data class Video(
+        val folderName: String,
+        val videos: List<VideoItem>,
+        val totalSizeBytes: Long,
+        val totalDurationMs: Long
+    ) : UnifiedFolderRow {
+        override val sortName: String = folderName
+        override val sortCount: Int = videos.size
+        override val sortSize: Long = totalSizeBytes
+        override val sortDuration: Long = totalDurationMs
+    }
+}
+
+@Composable
+fun FoldersScreen(
+    browserState: FolderBrowserState,
+    allFolders: List<FolderItem>,
+    currentSongId: Long?,
+    isPlaying: Boolean,
+    showLyricsBadges: Boolean,
+    sortField: SortField,
+    sortDirection: SortDirection,
+    folderSortField: FolderSortField = FolderSortField.NAME,
+    folderSortDirection: SortDirection = SortDirection.ASCENDING,
+    onNavigateFolder: (String?) -> Unit,
+    onNavigateUp: () -> Boolean,
+    onUpdateFolderSort: (SortField, SortDirection) -> Unit,
+    onUpdateFolderListSort: ((FolderSortField, SortDirection) -> Unit)? = null,
+    onPlaySong: (Song, List<Song>) -> Unit,
+    onPlayFolder: (List<Song>) -> Unit,
+    onPlayFolderByPath: (String) -> Unit,
+    onSongMoreClick: (Song) -> Unit,
+    onLyricsBadgeLongClick: ((Song) -> Unit)? = null,
+    onShuffleFolder: ((List<Song>) -> Unit)? = null,
+    enableFoldersHierarchy: Boolean = false,
+    skipSingleSubfolder: Boolean = true,
+    onUpdateHierarchyOptions: (Boolean, Boolean) -> Unit = { _, _ -> },
+    videos: List<VideoItem> = emptyList(),
+    onPlayVideo: (VideoItem) -> Unit = {},
+    onExcludeFolder: (String) -> Unit = {},
+    pinnedFolders: Set<String> = emptySet(),
+    onTogglePinFolder: (String) -> Unit = {},
+    onRefreshLibrary: () -> Unit = {},
+    bottomNavVisible: Boolean = true,
+    onOpenDrawer: () -> Unit = {},
+    onOpenSort: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    showLikeButton: Boolean = false,
+    swipeLeftAction: TrackSwipeAction = TrackSwipeAction.NONE,
+    swipeRightAction: TrackSwipeAction = TrackSwipeAction.NONE,
+    onToggleFavorite: (Song) -> Unit = {},
+    onExecuteSwipeAction: (Song, TrackSwipeAction) -> Unit = { _, _ -> },
+    onRateAndMood: (Song) -> Unit = {},
+    isDrawerOpen: Boolean = false,
+    selectedSongIds: Set<Long> = emptySet(),
+    onToggleSongSelection: (Long) -> Unit = {},
+    onSelectAllVisible: (List<Song>) -> Unit = {},
+    onInvertSelection: (List<Song>) -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    onBulkFavorite: () -> Unit = {},
+    onBulkEditTags: () -> Unit = {},
+    onBulkAddToQueue: () -> Unit = {},
+    onBulkAddToPlaylist: () -> Unit = {},
+    onBulkCopyOrMove: () -> Unit = {},
+    onBulkHide: () -> Unit = {},
+    onBulkMoveToTrash: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val isSelectionMode = selectedSongIds.isNotEmpty()
+    var showInnerSortSheet by remember { mutableStateOf(false) }
+    var showFolderSortMenu by remember { mutableStateOf(false) }
+    var showFilterMenu by remember { mutableStateOf(false) }
+    var flatViewMode by remember { mutableStateOf(true) }
+    var mediaFilter by remember { mutableStateOf(FolderMediaFilter.ALL) }
+    var selectedVideoFolder by remember { mutableStateOf<String?>(null) }
+    var searchExpanded by remember { mutableStateOf(false) }
+    var folderQuery by remember { mutableStateOf("") }
+
+    val mikaColors = LocalMikaColors.current
+    val accent = MaterialTheme.colorScheme.primary
+    val secondary = mikaColors.accentSecondary
+
+    LaunchedEffect(browserState.currentPath) {
+        if (browserState.currentPath == null) {
+            flatViewMode = true
+        }
+    }
+
+    BackHandler(
+        enabled = !isDrawerOpen && (isSelectionMode || searchExpanded || folderQuery.isNotEmpty() || selectedVideoFolder != null || browserState.currentPath != null)
+    ) {
+        when {
+            isSelectionMode -> onClearSelection()
+            searchExpanded || folderQuery.isNotEmpty() -> {
+                searchExpanded = false
+                folderQuery = ""
+            }
+            selectedVideoFolder != null -> selectedVideoFolder = null
+            else -> onNavigateUp()
+        }
+    }
+
+    if (showInnerSortSheet) {
+        SortBottomSheet(
+            currentField = sortField,
+            currentDirection = sortDirection,
+            onSelect = onUpdateFolderSort,
+            onDismiss = { showInnerSortSheet = false }
+        )
+    }
+
+    val rawAudioFolders = if (flatViewMode && browserState.currentPath == null) {
+        allFolders
+    } else {
+        browserState.subfolders
+    }
+    val filteredAudioFolders = remember(rawAudioFolders, folderQuery) {
+        val q = folderQuery.trim()
+        if (q.isEmpty()) rawAudioFolders
+        else rawAudioFolders.filter { it.name.contains(q, ignoreCase = true) || it.path.contains(q, ignoreCase = true) }
+    }
+    val displayedSongs = remember(browserState.songs, folderQuery) {
+        val q = folderQuery.trim()
+        if (q.isEmpty()) browserState.songs
+        else browserState.songs.filter {
+            it.title.contains(q, ignoreCase = true) || it.artist.contains(q, ignoreCase = true)
+        }
+    }
+    val videoFolders = remember(videos, folderQuery) {
+        val q = folderQuery.trim()
+        videos.groupBy { it.folderName.ifBlank { "Videos" } }
+            .entries
+            .filter { (name, items) ->
+                q.isEmpty() || name.contains(q, ignoreCase = true) || items.any { it.title.contains(q, ignoreCase = true) }
+            }
+            .map { (name, items) ->
+                UnifiedFolderRow.Video(
+                    folderName = name,
+                    videos = items,
+                    totalSizeBytes = items.sumOf { it.sizeBytes },
+                    totalDurationMs = items.sumOf { it.durationMs }
+                )
+            }
+    }
+
+    val isInsideVideoFolder = selectedVideoFolder != null
+    val isInsideAudioFolder = browserState.currentPath != null
+    val isAtRoot = !isInsideVideoFolder && !isInsideAudioFolder
+
+    val unifiedRootFolders = remember(
+        filteredAudioFolders,
+        videoFolders,
+        mediaFilter,
+        folderSortField,
+        folderSortDirection,
+        pinnedFolders,
+        isAtRoot
+    ) {
+        val list = buildList {
+            if (mediaFilter != FolderMediaFilter.VIDEOS) {
+                filteredAudioFolders.forEach { add(UnifiedFolderRow.Audio(it)) }
+            }
+            if (isAtRoot && mediaFilter != FolderMediaFilter.AUDIO) {
+                videoFolders.forEach { add(it) }
+            }
+        }
+        val baseComparator = when (folderSortField) {
+            FolderSortField.NAME -> compareBy<UnifiedFolderRow, String>(String.CASE_INSENSITIVE_ORDER) { it.sortName }
+            FolderSortField.TRACK_COUNT -> compareBy<UnifiedFolderRow> { it.sortCount }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.sortName }
+            FolderSortField.SUBFOLDER_COUNT -> compareBy<UnifiedFolderRow> {
+                (it as? UnifiedFolderRow.Audio)?.folder?.subfolderCount ?: 0
+            }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.sortName }
+            FolderSortField.SIZE -> compareBy<UnifiedFolderRow> { it.sortSize }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.sortName }
+            FolderSortField.DURATION -> compareBy<UnifiedFolderRow> { it.sortDuration }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.sortName }
+        }
+        val directionalComparator = if (folderSortDirection == SortDirection.DESCENDING) {
+            baseComparator.reversed()
+        } else {
+            baseComparator
+        }
+        list.sortedWith(
+            compareByDescending<UnifiedFolderRow> { row ->
+                when (row) {
+                    is UnifiedFolderRow.Audio -> row.folder.path in pinnedFolders
+                    is UnifiedFolderRow.Video -> "video:${row.folderName}" in pinnedFolders
+                }
+            }.then(directionalComparator)
+        )
+    }
+
+    val totalFolderCount = unifiedRootFolders.size
+    val listState = rememberLazyListState()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        mikaColors.gradientStart.copy(alpha = if (mikaColors.isDark) 0.36f else 0.28f),
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.background
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .testTag("folders_page_root")
+    ) {
+        if (isSelectionMode) {
+            MikaSelectionTopBar(
+                selectedCount = selectedSongIds.size,
+                onClearSelection = onClearSelection,
+                onSelectAllVisible = { onSelectAllVisible(displayedSongs) },
+                onInvertSelection = { onInvertSelection(displayedSongs) },
+                onBulkFavorite = onBulkFavorite,
+                onBulkEditTags = onBulkEditTags,
+                onBulkAddToQueue = onBulkAddToQueue,
+                onBulkAddToPlaylist = onBulkAddToPlaylist,
+                onBulkCopyOrMove = onBulkCopyOrMove,
+                onBulkHide = onBulkHide,
+                onBulkMoveToTrash = onBulkMoveToTrash,
+                applyStatusBarsPadding = false
+            )
+        } else {
+            // Minimal, modern top control bar matching Folder.png reference (no heading section)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    onClick = {
+                        when {
+                            selectedVideoFolder != null -> selectedVideoFolder = null
+                            browserState.currentPath != null -> {
+                                onNavigateUp()
+                            }
+                            else -> searchExpanded = !searchExpanded
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                    modifier = Modifier.testTag("folders_count_pill")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isAtRoot) MikaIcons.Folder else MikaIcons.ArrowLeft,
+                            contentDescription = if (isAtRoot) "Folders" else "Back",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = when {
+                                selectedVideoFolder != null -> selectedVideoFolder ?: "Video Folder"
+                                browserState.currentPath != null -> browserState.currentPath.substringAfterLast('/').ifBlank { "Folder" }
+                                else -> "$totalFolderCount Folders"
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(Modifier.weight(1f))
+
+                // Sort Pill [Title v]
+                Box {
+                    val sortLabel = when {
+                        isInsideAudioFolder -> sortField.label
+                        folderSortField == FolderSortField.NAME -> "Title"
+                        else -> folderSortField.label
+                    }
+                    Surface(
+                        onClick = {
+                            if (isInsideAudioFolder) {
+                                showInnerSortSheet = true
+                            } else {
+                                showFolderSortMenu = true
+                            }
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+                        modifier = Modifier.testTag("folders_sort_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = sortLabel,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Icon(
+                                imageVector = if (folderSortDirection == SortDirection.ASCENDING) MikaIcons.ArrowDown else MikaIcons.ArrowUp,
+                                contentDescription = "Sort folders",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showFolderSortMenu,
+                        onDismissRequest = { showFolderSortMenu = false }
+                    ) {
+                        FolderSortField.entries.forEach { field ->
+                            val active = folderSortField == field
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (field == FolderSortField.NAME) "Title" else field.label,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (active) accent else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                trailingIcon = if (active) {
+                                    {
+                                        Icon(
+                                            imageVector = if (folderSortDirection == SortDirection.ASCENDING) MikaIcons.ArrowUp else MikaIcons.ArrowDown,
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
+                                onClick = {
+                                    showFolderSortMenu = false
+                                    val nextDir = if (active) {
+                                        if (folderSortDirection == SortDirection.ASCENDING) SortDirection.DESCENDING else SortDirection.ASCENDING
+                                    } else {
+                                        SortDirection.ASCENDING
+                                    }
+                                    if (onUpdateFolderListSort != null) {
+                                        onUpdateFolderListSort(field, nextDir)
+                                    } else {
+                                        onOpenSort()
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Filter & Actions Button
+                Box {
+                    MikaTooltipIconButton(
+                        description = "Filter & actions",
+                        onClick = { showFilterMenu = true },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("folders_filter_btn")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Filter,
+                            contentDescription = "Filter folders",
+                            tint = if (mediaFilter != FolderMediaFilter.ALL || searchExpanded) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showFilterMenu,
+                        onDismissRequest = { showFilterMenu = false }
+                    ) {
+                        FolderMediaFilter.entries.forEach { filter ->
+                            val selected = mediaFilter == filter
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = when (filter) {
+                                            FolderMediaFilter.ALL -> MikaIcons.Folder
+                                            FolderMediaFilter.AUDIO -> MikaIcons.MusicNote
+                                            FolderMediaFilter.VIDEOS -> MikaIcons.VideoLinear
+                                        },
+                                        contentDescription = null,
+                                        tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        text = "Show: ${filter.label}",
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                trailingIcon = if (selected) {
+                                    { Icon(MikaIcons.Check, null, tint = accent, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                onClick = {
+                                    showFilterMenu = false
+                                    mediaFilter = filter
+                                    selectedVideoFolder = null
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(MikaIcons.Search, null, modifier = Modifier.size(18.dp)) },
+                            text = { Text(if (searchExpanded) "Hide filter bar" else "Search folders", fontWeight = FontWeight.Medium) },
+                            onClick = {
+                                showFilterMenu = false
+                                if (searchExpanded) {
+                                    searchExpanded = false
+                                    folderQuery = ""
+                                } else {
+                                    searchExpanded = true
+                                }
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(MikaIcons.Refresh, null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Rescan media", fontWeight = FontWeight.Medium) },
+                            onClick = {
+                                showFilterMenu = false
+                                onRefreshLibrary()
+                            }
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(MikaIcons.Settings, null, modifier = Modifier.size(18.dp)) },
+                            text = { Text("Folder settings", fontWeight = FontWeight.Medium) },
+                            onClick = {
+                                showFilterMenu = false
+                                onOpenSettings()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = searchExpanded) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .height(42.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.Search,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (folderQuery.isEmpty()) {
+                            Text(
+                                text = "Filter audio & video folders...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        BasicTextField(
+                            value = folderQuery,
+                            onValueChange = { folderQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            cursorBrush = SolidColor(accent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("folders_search_input")
+                        )
+                    }
+                    if (folderQuery.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .clickable { folderQuery = "" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Close,
+                                contentDescription = "Clear filter",
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        MikaVerticalFastScroller(
+            listState = listState,
+            totalItems = unifiedRootFolders.size + displayedSongs.size + 3,
+            sectionLabelProvider = { idx ->
+                unifiedRootFolders.getOrNull(idx.coerceAtLeast(0))?.sortName?.trim()?.firstOrNull()?.uppercase()
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("folders_screen"),
+                contentPadding = PaddingValues(
+                    start = 10.dp,
+                    end = 10.dp,
+                    top = 4.dp,
+                    bottom = if (bottomNavVisible) 180.dp else 120.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // Breadcrumbs inside audio folder
+                if (isInsideAudioFolder && selectedVideoFolder == null) {
+                    item(key = "folders_breadcrumbs") {
+                        LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(
+                                count = browserState.breadcrumbs.size,
+                                key = { index -> "${index}_${browserState.breadcrumbs[index].second ?: "root"}" },
+                                contentType = { "folder_breadcrumb" }
+                            ) { index ->
+                                val (label, path) = browserState.breadcrumbs[index]
+                                val isLast = index == browserState.breadcrumbs.lastIndex
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        onClick = {
+                                            flatViewMode = (path == null)
+                                            onNavigateFolder(path)
+                                        },
+                                        shape = RoundedCornerShape(50),
+                                        color = if (isLast) {
+                                            accent.copy(alpha = 0.16f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isLast) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                    if (!isLast) {
+                                        Icon(
+                                            imageVector = MikaIcons.ArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Active Video Folder view
+                val activeVidFolder = selectedVideoFolder
+                if (activeVidFolder != null) {
+                    val activeVideos = videoFolders.firstOrNull { it.folderName == activeVidFolder }?.videos.orEmpty()
+                    items(activeVideos, key = { "v_${it.id}_${it.contentUri}" }, contentType = { "video_item" }) { video ->
+                        MikaGlassSurface(
+                            shape = RoundedCornerShape(18.dp),
+                            tintColor = secondary,
+                            tintStrength = 0.04f,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onPlayVideo(video) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                FolderVideoThumbnailBox(
+                                    video = video,
+                                    accent = secondary,
+                                    modifier = Modifier
+                                        .width(74.dp)
+                                        .height(48.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = video.title,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = buildList {
+                                            if (video.durationMs > 0L) add(Formatters.formatDuration(video.durationMs))
+                                            if (video.sizeBytes > 0L) add(Formatters.formatFileSize(video.sizeBytes))
+                                        }.joinToString(" · "),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Unified Audio + Video folders list (matching Folder.png card styling)
+                    items(
+                        items = unifiedRootFolders,
+                        key = { item ->
+                            when (item) {
+                                is UnifiedFolderRow.Audio -> "af_${item.folder.path}"
+                                is UnifiedFolderRow.Video -> "vf_${item.folderName}"
+                            }
+                        }
+                    ) { rowItem ->
+                        when (rowItem) {
+                            is UnifiedFolderRow.Audio -> {
+                                val folder = rowItem.folder
+                                val isPinned = folder.path in pinnedFolders
+                                var showFolderMenu by remember(folder.path) { mutableStateOf(false) }
+                                Surface(
+                                    onClick = {
+                                        flatViewMode = false
+                                        onNavigateFolder(folder.path)
+                                    },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (isPinned) {
+                                        accent.copy(alpha = 0.08f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                                    },
+                                    border = if (isPinned) {
+                                        BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+                                    } else null,
+                                    tonalElevation = if (isPinned) 2.dp else 1.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("audio_folder_card_${folder.path}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FolderSilhouetteArtBox(
+                                            frameColor = if (isPinned) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            if (folder.representativeSong != null) {
+                                                TrackArtwork(
+                                                    song = folder.representativeSong,
+                                                    cornerRadius = 9.dp,
+                                                    bitmapSizePx = 140,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(RoundedCornerShape(9.dp))
+                                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.MusicNote,
+                                                        contentDescription = folder.name,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                if (isPinned) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.PinBold,
+                                                        contentDescription = "Pinned folder",
+                                                        tint = accent,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = folder.name,
+                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                            }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = MikaIcons.MusicNote,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                val subSuffix = if (folder.subfolderCount > 0) " · ${folder.subfolderCount} sub" else ""
+                                                Text(
+                                                    text = "${folder.songCount}$subSuffix",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        Box {
+                                            IconButton(
+                                                onClick = { showFolderMenu = true },
+                                                modifier = Modifier.size(44.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = MikaIcons.MoreVert,
+                                                    contentDescription = "Folder options",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            DropdownMenu(
+                                                expanded = showFolderMenu,
+                                                onDismissRequest = { showFolderMenu = false }
+                                            ) {
+                                                DropdownMenuItem(
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = if (isPinned) MikaIcons.PinBold else MikaIcons.Pin,
+                                                            contentDescription = null,
+                                                            tint = if (isPinned) accent else MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    },
+                                                    text = {
+                                                        Text(
+                                                            text = if (isPinned) "Unpin folder" else "Pin folder",
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        showFolderMenu = false
+                                                        onTogglePinFolder(folder.path)
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
+                                                    text = { Text("Play folder", fontWeight = FontWeight.Bold) },
+                                                    onClick = {
+                                                        showFolderMenu = false
+                                                        onPlayFolderByPath(folder.path)
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    leadingIcon = { Icon(MikaIcons.EyeSlash, null, modifier = Modifier.size(18.dp)) },
+                                                    text = { Text("Exclude folder", fontWeight = FontWeight.Bold) },
+                                                    onClick = {
+                                                        showFolderMenu = false
+                                                        onExcludeFolder(folder.path)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            is UnifiedFolderRow.Video -> {
+                                val previewVideo = rowItem.videos.firstOrNull()
+                                val videoPinKey = "video:${rowItem.folderName}"
+                                val isPinned = videoPinKey in pinnedFolders
+                                var showVidMenu by remember(rowItem.folderName) { mutableStateOf(false) }
+                                Surface(
+                                    onClick = { selectedVideoFolder = rowItem.folderName },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (isPinned) {
+                                        secondary.copy(alpha = 0.08f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                                    },
+                                    border = if (isPinned) {
+                                        BorderStroke(1.dp, secondary.copy(alpha = 0.35f))
+                                    } else null,
+                                    tonalElevation = if (isPinned) 2.dp else 1.dp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("video_folder_card_${rowItem.folderName}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FolderSilhouetteArtBox(
+                                            frameColor = if (isPinned) secondary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            FolderVideoThumbnailBox(
+                                                video = previewVideo,
+                                                accent = secondary,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                if (isPinned) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.PinBold,
+                                                        contentDescription = "Pinned folder",
+                                                        tint = secondary,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = rowItem.folderName,
+                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                            }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = MikaIcons.VideoLinear,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Text(
+                                                    text = "${rowItem.videos.size}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        Box {
+                                            IconButton(
+                                                onClick = { showVidMenu = true },
+                                                modifier = Modifier.size(44.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = MikaIcons.MoreVert,
+                                                    contentDescription = "Video folder options",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            DropdownMenu(
+                                                expanded = showVidMenu,
+                                                onDismissRequest = { showVidMenu = false }
+                                            ) {
+                                                DropdownMenuItem(
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = if (isPinned) MikaIcons.PinBold else MikaIcons.Pin,
+                                                            contentDescription = null,
+                                                            tint = if (isPinned) secondary else MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
+                                                    },
+                                                    text = {
+                                                        Text(
+                                                            text = if (isPinned) "Unpin folder" else "Pin folder",
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        showVidMenu = false
+                                                        onTogglePinFolder(videoPinKey)
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
+                                                    text = { Text("Open folder", fontWeight = FontWeight.Bold) },
+                                                    onClick = {
+                                                        showVidMenu = false
+                                                        selectedVideoFolder = rowItem.folderName
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Tracks inside currently opened audio folder
+                    if (isInsideAudioFolder && mediaFilter != FolderMediaFilter.VIDEOS) {
+                        items(displayedSongs, key = { it.id }, contentType = { "folder_song" }) { song ->
+                            SongRow(
+                                song = song,
+                                isCurrentTrack = song.id == currentSongId,
+                                isPlaying = isPlaying,
+                                isSelectionMode = isSelectionMode,
+                                isSelected = song.id in selectedSongIds,
+                                showLyricsBadge = showLyricsBadges,
+                                onClick = {
+                                    if (isSelectionMode) onToggleSongSelection(song.id)
+                                    else onPlaySong(song, displayedSongs)
+                                },
+                                onLongClick = { onToggleSongSelection(song.id) },
+                                onMoreClick = { onSongMoreClick(song) },
+                                onLyricsBadgeLongClick = onLyricsBadgeLongClick?.let { cb -> { cb(song) } },
+                                showLikeButton = showLikeButton,
+                                swipeLeftAction = swipeLeftAction,
+                                swipeRightAction = swipeRightAction,
+                                onToggleFavorite = onToggleFavorite,
+                                onExecuteSwipeAction = onExecuteSwipeAction,
+                                onRateAndMood = onRateAndMood
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderSilhouetteArtBox(
+    frameColor: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 2.1.dp.toPx()
+            val inset = strokePx / 2f
+            val w = size.width - strokePx
+            val h = size.height - strokePx
+            val r = 10.dp.toPx()
+            val tabWidth = w * 0.36f
+            val tabDrop = 3.2.dp.toPx()
+
+            val folderPath = Path().apply {
+                moveTo(inset + r, inset)
+                lineTo(inset + tabWidth, inset)
+                cubicTo(
+                    inset + tabWidth + 2.5.dp.toPx(), inset,
+                    inset + tabWidth + 2.5.dp.toPx(), inset + tabDrop,
+                    inset + tabWidth + 6.5.dp.toPx(), inset + tabDrop
+                )
+                lineTo(inset + w - r, inset + tabDrop)
+                cubicTo(
+                    inset + w, inset + tabDrop,
+                    inset + w, inset + tabDrop + r * 0.45f,
+                    inset + w, inset + tabDrop + r
+                )
+                lineTo(inset + w, inset + h - r)
+                cubicTo(
+                    inset + w, inset + h,
+                    inset + w - r, inset + h,
+                    inset + w - r, inset + h
+                )
+                lineTo(inset + r, inset + h)
+                cubicTo(
+                    inset, inset + h,
+                    inset, inset + h - r,
+                    inset, inset + h - r
+                )
+                lineTo(inset, inset + r)
+                cubicTo(
+                    inset, inset,
+                    inset + r, inset,
+                    inset + r, inset
+                )
+            }
+            drawPath(
+                path = folderPath,
+                color = frameColor,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            val innerPad = 4.5.dp.toPx()
+            drawRoundRect(
+                color = frameColor.copy(alpha = 0.16f),
+                topLeft = Offset(innerPad, innerPad + 1.5.dp.toPx()),
+                size = Size(size.width - innerPad * 2f, size.height - innerPad * 2f - 1.5.dp.toPx()),
+                cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+                style = Stroke(width = 1.dp.toPx())
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 5.5.dp, end = 5.5.dp, top = 7.dp, bottom = 5.5.dp)
+                .clip(RoundedCornerShape(8.dp))
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun FolderVideoThumbnailBox(
+    video: VideoItem?,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var thumbBitmap by remember(video?.contentUri) {
+        mutableStateOf(video?.let { VideoScanner.getCachedMemoryThumbnail(it.contentUri) })
+    }
+    LaunchedEffect(video?.contentUri) {
+        if (video != null && thumbBitmap == null) {
+            thumbBitmap = VideoScanner.getOrLoadThumbnail(context, video)
+        }
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(accent.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center
+    ) {
+        val bmp = thumbBitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp,
+                contentDescription = video?.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                imageVector = MikaIcons.VideoBold,
+                contentDescription = video?.title,
+                tint = accent,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}

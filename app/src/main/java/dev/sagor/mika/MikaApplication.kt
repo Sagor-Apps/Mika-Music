@@ -1,0 +1,60 @@
+package dev.sagor.mika
+
+import android.app.Application
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import dev.sagor.mika.data.db.MikaDatabase
+import dev.sagor.mika.data.prefs.SettingsDataStore
+import dev.sagor.mika.data.repository.MusicRepository
+import dev.sagor.mika.media.ArtworkManager
+import dev.sagor.mika.playback.AudioEffectsController
+import dev.sagor.mika.playback.PlaybackController
+import dev.sagor.mika.playback.VideoPlaybackController
+
+class MikaApplication : Application(), ImageLoaderFactory {
+
+    lateinit var database: MikaDatabase
+        private set
+
+    lateinit var settingsDataStore: SettingsDataStore
+        private set
+
+    lateinit var repository: MusicRepository
+        private set
+
+    lateinit var audioEffectsController: AudioEffectsController
+        private set
+
+    lateinit var playbackController: PlaybackController
+        private set
+
+    lateinit var videoPlaybackController: VideoPlaybackController
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            dev.sagor.mika.util.MikaLogManager.persistCrashTrace(this, thread.name, throwable)
+            previousHandler?.uncaughtException(thread, throwable)
+        }
+        database = MikaDatabase.getInstance(this)
+        settingsDataStore = SettingsDataStore(this)
+        repository = MusicRepository(this, database.mikaDao(), settingsDataStore)
+        audioEffectsController = AudioEffectsController()
+        playbackController = PlaybackController(this, repository, audioEffectsController)
+        videoPlaybackController = VideoPlaybackController(this, repository)
+        dev.sagor.mika.util.MikaLogManager.log("App", "Mika Player initialized")
+
+        playbackController.onBeforeAudioPlay = {
+            videoPlaybackController.pause()
+        }
+        videoPlaybackController.onBeforeVideoPlay = {
+            playbackController.pausePlayback()
+        }
+    }
+
+    override fun newImageLoader(): ImageLoader {
+        return ArtworkManager.buildImageLoader(this)
+    }
+}

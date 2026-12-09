@@ -4,8 +4,8 @@
 
 # Preserve Kotlin metadata, @Serializable routes/backup models, and KSerializer companions
 -keepattributes *Annotation*,InnerClasses,Signature,EnclosingMethod
--keep,includedescriptorclasses class com.example.ui.navigation.MikaRoute** { *; }
--keep,includedescriptorclasses class com.example.data.backup.BackupManager** { *; }
+-keep,includedescriptorclasses class dev.sagor.mika.ui.navigation.MikaRoute** { *; }
+-keep,includedescriptorclasses class dev.sagor.mika.data.backup.BackupManager** { *; }
 -keepclasseswithmembers class * {
     kotlinx.serialization.KSerializer serializer(...);
 }
@@ -21,7 +21,7 @@
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class * { *; }
 -keep @androidx.room.Dao interface * { *; }
--keep class com.example.data.** { *; }
+-keep class dev.sagor.mika.data.** { *; }
 
 # Media3 / ExoPlayer & Audio Effects
 -dontwarn androidx.media3.**
@@ -30,10 +30,10 @@
 }
 
 # Widgets, Services, and Dynamic Launcher Activity Aliases referenced by AndroidManifest
--keep class com.example.MikaApplication { *; }
--keep class com.example.MainActivity { *; }
--keep class com.example.playback.MikaPlaybackService { *; }
--keep class com.example.widget.** { *; }
+-keep class dev.sagor.mika.MikaApplication { *; }
+-keep class dev.sagor.mika.MainActivity { *; }
+-keep class dev.sagor.mika.playback.MikaPlaybackService { *; }
+-keep class dev.sagor.mika.widget.** { *; }
 
 # Coil & Palette
 -dontwarn coil.**

@@ -18,7 +18,7 @@
         tools:ignore="ProtectedPermissions" />
 
     <application
-        android:name=".MikaApplication"
+        android:name="dev.sagor.mika.MikaApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -29,7 +29,7 @@
         android:theme="@style/Theme.Mika">
 
         <activity
-            android:name=".MainActivity"
+            android:name="dev.sagor.mika.MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="true"
             android:launchMode="singleTop"
@@ -51,12 +51,12 @@
 
         <!-- Dynamic Launcher Icon Presets (Boy is primary default) -->
         <activity-alias
-            android:name=".MainLauncherBoy"
+            android:name="dev.sagor.mika.MainLauncherBoy"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_boy"
             android:roundIcon="@mipmap/ic_launcher_boy"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="dev.sagor.mika.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -64,12 +64,12 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".MainLauncherGirl"
+            android:name="dev.sagor.mika.MainLauncherGirl"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_girl"
             android:roundIcon="@mipmap/ic_launcher_girl"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="dev.sagor.mika.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -77,12 +77,12 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".MainLauncherBlack"
+            android:name="dev.sagor.mika.MainLauncherBlack"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_black"
             android:roundIcon="@mipmap/ic_launcher_black"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="dev.sagor.mika.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -90,12 +90,12 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".MainLauncherBlue"
+            android:name="dev.sagor.mika.MainLauncherBlue"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_blue"
             android:roundIcon="@mipmap/ic_launcher_blue"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="dev.sagor.mika.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -103,12 +103,12 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".MainLauncherMi"
+            android:name="dev.sagor.mika.MainLauncherMi"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_mi"
             android:roundIcon="@mipmap/ic_launcher_mi"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="dev.sagor.mika.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -116,12 +116,12 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".MainLauncherHeadphone"
+            android:name="dev.sagor.mika.MainLauncherHeadphone"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_headphone"
             android:roundIcon="@mipmap/ic_launcher_headphone"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="dev.sagor.mika.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -129,7 +129,7 @@
         </activity-alias>
 
         <service
-            android:name=".playback.MikaPlaybackService"
+            android:name="dev.sagor.mika.playback.MikaPlaybackService"
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
@@ -139,7 +139,7 @@
         </service>
 
         <receiver
-            android:name=".widget.MikaMusicWidgetProvider"
+            android:name="dev.sagor.mika.widget.MikaMusicWidgetProvider"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -157,7 +157,7 @@
         </receiver>
 
         <receiver
-            android:name=".widget.MikaCompactWidgetProvider"
+            android:name="dev.sagor.mika.widget.MikaCompactWidgetProvider"
             android:exported="true"
             android:label="Mika Compact (2x1)">
             <intent-filter>
@@ -176,7 +176,7 @@
         </receiver>
 
         <receiver
-            android:name=".widget.MikaExpandedWidgetProvider"
+            android:name="dev.sagor.mika.widget.MikaExpandedWidgetProvider"
             android:exported="true"
             android:label="Mika Album Card (4x2)">
             <intent-filter>
@@ -195,7 +195,7 @@
         </receiver>
 
         <receiver
-            android:name=".widget.MikaSquareWidgetProvider"
+            android:name="dev.sagor.mika.widget.MikaSquareWidgetProvider"
             android:exported="true"
             android:label="Mika Square (2x2)">
             <intent-filter>

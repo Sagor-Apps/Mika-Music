@@ -1,0 +1,394 @@
+package dev.sagor.mika.model
+
+import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
+
+enum class CrossfadeStyle(val label: String) {
+    DEFAULT("Default"),
+    EQUAL_POWER("Equal Power"),
+    LINEAR("Linear"),
+    SMOOTH("Smooth Curve")
+}
+
+enum class BackgroundEffect(val label: String) {
+    NONE("None"),
+    AUTO_SEASON("Auto (Season)"),
+    SNOW("Snow"),
+    SAKURA("Sakura"),
+    RAIN("Rain"),
+    FIREFLIES("Fireflies"),
+    AUTUMN_LEAVES("Leaves"),
+    STARS("Stars")
+}
+
+enum class PlayerBackgroundMode(val label: String) {
+    NONE("None"),
+    ARTWORK("Artwork"),
+    CUSTOM("Custom"),
+    MESH_GRADIENT("Mesh gradient"),
+    AMBIENT_LIGHTS("Ambient lights"),
+    BOKEH("Bokeh")
+}
+
+enum class ArtworkGestureAction(val label: String) {
+    NONE("None"),
+    PLAY_PAUSE("Play / Pause"),
+    OPEN_LYRICS("Lyrics"),
+    ARTWORK_OPEN("Artwork (Open)"),
+    NEXT_TRACK("Next Track"),
+    PREVIOUS_TRACK("Previous Track"),
+    OPEN_QUEUE("Queue"),
+    SLEEP_TIMER("Sleep Timer"),
+    SPEED_PITCH("Speed & Pitch"),
+    COPY_OR_MOVE("Copy / Move"),
+    INFO("Info"),
+    EQUALIZER("Equalizer"),
+    FAVORITE("Favorite"),
+    SHARE("Share"),
+    SWITCH_TRACK("Switch Track (Prev / Next)")
+}
+
+enum class VisualizerStyle(val label: String) {
+    BARS("Frequency Bars"),
+    WAVEFORM("Smooth Wave"),
+    CIRCULAR("Circular Halo"),
+    MIRROR_PEAKS("Mirror Peaks"),
+    DOT_MATRIX("Dot Matrix")
+}
+
+enum class BottomNavDest(val label: String) {
+    HOME("Home"),
+    FOLDERS("Folders"),
+    LIBRARY("Library"),
+    VIDEOS("Videos")
+}
+
+enum class BottomNavMode(val label: String, val description: String) {
+    DESTINATIONS("App Destinations", "Home, Folders, Library & Videos bar"),
+    LIBRARY_TABS("Library Tabs", "Use your Library tabs in the bottom bar")
+}
+
+enum class BottomNavStyle(val label: String, val description: String) {
+    CAPSULE_DOCK("Capsule Dock", "Rounded floating glass dock with pill highlight"),
+    FLOATING_PILL("Floating Pill", "Compact centered floating bar with accent dot"),
+    CLASSIC_BAR("Classic Bar", "Edge-to-edge bottom navigation bar"),
+    MINIMAL_LINE("Minimal Line", "Clean icon bar with crisp active underline")
+}
+
+enum class SoundEffectType(val label: String) {
+    BASS_ENHANCER("Bass enhancer"),
+    REVERB("Reverb"),
+    VIRTUAL_SURROUND("Virtual surround"),
+    EIGHT_D("8D audio"),
+    INSTRUMENTAL("Instrumental"),
+    COMPRESSOR("Compressor"),
+    CROSSFEED("Crossfeed"),
+    ECHO("Echo"),
+    TUBE_WARMTH("Tube warmth"),
+    CHORUS("Chorus")
+}
+
+@Serializable
+@Immutable
+data class SoundControlSettings(
+    val pitchSemitones: Float = 0f,
+    val linkPitchToSpeed: Boolean = false,
+    val playerVolumePct: Float = 100f,
+    val loudnessEnhancerEnabled: Boolean = false,
+    val preAmpDb: Float = 0f,
+    val monoAudio: Boolean = false,
+    val reverbEnabled: Boolean = false,
+    val eightDEnabled: Boolean = false,
+    val instrumentalEnabled: Boolean = false,
+    val compressorEnabled: Boolean = false,
+    val crossfeedEnabled: Boolean = false,
+    val echoEnabled: Boolean = false,
+    val tubeWarmthEnabled: Boolean = false,
+    val chorusEnabled: Boolean = false
+) {
+    fun sanitized(): SoundControlSettings = copy(
+        pitchSemitones = (if (pitchSemitones.isFinite()) pitchSemitones else 0f).coerceIn(-12f, 12f),
+        playerVolumePct = (if (playerVolumePct.isFinite()) playerVolumePct else 100f).coerceIn(0f, 100f),
+        preAmpDb = (if (preAmpDb.isFinite()) preAmpDb else 0f).coerceIn(0f, 15f)
+    )
+}
+
+enum class WidgetPreviewSize(val label: String) {
+    WIDE("Wide"),
+    LARGE("Large"),
+    SQUARE_2X2("Square 2×2"),
+    SMALL("Small")
+}
+
+enum class WidgetThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
+
+enum class WidgetBackgroundStyle(val label: String) {
+    SOLID("Solid"),
+    GRADIENT("Gradient"),
+    BLURRED_ART("Blurred art")
+}
+
+enum class WidgetArtworkEffect(val label: String) {
+    NONE("None"),
+    GLOW("Glow"),
+    SHADOW("Shadow")
+}
+
+enum class WidgetArrangement(val label: String) {
+    AUTO("Auto"),
+    ROW("Row"),
+    CARD("Card"),
+    COMPACT("Compact")
+}
+
+enum class WidgetTapAction(val label: String) {
+    OPEN_APP("Open app"),
+    PLAY_PAUSE("Play / Pause"),
+    NOTHING("Nothing")
+}
+
+@Serializable
+@Immutable
+data class WidgetConfig(
+    val previewSize: WidgetPreviewSize = WidgetPreviewSize.WIDE,
+    val theme: WidgetThemeMode = WidgetThemeMode.SYSTEM,
+    val colorsFromArtwork: Boolean = true,
+    val backgroundStyle: WidgetBackgroundStyle = WidgetBackgroundStyle.GRADIENT,
+    val artworkEffect: WidgetArtworkEffect = WidgetArtworkEffect.NONE,
+    val backgroundOpacity: Float = 1.0f,
+    val cornerRadiusDp: Int = 18,
+    val artworkRoundingPct: Int = 18,
+    val arrangement: WidgetArrangement = WidgetArrangement.AUTO,
+    val contentSizePct: Int = 100,
+    val artworkSizePct: Int = 100,
+    val showArtwork: Boolean = true,
+    val showTitle: Boolean = true,
+    val showSubtitle: Boolean = false,
+    val showFavourite: Boolean = false,
+    val showPrevious: Boolean = true,
+    val showPlayPause: Boolean = true,
+    val showNext: Boolean = true,
+    val showRepeat: Boolean = false,
+    val showShuffle: Boolean = false,
+    val showStop: Boolean = true,
+    val widgetTapAction: WidgetTapAction = WidgetTapAction.OPEN_APP,
+    val artworkTapAction: WidgetTapAction = WidgetTapAction.PLAY_PAUSE,
+    val showBorder: Boolean = false,
+    val pillButtons: Boolean = true
+) {
+    fun sanitized(): WidgetConfig = copy(
+        backgroundOpacity = (if (backgroundOpacity.isFinite()) backgroundOpacity else 1.0f).coerceIn(0.1f, 1.0f),
+        cornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
+        artworkRoundingPct = artworkRoundingPct.coerceIn(0, 50),
+        contentSizePct = contentSizePct.coerceIn(50, 150),
+        artworkSizePct = artworkSizePct.coerceIn(50, 150)
+    )
+}
+
+enum class MiniPlayerStyle(val label: String, val description: String) {
+    CLASSIC("Classic Dock", "Frosted glass dock with progress ring"),
+    FLOATING_PILL("Floating Pill", "Detached pill with bottom progress bar"),
+    VINYL_SPIN("Vinyl Spin", "Rotating disc artwork with warm gradient"),
+    ARTWORK_BANNER("Artwork Banner", "Full-bleed blurred album art backdrop"),
+    MINIMAL("Minimalist Bar", "Progress-filled bar with favorite button")
+}
+
+enum class MicroMiniPlayerStyle(val label: String, val description: String) {
+    FLOATING_CAPSULE("Floating Capsule", "Sleek compact dock pill with progress ring"),
+    ORB_DOCK("Dual Orbs", "Circular art & glowing play button pair"),
+    MINIMAL_TAG("Minimal Tag", "Ultra-compact corner badge with thin arc"),
+    VINYL_DISC("Compact Vinyl", "Spinning mini disc with play/pause orb"),
+    AURORA_PILL("Aurora Pill", "Gradient accent capsule with halo border")
+}
+
+enum class MicroMiniPlayerPosition(val label: String) {
+    LEFT("Left"),
+    CENTER("Center"),
+    RIGHT("Right")
+}
+
+@Serializable
+@Immutable
+data class MiniPlayerConfig(
+    val style: MiniPlayerStyle = MiniPlayerStyle.CLASSIC,
+    val enableMicroMiniPlayer: Boolean = false,
+    val microStyle: MicroMiniPlayerStyle = MicroMiniPlayerStyle.FLOATING_CAPSULE,
+    val microPosition: MicroMiniPlayerPosition = MicroMiniPlayerPosition.RIGHT,
+    val cornerRadiusDp: Int = 22,
+    val artworkSizeDp: Int = 58,
+    val artworkCornerDp: Int = 15,
+    val showPrevNext: Boolean = true,
+    val showFavorite: Boolean = false,
+    val showProgressIndicator: Boolean = true,
+    val showArtist: Boolean = true,
+    val compactHeight: Boolean = false,
+    val swipeToChangeTrack: Boolean = true
+) {
+    fun sanitized(): MiniPlayerConfig = copy(
+        cornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
+        artworkSizeDp = artworkSizeDp.coerceIn(32, 80),
+        artworkCornerDp = artworkCornerDp.coerceIn(0, 32)
+    )
+}
+
+enum class FullPlayerStyle(val label: String, val description: String) {
+    CLASSIC("Mika Signature", "Balanced layout with glow, quick icons & visualizer"),
+    VINYL("Vinyl Turntable", "Spinning vinyl disc with grooves & tonearm"),
+    EDITORIAL("Card Editorial", "Left-aligned title, quick pills & crisp card"),
+    IMMERSIVE("Immersive Poster", "Full-bleed faded art & glass control dock"),
+    ZEN("Minimalist Zen", "Clean distraction-free focus on art & audio")
+}
+
+enum class SeekBarStyle(val label: String, val description: String) {
+    SLEEK_CAPSULE("Sleek Capsule", "Gradient capsule track with glowing ring thumb"),
+    WAVEFORM_BARS("Waveform Bars", "Audio spectrum bars lighting up along playback"),
+    REAL_WAVEFORM("Track Waveform", "Actual audio peaks rendered across track"),
+    LIVE_FLOW_WAVEFORM("Live Flow Bars", "Poweramp-style bars flowing right to left"),
+    WAVY_PULSE("Wavy Pulse", "Flowing sinusoidal progress wave & capsule thumb"),
+    MINIMAL_GLOW("Minimal Glow", "Razor-thin neon beam with crisp ring handle")
+}
+
+enum class PlaybackIconStyle(val label: String) {
+    NORMAL("Normal"),
+    BROKEN("Broken"),
+    OUTLINE("Outline"),
+    CAPSULE("Capsule"),
+    MINIMAL("Minimal")
+}
+
+enum class LibraryTabStyle(val label: String, val description: String) {
+    PILLS("Floating Pills", "Soft rounded capsule chips"),
+    UNDERLINE("Crisp Underline", "Clean indicator line beneath active tab"),
+    GLASS_CHIPS("Frosted Glass", "Translucent glassmorphic tab badges"),
+    SEGMENTED("Segmented Dock", "Connected sleek pill rail"),
+    OUTLINE_CHIPS("Minimal Outline", "Crisp bordered outline tabs")
+}
+
+enum class PlayingTrackHighlightStyle(val label: String, val description: String) {
+    AURORA_GLOW("Aurora Glow", "Dual-tone gradient surface & glowing border"),
+    LEFT_ACCENT_BAR("Accent Bar", "Crisp left indicator strip with soft tint"),
+    GLASS_PILL("Frosted Card", "Elevated glass container with accent ring"),
+    NEON_BORDER("Neon Outline", "Luminous accent border with subtle fill"),
+    SUBTLE_TINT("Minimal Tint", "Clean soft accent tint with bold title")
+}
+
+enum class StatsSectionId(val label: String) {
+    OVERVIEW("Library Overview"),
+    FORMATS("Audio Formats"),
+    CHARTS("Activity Charts"),
+    MONTHS("Most Active Months"),
+    TOTAL_LISTENS("Total Listens"),
+    DAYS("Most Active Days"),
+    LISTENING_CLOCK("Listening Clock"),
+    HABITS("Listening Habits"),
+    OBSESSION("Biggest Obsession"),
+    DISCOVERIES("Fresh Discoveries"),
+    TOP_TRACKS("Top Tracks"),
+    MOST_PLAYED("Most Played"),
+    TOP_ARTISTS("Top Artists"),
+    COMPLETED_ALBUMS("Completed Albums"),
+    GENRE_BREAKDOWN("Genre Breakdown"),
+    YEAR_DISTRIBUTION("Release Year Span")
+}
+
+enum class TrackSwipeAction(val label: String) {
+    NONE("Off"),
+    PLAY_NEXT("Play Next"),
+    ADD_TO_QUEUE("Add to Queue"),
+    ADD_TO_PLAYLIST("Add to Playlist"),
+    FAVORITE("Like / Unlike"),
+    SHARE("Share"),
+    TRASH("Delete (Move to Trash)"),
+    SONG_INFO("Song Info"),
+    EDIT_TAGS("Edit Tags"),
+    SET_AS_RINGTONE("Set as Ringtone"),
+    HIDE("Hide Track"),
+    GO_TO_ALBUM("Go to Album"),
+    GO_TO_ARTIST("Go to Artist"),
+    RATE_MOOD("Mood & Rating"),
+    COPY_OR_MOVE("Copy / Move"),
+    SLEEP_TIMER("Sleep Timer"),
+    SPEED_PITCH("Speed & Pitch")
+}
+
+enum class TabTapAction(val label: String) {
+    OPEN_TAB("Switch Tab"),
+    SHUFFLE_PLAY("Shuffle Tab"),
+    SCROLL_TOP("Scroll Top")
+}
+
+enum class TabLongPressAction(val label: String) {
+    CUSTOMIZE_TABS("Customize Tabs"),
+    SORT_MENU("Sort Menu"),
+    SHUFFLE_PLAY("Shuffle Tab"),
+    FILTER_INFO("Track Count")
+}
+
+enum class AppIconPreset(val label: String, val subtitle: String) {
+    BOY("Mika Boy", "Main anime boy"),
+    GIRL("Mika Girl", "Anime headphones"),
+    BLACK("Mika Dark", "Dark M crest"),
+    BLUE("Sky Blue", "Blue gradient M"),
+    MI("Ice Line", "Soft ice-blue M"),
+    HEADPHONE_M("Mika Violet", "Neon purple M"),
+    CUSTOM("From Storage", "Pick your own")
+}
+
+enum class HomeSectionId(val label: String) {
+    QUICK_ACCESS("Quick Access"),
+    MIXES("Your Mixes"),
+    RECENT_LISTENS("Recent Listens"),
+    RECENTLY_ADDED("Recently Added"),
+    RANDOM_SONGS("Random Mix"),
+    UNPLAYED_SONGS("Unplayed Tracks"),
+    MOST_PLAYED("Most Played"),
+    TOP_ARTISTS("Top Artists"),
+    TOP_ALBUMS("Top Albums"),
+    MOOD_MIXES("Moods & Vibes"),
+    RATED_TRACKS("Top Rated"),
+    PLAYLISTS("Your Playlists"),
+    FAVORITES("Favorites"),
+    VIDEOS("Videos")
+}
+
+@Serializable
+@Immutable
+data class FullPlayerConfig(
+    val style: FullPlayerStyle = FullPlayerStyle.CLASSIC,
+    val visualizerStyle: VisualizerStyle = VisualizerStyle.BARS,
+    val seekBarStyle: SeekBarStyle = SeekBarStyle.SLEEK_CAPSULE,
+    val showSimpleLyricsInVisualizer: Boolean = false,
+    val artworkCornerDp: Int = 24,
+    val artworkBorderDp: Int = 2,
+    val artworkScale: Float = 1.10f,
+    val waveformBarCount: Int = 44,
+    val showQueuePosition: Boolean = true,
+    val showArtistInTopBar: Boolean = true,
+    val showQuickActionsRow: Boolean = true,
+    val showSkipChips: Boolean = true,
+    val showBottomUtilityBar: Boolean = true,
+    val showVisualizerPill: Boolean = true,
+    val centerMetadata: Boolean = true,
+    val controlsScale: Float = 1.0f,
+    val showShuffleRepeat: Boolean = true
+) {
+    fun sanitized(): FullPlayerConfig = copy(
+        artworkCornerDp = artworkCornerDp.coerceIn(0, 40),
+        artworkBorderDp = artworkBorderDp.coerceIn(0, 8),
+        artworkScale = (if (artworkScale.isFinite()) artworkScale else 1.10f).coerceIn(0.6f, 1.5f),
+        waveformBarCount = waveformBarCount.coerceIn(40, 120),
+        controlsScale = (if (controlsScale.isFinite()) controlsScale else 1.0f).coerceIn(0.75f, 1.4f)
+    )
+}
+
+enum class SongTileStyle(val label: String, val description: String) {
+    CLASSIC_ROW("Classic List", "Minimal clean row with crisp artwork"),
+    ELEVATED_CARD("Card Tile", "Elevated rounded surface card with soft border"),
+    GLASS_TILE("Glass Capsule", "Frosted translucent surface with accent border"),
+    COMPACT_DENSE("Compact Dense", "Slim spacing & compact 44dp artwork"),
+    SHOWCASE_META("Showcase Meta", "Larger 62dp artwork with album & duration badge")
+}

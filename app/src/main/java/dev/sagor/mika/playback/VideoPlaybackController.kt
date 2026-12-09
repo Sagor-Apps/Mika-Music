@@ -1,0 +1,851 @@
+package dev.sagor.mika.playback
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.SystemClock
+import android.provider.OpenableColumns
+import android.view.SurfaceView
+import android.view.TextureView
+import android.view.View
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import dev.sagor.mika.data.repository.MusicRepository
+import dev.sagor.mika.model.ResumedVideoBanner
+import dev.sagor.mika.model.VideoItem
+import dev.sagor.mika.model.VideoPlaybackUiState
+import dev.sagor.mika.model.VideoPositionState
+import dev.sagor.mika.model.VideoResizeMode
+import dev.sagor.mika.model.VideoTrackOption
+import dev.sagor.mika.util.MikaLogManager
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import kotlin.math.abs
+
+class VideoPlaybackController(
+    private val context: Context,
+    private val repository: MusicRepository? = null
+) {
+    private val videoExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        MikaLogManager.log("VideoPlayback", "Unhandled video coroutine error", throwable)
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + videoExceptionHandler)
+    private var exoPlayer: ExoPlayer? = null
+    private var attachedVideoOutput: View? = null
+    private var positionTickerJob: Job? = null
+    private var pendingPlayJob: Job? = null
+
+    private val _state = MutableStateFlow(VideoPlaybackUiState())
+    val state: StateFlow<VideoPlaybackUiState> = _state.asStateFlow()
+
+    private val _positionState = MutableStateFlow(VideoPositionState())
+    val positionState: StateFlow<VideoPositionState> = _positionState.asStateFlow()
+
+    private val _videoAspectRatio = MutableStateFlow(16f / 9f)
+    val videoAspectRatio: StateFlow<Float> = _videoAspectRatio.asStateFlow()
+
+    private val _hasMeasuredVideoAspectRatio = MutableStateFlow(false)
+    val hasMeasuredVideoAspectRatio: StateFlow<Boolean> = _hasMeasuredVideoAspectRatio.asStateFlow()
+
+    private val _playbackError = MutableStateFlow<String?>(null)
+    val playbackError: StateFlow<String?> = _playbackError.asStateFlow()
+
+    private val _audioTracks = MutableStateFlow<List<VideoTrackOption>>(emptyList())
+    val audioTracks: StateFlow<List<VideoTrackOption>> = _audioTracks.asStateFlow()
+
+    private val _subtitleTracks = MutableStateFlow<List<VideoTrackOption>>(emptyList())
+    val subtitleTracks: StateFlow<List<VideoTrackOption>> = _subtitleTracks.asStateFlow()
+
+    private val _subtitleCues = MutableStateFlow<List<Cue>>(emptyList())
+    val subtitleCues: StateFlow<List<Cue>> = _subtitleCues.asStateFlow()
+
+    private val _resumedBanner = MutableStateFlow<ResumedVideoBanner?>(null)
+    val resumedBanner: StateFlow<ResumedVideoBanner?> = _resumedBanner.asStateFlow()
+
+    @Volatile
+    private var cachedRememberLastPosition: Boolean = true
+    private var isUiVisible: Boolean = true
+    private var isInSystemPip: Boolean = false
+    private var consecutiveErrorCount: Int = 0
+
+    private var activeTrackedUri: String? = null
+    private var activeTrackedDurationMs: Long = 0L
+    private var activeTrackedPosMs: Long = 0L
+    private var lastDbPersistedUri: String? = null
+    private var lastDbPersistedPosMs: Long = -1L
+    private var lastDbPersistedElapsedMs: Long = 0L
+
+    var onBeforeVideoPlay: (() -> Unit)? = null
+
+    init {
+        repository?.let { repo ->
+            scope.launch {
+                repo.settingsFlow
+                    .map { it.rememberLastPosition }
+                    .distinctUntilChanged()
+                    .collect { cachedRememberLastPosition = it }
+            }
+        }
+    }
+
+    companion object {
+        private const val RESUME_MIN_POS_MS = 5_000L
+        private const val RESUME_COMPLETION_FRACTION = 0.95f
+        private const val DB_PERSIST_THROTTLE_MS = 3_000L
+
+        internal fun clampSeekTarget(currentPosMs: Long, deltaMs: Long, durationMs: Long): Long {
+            val raw = currentPosMs + deltaMs
+            return if (durationMs > 0L) raw.coerceIn(0L, durationMs) else raw.coerceAtLeast(0L)
+        }
+
+        internal fun computeVideoAspectRatio(
+            width: Int,
+            height: Int,
+            pixelWidthHeightRatio: Float = 1f,
+            unappliedRotationDegrees: Int = 0
+        ): Float? {
+            if (width <= 0 || height <= 0) return null
+            val par = if (pixelWidthHeightRatio.isFinite() && pixelWidthHeightRatio > 0f) {
+                pixelWidthHeightRatio
+            } else {
+                1f
+            }
+            val normalizedRotation = ((unappliedRotationDegrees % 360) + 360) % 360
+            val raw = if (normalizedRotation == 90 || normalizedRotation == 270) {
+                height.toFloat() / (width.toFloat() * par)
+            } else {
+                (width.toFloat() * par) / height.toFloat()
+            }
+            return if (raw.isFinite() && raw > 0.05f) raw.coerceIn(0.25f, 4.0f) else null
+        }
+
+        internal fun computeVideoPositionToPersist(
+            posMs: Long,
+            durationMs: Long
+        ): Long? {
+            if (posMs < 0L) return null
+            if (posMs <= RESUME_MIN_POS_MS) return 0L
+            if (durationMs > 0L) {
+                val completionThreshold = minOf(
+                    (durationMs * RESUME_COMPLETION_FRACTION).toLong(),
+                    (durationMs - 3_000L).coerceAtLeast(RESUME_MIN_POS_MS + 1L)
+                )
+                if (posMs >= completionThreshold) return 0L
+            }
+            return posMs
+        }
+
+        internal fun resolveEffectiveVideoResumePosition(
+            savedPosMs: Long,
+            durationMs: Long,
+            rememberLastPosition: Boolean
+        ): Long {
+            if (!rememberLastPosition) return 0L
+            if (savedPosMs <= RESUME_MIN_POS_MS) return 0L
+            if (durationMs > 0L) {
+                val completionThreshold = minOf(
+                    (durationMs * RESUME_COMPLETION_FRACTION).toLong(),
+                    (durationMs - 3_000L).coerceAtLeast(RESUME_MIN_POS_MS + 1L)
+                )
+                if (savedPosMs >= completionThreshold) return 0L
+                if (durationMs > 500L) return savedPosMs.coerceAtMost(durationMs - 500L)
+            }
+            return savedPosMs
+        }
+
+        internal fun inferSubtitleMimeType(fileNameOrUri: String, contentResolverMime: String? = null): String {
+            val lower = fileNameOrUri.substringBefore('?').lowercase(Locale.US)
+            return when {
+                lower.endsWith(".srt") -> MimeTypes.APPLICATION_SUBRIP
+                lower.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+                lower.endsWith(".ssa") || lower.endsWith(".ass") -> MimeTypes.TEXT_SSA
+                lower.endsWith(".ttml") || lower.endsWith(".dfxp") || lower.endsWith(".xml") -> MimeTypes.APPLICATION_TTML
+                contentResolverMime == "text/vtt" -> MimeTypes.TEXT_VTT
+                contentResolverMime == "application/x-subrip" -> MimeTypes.APPLICATION_SUBRIP
+                contentResolverMime == "application/ttml+xml" -> MimeTypes.APPLICATION_TTML
+                contentResolverMime == "text/x-ssa" || contentResolverMime == "text/x-ass" -> MimeTypes.TEXT_SSA
+                else -> MimeTypes.APPLICATION_SUBRIP
+            }
+        }
+    }
+
+    private fun ensurePlayer(): ExoPlayer {
+        exoPlayer?.let { return it }
+        val attrs = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        return ExoPlayer.Builder(context, renderersFactory)
+            .setAudioAttributes(attrs, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build().also { player ->
+                player.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        _state.value = _state.value.copy(isPlaying = isPlaying)
+                        if (isPlaying) {
+                            consecutiveErrorCount = 0
+                            _playbackError.value = null
+                            onBeforeVideoPlay?.invoke()
+                            startTicker()
+                        } else {
+                            stopTicker()
+                            syncProgress(player)
+                            flushActiveVideoProgress(forceDb = true)
+                        }
+                    }
+
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        flushActiveVideoProgress(forceDb = true)
+                        val idx = player.currentMediaItemIndex
+                        val list = _state.value.queue
+                        val current = list.getOrNull(idx)
+                        _subtitleCues.value = emptyList()
+                        _audioTracks.value = emptyList()
+                        _subtitleTracks.value = emptyList()
+                        _hasMeasuredVideoAspectRatio.value = false
+                        if (current != null) {
+                            activeTrackedUri = current.contentUri
+                            activeTrackedDurationMs = current.durationMs.coerceAtLeast(
+                                player.duration.coerceAtLeast(0L)
+                            )
+                            activeTrackedPosMs = player.currentPosition.coerceAtLeast(0L)
+                            _state.value = _state.value.copy(
+                                currentVideo = current,
+                                currentIndex = idx
+                            )
+                            _positionState.value = VideoPositionState(
+                                positionMs = activeTrackedPosMs,
+                                durationMs = activeTrackedDurationMs
+                            )
+                        }
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) {
+                            consecutiveErrorCount = 0
+                            _playbackError.value = null
+                        }
+                        syncProgress(player)
+                        if (playbackState == Player.STATE_ENDED) {
+                            val total = _positionState.value.durationMs
+                            flushActiveVideoProgress(forceDb = true, overridePosMs = total)
+                        }
+                    }
+
+                    override fun onVideoSizeChanged(videoSize: VideoSize) {
+                        val measured = computeVideoAspectRatio(
+                            width = videoSize.width,
+                            height = videoSize.height,
+                            pixelWidthHeightRatio = videoSize.pixelWidthHeightRatio,
+                            unappliedRotationDegrees = videoSize.unappliedRotationDegrees
+                        )
+                        if (measured != null) {
+                            _videoAspectRatio.value = measured
+                            _hasMeasuredVideoAspectRatio.value = true
+                        }
+                    }
+
+                    override fun onTracksChanged(tracks: Tracks) {
+                        updateTrackLists(tracks)
+                    }
+
+                    override fun onCues(cueGroup: CueGroup) {
+                        _subtitleCues.value = cueGroup.cues.toList()
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        val curState = _state.value
+                        val currentVideo = curState.currentVideo
+                        MikaLogManager.log(
+                            "VideoPlayback",
+                            "Video playback error for ${currentVideo?.title ?: currentVideo?.contentUri ?: "unknown"} (${error.errorCodeName})",
+                            error
+                        )
+                        stopTicker()
+                        flushActiveVideoProgress(forceDb = true)
+
+                        val detail = error.localizedMessage?.takeIf { it.isNotBlank() } ?: error.errorCodeName
+                        val userMsg = if (currentVideo != null) {
+                            "Cannot play \"${currentVideo.title}\": $detail"
+                        } else {
+                            "Playback failed: $detail"
+                        }
+                        _playbackError.value = userMsg
+                        _state.value = curState.copy(isPlaying = false)
+
+                        val queueSize = curState.queue.size.coerceAtLeast(1)
+                        consecutiveErrorCount += 1
+                        if (player.hasNextMediaItem() && consecutiveErrorCount < queueSize) {
+                            player.seekToNextMediaItem()
+                            player.prepare()
+                            player.play()
+                        }
+                    }
+                })
+                when (val target = attachedVideoOutput) {
+                    is SurfaceView -> player.setVideoSurfaceView(target)
+                    is TextureView -> player.setVideoTextureView(target)
+                }
+                exoPlayer = player
+            }
+    }
+
+    private fun updateTrackLists(tracks: Tracks) {
+        val audio = ArrayList<VideoTrackOption>()
+        val subs = ArrayList<VideoTrackOption>()
+        tracks.groups.forEachIndexed { groupIdx, group ->
+            when (group.type) {
+                C.TRACK_TYPE_AUDIO -> {
+                    for (i in 0 until group.length) {
+                        if (!group.isTrackSupported(i)) continue
+                        val fmt = group.getTrackFormat(i)
+                        val langName = fmt.language?.let { code ->
+                            Locale.forLanguageTag(code).displayLanguage.takeIf { it.isNotBlank() } ?: code
+                        }
+                        val baseLabel = fmt.label?.takeIf { it.isNotBlank() }
+                            ?: langName
+                            ?: "Audio ${audio.size + 1}"
+                        val channelTag = when (fmt.channelCount) {
+                            1 -> "Mono"
+                            2 -> "Stereo"
+                            6 -> "5.1"
+                            8 -> "7.1"
+                            in 3..32 -> "${fmt.channelCount}ch"
+                            else -> null
+                        }
+                        val fullLabel = listOfNotNull(baseLabel, channelTag).joinToString(" • ")
+                        audio.add(
+                            VideoTrackOption(
+                                groupIndex = groupIdx,
+                                trackIndex = i,
+                                label = fullLabel,
+                                language = langName,
+                                channelCount = fmt.channelCount.coerceAtLeast(0),
+                                isSelected = group.isTrackSelected(i)
+                            )
+                        )
+                    }
+                }
+
+                C.TRACK_TYPE_TEXT -> {
+                    for (i in 0 until group.length) {
+                        if (!group.isTrackSupported(i)) continue
+                        val fmt = group.getTrackFormat(i)
+                        val langName = fmt.language?.let { code ->
+                            Locale.forLanguageTag(code).displayLanguage.takeIf { it.isNotBlank() } ?: code
+                        }
+                        val baseLabel = fmt.label?.takeIf { it.isNotBlank() }
+                            ?: langName
+                            ?: "Subtitle ${subs.size + 1}"
+                        subs.add(
+                            VideoTrackOption(
+                                groupIndex = groupIdx,
+                                trackIndex = i,
+                                label = baseLabel,
+                                language = langName,
+                                isSelected = group.isTrackSelected(i)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        _audioTracks.value = audio
+        _subtitleTracks.value = subs
+    }
+
+    fun selectAudioTrack(option: VideoTrackOption) {
+        val player = exoPlayer ?: return
+        val group = player.currentTracks.groups.getOrNull(option.groupIndex) ?: return
+        if (group.type != C.TRACK_TYPE_AUDIO) return
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, option.trackIndex))
+            .build()
+    }
+
+    fun selectSubtitleTrack(option: VideoTrackOption?) {
+        val player = exoPlayer ?: return
+        val builder = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        if (option == null) {
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            _subtitleCues.value = emptyList()
+        } else {
+            val group = player.currentTracks.groups.getOrNull(option.groupIndex) ?: return
+            if (group.type != C.TRACK_TYPE_TEXT) return
+            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            builder.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, option.trackIndex))
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+
+    fun loadExternalSubtitle(uri: Uri) {
+        val player = exoPlayer ?: return
+        val currentIdx = player.currentMediaItemIndex
+        val currentItem = player.currentMediaItem ?: return
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val displayName = resolveSubtitleDisplayName(uri)
+        val resolverMime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        val mime = inferSubtitleMimeType(displayName ?: uri.toString(), resolverMime)
+        val subConfig = MediaItem.SubtitleConfiguration.Builder(uri)
+            .setMimeType(mime)
+            .setLanguage("und")
+            .setLabel(displayName ?: "External subtitle")
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+
+        val existingSubs = currentItem.localConfiguration?.subtitleConfigurations.orEmpty()
+        val updatedSubs = existingSubs.filterNot { it.uri == uri } + subConfig
+        val updatedItem = currentItem.buildUpon()
+            .setSubtitleConfigurations(updatedSubs)
+            .build()
+
+        val resumePos = player.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = player.isPlaying
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .build()
+        player.replaceMediaItem(currentIdx, updatedItem)
+        player.seekTo(currentIdx, resumePos)
+        if (wasPlaying) {
+            player.play()
+        }
+    }
+
+    private fun resolveSubtitleDisplayName(uri: Uri): String? {
+        if (uri.scheme == "content") {
+            runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            return cursor.getString(idx)?.takeIf { it.isNotBlank() }
+                        }
+                    }
+                }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+    }
+
+    fun attachSurfaceView(surfaceView: SurfaceView) {
+        if (attachedVideoOutput === surfaceView) return
+        attachedVideoOutput = surfaceView
+        exoPlayer?.setVideoSurfaceView(surfaceView)
+    }
+
+    fun detachSurfaceView(surfaceView: SurfaceView) {
+        if (attachedVideoOutput === surfaceView) {
+            exoPlayer?.clearVideoSurfaceView(surfaceView)
+            attachedVideoOutput = null
+        }
+    }
+
+    fun attachTextureView(textureView: TextureView) {
+        if (attachedVideoOutput === textureView) return
+        attachedVideoOutput = textureView
+        exoPlayer?.setVideoTextureView(textureView)
+    }
+
+    fun detachTextureView(textureView: TextureView) {
+        if (attachedVideoOutput === textureView) {
+            exoPlayer?.clearVideoTextureView(textureView)
+            attachedVideoOutput = null
+        }
+    }
+
+    fun setUiVisibilityState(visible: Boolean, inPipMode: Boolean) {
+        val prevIntervalIsPip = isInSystemPip
+        isUiVisible = visible
+        isInSystemPip = inPipMode
+        val player = exoPlayer
+        if (!visible || player == null || !player.isPlaying) {
+            if (!visible) stopTicker()
+            return
+        }
+        if (prevIntervalIsPip != inPipMode && positionTickerJob?.isActive == true) {
+            stopTicker()
+        }
+        syncProgress(player)
+        startTicker()
+    }
+
+    fun playVideo(
+        video: VideoItem,
+        queue: List<VideoItem> = listOf(video),
+        openFullScreen: Boolean = true,
+        startPositionMs: Long? = null,
+        isolated: Boolean = false
+    ) {
+        pendingPlayJob?.cancel()
+        flushActiveVideoProgress(forceDb = true)
+        onBeforeVideoPlay?.invoke()
+        _playbackError.value = null
+        _resumedBanner.value = null
+        consecutiveErrorCount = 0
+
+        val list = if (queue.isEmpty()) listOf(video) else queue
+        val startIndex = list.indexOfFirst { it.id == video.id || it.contentUri == video.contentUri }
+            .coerceAtLeast(0)
+
+        if (startPositionMs != null || repository == null || !cachedRememberLastPosition || isolated) {
+            startPlaybackInternal(
+                video = video,
+                list = list,
+                startIndex = startIndex,
+                openFullScreen = openFullScreen,
+                startPosMs = (startPositionMs ?: 0L).coerceAtLeast(0L),
+                isolated = isolated,
+                showResumeBanner = false
+            )
+            return
+        }
+
+        val repo = repository
+        pendingPlayJob = scope.launch {
+            val savedRaw = withContext(Dispatchers.IO) {
+                repo.getVideoPlaybackPosition(video.contentUri)
+            }
+            val effectiveStart = resolveEffectiveVideoResumePosition(
+                savedPosMs = savedRaw,
+                durationMs = video.durationMs,
+                rememberLastPosition = cachedRememberLastPosition
+            )
+            startPlaybackInternal(
+                video = video,
+                list = list,
+                startIndex = startIndex,
+                openFullScreen = openFullScreen,
+                startPosMs = effectiveStart,
+                isolated = isolated,
+                showResumeBanner = effectiveStart > 0L
+            )
+        }
+    }
+
+    private fun startPlaybackInternal(
+        video: VideoItem,
+        list: List<VideoItem>,
+        startIndex: Int,
+        openFullScreen: Boolean,
+        startPosMs: Long,
+        isolated: Boolean,
+        showResumeBanner: Boolean
+    ) {
+        val player = ensurePlayer()
+        val mediaItems = list.map { MediaItem.fromUri(Uri.parse(it.contentUri)) }
+        val safeStartPos = startPosMs.coerceAtLeast(0L)
+
+        _hasMeasuredVideoAspectRatio.value = false
+        _subtitleCues.value = emptyList()
+        _audioTracks.value = emptyList()
+        _subtitleTracks.value = emptyList()
+
+        activeTrackedUri = video.contentUri
+        activeTrackedDurationMs = video.durationMs.coerceAtLeast(0L)
+        activeTrackedPosMs = safeStartPos
+
+        _positionState.value = VideoPositionState(
+            positionMs = safeStartPos,
+            durationMs = video.durationMs.coerceAtLeast(0L)
+        )
+        _state.value = _state.value.copy(
+            currentVideo = video,
+            queue = list,
+            currentIndex = startIndex,
+            isFullScreenOpen = openFullScreen,
+            isControlsLocked = false,
+            isIsolatedQueue = isolated
+        )
+        if (showResumeBanner && safeStartPos > RESUME_MIN_POS_MS) {
+            _resumedBanner.value = ResumedVideoBanner(
+                videoUri = video.contentUri,
+                positionMs = safeStartPos,
+                eventId = System.nanoTime()
+            )
+        }
+
+        player.setMediaItems(mediaItems, startIndex, safeStartPos)
+        player.playbackParameters = PlaybackParameters(_state.value.playbackSpeed)
+        player.volume = if (_state.value.isMuted) 0f else 1f
+        player.repeatMode = if (_state.value.isLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        player.prepare()
+        player.play()
+    }
+
+    fun consumeResumedBanner() {
+        _resumedBanner.value = null
+    }
+
+    fun clearPlaybackError() {
+        _playbackError.value = null
+    }
+
+    fun togglePlayPause() {
+        val player = exoPlayer ?: return
+        if (player.isPlaying) {
+            player.pause()
+        } else {
+            _playbackError.value = null
+            onBeforeVideoPlay?.invoke()
+            if (player.playbackState == Player.STATE_ENDED) {
+                player.seekTo(0L)
+            } else if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
+            player.play()
+        }
+    }
+
+    fun pause() {
+        flushActiveVideoProgress(forceDb = true)
+        exoPlayer?.pause()
+    }
+
+    fun flushPlaybackProgress() {
+        exoPlayer?.let { syncProgress(it) }
+        flushActiveVideoProgress(forceDb = true)
+    }
+
+    fun seekTo(positionMs: Long) {
+        val player = exoPlayer ?: return
+        val dur = _positionState.value.durationMs
+        val clamped = if (dur > 0L) positionMs.coerceIn(0L, dur) else positionMs.coerceAtLeast(0L)
+        player.seekTo(clamped)
+        activeTrackedPosMs = clamped
+        _positionState.value = _positionState.value.copy(positionMs = clamped)
+        flushActiveVideoProgress(forceDb = true, overridePosMs = clamped)
+    }
+
+    fun seekRelative(deltaMs: Long) {
+        val player = exoPlayer ?: return
+        val duration = player.duration.coerceAtLeast(_positionState.value.durationMs).coerceAtLeast(0L)
+        val target = clampSeekTarget(player.currentPosition, deltaMs, duration)
+        seekTo(target)
+    }
+
+    fun skipNext() {
+        val player = exoPlayer ?: return
+        if (player.hasNextMediaItem()) {
+            flushActiveVideoProgress(forceDb = true)
+            _playbackError.value = null
+            consecutiveErrorCount = 0
+            player.seekToNextMediaItem()
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
+            player.play()
+        }
+    }
+
+    fun skipPrevious() {
+        val player = exoPlayer ?: return
+        if (player.currentPosition > 3000L || !player.hasPreviousMediaItem()) {
+            seekTo(0L)
+        } else {
+            flushActiveVideoProgress(forceDb = true)
+            _playbackError.value = null
+            consecutiveErrorCount = 0
+            player.seekToPreviousMediaItem()
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
+            player.play()
+        }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val safe = speed.coerceIn(0.25f, 2.5f)
+        exoPlayer?.playbackParameters = PlaybackParameters(safe)
+        _state.value = _state.value.copy(playbackSpeed = safe)
+    }
+
+    fun toggleMute() {
+        val next = !_state.value.isMuted
+        exoPlayer?.volume = if (next) 0f else 1f
+        _state.value = _state.value.copy(isMuted = next)
+    }
+
+    fun toggleLoop() {
+        val next = !_state.value.isLooping
+        exoPlayer?.repeatMode = if (next) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        _state.value = _state.value.copy(isLooping = next)
+    }
+
+    fun skipToIndex(index: Int) {
+        val player = exoPlayer ?: return
+        val list = _state.value.queue
+        if (index in list.indices) {
+            flushActiveVideoProgress(forceDb = true)
+            onBeforeVideoPlay?.invoke()
+            _playbackError.value = null
+            consecutiveErrorCount = 0
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
+            player.seekToDefaultPosition(index)
+            player.play()
+        }
+    }
+
+    fun cycleResizeMode() {
+        val modes = VideoResizeMode.entries
+        val next = modes[(_state.value.resizeMode.ordinal + 1) % modes.size]
+        _state.value = _state.value.copy(resizeMode = next)
+    }
+
+    fun setFullScreen(open: Boolean) {
+        _state.value = _state.value.copy(isFullScreenOpen = open)
+    }
+
+    fun toggleControlsLocked() {
+        _state.value = _state.value.copy(isControlsLocked = !_state.value.isControlsLocked)
+    }
+
+    fun stopAndDismiss() {
+        pendingPlayJob?.cancel()
+        stopTicker()
+        exoPlayer?.let { syncProgress(it) }
+        flushActiveVideoProgress(forceDb = true)
+        exoPlayer?.stop()
+        exoPlayer?.clearMediaItems()
+        activeTrackedUri = null
+        activeTrackedDurationMs = 0L
+        activeTrackedPosMs = 0L
+        _playbackError.value = null
+        _resumedBanner.value = null
+        _subtitleCues.value = emptyList()
+        _audioTracks.value = emptyList()
+        _subtitleTracks.value = emptyList()
+        _hasMeasuredVideoAspectRatio.value = false
+        _positionState.value = VideoPositionState()
+        _state.value = VideoPlaybackUiState()
+    }
+
+    fun release() {
+        pendingPlayJob?.cancel()
+        stopTicker()
+        flushActiveVideoProgress(forceDb = true)
+        exoPlayer?.release()
+        exoPlayer = null
+        attachedVideoOutput = null
+    }
+
+    private fun startTicker() {
+        if (!isUiVisible) return
+        if (positionTickerJob?.isActive == true) return
+        positionTickerJob = scope.launch {
+            while (isActive) {
+                val player = exoPlayer
+                if (player == null || !isUiVisible) break
+                syncProgress(player)
+                maybeThrottledDbPersist()
+                delay(if (isInSystemPip) 500L else 200L)
+            }
+        }
+    }
+
+    private fun stopTicker() {
+        positionTickerJob?.cancel()
+        positionTickerJob = null
+    }
+
+    private fun syncProgress(player: Player) {
+        val rawDur = player.duration.coerceAtLeast(0L)
+        val fallbackDur = _state.value.currentVideo?.durationMs ?: 0L
+        val dur = if (rawDur > 0L) rawDur else fallbackDur
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        activeTrackedPosMs = pos
+        if (dur > 0L) activeTrackedDurationMs = dur
+        val curPosState = _positionState.value
+        if (curPosState.positionMs != pos || curPosState.durationMs != dur) {
+            _positionState.value = VideoPositionState(positionMs = pos, durationMs = dur)
+        }
+    }
+
+    private fun maybeThrottledDbPersist() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastDbPersistedElapsedMs >= DB_PERSIST_THROTTLE_MS) {
+            flushActiveVideoProgress(forceDb = false)
+        }
+    }
+
+    private fun flushActiveVideoProgress(
+        forceDb: Boolean,
+        overridePosMs: Long? = null
+    ) {
+        val repo = repository ?: return
+        if (_state.value.isIsolatedQueue) return
+        val uri = activeTrackedUri ?: _state.value.currentVideo?.contentUri ?: return
+        val rawPos = overridePosMs ?: exoPlayer?.let { player ->
+            val currentUri = _state.value.currentVideo?.contentUri
+            if (currentUri == uri) player.currentPosition.coerceAtLeast(0L) else activeTrackedPosMs
+        } ?: activeTrackedPosMs
+        val dur = activeTrackedDurationMs.coerceAtLeast(_state.value.currentVideo?.durationMs ?: 0L)
+        val toPersist = computeVideoPositionToPersist(rawPos, dur) ?: return
+
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (!forceDb &&
+            lastDbPersistedUri == uri &&
+            abs(lastDbPersistedPosMs - toPersist) < 1_000L &&
+            nowElapsed - lastDbPersistedElapsedMs < DB_PERSIST_THROTTLE_MS
+        ) {
+            return
+        }
+        lastDbPersistedUri = uri
+        lastDbPersistedPosMs = toPersist
+        lastDbPersistedElapsedMs = nowElapsed
+        val playedAtMs = System.currentTimeMillis()
+        scope.launch(Dispatchers.IO + NonCancellable) {
+            repo.saveVideoPlaybackProgress(
+                contentUri = uri,
+                positionMs = toPersist,
+                playedAtMs = playedAtMs
+            )
+        }
+    }
+}

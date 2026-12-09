@@ -16,4 +16,14 @@
     <string name="pip_action_play">Play</string>
     <string name="pip_action_pause">Pause</string>
     <string name="pip_action_next">Next</string>
+    <string name="video_audio_tracks_title">Audio Tracks</string>
+    <string name="video_no_audio_tracks">No embedded audio tracks</string>
+    <string name="video_subtitle_tracks_title">Subtitles</string>
+    <string name="video_subtitle_off">Off</string>
+    <string name="video_no_subtitle_tracks">No embedded subtitle tracks</string>
+    <string name="video_load_subtitle_file">Load subtitle file…</string>
+    <string name="video_resumed_from">Resumed from %1$s</string>
+    <string name="video_error_title">Playback failed</string>
+    <string name="video_error_next">Next</string>
+    <string name="video_error_close">Close</string>
 </resources>
