@@ -113,7 +113,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: release-apk
-          path: |
-            **/build/outputs/apk/**/release/*.apk
-            !**/build/outputs/apk/**/release/*-unsigned.apk
+          path: release-apk/*.apk
           if-no-files-found: error
