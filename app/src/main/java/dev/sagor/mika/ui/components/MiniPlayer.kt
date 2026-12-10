@@ -169,7 +169,7 @@ fun MiniPlayer(
                     )
                 )
             }
-            mikaColors.applyGradientToMiniPlayer || miniPlayerConfig.style == MiniPlayerStyle.FLOATING_PILL || miniPlayerConfig.style == MiniPlayerStyle.VINYL_SPIN -> {
+            mikaColors.applyGradientToMiniPlayer || miniPlayerConfig.style == MiniPlayerStyle.VINYL_SPIN -> {
                 mikaColors.surfaceBrush(
                     baseColor = mikaColors.surfaceElevated,
                     overrideStart = artworkAccentPair?.first ?: accent.copy(alpha = 0.28f),
@@ -199,7 +199,6 @@ fun MiniPlayer(
 
     val outerShape = remember(miniPlayerConfig.style, miniPlayerConfig.cornerRadiusDp) {
         when (miniPlayerConfig.style) {
-            MiniPlayerStyle.FLOATING_PILL -> RoundedCornerShape(32.dp)
             MiniPlayerStyle.MINIMAL -> RoundedCornerShape(14.dp)
             else -> RoundedCornerShape(
                 topStart = miniPlayerConfig.cornerRadiusDp.dp,
@@ -211,7 +210,6 @@ fun MiniPlayer(
     }
 
     val outerHorizontalPadding = when (miniPlayerConfig.style) {
-        MiniPlayerStyle.FLOATING_PILL,
         MiniPlayerStyle.ARTWORK_BANNER,
         MiniPlayerStyle.VINYL_SPIN -> 10.dp
         MiniPlayerStyle.MINIMAL -> 12.dp
@@ -241,7 +239,6 @@ fun MiniPlayer(
     val borderStroke = when {
         isScrubbing -> BorderStroke(1.5.dp, accent)
         forceTrackColors && artworkAccentPair != null -> BorderStroke(1.dp, artworkAccentPair.first.copy(alpha = 0.45f))
-        miniPlayerConfig.style == MiniPlayerStyle.FLOATING_PILL -> BorderStroke(1.dp, accent.copy(alpha = 0.30f))
         else -> BorderStroke(1.dp, mikaColors.glassBorder)
     }
 
@@ -527,8 +524,7 @@ fun MiniPlayer(
                             isScrubbing = isScrubbing,
                             scrubFraction = scrubFraction,
                             showRing = (miniPlayerConfig.showProgressIndicator || isScrubbing) &&
-                                miniPlayerConfig.style != MiniPlayerStyle.MINIMAL &&
-                                miniPlayerConfig.style != MiniPlayerStyle.FLOATING_PILL,
+                                miniPlayerConfig.style != MiniPlayerStyle.MINIMAL,
                             accentColor = accent,
                             playIcon = transportIcons.play,
                             pauseIcon = transportIcons.pause,
@@ -553,9 +549,7 @@ fun MiniPlayer(
                         }
                     }
 
-                    if ((miniPlayerConfig.style == MiniPlayerStyle.FLOATING_PILL && miniPlayerConfig.showProgressIndicator) ||
-                        (isScrubbing && miniPlayerConfig.style != MiniPlayerStyle.MINIMAL)
-                    ) {
+                    if (isScrubbing && miniPlayerConfig.style != MiniPlayerStyle.MINIMAL) {
                         MiniPlayerFloatingBarProgress(
                             progressFlow = progressFlow,
                             fallbackDurationMs = song.durationMs,

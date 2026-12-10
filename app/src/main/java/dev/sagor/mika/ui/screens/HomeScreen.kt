@@ -1,5 +1,8 @@
 package dev.sagor.mika.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -345,7 +348,7 @@ fun HomeScreen(
                                     .testTag("home_drawer_button")
                             ) {
                                 Icon(
-                                    imageVector = MikaIcons.Menu,
+                                    imageVector = MikaIcons.DrawerMenu,
                                     contentDescription = "Open navigation menu",
                                     tint = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.size(mikaScaledIcon(24.dp))
@@ -416,6 +419,7 @@ fun HomeScreen(
                 // Permission Prompt Banner (only when library empty & ungranted)
                 if (!hasAudioPermission && allSongs.isEmpty()) {
                     item(key = "home_permission_card") {
+                        val permissionContext = LocalContext.current
                         MikaGlassSurface(
                             shape = RoundedCornerShape(22.dp),
                             tintColor = accent,
@@ -462,6 +466,28 @@ fun HomeScreen(
                                     ) {
                                         Text("Pick File", fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
+                                }
+                                androidx.compose.material3.TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = Intent(
+                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.fromParts("package", permissionContext.packageName, null)
+                                            ).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            permissionContext.startActivity(intent)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("home_open_app_settings_button")
+                                ) {
+                                    Text(
+                                        text = "Open App Settings",
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }

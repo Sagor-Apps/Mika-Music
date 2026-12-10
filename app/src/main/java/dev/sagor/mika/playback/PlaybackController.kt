@@ -216,6 +216,9 @@ class PlaybackController(
         val rawPos = player.currentPosition.coerceAtLeast(0L)
         val songId = targetSong?.id
         val now = android.os.SystemClock.elapsedRealtime()
+        if (songId != null && songId == activeTrackedSong?.id && now < seekHoldUntilElapsedMs) {
+            return activeTrackedPosMs
+        }
         if (songId != null &&
             pendingSeekSongId == songId &&
             now < pendingSeekDeadlineElapsedMs &&
@@ -387,16 +390,37 @@ class PlaybackController(
         val isolated: Boolean = false
     )
 
+    private fun activeController(): MediaController? =
+        mediaController?.takeIf { it.isConnected }
+
     fun connect() {
+        val current = mediaController
+        if (current != null && !current.isConnected) {
+            mediaController = null
+            controllerFuture = null
+        }
         if (controllerFuture != null) return
         val token = SessionToken(context, ComponentName(context, MikaPlaybackService::class.java))
         val future = MediaController.Builder(context, token)
             .setApplicationLooper(Looper.getMainLooper())
+            .setListener(object : MediaController.Listener {
+                override fun onDisconnected(controller: MediaController) {
+                    if (mediaController === controller) {
+                        stopPositionTicker()
+                        AudioSpectrumAnalyzer.reset()
+                        mediaController = null
+                        controllerFuture = null
+                        hasRestoredSession = false
+                        _playbackState.value = _playbackState.value.copy(isPlaying = false)
+                        MikaMusicWidgetProvider.requestWidgetUpdate(context)
+                    }
+                }
+            })
             .buildAsync()
         controllerFuture = future
         future.addListener({
             val controller = runCatching { future.get() }.getOrNull()
-            if (controller == null) {
+            if (controller == null || !controller.isConnected) {
                 controllerFuture = null
                 return@addListener
             }
@@ -553,9 +577,14 @@ class PlaybackController(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                MikaLogManager.log("Playback", "Audio playback error: ${error.errorCodeName}", error)
+                AudioSpectrumAnalyzer.reset()
+                stopPositionTicker()
                 _playbackState.value = _playbackState.value.copy(
+                    isPlaying = false,
                     errorMessage = error.localizedMessage ?: "Unable to play this audio file"
                 )
+                MikaMusicWidgetProvider.requestWidgetUpdate(context)
             }
         })
         if (player.isPlaying) {
@@ -732,7 +761,7 @@ class PlaybackController(
         val list = if (contextList.isEmpty()) listOf(song) else contextList
         val startIndex = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
         isIsolatedQueueMode = false
-        if (mediaController == null) {
+        if (activeController() == null) {
             pendingQueueRequest = PendingQueueRequest(list, startIndex, shuffle = false, playlistId = playlistId, isolated = false)
             connect()
             return
@@ -751,7 +780,8 @@ class PlaybackController(
     fun playQueue(songs: List<Song>, startIndex: Int = 0, shuffle: Boolean = false, playlistId: Long? = null) {
         if (songs.isEmpty()) return
         isIsolatedQueueMode = false
-        if (mediaController == null) {
+        val player = activeController()
+        if (player == null) {
             pendingQueueRequest = PendingQueueRequest(songs, startIndex, shuffle, playlistId, isolated = false)
             connect()
             return
@@ -761,7 +791,7 @@ class PlaybackController(
             if (playlistId != null) {
                 repository.markPlaylistPlayed(playlistId)
             }
-            mediaController?.shuffleModeEnabled = shuffle
+            player.shuffleModeEnabled = shuffle
             val safeIndex = if (shuffle) songs.indices.random() else startIndex.coerceIn(0, songs.lastIndex)
             val startSong = songs.getOrNull(safeIndex)
             val startPos = if (startSong != null) resolveSavedTrackPosition(startSong) else 0L
@@ -781,13 +811,14 @@ class PlaybackController(
         } else {
             0
         }
-        if (mediaController == null) {
+        val player = activeController()
+        if (player == null) {
             pendingQueueRequest = PendingQueueRequest(songs, startIndex, shuffle = shuffle, playlistId = null, isolated = true)
             connect()
             return
         }
         scope.launch {
-            mediaController?.shuffleModeEnabled = shuffle
+            player.shuffleModeEnabled = shuffle
             setQueueInternal(songs, startIndex, startPositionMs = 0L, playWhenReady = true, isolated = true)
         }
     }
@@ -799,7 +830,7 @@ class PlaybackController(
         playWhenReady: Boolean,
         isolated: Boolean = false
     ) {
-        val player = mediaController ?: run {
+        val player = activeController() ?: run {
             connect()
             return
         }
@@ -1091,7 +1122,7 @@ class PlaybackController(
     }
 
     fun togglePlayPause() {
-        val player = mediaController ?: run {
+        val player = activeController() ?: run {
             pendingWidgetAction = PendingWidgetAction.PLAY_PAUSE
             connect()
             return
@@ -1152,7 +1183,7 @@ class PlaybackController(
     }
 
     fun skipNext() {
-        val player = mediaController ?: run {
+        val player = activeController() ?: run {
             pendingWidgetAction = PendingWidgetAction.NEXT
             connect()
             return
@@ -1201,7 +1232,7 @@ class PlaybackController(
     }
 
     fun skipPrevious() {
-        val player = mediaController ?: run {
+        val player = activeController() ?: run {
             pendingWidgetAction = PendingWidgetAction.PREV
             connect()
             return
@@ -1241,29 +1272,43 @@ class PlaybackController(
         }
     }
 
-    fun seekTo(positionMs: Long) {
+    fun seekTo(positionMs: Long, persistToDisk: Boolean = true) {
         val player = mediaController ?: return
-        val safePos = positionMs.coerceAtLeast(0L)
+        val maxDur = player.duration.takeIf { it > 0L }
+            ?: (_playbackState.value.currentSong?.durationMs ?: Long.MAX_VALUE)
+        val safePos = positionMs.coerceIn(0L, maxDur.coerceAtLeast(0L))
         pendingSeekSongId = null
         pendingSeekTargetMs = 0L
         seekHoldUntilElapsedMs = android.os.SystemClock.elapsedRealtime() + 450L
         player.seekTo(safePos)
         activeTrackedPosMs = safePos
-        val dur = player.duration.coerceAtLeast(0L)
-        _playbackState.value.currentSong?.let {
-            saveTrackPositionAsync(it, safePos, forceResetToZero = (safePos == 0L), durationOverrideMs = dur)
-        }
         _playbackProgress.value = _playbackProgress.value.copy(positionMs = safePos)
-        persistCurrentSnapshot(safePos)
+        if (persistToDisk) {
+            val dur = player.duration.coerceAtLeast(0L)
+            _playbackState.value.currentSong?.let {
+                saveTrackPositionAsync(it, safePos, forceResetToZero = (safePos == 0L), durationOverrideMs = dur)
+            }
+            persistCurrentSnapshot(safePos)
+        }
     }
 
-    fun seekRelative(deltaMs: Long) {
+    fun seekRelative(deltaMs: Long, persistToDisk: Boolean = true) {
         val player = mediaController ?: return
         val maxDur = player.duration.takeIf { it > 0L }
             ?: (_playbackState.value.currentSong?.durationMs ?: 0L)
         val basePos = currentEffectivePositionMs(player)
         val target = (basePos + deltaMs).coerceIn(0L, maxDur.coerceAtLeast(0L))
-        seekTo(target)
+        seekTo(target, persistToDisk = persistToDisk)
+    }
+
+    fun flushSeekPosition() {
+        val player = mediaController ?: return
+        val pos = currentEffectivePositionMs(player)
+        val dur = player.duration.coerceAtLeast(0L)
+        _playbackState.value.currentSong?.let {
+            saveTrackPositionAsync(it, pos, forceResetToZero = (pos == 0L), durationOverrideMs = dur)
+        }
+        persistCurrentSnapshot(pos)
     }
 
     fun toggleShuffle() {
@@ -1619,7 +1664,7 @@ class PlaybackController(
                 currentSong = updatedCur
             )
         }
-        val player = mediaController ?: return
+        val player = activeController() ?: return
         scope.launch {
             for (idx in 0 until player.mediaItemCount) {
                 val songId = player.getMediaItemAt(idx).mediaId.toLongOrNull() ?: continue
@@ -1629,6 +1674,64 @@ class PlaybackController(
                 }
                 if (idx < player.mediaItemCount && player.getMediaItemAt(idx).mediaId == songId.toString()) {
                     player.replaceMediaItem(idx, updated.toMediaItem(artworkBytes))
+                }
+            }
+        }
+    }
+
+    fun replaceMovedSongs(migratedPairs: List<Pair<Long, Song>>) {
+        if (migratedPairs.isEmpty()) return
+        val byOldId = migratedPairs.toMap()
+        var changed = false
+        for (i in queueSongs.indices) {
+            val replacement = byOldId[queueSongs[i].id]
+            if (replacement != null) {
+                if (replacement.id != queueSongs[i].id) {
+                    trackPositionCache.remove(queueSongs[i].id)?.let { pos ->
+                        trackPositionCache.putIfAbsent(replacement.id, pos)
+                    }
+                }
+                queueSongs[i] = replacement
+                changed = true
+            }
+        }
+        val cur = _playbackState.value.currentSong
+        val updatedCur = cur?.let { byOldId[it.id] ?: it }
+        if (activeTrackedSong != null) {
+            byOldId[activeTrackedSong!!.id]?.let { activeTrackedSong = it }
+        }
+        if (changed || updatedCur != cur) {
+            _playbackState.value = _playbackState.value.copy(
+                queue = if (changed) queueSongs.toList() else _playbackState.value.queue,
+                currentSong = updatedCur
+            )
+        }
+        val player = activeController()
+        scope.launch {
+            if (player != null) {
+                for (idx in 0 until player.mediaItemCount) {
+                    val songId = player.getMediaItemAt(idx).mediaId.toLongOrNull() ?: continue
+                    val replacement = byOldId[songId] ?: continue
+                    val artworkBytes = withContext(Dispatchers.IO) {
+                        extractJpegBytes(replacement)
+                    }
+                    if (idx < player.mediaItemCount && player.getMediaItemAt(idx).mediaId == songId.toString()) {
+                        val isCurrent = idx == player.currentMediaItemIndex
+                        val prevPos = if (isCurrent) player.currentPosition.coerceAtLeast(0L) else 0L
+                        val wasPlaying = if (isCurrent) player.isPlaying else false
+                        player.replaceMediaItem(idx, replacement.toMediaItem(artworkBytes))
+                        if (isCurrent && prevPos > 0L) {
+                            player.seekTo(idx, prevPos)
+                            if (wasPlaying && !player.isPlaying) {
+                                player.play()
+                            }
+                        }
+                    }
+                }
+            }
+            if (!isIsolatedQueueMode && changed) {
+                withContext(Dispatchers.IO) {
+                    repository.savePlaybackQueue(queueSongs.map { it.id })
                 }
             }
         }

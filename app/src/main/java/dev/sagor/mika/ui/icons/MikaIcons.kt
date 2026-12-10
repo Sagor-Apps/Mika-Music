@@ -375,6 +375,47 @@ object MikaIcons {
         }
     }
 
+    val PlaylistBold: ImageVector by lazy {
+        boldIcon("PlaylistBold") {
+            boldFill(PathFillType.EvenOdd) {
+                moveTo(9f, 2f); horizontalLineTo(15f)
+                curveTo(16.1f, 2f, 17f, 2.9f, 17f, 4f)
+                curveTo(17f, 4.55f, 16.55f, 5f, 16f, 5f)
+                horizontalLineTo(8f)
+                curveTo(7.45f, 5f, 7f, 4.55f, 7f, 4f)
+                curveTo(7f, 2.9f, 7.9f, 2f, 9f, 2f)
+                close()
+                moveTo(7f, 6.5f); horizontalLineTo(17f)
+                curveTo(20f, 6.5f, 22f, 8f, 22f, 11.5f)
+                verticalLineTo(17f)
+                curveTo(22f, 20.5f, 20f, 22f, 17f, 22f)
+                horizontalLineTo(7f)
+                curveTo(4f, 22f, 2f, 20.5f, 2f, 17f)
+                verticalLineTo(11.5f)
+                curveTo(2f, 8f, 4f, 6.5f, 7f, 6.5f)
+                close()
+                moveTo(14.8f, 10.1f)
+                lineTo(11.1f, 11.1f)
+                curveTo(10.45f, 11.28f, 10.1f, 11.75f, 10.1f, 12.4f)
+                verticalLineTo(16.15f)
+                curveTo(9.75f, 15.95f, 9.32f, 15.88f, 8.85f, 15.95f)
+                curveTo(7.85f, 16.08f, 7.15f, 17.0f, 7.3f, 18.0f)
+                curveTo(7.45f, 19.0f, 8.38f, 19.65f, 9.38f, 19.5f)
+                curveTo(10.32f, 19.35f, 11.0f, 18.55f, 11.0f, 17.6f)
+                verticalLineTo(13.55f)
+                lineTo(14.4f, 12.62f)
+                verticalLineTo(15.05f)
+                curveTo(14.05f, 14.85f, 13.62f, 14.78f, 13.15f, 14.85f)
+                curveTo(12.15f, 14.98f, 11.45f, 15.9f, 11.6f, 16.9f)
+                curveTo(11.75f, 17.9f, 12.68f, 18.55f, 13.68f, 18.4f)
+                curveTo(14.62f, 18.25f, 15.3f, 17.45f, 15.3f, 16.5f)
+                verticalLineTo(11.0f)
+                curveTo(15.3f, 10.3f, 14.8f, 10.1f, 14.8f, 10.1f)
+                close()
+            }
+        }
+    }
+
     val FullscreenExit: ImageVector by lazy {
         linearIcon("FullscreenExit") {
             linearStroke {
@@ -657,6 +698,17 @@ object MikaIcons {
                 "M4 6c-1.25 1.67-2 3.75-2 6 0 5.52 4.48 10 10 10s10-4.48 10-10S17.52 2 12 2c-1.43 0-2.8.3-4.03.85",
                 "M12 7.8v5.1",
                 "M12 16.2h.01"
+            )
+        )
+    }
+
+    val DrawerMenu: ImageVector by lazy {
+        brokenIcon(
+            "DrawerMenu",
+            listOf(
+                "M3.5 6.5h10.5M17.5 6.5h3",
+                "M3.5 12h14m3 .01h.01",
+                "M3.5 17.5h5m3.5 0h5.5"
             )
         )
     }

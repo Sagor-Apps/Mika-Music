@@ -1,0 +1,557 @@
+package dev.sagor.mika.ui.screens.settings
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.sagor.mika.data.repository.MusicRepository
+import dev.sagor.mika.model.AppSettings
+import dev.sagor.mika.model.CrossfadeStyle
+import dev.sagor.mika.model.Song
+import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.screens.CompactSlimSlider
+import dev.sagor.mika.ui.screens.PlaybackAudioAndQueueExtras
+import dev.sagor.mika.util.Formatters
+
+internal fun LazyListScope.settingsPlaybackCategoryItems(
+    settings: AppSettings,
+    activeHighlightKey: String?,
+    onSetSkipSilence: (Boolean) -> Unit,
+    onSetGapless: (Boolean) -> Unit,
+    onSetCrossfadeEnabled: (Boolean) -> Unit,
+    onSetCrossfadeDurationMs: (Int) -> Unit,
+    onSetCrossfadeTriggerLastSec: (Int) -> Unit,
+    onSetCrossfadeStyle: (CrossfadeStyle) -> Unit,
+    onSetPlayPauseFadeEnabled: (Boolean) -> Unit,
+    onSetPlayFadeDurationMs: (Int) -> Unit,
+    onSetPauseFadeDurationMs: (Int) -> Unit,
+    onSetJumpToFirstAfterQueue: (Boolean) -> Unit,
+    onSetPreviousButtonReplays: (Boolean) -> Unit,
+    onSetSkipInterval: (Int) -> Unit,
+    onSetRestorePositionMinDurationMin: (Int) -> Unit,
+    onSetRememberLastPosition: (Boolean) -> Unit,
+    onSetAllowSimultaneousPlayback: (Boolean) -> Unit
+) {
+    item {
+        HighlightableSectionWrapper(highlighted = activeHighlightKey == "playback_audio") {
+            PlaybackAudioAndQueueExtras(
+                settings = settings,
+                onToggleSkipSilence = onSetSkipSilence,
+                onToggleGapless = onSetGapless,
+                onToggleCrossfadeEnabled = onSetCrossfadeEnabled,
+                onCrossfadeDurationMs = onSetCrossfadeDurationMs,
+                onCrossfadeTriggerSec = onSetCrossfadeTriggerLastSec,
+                onCrossfadeStyle = onSetCrossfadeStyle,
+                onTogglePlayPauseFade = onSetPlayPauseFadeEnabled,
+                onPlayFadeDurationMs = onSetPlayFadeDurationMs,
+                onPauseFadeDurationMs = onSetPauseFadeDurationMs,
+                onToggleJumpToFirst = onSetJumpToFirstAfterQueue,
+                onTogglePreviousReplays = onSetPreviousButtonReplays,
+                onSkipIntervalSec = onSetSkipInterval,
+                onRestoreMinDurationMin = onSetRestorePositionMinDurationMin
+            )
+        }
+    }
+
+    item {
+        SettingsSectionCard(
+            title = "Session & Audio Focus",
+            highlighted = activeHighlightKey == "session_focus"
+        ) {
+            SettingsSwitchRow(
+                title = "Remember Last Position",
+                checked = settings.rememberLastPosition,
+                onCheckedChange = onSetRememberLastPosition
+            )
+
+            SettingsSwitchRowWithSubtitle(
+                title = "Play Alongside Other Apps",
+                subtitle = "Continue playing even when another player app starts audio",
+                checked = settings.allowSimultaneousPlayback,
+                onCheckedChange = onSetAllowSimultaneousPlayback,
+                modifier = Modifier.testTag("simultaneous_playback_switch")
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+internal fun LazyListScope.settingsLibraryCategoryItems(
+    settings: AppSettings,
+    accent: Color,
+    activeHighlightKey: String?,
+    isScanning: Boolean,
+    songCount: Int,
+    duplicateGroups: List<MusicRepository.DuplicateTrackGroup>,
+    isScanningDuplicates: Boolean,
+    onSetAutoScanOnStartup: (Boolean) -> Unit,
+    onSetAutoScan: (Boolean?, Boolean?) -> Unit,
+    onSetIncludeVideosInLibrary: (Boolean) -> Unit,
+    onSetObeyNoMedia: (Boolean) -> Unit,
+    onSetGroupArtworkByAlbum: (Boolean) -> Unit,
+    onSetFoldersHierarchy: (Boolean, Boolean) -> Unit,
+    onRescanLibrary: () -> Unit,
+    onOpenExcludedFolders: () -> Unit,
+    onUpdateExtensionBlacklist: (Set<String>) -> Unit,
+    onSetMinDurationSec: (Int) -> Unit,
+    onSetMinFileSizeKb: (Int) -> Unit,
+    onSetShowLyricsBadges: (Boolean) -> Unit,
+    onScanDuplicates: () -> Unit,
+    onDeleteDuplicateSong: (Song, Boolean) -> Unit
+) {
+    item {
+        SettingsSectionCard(
+            title = "Auto-Scan & Folders",
+            highlighted = activeHighlightKey == "auto_scan_folders"
+        ) {
+            SettingsSwitchRowWithSubtitle(
+                title = "Auto-Scan on Startup",
+                subtitle = "Automatically refresh library when app launches",
+                checked = settings.autoScanOnStartup,
+                onCheckedChange = onSetAutoScanOnStartup,
+                modifier = Modifier.testTag("auto_scan_startup_switch")
+            )
+            SettingsSwitchRowWithSubtitle(
+                title = "Auto-Scan Device Audio",
+                subtitle = "Automatically scan and update music from storage",
+                checked = settings.autoScanAudio,
+                onCheckedChange = { onSetAutoScan(it, null) },
+                modifier = Modifier.testTag("auto_scan_audio_switch")
+            )
+            SettingsSwitchRowWithSubtitle(
+                title = "Auto-Scan Device Videos",
+                subtitle = "Automatically detect videos stored on device",
+                checked = settings.autoScanVideo,
+                onCheckedChange = { onSetAutoScan(null, it) },
+                modifier = Modifier.testTag("auto_scan_video_switch")
+            )
+            SettingsSwitchRowWithSubtitle(
+                title = "Include Videos in Library",
+                subtitle = "Show supported device videos inside the Library songs list",
+                checked = settings.includeVideosInLibrary,
+                onCheckedChange = onSetIncludeVideosInLibrary,
+                modifier = Modifier.testTag("include_videos_in_library_switch")
+            )
+            SettingsSwitchRowWithSubtitle(
+                title = "Obey .nomedia Files",
+                subtitle = "Skip directories containing a .nomedia marker",
+                checked = settings.obeyNoMedia,
+                onCheckedChange = onSetObeyNoMedia,
+                modifier = Modifier.testTag("obey_nomedia_switch")
+            )
+            SettingsSwitchRowWithSubtitle(
+                title = "Group Artwork by Album",
+                subtitle = "Reuse album cover when individual track art is missing",
+                checked = settings.groupArtworkByAlbum,
+                onCheckedChange = onSetGroupArtworkByAlbum,
+                modifier = Modifier.testTag("group_artwork_album_switch")
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            SettingsSwitchRowWithSubtitle(
+                title = "Enable Folders Hierarchy",
+                subtitle = "Browse audio folders nested by directory tree instead of flat folders",
+                checked = settings.enableFoldersHierarchy,
+                onCheckedChange = { enabled ->
+                    onSetFoldersHierarchy(enabled, settings.skipSingleSubfolder)
+                },
+                modifier = Modifier.testTag("enable_folders_hierarchy_switch")
+            )
+            AnimatedVisibility(visible = settings.enableFoldersHierarchy) {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Skip folders with a single subfolder",
+                    subtitle = "Automatically flatten intermediate folders containing only one subfolder",
+                    checked = settings.skipSingleSubfolder,
+                    onCheckedChange = { skip ->
+                        onSetFoldersHierarchy(settings.enableFoldersHierarchy, skip)
+                    },
+                    modifier = Modifier.testTag("skip_single_subfolder_switch")
+                )
+            }
+        }
+    }
+
+    item {
+        SettingsSectionCard(
+            title = "Library Indexing & Filters",
+            highlighted = activeHighlightKey == "indexing_filters"
+        ) {
+            SettingsActionRow(
+                icon = MikaIcons.Refresh,
+                title = "Rescan Local Music",
+                subtitle = if (isScanning) "Scanning device audio..." else "$songCount audio files indexed",
+                onClick = { if (!isScanning) onRescanLibrary() }
+            )
+
+            SettingsActionRow(
+                icon = MikaIcons.FolderExclude,
+                title = "Excluded Folders",
+                subtitle = when (settings.excludedFolders.size) {
+                    0 -> "All audio folders included · Tap to filter"
+                    1 -> "1 folder excluded from indexing"
+                    else -> "${settings.excludedFolders.size} folders excluded from indexing"
+                },
+                trailing = {
+                    Icon(
+                        imageVector = MikaIcons.ArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = onOpenExcludedFolders
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            var blacklistInput by remember { mutableStateOf("") }
+            val isBlacklistHighlighted = activeHighlightKey == "extension_blacklist"
+            val suggestedExts = remember { listOf("amr", "3gp", "mid", "wma", "ogg") }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (isBlacklistHighlighted) accent.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                border = BorderStroke(
+                    width = if (isBlacklistHighlighted) 1.5.dp else 1.dp,
+                    color = if (isBlacklistHighlighted) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Extension Blacklist",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = accent.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = if (settings.extensionBlacklist.isEmpty()) "None" else "${settings.extensionBlacklist.size} blocked",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (blacklistInput.isEmpty()) {
+                                    Text(
+                                        text = "Add ext (e.g. amr, 3gp, mid)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = blacklistInput,
+                                    onValueChange = { blacklistInput = it },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    cursorBrush = SolidColor(accent),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("extension_blacklist_input")
+                                )
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                val clean = blacklistInput.trim().lowercase().removePrefix(".")
+                                if (clean.isNotEmpty()) {
+                                    onUpdateExtensionBlacklist(settings.extensionBlacklist + clean)
+                                    blacklistInput = ""
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            modifier = Modifier.height(40.dp)
+                        ) {
+                            Text("Add", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        (settings.extensionBlacklist + suggestedExts).distinct().forEach { ext ->
+                            val isBlocked = ext in settings.extensionBlacklist
+                            Surface(
+                                onClick = {
+                                    val updated = if (isBlocked) {
+                                        settings.extensionBlacklist - ext
+                                    } else {
+                                        settings.extensionBlacklist + ext
+                                    }
+                                    onUpdateExtensionBlacklist(updated)
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isBlocked) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isBlocked) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                )
+                            ) {
+                                Text(
+                                    text = if (isBlocked) ".$ext ×" else "+ .$ext",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isBlocked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(MikaIcons.Clock, null, tint = accent, modifier = Modifier.size(22.dp))
+                        Text("Minimum Track Duration", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        text = if (settings.minDurationSec == 0) "Off" else "${settings.minDurationSec}s",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent
+                    )
+                }
+                CompactSlimSlider(
+                    value = settings.minDurationSec.toFloat(),
+                    onValueChange = { onSetMinDurationSec(it.toInt()) },
+                    valueRange = 0f..180f,
+                    accentColor = accent,
+                    modifier = Modifier.testTag("min_duration_slider")
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(0, 10, 30, 60, 120, 180)) { sec ->
+                        FilterChip(
+                            selected = settings.minDurationSec == sec,
+                            onClick = { onSetMinDurationSec(sec) },
+                            label = {
+                                Text(
+                                    text = when (sec) {
+                                        0 -> "Off"
+                                        120 -> "2m"
+                                        180 -> "3m"
+                                        else -> "${sec}s"
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(MikaIcons.AudioFile, null, tint = accent, modifier = Modifier.size(22.dp))
+                        Text("Minimum File Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        text = formatSizeFilterLabel(settings.minFileSizeKb),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent
+                    )
+                }
+                CompactSlimSlider(
+                    value = settings.minFileSizeKb.toFloat(),
+                    onValueChange = { onSetMinFileSizeKb((it / 50f).toInt() * 50) },
+                    valueRange = 0f..5120f,
+                    accentColor = accent,
+                    modifier = Modifier.testTag("min_filesize_slider")
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(0, 100, 500, 1024, 2048, 5120)) { kb ->
+                        FilterChip(
+                            selected = settings.minFileSizeKb == kb,
+                            onClick = { onSetMinFileSizeKb(kb) },
+                            label = { Text(formatSizeFilterLabel(kb), fontWeight = FontWeight.Bold) }
+                        )
+                    }
+                }
+            }
+
+            SettingsSwitchRow(
+                title = "Show Lyrics Badges in Lists",
+                checked = settings.showLyricsBadges,
+                onCheckedChange = onSetShowLyricsBadges
+            )
+        }
+    }
+
+    item {
+        SettingsSectionCard(
+            title = "Duplicate File Detector",
+            highlighted = activeHighlightKey == "duplicate_detector"
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (duplicateGroups.isEmpty()) "Find identical files" else "${duplicateGroups.size} duplicate groups",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (duplicateGroups.isNotEmpty()) {
+                        val reclaimTotal = duplicateGroups.sumOf { it.reclaimableBytes }
+                        Text(
+                            text = "${Formatters.formatFileSize(reclaimTotal)} reclaimable",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = accent
+                        )
+                    }
+                }
+                FilledTonalButton(
+                    onClick = onScanDuplicates,
+                    enabled = !isScanningDuplicates,
+                    modifier = Modifier.testTag("scan_duplicates_button")
+                ) {
+                    Text(if (isScanningDuplicates) "Scanning..." else "Scan", fontWeight = FontWeight.Bold)
+                }
+            }
+            if (duplicateGroups.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    duplicateGroups.take(6).forEach { group ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = group.displayName,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                group.songs.forEachIndexed { idx, dupSong ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = dupSong.filePath.ifBlank { dupSong.folderName },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (idx == 0) {
+                                            Text(
+                                                text = "Keep",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = accent
+                                            )
+                                        } else {
+                                            TextButton(
+                                                onClick = { onDeleteDuplicateSong(dupSong, false) },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("Trash", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

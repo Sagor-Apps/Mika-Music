@@ -534,10 +534,12 @@ object BackupManager {
             runCatching { json.decodeFromJsonElement<WidgetConfig>(el) }.getOrNull()
         }?.sanitized() ?: WidgetConfig()
         val parsedMini = rootObj["miniPlayerConfig"]?.let { el ->
-            runCatching { json.decodeFromJsonElement<MiniPlayerConfig>(el) }.getOrNull()
+            val migrated = el.toString().replace("\"FLOATING_PILL\"", "\"CLASSIC\"")
+            runCatching { json.decodeFromString<MiniPlayerConfig>(migrated) }.getOrNull()
         }?.sanitized() ?: MiniPlayerConfig()
         val parsedFull = rootObj["fullPlayerConfig"]?.let { el ->
-            runCatching { json.decodeFromJsonElement<FullPlayerConfig>(el) }.getOrNull()
+            val migrated = el.toString().replace("\"ZEN\"", "\"CLASSIC\"")
+            runCatching { json.decodeFromString<FullPlayerConfig>(migrated) }.getOrNull()
         }?.sanitized() ?: FullPlayerConfig()
         val parsedSound = rootObj["soundControl"]?.let { el ->
             runCatching { json.decodeFromJsonElement<SoundControlSettings>(el) }.getOrNull()

@@ -78,41 +78,12 @@ fun SongActionsSheet(
     onShowInfo: () -> Unit,
     onShare: () -> Unit,
     onMoveToTrash: () -> Unit,
-    onDeletePermanently: () -> Unit,
     onHideSong: () -> Unit = {},
     onRateAndMood: (() -> Unit)? = null,
     onRenameFile: (() -> Unit)? = null,
     onCopyToFolder: (() -> Unit)? = null,
     onMoveToFolder: (() -> Unit)? = null
 ) {
-    var confirmPermanentDelete by remember { mutableStateOf(false) }
-
-    if (confirmPermanentDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmPermanentDelete = false },
-            title = { Text("Delete Permanently?", fontWeight = FontWeight.Bold) },
-            text = {
-                Text("\"${song.title}\" will be permanently deleted from Mika Player and your device storage. This cannot be undone.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmPermanentDelete = false
-                        onDismiss()
-                        onDeletePermanently()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("Delete Forever", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmPermanentDelete = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
 
     val accent = MaterialTheme.colorScheme.primary
     Dialog(
@@ -285,13 +256,6 @@ fun SongActionsSheet(
                     ActionDialogRow(MikaIcons.Trash, "Move to Trash") {
                         onDismiss()
                         onMoveToTrash()
-                    }
-                    ActionDialogRow(
-                        icon = MikaIcons.Trash,
-                        label = "Delete permanently",
-                        tint = MaterialTheme.colorScheme.error
-                    ) {
-                        confirmPermanentDelete = true
                     }
                 }
             }
@@ -1329,11 +1293,12 @@ fun FolderTransferDialog(
     customTreeUri: String?,
     customTreeLabel: String?,
     onPickCustomFolder: () -> Unit,
-    onConfirmTransfer: (target: dev.sagor.mika.data.repository.MusicRepository.FolderTransferTarget, move: Boolean, subfolder: String?) -> Unit,
+    onConfirmTransfer: (target: dev.sagor.mika.data.repository.MusicRepository.FolderTransferTarget, move: Boolean, subfolder: String?, conflictPolicy: dev.sagor.mika.data.repository.MusicRepository.TransferConflictPolicy) -> Unit,
     onDismiss: () -> Unit
 ) {
     var moveMode by remember(initialMoveMode) { mutableStateOf(initialMoveMode) }
     var subfolderName by remember { mutableStateOf("") }
+    var conflictPolicy by remember { mutableStateOf(dev.sagor.mika.data.repository.MusicRepository.TransferConflictPolicy.RENAME) }
     var selectedTarget by remember(availableFolders, customTreeUri) {
         mutableStateOf<dev.sagor.mika.data.repository.MusicRepository.FolderTransferTarget?>(
             when {
@@ -1521,6 +1486,31 @@ fun FolderTransferDialog(
                         .testTag("transfer_subfolder_input")
                 )
 
+                Text(
+                    text = "If a file already exists",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        dev.sagor.mika.data.repository.MusicRepository.TransferConflictPolicy.RENAME to "Keep Both",
+                        dev.sagor.mika.data.repository.MusicRepository.TransferConflictPolicy.SKIP to "Skip",
+                        dev.sagor.mika.data.repository.MusicRepository.TransferConflictPolicy.REPLACE to "Replace"
+                    ).forEach { (policy, label) ->
+                        FilterChip(
+                            selected = conflictPolicy == policy,
+                            onClick = { conflictPolicy = policy },
+                            label = { Text(label, maxLines = 1, fontWeight = FontWeight.SemiBold) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("transfer_conflict_${policy.name.lowercase()}")
+                        )
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -1533,7 +1523,7 @@ fun FolderTransferDialog(
                     Button(
                         onClick = {
                             val target = selectedTarget ?: return@Button
-                            onConfirmTransfer(target, moveMode, subfolderName.trim().ifBlank { null })
+                            onConfirmTransfer(target, moveMode, subfolderName.trim().ifBlank { null }, conflictPolicy)
                             onDismiss()
                         },
                         enabled = selectedTarget != null,
@@ -1556,11 +1546,12 @@ fun VideoFolderTransferDialog(
     customTreeUri: String?,
     customTreeLabel: String?,
     onPickCustomFolder: () -> Unit,
-    onConfirmTransfer: (target: dev.sagor.mika.data.repository.MusicRepository.FolderTransferTarget, move: Boolean, subfolder: String?) -> Unit,
+    onConfirmTransfer: (target: dev.sagor.mika.data.repository.MusicRepository.FolderTransferTarget, move: Boolean, subfolder: String?, conflictPolicy: dev.sagor.mika.data.repository.MusicRepository.TransferConflictPolicy) -> Unit,
     onDismiss: () -> Unit
 ) {
     var moveMode by remember(initialMoveMode) { mutableStateOf(initialMoveMode) }
     var subfolderName by remember { mutableStateOf("") }
+    var conflictPolicy by remember { mutableStateOf(dev.sagor.mika.data.repository.MusicRepository.TransferConflictPolicy.RENAME) }
     var selectedTarget by remember(availableFolders, customTreeUri) {
         mutableStateOf<dev.sagor.mika.data.repository.MusicRepository.FolderTransferTarget?>(
             when {
@@ -1745,6 +1736,31 @@ fun VideoFolderTransferDialog(
                         .testTag("video_transfer_subfolder_input")
                 )
 
+                Text(
+                    text = "If a file already exists",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        dev.sagor.mika.data.repository.MusicRepository.TransferConflictPolicy.RENAME to "Keep Both",
+                        dev.sagor.mika.data.repository.MusicRepository.TransferConflictPolicy.SKIP to "Skip",
+                        dev.sagor.mika.data.repository.MusicRepository.TransferConflictPolicy.REPLACE to "Replace"
+                    ).forEach { (policy, label) ->
+                        FilterChip(
+                            selected = conflictPolicy == policy,
+                            onClick = { conflictPolicy = policy },
+                            label = { Text(label, maxLines = 1, fontWeight = FontWeight.SemiBold) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("video_transfer_conflict_${policy.name.lowercase()}")
+                        )
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -1757,7 +1773,7 @@ fun VideoFolderTransferDialog(
                     Button(
                         onClick = {
                             val target = selectedTarget ?: return@Button
-                            onConfirmTransfer(target, moveMode, subfolderName.trim().ifBlank { null })
+                            onConfirmTransfer(target, moveMode, subfolderName.trim().ifBlank { null }, conflictPolicy)
                             onDismiss()
                         },
                         enabled = selectedTarget != null,

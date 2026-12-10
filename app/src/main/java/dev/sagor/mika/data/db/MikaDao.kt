@@ -430,6 +430,62 @@ interface MikaDao {
         dateModifiedSec: Long
     )
 
+    @Query("SELECT * FROM songs WHERE filePath = :filePath LIMIT 1")
+    suspend fun findSongByPath(filePath: String): SongEntity?
+
+    @Query("UPDATE OR IGNORE playlist_songs SET songId = :newSongId WHERE songId = :oldSongId")
+    suspend fun updatePlaylistSongIds(oldSongId: Long, newSongId: Long)
+
+    @Query("DELETE FROM playlist_songs WHERE songId = :oldSongId")
+    suspend fun deletePlaylistRefsForSong(oldSongId: Long)
+
+    @Query("UPDATE saved_queue SET songId = :newSongId WHERE songId = :oldSongId")
+    suspend fun updateSavedQueueSongId(oldSongId: Long, newSongId: Long)
+
+    @Query("UPDATE play_history SET songId = :newSongId WHERE songId = :oldSongId")
+    suspend fun updatePlayHistorySongId(oldSongId: Long, newSongId: Long)
+
+    @Query("UPDATE OR IGNORE track_tag_overrides SET songId = :newSongId WHERE songId = :oldSongId")
+    suspend fun updateTagOverrideSongId(oldSongId: Long, newSongId: Long)
+
+    @Query("DELETE FROM track_tag_overrides WHERE songId = :oldSongId")
+    suspend fun deleteTagOverrideForSong(oldSongId: Long)
+
+    @Transaction
+    suspend fun migrateMovedSong(oldSongId: Long, newSong: SongEntity) {
+        if (oldSongId == newSong.id) {
+            upsertSongs(listOf(newSong))
+            return
+        }
+        val oldEntity = getSongById(oldSongId)
+        val merged = if (oldEntity != null) {
+            newSong.copy(
+                playCount = maxOf(oldEntity.playCount, newSong.playCount),
+                lastPlayedAt = maxOf(oldEntity.lastPlayedAt, newSong.lastPlayedAt),
+                isFavorite = oldEntity.isFavorite || newSong.isFavorite,
+                hasLyrics = oldEntity.hasLyrics || newSong.hasLyrics,
+                isHidden = oldEntity.isHidden,
+                mood = newSong.mood.ifBlank { oldEntity.mood },
+                rating = maxOf(oldEntity.rating, newSong.rating),
+                lastPlaybackPositionMs = maxOf(oldEntity.lastPlaybackPositionMs, newSong.lastPlaybackPositionMs),
+                trackKey = newSong.trackKey.ifBlank { oldEntity.trackKey },
+                artworkExtracted = oldEntity.artworkExtracted || newSong.artworkExtracted,
+                hasArtwork = oldEntity.hasArtwork || newSong.hasArtwork,
+                extractedAt = maxOf(oldEntity.extractedAt, newSong.extractedAt)
+            )
+        } else {
+            newSong
+        }
+        upsertSongs(listOf(merged))
+        updatePlaylistSongIds(oldSongId, merged.id)
+        deletePlaylistRefsForSong(oldSongId)
+        updateSavedQueueSongId(oldSongId, merged.id)
+        updatePlayHistorySongId(oldSongId, merged.id)
+        updateTagOverrideSongId(oldSongId, merged.id)
+        deleteTagOverrideForSong(oldSongId)
+        deleteSongsByIds(listOf(oldSongId))
+    }
+
     // Per-Track Persistent Cache & Extraction
     @Query("SELECT * FROM songs WHERE artworkExtracted = 0 AND isTrashed = 0 ORDER BY dateAddedSec DESC LIMIT :limit")
     suspend fun getTracksNeedingExtraction(limit: Int = 50): List<SongEntity>
@@ -553,6 +609,32 @@ interface MikaDao {
                 }
             }
             merged.chunked(500).forEach { upsertVideos(it) }
+        }
+    }
+
+    @Transaction
+    suspend fun migrateMovedVideos(uriPairs: List<Pair<String, String>>) {
+        for ((oldUri, newUri) in uriPairs) {
+            if (oldUri.isBlank() || newUri.isBlank() || oldUri == newUri) continue
+            val oldRow = getVideoByUri(oldUri) ?: continue
+            val newRow = getVideoByUri(newUri)
+            if (newRow != null) {
+                val merged = newRow.copy(
+                    lastPositionMs = if (newRow.lastPositionMs > 0L) newRow.lastPositionMs else oldRow.lastPositionMs,
+                    lastPlayedAt = maxOf(newRow.lastPlayedAt, oldRow.lastPlayedAt)
+                )
+                upsertVideos(listOf(merged))
+            } else {
+                upsertVideos(
+                    listOf(
+                        oldRow.copy(
+                            id = newUri,
+                            contentUri = newUri
+                        )
+                    )
+                )
+            }
+            deleteVideosByUris(listOf(oldUri))
         }
     }
 }

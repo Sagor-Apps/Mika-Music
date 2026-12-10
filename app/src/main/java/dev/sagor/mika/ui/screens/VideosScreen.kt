@@ -275,7 +275,7 @@ fun VideosScreen(
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
-                            imageVector = MikaIcons.Menu,
+                            imageVector = MikaIcons.DrawerMenu,
                             contentDescription = "Open menu",
                             modifier = Modifier.size(mikaScaledIcon(24.dp))
                         )

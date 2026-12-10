@@ -11,15 +11,10 @@ import com.example.R
 import dev.sagor.mika.model.MikaFontOption
 
 val LexendDecaFontFamily = FontFamily(
-    Font(R.font.lexend_deca_thin, FontWeight.Thin),
-    Font(R.font.lexend_deca_extralight, FontWeight.ExtraLight),
-    Font(R.font.lexend_deca_light, FontWeight.Light),
     Font(R.font.lexend_deca_regular, FontWeight.Normal),
     Font(R.font.lexend_deca_medium, FontWeight.Medium),
     Font(R.font.lexend_deca_semibold, FontWeight.SemiBold),
-    Font(R.font.lexend_deca_bold, FontWeight.Bold),
-    Font(R.font.lexend_deca_extrabold, FontWeight.ExtraBold),
-    Font(R.font.lexend_deca_black, FontWeight.Black)
+    Font(R.font.lexend_deca_bold, FontWeight.Bold)
 )
 
 val BrandDisplayFontFamily = FontFamily(
@@ -49,59 +44,10 @@ val NunitoFontFamily = FontFamily(
 )
 
 val MeriendaFontFamily = FontFamily(
-    Font(R.font.merienda_light, FontWeight.Light),
     Font(R.font.merienda_regular, FontWeight.Normal),
     Font(R.font.merienda_medium, FontWeight.Medium),
     Font(R.font.merienda_semibold, FontWeight.SemiBold),
-    Font(R.font.merienda_bold, FontWeight.Bold),
-    Font(R.font.merienda_extrabold, FontWeight.ExtraBold),
-    Font(R.font.merienda_black, FontWeight.Black)
-)
-
-val ArchivoBlackFontFamily = FontFamily(
-    Font(R.font.archivo_black, FontWeight.Light),
-    Font(R.font.archivo_black, FontWeight.Normal),
-    Font(R.font.archivo_black, FontWeight.Medium),
-    Font(R.font.archivo_black, FontWeight.SemiBold),
-    Font(R.font.archivo_black, FontWeight.Bold),
-    Font(R.font.archivo_black, FontWeight.ExtraBold),
-    Font(R.font.archivo_black, FontWeight.Black)
-)
-
-val RubikVinylFontFamily = FontFamily(
-    Font(R.font.rubik_vinyl, FontWeight.Light),
-    Font(R.font.rubik_vinyl, FontWeight.Normal),
-    Font(R.font.rubik_vinyl, FontWeight.Medium),
-    Font(R.font.rubik_vinyl, FontWeight.SemiBold),
-    Font(R.font.rubik_vinyl, FontWeight.Bold),
-    Font(R.font.rubik_vinyl, FontWeight.ExtraBold)
-)
-
-val WallpoetFontFamily = FontFamily(
-    Font(R.font.wallpoet, FontWeight.Light),
-    Font(R.font.wallpoet, FontWeight.Normal),
-    Font(R.font.wallpoet, FontWeight.Medium),
-    Font(R.font.wallpoet, FontWeight.SemiBold),
-    Font(R.font.wallpoet, FontWeight.Bold),
-    Font(R.font.wallpoet, FontWeight.ExtraBold)
-)
-
-val MissYouBabyFontFamily = FontFamily(
-    Font(R.font.miss_you_baby, FontWeight.Light),
-    Font(R.font.miss_you_baby, FontWeight.Normal),
-    Font(R.font.miss_you_baby, FontWeight.Medium),
-    Font(R.font.miss_you_baby, FontWeight.SemiBold),
-    Font(R.font.miss_you_baby, FontWeight.Bold),
-    Font(R.font.miss_you_baby, FontWeight.ExtraBold)
-)
-
-val LovelyMammaFontFamily = FontFamily(
-    Font(R.font.lovely_mamma, FontWeight.Light),
-    Font(R.font.lovely_mamma, FontWeight.Normal),
-    Font(R.font.lovely_mamma, FontWeight.Medium),
-    Font(R.font.lovely_mamma, FontWeight.SemiBold),
-    Font(R.font.lovely_mamma, FontWeight.Bold),
-    Font(R.font.lovely_mamma, FontWeight.ExtraBold)
+    Font(R.font.merienda_bold, FontWeight.Bold)
 )
 
 val SourGummyFontFamily = FontFamily(
@@ -119,11 +65,6 @@ fun resolveMikaFontFamily(option: MikaFontOption): FontFamily = when (option) {
     MikaFontOption.QUICKSAND -> QuicksandFontFamily
     MikaFontOption.NUNITO -> NunitoFontFamily
     MikaFontOption.MERIENDA -> MeriendaFontFamily
-    MikaFontOption.ARCHIVO_BLACK -> ArchivoBlackFontFamily
-    MikaFontOption.RUBIK_VINYL -> RubikVinylFontFamily
-    MikaFontOption.WALLPOET -> WallpoetFontFamily
-    MikaFontOption.MISS_YOU_BABY -> MissYouBabyFontFamily
-    MikaFontOption.LOVELY_MAMMA -> LovelyMammaFontFamily
     MikaFontOption.SOUR_GUMMY -> SourGummyFontFamily
     MikaFontOption.SYSTEM_DEFAULT -> FontFamily.Default
 }

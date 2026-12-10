@@ -1,0 +1,737 @@
+package dev.sagor.mika.ui.screens.settings
+
+import android.graphics.BitmapFactory
+import android.graphics.Color as AndroidColor
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.sagor.mika.media.MediaScanner
+import dev.sagor.mika.ui.components.MikaGlassSurface
+import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.mikaScaledIcon
+import java.util.Locale
+
+internal enum class ConfirmClearAction {
+    ARTWORK_CACHE,
+    ALL_APP_CACHE,
+    PLAYBACK_HISTORY,
+    SEARCH_HISTORY,
+    RESET_SETTINGS,
+    CLEAR_ALL_DATA
+}
+
+@Composable
+internal fun SettingsHubRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    categoryBadge: String? = null,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 13.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(mikaScaledIcon(24.dp))
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (!categoryBadge.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            ) {
+                Text(
+                    text = categoryBadge,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+        Icon(
+            imageVector = MikaIcons.ArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(mikaScaledIcon(18.dp))
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ExcludedFoldersSheet(
+    availableFolders: List<MediaScanner.DeviceFolderSummary>,
+    excludedFolders: Set<String>,
+    onToggleFolder: (String) -> Unit,
+    onClearAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val mergedFolders = remember(availableFolders, excludedFolders) {
+        val knownPaths = availableFolders.map { it.path }.toSet()
+        val extraExcluded = excludedFolders
+            .filter { it !in knownPaths }
+            .map { path ->
+                MediaScanner.DeviceFolderSummary(
+                    path = path,
+                    name = path.substringAfterLast('/').ifBlank { path },
+                    trackCount = 0
+                )
+            }
+        (availableFolders + extraExcluded).sortedBy { it.name.lowercase() }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp)
+                .testTag("excluded_folders_sheet"),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Excluded Folders",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Checked folders are skipped during library indexing",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (excludedFolders.isNotEmpty()) {
+                    TextButton(onClick = onClearAll) {
+                        Text("Clear All", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            if (mergedFolders.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.FolderExclude,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(44.dp)
+                    )
+                    Text(
+                        text = "No device audio folders detected yet",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(mergedFolders, key = { it.path }) { folder ->
+                        val isExcluded = folder.path in excludedFolders
+                        Surface(
+                            onClick = { onToggleFolder(folder.path) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isExcluded) {
+                                accent.copy(alpha = 0.12f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = isExcluded,
+                                    onCheckedChange = { onToggleFolder(folder.path) }
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = folder.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${folder.path} · ${folder.trackCount} files",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun formatSizeFilterLabel(kb: Int): String {
+    return when {
+        kb <= 0 -> "Off"
+        kb >= 1024 -> {
+            val mb = kb / 1024.0
+            if (mb % 1.0 == 0.0) "${mb.toInt()} MB" else String.format(Locale.US, "%.1f MB", mb)
+        }
+        else -> "$kb KB"
+    }
+}
+
+@Composable
+internal fun HighlightableSectionWrapper(
+    highlighted: Boolean,
+    content: @Composable () -> Unit
+) {
+    val borderColor by animateColorAsState(
+        targetValue = if (highlighted) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(durationMillis = 260),
+        label = "section_highlight_border"
+    )
+    val glowColor by animateColorAsState(
+        targetValue = if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 260),
+        label = "section_highlight_bg"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(glowColor)
+            .then(
+                if (highlighted) {
+                    Modifier.border(2.dp, borderColor, RoundedCornerShape(20.dp))
+                } else Modifier
+            )
+    ) {
+        content()
+    }
+}
+
+@Composable
+internal fun SettingsSectionCard(
+    title: String,
+    highlighted: Boolean = false,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val borderColor by animateColorAsState(
+        targetValue = if (highlighted) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(durationMillis = 260),
+        label = "card_highlight_border"
+    )
+    MikaGlassSurface(
+        shape = RoundedCornerShape(20.dp),
+        tintStrength = if (highlighted) 0.16f else 0.08f,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (highlighted) {
+                    Modifier.border(2.dp, borderColor, RoundedCornerShape(20.dp))
+                } else Modifier
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun SettingsSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+internal fun SettingsSwitchRowWithSubtitle(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+internal fun SettingsActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        trailing?.invoke()
+    }
+}
+
+@Composable
+internal fun AccentColorPickerCard(
+    initialColorInt: Int,
+    onApplyColor: (Long) -> Unit
+) {
+    val initialHsv = remember(initialColorInt) {
+        FloatArray(3).also { AndroidColor.colorToHSV(initialColorInt, it) }
+    }
+    var hue by remember { mutableFloatStateOf(initialHsv[0].coerceIn(0f, 360f)) }
+    var saturation by remember { mutableFloatStateOf(initialHsv[1].coerceIn(0.08f, 1f)) }
+    var brightness by remember { mutableFloatStateOf(initialHsv[2].coerceIn(0.28f, 1f)) }
+
+    val pickedColor = Color.hsv(hue, saturation, brightness)
+    val hexString = remember(pickedColor) {
+        String.format(Locale.US, "#%06X", pickedColor.toArgb() and 0xFFFFFF)
+    }
+    var hexInput by remember(hexString) { mutableStateOf(hexString) }
+    val quickSwatches = remember {
+        listOf(
+            Color(0xFF1E88FF),
+            Color(0xFF06B6D4),
+            Color(0xFF8B5CF6),
+            Color(0xFFF43F5E),
+            Color(0xFFF59E0B),
+            Color(0xFF10B981),
+            Color(0xFFEC4899)
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
+        border = BorderStroke(1.2.dp, pickedColor.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("accent_color_picker_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(pickedColor)
+                        .border(2.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
+                )
+                OutlinedTextField(
+                    value = hexInput,
+                    onValueChange = { raw ->
+                        hexInput = raw
+                        val clean = raw.trim().removePrefix("#")
+                        if (clean.length == 6) {
+                            runCatching { AndroidColor.parseColor("#$clean") }.getOrNull()?.let { parsed ->
+                                val hsv = FloatArray(3)
+                                AndroidColor.colorToHSV(parsed, hsv)
+                                hue = hsv[0]
+                                saturation = hsv[1].coerceIn(0.05f, 1f)
+                                brightness = hsv[2].coerceIn(0.25f, 1f)
+                            }
+                        }
+                    },
+                    label = { Text("Hex Color") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        val argb = pickedColor.toArgb().toLong() and 0xFFFFFFFFL
+                        onApplyColor(argb)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = pickedColor,
+                        contentColor = if (pickedColor.luminance() > 0.45f) Color.Black else Color.White
+                    ),
+                    modifier = Modifier.testTag("apply_custom_color_button")
+                ) {
+                    Text("Apply", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Interactive 2D Saturation / Value gradient square
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(132.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .pointerInput(Unit) {
+                        detectTapGestures { offset ->
+                            saturation = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.02f, 1f)
+                            brightness = (1f - (offset.y / size.height.coerceAtLeast(1))).coerceIn(0.25f, 1f)
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, _ ->
+                            change.consume()
+                            saturation = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0.02f, 1f)
+                            brightness = (1f - (change.position.y / size.height.coerceAtLeast(1))).coerceIn(0.25f, 1f)
+                        }
+                    }
+            ) {
+                val pureHue = Color.hsv(hue, 1f, 1f)
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color.White, pureHue)),
+                    cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                )
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black)),
+                    cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                )
+                val cx = saturation * size.width
+                val cy = (1f - brightness) * size.height
+                drawCircle(
+                    color = Color.White,
+                    radius = 9.dp.toPx(),
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.5.dp.toPx())
+                )
+                drawCircle(
+                    color = pickedColor,
+                    radius = 6.dp.toPx(),
+                    center = Offset(cx, cy)
+                )
+            }
+
+            HueSpectrumBar(
+                hue = hue,
+                onHueChange = { hue = it }
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                quickSwatches.forEach { swatch ->
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(swatch)
+                            .border(1.5.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                            .clickable {
+                                val hsv = FloatArray(3)
+                                AndroidColor.colorToHSV(swatch.toArgb(), hsv)
+                                hue = hsv[0]
+                                saturation = hsv[1].coerceIn(0.08f, 1f)
+                                brightness = hsv[2].coerceIn(0.28f, 1f)
+                            }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HueSpectrumBar(
+    hue: Float,
+    onHueChange: (Float) -> Unit
+) {
+    val latestOnHueChange by rememberUpdatedState(onHueChange)
+    val density = LocalDensity.current
+    val rainbowColors = remember {
+        listOf(
+            Color(0xFFFF0000),
+            Color(0xFFFFFF00),
+            Color(0xFF00FF00),
+            Color(0xFF00FFFF),
+            Color(0xFF0000FF),
+            Color(0xFFFF00FF),
+            Color(0xFFFF0000)
+        )
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+    ) {
+        val totalW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val padPx = with(density) { 10.dp.toPx() }
+        val usableW = (totalW - padPx * 2f).coerceAtLeast(1f)
+
+        fun hueFromX(x: Float): Float {
+            return (((x - padPx) / usableW).coerceIn(0f, 1f) * 360f)
+        }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        latestOnHueChange(hueFromX(offset.x))
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { start -> latestOnHueChange(hueFromX(start.x)) },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            latestOnHueChange(hueFromX(change.position.x))
+                        }
+                    )
+                }
+        ) {
+            val barH = 14.dp.toPx()
+            val top = (size.height - barH) / 2f
+            val left = padPx
+            val width = (size.width - padPx * 2f).coerceAtLeast(1f)
+
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = rainbowColors,
+                    startX = left,
+                    endX = left + width
+                ),
+                topLeft = Offset(left, top),
+                size = Size(width, barH),
+                cornerRadius = CornerRadius(barH / 2f, barH / 2f)
+            )
+
+            val thumbX = left + width * (hue / 360f).coerceIn(0f, 1f)
+            val center = Offset(thumbX, size.height / 2f)
+            drawCircle(
+                color = Color.White,
+                radius = 11.dp.toPx(),
+                center = center
+            )
+            drawCircle(
+                color = Color.hsv(hue.coerceIn(0f, 360f), 0.9f, 1f),
+                radius = 7.5.dp.toPx(),
+                center = center
+            )
+        }
+    }
+}
+
+internal fun decodeSampledIconBitmap(path: String, maxDimPx: Int): ImageBitmap? {
+    if (path.isBlank()) return null
+    return runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val rawW = bounds.outWidth
+        val rawH = bounds.outHeight
+        if (rawW <= 0 || rawH <= 0) return null
+        var sample = 1
+        while ((rawW / sample) > maxDimPx * 2 || (rawH / sample) > maxDimPx * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+        }
+        BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
+    }.getOrNull()
+}

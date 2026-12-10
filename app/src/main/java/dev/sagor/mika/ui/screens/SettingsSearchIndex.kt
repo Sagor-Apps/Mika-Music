@@ -427,6 +427,15 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
 
     // Storage & History
     SettingsSearchItem(
+        id = "cache_viewer",
+        title = "Cache Viewer",
+        subtitle = "Inspect artwork, video thumbnail, waveform, lyrics, metadata & disk caches",
+        keywords = "cache viewer breakdown size artwork video thumbnail waveform lyrics metadata coil disk clear",
+        icon = MikaIcons.Cpu,
+        category = SettingsCategory.STORAGE,
+        sectionKey = "cache_viewer"
+    ),
+    SettingsSearchItem(
         id = "cache_history",
         title = "Cache & History",
         subtitle = "Clear all app cache, artwork cache or history",
@@ -458,7 +467,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         id = "qa_full_player",
         title = "Player",
         subtitle = "Customize Full Screen Player style, visualizer, artwork & seekbar",
-        keywords = "full player style visualizer vinyl editorial zen artwork waveform bar count",
+        keywords = "full player style visualizer vinyl editorial immersive artwork waveform bar count",
         icon = MikaIcons.StyleTune,
         actionKey = "full_player"
     ),

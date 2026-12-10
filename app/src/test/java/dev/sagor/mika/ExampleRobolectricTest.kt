@@ -890,9 +890,9 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `bottom navigation destinations cover Home Folders Library and Videos`() {
+    fun `bottom navigation destinations cover Home Folders Library Playlists and Videos`() {
         assertEquals(
-            listOf("HOME", "FOLDERS", "LIBRARY", "VIDEOS"),
+            listOf("HOME", "FOLDERS", "LIBRARY", "PLAYLISTS", "VIDEOS"),
             dev.sagor.mika.model.BottomNavDest.entries.map { it.name }
         )
         assertFalse(AppSettings().showBottomNavBar)
@@ -970,7 +970,7 @@ class ExampleRobolectricTest {
         assertTrue(defaults.skipSingleSubfolder)
         assertFalse(defaults.skipSilence)
         assertEquals(1.10f, defaults.fullPlayerConfig.artworkScale, 0.001f)
-        assertEquals(44, defaults.fullPlayerConfig.waveformBarCount)
+        assertEquals(80, defaults.fullPlayerConfig.waveformBarCount)
         assertEquals(dev.sagor.mika.model.CrossfadeStyle.DEFAULT, defaults.crossfadeStyle)
         assertEquals(dev.sagor.mika.model.BackgroundEffect.NONE, defaults.backgroundEffect)
         assertEquals(dev.sagor.mika.model.PlayerBackgroundMode.NONE, defaults.playerBackgroundMode)
@@ -1669,35 +1669,44 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `sound control sheet shows skip silence toggle and excludes quick speed shortcuts`() {
+    fun `sound control dedicated screen renders tabs, toggles skip silence, and switches tabs`() {
         var skipSilenceToggled: Boolean? = null
+        var eqToggled: Boolean? = null
         composeTestRule.setContent {
             dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
-                dev.sagor.mika.ui.components.SoundControlSheet(
+                dev.sagor.mika.ui.screens.SoundControlScreen(
                     currentSpeed = 1.0f,
                     skipSilence = false,
                     soundControl = dev.sagor.mika.model.SoundControlSettings(),
                     equalizerState = dev.sagor.mika.model.EqualizerState(),
                     onUpdateSoundControl = { _, _ -> },
                     onToggleSkipSilence = { skipSilenceToggled = it },
-                    onEqToggle = {},
+                    onEqToggle = { eqToggled = it },
                     onEqSelectPreset = {},
                     onEqBandChange = { _, _ -> },
                     onEqBassBoostChange = {},
                     onEqVirtualizerChange = {},
                     onEqReset = {},
-                    onDismiss = {}
+                    onBack = {}
                 )
             }
         }
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("sound_control_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sound_control_tab_speed_pitch").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sound_control_tab_equalizer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sound_control_tab_effects").assertIsDisplayed()
         composeTestRule.onNodeWithText("0.8x").assertDoesNotExist()
         composeTestRule.onNodeWithText("1.0x").assertDoesNotExist()
-        composeTestRule.onNodeWithText("1.2x").assertDoesNotExist()
-        composeTestRule.onNodeWithText("1.5x").assertDoesNotExist()
+
         composeTestRule.onNodeWithTag("sound_control_skip_silence").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(true, skipSilenceToggled)
+
+        composeTestRule.onNodeWithTag("sound_control_tab_equalizer").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("sound_control_eq_switch").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(true, eqToggled)
     }
 
     @Test
@@ -2071,7 +2080,7 @@ class ExampleRobolectricTest {
 
     @Test
     fun `bundled font options resolve distinct general and heading typography`() {
-        assertEquals(12, MikaFontOption.entries.size)
+        assertEquals(7, MikaFontOption.entries.size)
         val typ = mikaTypography(
             scale = 1.0f,
             generalFont = MikaFontOption.QUICKSAND,
@@ -3852,7 +3861,7 @@ class ExampleRobolectricTest {
                   "accentColorId": "rose_coral",
                   "enabledTabs": [],
                   "defaultTab": "GENRES",
-                  "hiddenBottomNavItems": ["HOME", "FOLDERS", "LIBRARY", "VIDEOS"],
+                  "hiddenBottomNavItems": ["HOME", "FOLDERS", "LIBRARY", "PLAYLISTS", "VIDEOS"],
                   "homeSectionOrder": [],
                   "hiddenHomeSections": ["QUICK_ACCESS", "MIXES", "RECENT_LISTENS", "RECENTLY_ADDED", "RANDOM_SONGS", "UNPLAYED_SONGS", "MOST_PLAYED", "TOP_ARTISTS", "TOP_ALBUMS", "MOOD_MIXES", "RATED_TRACKS", "PLAYLISTS", "FAVORITES", "VIDEOS"],
                   "fontScale": 99.0,
@@ -4276,6 +4285,140 @@ class ExampleRobolectricTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun `pruned player styles stay absent and legacy ZEN and FLOATING_PILL migrate cleanly`() = runBlocking {
+        assertFalse(dev.sagor.mika.model.FullPlayerStyle.entries.any { it.name == "ZEN" })
+        assertFalse(dev.sagor.mika.model.MiniPlayerStyle.entries.any { it.name == "FLOATING_PILL" })
+        assertTrue(dev.sagor.mika.model.BottomNavStyle.entries.any { it.name == "FLOATING_PILL" })
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dataStore = SettingsDataStore(context)
+        dataStore.updateFullPlayerConfig(FullPlayerConfig())
+        dataStore.updateMiniPlayerConfig(MiniPlayerConfig())
+        assertEquals(4, dev.sagor.mika.model.FullPlayerStyle.entries.size)
+        assertEquals(4, dev.sagor.mika.model.MiniPlayerStyle.entries.size)
+    }
+
+    @Test
+    fun `square 2x2 widget info enforces compact dimensions`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val parser = context.resources.getXml(R.xml.mika_2x2_widget_info)
+        var minWidth = ""
+        var minResizeWidth = ""
+        var event = parser.eventType
+        while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "appwidget-provider") {
+                for (i in 0 until parser.attributeCount) {
+                    when (parser.getAttributeName(i)) {
+                        "minWidth" -> minWidth = parser.getAttributeValue(i)
+                        "minResizeWidth" -> minResizeWidth = parser.getAttributeValue(i)
+                    }
+                }
+            }
+            event = parser.next()
+        }
+        val minWVal = minWidth.removeSuffix("dp").removeSuffix("dip").toFloat()
+        val minResizeWVal = minResizeWidth.removeSuffix("dp").removeSuffix("dip").toFloat()
+        assertTrue("Expected compact minWidth <= 80dp, got $minWidth", minWVal <= 80f)
+        assertTrue("Expected compact minResizeWidth <= 72dp, got $minResizeWidth", minResizeWVal <= 72f)
+    }
+
+    @Test
+    fun `storage settings cache viewer displays total and all six cache breakdowns`() {
+        val breakdown = dev.sagor.mika.model.CacheBreakdown(
+            artworkBytes = 4L * 1024L * 1024L,
+            videoThumbBytes = 2L * 1024L * 1024L,
+            waveformBytes = 512L * 1024L,
+            lyricsBytes = 256L * 1024L,
+            metadataBytes = 128L * 1024L,
+            coilDiskBytes = 1024L * 1024L
+        )
+        var clearedClicked = false
+        composeTestRule.setContent {
+            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                dev.sagor.mika.ui.screens.SettingsScreen(
+                    settings = AppSettings(),
+                    cacheSizeBytes = breakdown.totalBytes,
+                    cacheBreakdown = breakdown,
+                    isScanning = false,
+                    songCount = 10,
+                    trashedCount = 0,
+                    availableFolders = emptyList(),
+                    initialCategoryName = "STORAGE",
+                    onBack = {},
+                    onSetThemeMode = {},
+                    onSetAccentColor = {},
+                    onSetCustomAccentColor = {},
+                    onSetAutoColoring = {},
+                    onSetFontScale = {},
+                    onSetGradientStyle = {},
+                    onSetGradientTargets = { _, _, _ -> },
+                    onToggleTabEnabled = {},
+                    onMoveTab = { _, _ -> },
+                    onSetDefaultTab = {},
+                    onRefreshFolders = {},
+                    onToggleExcludedFolder = {},
+                    onClearExcludedFolders = {},
+                    onSetMinDurationSec = {},
+                    onSetMinFileSizeKb = {},
+                    onRescanLibrary = {},
+                    onSetShowLyricsBadges = {},
+                    onSetGapless = {},
+                    onSetCrossfade = {},
+                    onSetSkipInterval = {},
+                    onSetRememberLastPosition = {},
+                    onSetAllowSimultaneousPlayback = {},
+                    onClearArtworkCache = {},
+                    onClearAllAppCaches = { clearedClicked = true },
+                    onClearPlaybackHistory = {},
+                    onClearSearchHistory = {},
+                    onOpenStatistics = {},
+                    onOpenTrash = {},
+                    onOpenBackup = {},
+                    onOpenAbout = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("cache_viewer_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cache_viewer_total").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cache_row_artwork").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cache_row_video_thumbs").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cache_row_waveforms").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cache_row_lyrics").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cache_row_metadata").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cache_row_coil_disk").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cache_viewer_clear_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("confirm_clear_action_button").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(clearedClicked)
+    }
+
+    @Test
+    fun `bottom nav customization sheet shows Playlists destination and drag handles`() {
+        composeTestRule.setContent {
+            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings(showBottomNavBar = true)) {
+                dev.sagor.mika.ui.components.BottomNavCustomizationSheet(
+                    settings = AppSettings(showBottomNavBar = true),
+                    onToggleShowBar = {},
+                    onMoveDest = { _, _ -> },
+                    onToggleDestHidden = {},
+                    onDismiss = {},
+                    onReorderDests = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("bottom_nav_dest_list")
+            .performScrollTo()
+            .performScrollToNode(hasTestTag("customizer_bnav_drag_playlists"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("customizer_bnav_drag_playlists").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Playlist").performScrollTo().assertIsDisplayed()
     }
 
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {

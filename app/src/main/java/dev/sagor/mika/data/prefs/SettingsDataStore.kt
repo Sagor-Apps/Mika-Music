@@ -321,10 +321,12 @@ class SettingsDataStore(private val context: Context) {
             runCatching { widgetJson.decodeFromString<WidgetConfig>(raw) }.getOrNull()
         } ?: WidgetConfig()).sanitized()
         val parsedMiniPlayerConfig = (prefs[Keys.MINI_PLAYER_CONFIG_JSON]?.let { raw ->
-            runCatching { widgetJson.decodeFromString<MiniPlayerConfig>(raw) }.getOrNull()
+            val migrated = raw.replace("\"FLOATING_PILL\"", "\"CLASSIC\"")
+            runCatching { widgetJson.decodeFromString<MiniPlayerConfig>(migrated) }.getOrNull()
         } ?: MiniPlayerConfig()).sanitized()
         val parsedFullPlayerConfig = (prefs[Keys.FULL_PLAYER_CONFIG_JSON]?.let { raw ->
-            runCatching { widgetJson.decodeFromString<FullPlayerConfig>(raw) }.getOrNull()
+            val migrated = raw.replace("\"ZEN\"", "\"CLASSIC\"")
+            runCatching { widgetJson.decodeFromString<FullPlayerConfig>(migrated) }.getOrNull()
         } ?: FullPlayerConfig()).sanitized()
         val parsedSoundControl = (prefs[Keys.SOUND_CONTROL_JSON]?.let { raw ->
             runCatching { widgetJson.decodeFromString<SoundControlSettings>(raw) }.getOrNull()

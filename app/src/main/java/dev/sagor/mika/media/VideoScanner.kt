@@ -1,9 +1,11 @@
 package dev.sagor.mika.media
 
+import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -22,6 +24,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.documentfile.provider.DocumentFile
 import dev.sagor.mika.cache.MikaPersistentCache
 import dev.sagor.mika.cache.MikaPersistentCache.CacheCategory
+import dev.sagor.mika.data.repository.MusicRepository
 import dev.sagor.mika.model.TrashedVideoRecord
 import dev.sagor.mika.model.VideoItem
 import kotlinx.coroutines.CancellationException
@@ -30,10 +33,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
+import kotlin.coroutines.resume
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -829,9 +835,207 @@ object VideoScanner {
         return deleted
     }
 
+    data class VideoTransferResult(
+        val succeeded: Int,
+        val skipped: Int = 0,
+        val failed: Int,
+        val moved: Boolean,
+        val pendingDeleteUris: List<Uri> = emptyList(),
+        val pendingRecoverableSenders: List<IntentSender> = emptyList(),
+        val migratedUriPairs: List<Pair<String, String>> = emptyList()
+    )
+
+    private data class VideoDeleteOutcome(
+        val deleted: Boolean,
+        val pendingDeleteUri: Uri? = null,
+        val recoverableSender: IntentSender? = null
+    )
+
+    suspend fun listDeviceVideoFolders(
+        context: Context,
+        knownVideos: List<VideoItem> = emptyList()
+    ): List<MediaScanner.DeviceFolderSummary> = withContext(Dispatchers.IO) {
+        val counts = LinkedHashMap<String, Int>()
+        val names = LinkedHashMap<String, String>()
+
+        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        }
+        val projection = buildList {
+            @Suppress("DEPRECATION")
+            add(MediaStore.Video.Media.DATA)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.Video.Media.RELATIVE_PATH)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(MediaStore.MediaColumns.IS_TRASHED)
+            }
+        }.toTypedArray()
+
+        runCatching {
+            context.contentResolver.query(collection, projection, null, null, null)?.use { cursor ->
+                @Suppress("DEPRECATION")
+                val dataCol = cursor.getColumnIndex(MediaStore.Video.Media.DATA)
+                val relCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
+                } else -1
+                val trashedCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    cursor.getColumnIndex(MediaStore.MediaColumns.IS_TRASHED)
+                } else -1
+                @Suppress("DEPRECATION")
+                val extRoot = Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
+                while (cursor.moveToNext()) {
+                    if (trashedCol >= 0 && cursor.getInt(trashedCol) == 1) continue
+                    val dataPath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                    val relPath = if (relCol >= 0) cursor.getString(relCol) ?: "" else ""
+                    val folderPath = when {
+                        dataPath.isNotBlank() -> File(dataPath).parent ?: continue
+                        relPath.isNotBlank() -> "$extRoot/${relPath.trim('/')}"
+                        else -> continue
+                    }
+                    if (folderPath.contains("/.trash", ignoreCase = true) ||
+                        folderPath.endsWith("/Trash", ignoreCase = true)
+                    ) continue
+                    counts[folderPath] = (counts[folderPath] ?: 0) + 1
+                    names.putIfAbsent(
+                        folderPath,
+                        folderPath.trimEnd('/').substringAfterLast('/').ifBlank { "Internal Storage" }
+                    )
+                }
+            }
+        }
+
+        // Include readable file:// video folders already discovered
+        knownVideos.forEach { video ->
+            val uri = runCatching { Uri.parse(video.contentUri) }.getOrNull()
+            if (uri?.scheme.equals("file", ignoreCase = true) && !uri?.path.isNullOrBlank()) {
+                val parent = File(uri!!.path!!).parent ?: return@forEach
+                if (!counts.containsKey(parent)) {
+                    counts[parent] = (counts[parent] ?: 0) + 1
+                    names.putIfAbsent(parent, File(parent).name.ifBlank { video.folderName })
+                }
+            }
+        }
+
+        // Ensure standard Movies / Download destinations are always available
+        runCatching {
+            listOf(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            ).forEach { dir ->
+                if (dir != null) {
+                    val p = dir.absolutePath
+                    if (!counts.containsKey(p)) {
+                        counts[p] = 0
+                        names.putIfAbsent(p, dir.name.ifBlank { p.substringAfterLast('/') })
+                    }
+                }
+            }
+        }
+
+        counts.entries.map { (path, count) ->
+            MediaScanner.DeviceFolderSummary(
+                path = path,
+                name = names[path] ?: path.substringAfterLast('/').ifBlank { "Videos" },
+                trackCount = count
+            )
+        }.sortedWith(
+            compareByDescending<MediaScanner.DeviceFolderSummary> { it.trackCount > 0 }
+                .thenBy { it.name.lowercase() }
+        )
+    }
+
+    private fun tryDeleteMovedVideoSource(context: Context, video: VideoItem): VideoDeleteOutcome {
+        val resolver = context.contentResolver
+        val uri = runCatching { Uri.parse(video.contentUri) }.getOrNull()
+        var deleted = false
+        var pendingUri: Uri? = null
+        var recoverableSender: IntentSender? = null
+
+        if (uri != null) {
+            when (uri.scheme?.lowercase()) {
+                "file" -> {
+                    val filePath = uri.path
+                    val fileDeleted = if (!filePath.isNullOrBlank()) {
+                        val f = File(filePath)
+                        if (!f.exists()) true else runCatching { f.delete() }.getOrDefault(false)
+                    } else false
+                    val resolvedMedia = resolveMediaStoreVideoUri(context, video, includeTrashed = true)
+                    var mediaDeleted = false
+                    if (resolvedMedia != null) {
+                        try {
+                            mediaDeleted = resolver.delete(resolvedMedia, null, null) > 0
+                        } catch (sec: SecurityException) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sec is RecoverableSecurityException) {
+                                recoverableSender = sec.userAction.actionIntent.intentSender
+                            }
+                            pendingUri = resolvedMedia
+                        } catch (_: Throwable) {
+                            pendingUri = resolvedMedia
+                        }
+                    }
+                    if (!fileDeleted && !filePath.isNullOrBlank() && File(filePath).exists() && resolvedMedia != null && pendingUri == null) {
+                        pendingUri = resolvedMedia
+                    }
+                    deleted = fileDeleted && (!File(filePath ?: "").exists())
+                    if (deleted && !filePath.isNullOrBlank()) {
+                        runCatching {
+                            MediaScannerConnection.scanFile(context, arrayOf(filePath), null, null)
+                        }
+                    }
+                    if (!deleted && mediaDeleted && filePath != null && !File(filePath).exists()) {
+                        deleted = true
+                    }
+                }
+                "content" -> {
+                    if (DocumentsContract.isDocumentUri(context, uri)) {
+                        deleted = runCatching {
+                            DocumentsContract.deleteDocument(resolver, uri)
+                        }.getOrDefault(false)
+                    } else {
+                        val targetMedia = resolveMediaStoreVideoUri(context, video, includeTrashed = true) ?: uri
+                        try {
+                            deleted = resolver.delete(targetMedia, null, null) > 0
+                        } catch (sec: SecurityException) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sec is RecoverableSecurityException) {
+                                recoverableSender = sec.userAction.actionIntent.intentSender
+                            }
+                            if (targetMedia.authority == MediaStore.AUTHORITY) {
+                                pendingUri = targetMedia
+                            }
+                        } catch (_: Throwable) {
+                            if (targetMedia.authority == MediaStore.AUTHORITY) {
+                                pendingUri = targetMedia
+                            }
+                        }
+                        if (!deleted && pendingUri == null && targetMedia.authority == MediaStore.AUTHORITY) {
+                            pendingUri = targetMedia
+                        }
+                    }
+                }
+            }
+        }
+
+        if (deleted) {
+            removePersistedVideoUri(context, video.contentUri)
+            runCatching {
+                val thumb = expectedThumbFile(context, video.contentUri)
+                if (thumb.exists()) thumb.delete()
+            }
+        }
+        return VideoDeleteOutcome(
+            deleted = deleted,
+            pendingDeleteUri = if (!deleted) pendingUri else null,
+            recoverableSender = if (!deleted) recoverableSender else null
+        )
+    }
+
     /**
-     * Copies or moves selected videos into a device folder or granted SAF tree URI.
-     * Returns (successCount, failCount).
+     * Copies or moves selected videos into a device folder or granted SAF tree URI
+     * with byte-size verification, conflict handling, same-folder guards, and OS delete fallback.
      */
     suspend fun copyOrMoveVideosToFolder(
         context: Context,
@@ -839,9 +1043,11 @@ object VideoScanner {
         targetFolderPath: String?,
         targetTreeUri: String?,
         move: Boolean,
-        subfolderName: String? = null
-    ): Pair<Int, Int> = withContext(Dispatchers.IO) {
-        if (videos.isEmpty()) return@withContext 0 to 0
+        subfolderName: String? = null,
+        conflictPolicy: MusicRepository.TransferConflictPolicy = MusicRepository.TransferConflictPolicy.RENAME,
+        onProgress: ((MusicRepository.TransferProgress) -> Unit)? = null
+    ): VideoTransferResult = withContext(Dispatchers.IO) {
+        if (videos.isEmpty()) return@withContext VideoTransferResult(0, 0, 0, move)
         val cleanSub = subfolderName
             ?.trim()
             ?.replace(Regex("[/\\\\:*?\"<>|\\u0000-\\u001F]"), "_")
@@ -849,7 +1055,11 @@ object VideoScanner {
             ?.takeIf { it.isNotBlank() }
 
         var success = 0
+        var skipped = 0
         var fail = 0
+        val pendingDeleteUris = LinkedHashSet<Uri>()
+        val pendingSenders = mutableListOf<IntentSender>()
+        val migratedPairs = mutableListOf<Pair<String, String>>()
         val resolver = context.contentResolver
 
         fun openVideoStream(video: VideoItem): InputStream? = runCatching {
@@ -860,6 +1070,40 @@ object VideoScanner {
                 else -> null
             }
         }.getOrNull()
+
+        fun resolveExpectedVideoBytes(video: VideoItem): Long {
+            val uri = runCatching { Uri.parse(video.contentUri) }.getOrNull()
+            if (uri?.scheme.equals("file", ignoreCase = true) && !uri?.path.isNullOrBlank()) {
+                val f = File(uri!!.path!!)
+                if (f.exists() && f.length() > 0L) return f.length()
+            } else if (uri != null) {
+                runCatching {
+                    resolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                        if (afd.length > 0L) return afd.length
+                    }
+                }
+            }
+            return video.sizeBytes.coerceAtLeast(0L)
+        }
+
+        fun isVerifiedByteCopy(copied: Long, expected: Long): Boolean {
+            if (copied <= 0L) return false
+            return expected <= 0L || copied == expected
+        }
+
+        fun resolveSourceVideoPath(video: VideoItem): String? {
+            val uri = runCatching { Uri.parse(video.contentUri) }.getOrNull() ?: return null
+            if (uri.scheme.equals("file", ignoreCase = true)) return uri.path
+            if (uri.authority == MediaStore.AUTHORITY) {
+                @Suppress("DEPRECATION")
+                return runCatching {
+                    resolver.query(uri, arrayOf(MediaStore.Video.Media.DATA), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() } else null
+                    }
+                }.getOrNull()
+            }
+            return null
+        }
 
         fun resolveUniqueFile(dir: File, base: String, ext: String): File {
             val candidate = if (ext.isNotEmpty()) File(dir, "$base.$ext") else File(dir, base)
@@ -873,6 +1117,33 @@ object VideoScanner {
             return candidate
         }
 
+        fun resolveExistingMediaStoreVideo(relativePath: String, displayName: String): Uri? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+            val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            val sel = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+            return runCatching {
+                resolver.query(collection, arrayOf(MediaStore.Video.Media._ID), sel, arrayOf(relativePath, displayName), null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val id = c.getLong(c.getColumnIndexOrThrow(MediaStore.Video.Media._ID))
+                        ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                    } else null
+                }
+            }.getOrNull()
+        }
+
+        suspend fun suspendScanVideoFile(path: String, mime: String): Uri? =
+            withTimeoutOrNull(3500L) {
+                suspendCancellableCoroutine { cont ->
+                    runCatching {
+                        MediaScannerConnection.scanFile(context, arrayOf(path), arrayOf(mime)) { _, uri ->
+                            if (cont.isActive) cont.resume(uri)
+                        }
+                    }.onFailure {
+                        if (cont.isActive) cont.resume(null)
+                    }
+                }
+            }
+
         fun resolveExt(video: VideoItem): String {
             val uriExt = video.contentUri.substringAfterLast('.', "").substringBefore('?').lowercase()
             if (uriExt in videoExtensions) return uriExt
@@ -881,104 +1152,257 @@ object VideoScanner {
             return "mp4"
         }
 
-        for (video in videos) {
+        videos.forEachIndexed { index, video ->
+            onProgress?.invoke(
+                MusicRepository.TransferProgress(
+                    completed = index,
+                    total = videos.size,
+                    currentName = video.title,
+                    moving = move
+                )
+            )
             val safeBase = video.title
                 .replace(Regex("[/\\\\:*?\"<>|\\u0000-\\u001F]"), "_")
                 .trim('.', ' ')
                 .ifBlank { "video_${System.currentTimeMillis()}" }
             val ext = resolveExt(video)
+            val requestedName = if (ext.isNotEmpty()) "$safeBase.$ext" else safeBase
             val mime = video.mimeType.takeIf { it.startsWith("video/") } ?: "video/mp4"
+            val expectedBytes = resolveExpectedVideoBytes(video)
             var transferred = false
+            var wasSkipped = false
+            var newContentUri: String? = null
 
             if (!targetTreeUri.isNullOrBlank()) {
                 val treeUri = runCatching { Uri.parse(targetTreeUri) }.getOrNull()
                 val rootDoc = treeUri?.let { DocumentFile.fromTreeUri(context, it) }
-                val destParent = if (rootDoc != null && cleanSub != null) {
+                val destParent = if (rootDoc != null && rootDoc.canWrite() && cleanSub != null) {
                     rootDoc.findFile(cleanSub)?.takeIf { it.isDirectory } ?: rootDoc.createDirectory(cleanSub)
-                } else rootDoc
-                val destDoc = destParent?.createFile(mime, safeBase)
-                if (destDoc != null) {
-                    val copiedOk = runCatching {
-                        openVideoStream(video)?.use { inp ->
-                            resolver.openOutputStream(destDoc.uri)?.use { out ->
-                                inp.copyTo(out, 32 * 1024)
-                            } ?: return@runCatching false
-                        } ?: return@runCatching false
-                        true
-                    }.getOrDefault(false)
-                    if (copiedOk) {
-                        if (move) deleteVideoOnDevice(context, video, deletedBySystemPrompt = false)
-                        transferred = true
+                } else {
+                    rootDoc?.takeIf { it.canWrite() }
+                }
+                if (destParent != null && destParent.canWrite()) {
+                    val existingDoc = destParent.findFile(requestedName)
+                    val sameExactUri = existingDoc != null && existingDoc.uri.toString() == video.contentUri
+                    if (sameExactUri && (move || conflictPolicy != MusicRepository.TransferConflictPolicy.RENAME)) {
+                        wasSkipped = true
                     } else {
-                        runCatching { destDoc.delete() }
+                        val targetName = when (conflictPolicy) {
+                            MusicRepository.TransferConflictPolicy.SKIP -> {
+                                if (existingDoc != null) {
+                                    wasSkipped = true
+                                    null
+                                } else requestedName
+                            }
+                            MusicRepository.TransferConflictPolicy.REPLACE -> {
+                                if (existingDoc != null && !sameExactUri) {
+                                    runCatching { existingDoc.delete() }
+                                }
+                                requestedName
+                            }
+                            MusicRepository.TransferConflictPolicy.RENAME -> {
+                                var nextName = requestedName
+                                var c = 1
+                                while (destParent.findFile(nextName) != null && c < 500) {
+                                    nextName = if (ext.isNotEmpty()) "$safeBase ($c).$ext" else "$safeBase ($c)"
+                                    c++
+                                }
+                                nextName
+                            }
+                        }
+
+                        if (!wasSkipped && targetName != null) {
+                            val destDoc = destParent.createFile(mime, targetName)
+                            if (destDoc != null) {
+                                var copiedBytes = -1L
+                                val copiedOk = runCatching {
+                                    openVideoStream(video)?.use { inp ->
+                                        resolver.openOutputStream(destDoc.uri)?.use { out ->
+                                            copiedBytes = inp.copyTo(out, 32 * 1024)
+                                        } ?: return@runCatching false
+                                    } ?: return@runCatching false
+                                    isVerifiedByteCopy(copiedBytes, expectedBytes)
+                                }.getOrDefault(false)
+                                if (copiedOk) {
+                                    newContentUri = destDoc.uri.toString()
+                                    if (move) {
+                                        val del = tryDeleteMovedVideoSource(context, video)
+                                        del.pendingDeleteUri?.let { pendingDeleteUris.add(it) }
+                                        del.recoverableSender?.let { pendingSenders.add(it) }
+                                    }
+                                    transferred = true
+                                } else {
+                                    runCatching { destDoc.delete() }
+                                }
+                            }
+                        }
                     }
                 }
             } else if (!targetFolderPath.isNullOrBlank()) {
                 val targetDir = if (cleanSub != null) File(targetFolderPath, cleanSub) else File(targetFolderPath)
-                if (runCatching { if (!targetDir.exists()) targetDir.mkdirs(); targetDir.exists() && targetDir.canWrite() }.getOrDefault(false)) {
-                    val destFile = resolveUniqueFile(targetDir, safeBase, ext)
-                    val copiedOk = runCatching {
-                        openVideoStream(video)?.use { inp ->
-                            FileOutputStream(destFile).use { out ->
-                                inp.copyTo(out, 32 * 1024)
-                            }
-                            true
-                        } ?: false
-                    }.getOrDefault(false) && destFile.exists() && destFile.length() > 0L
-                    if (copiedOk) {
-                        if (move) deleteVideoOnDevice(context, video, deletedBySystemPrompt = false)
-                        runCatching {
-                            MediaScannerConnection.scanFile(context, arrayOf(destFile.absolutePath), arrayOf(mime), null)
-                        }
-                        transferred = true
-                    } else {
-                        runCatching { destFile.delete() }
-                    }
-                }
-                if (!transferred && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    @Suppress("DEPRECATION")
-                    val extRoot = Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
-                    val rawRel = targetDir.absolutePath.removePrefix(extRoot).trim('/')
-                    val relPath = (if (rawRel.isNotBlank() && !rawRel.startsWith("/")) rawRel else "${Environment.DIRECTORY_MOVIES}/Mika").trimEnd('/') + "/"
-                    val displayName = if (ext.isNotEmpty()) "$safeBase.$ext" else safeBase
-                    val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                    val values = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                        put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
-                        put(MediaStore.MediaColumns.IS_PENDING, 1)
-                    }
-                    val inserted = runCatching { resolver.insert(collection, values) }.getOrNull()
-                    if (inserted != null) {
-                        val written = runCatching {
-                            openVideoStream(video)?.use { inp ->
-                                resolver.openOutputStream(inserted)?.use { out ->
-                                    inp.copyTo(out, 32 * 1024)
-                                } ?: return@runCatching false
-                            } ?: return@runCatching false
-                            true
-                        }.getOrDefault(false)
-                        if (written) {
-                            runCatching {
-                                resolver.update(
-                                    inserted,
-                                    ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                                    null,
+                val sourcePath = resolveSourceVideoPath(video)
+                val sourceParent = sourcePath?.let { File(it).parent?.trimEnd('/') }
+                val targetDirNorm = targetDir.absolutePath.trimEnd('/')
+                val sameFolder = sourceParent != null && sourceParent.equals(targetDirNorm, ignoreCase = true)
+                val requestedFile = File(targetDir, requestedName)
+                val sameExactFile = sourcePath != null &&
+                    File(sourcePath).absolutePath.equals(requestedFile.absolutePath, ignoreCase = true)
+
+                if (sameFolder && move) {
+                    wasSkipped = true
+                } else if (sameExactFile && conflictPolicy != MusicRepository.TransferConflictPolicy.RENAME) {
+                    wasSkipped = true
+                } else {
+                    if (runCatching { if (!targetDir.exists()) targetDir.mkdirs(); targetDir.exists() && targetDir.canWrite() }.getOrDefault(false)) {
+                        val destFile: File? = when (conflictPolicy) {
+                            MusicRepository.TransferConflictPolicy.RENAME -> resolveUniqueFile(targetDir, safeBase, ext)
+                            MusicRepository.TransferConflictPolicy.SKIP -> {
+                                if (requestedFile.exists()) {
+                                    wasSkipped = true
                                     null
-                                )
+                                } else requestedFile
                             }
-                            if (move) deleteVideoOnDevice(context, video, deletedBySystemPrompt = false)
-                            transferred = true
-                        } else {
-                            runCatching { resolver.delete(inserted, null, null) }
+                            MusicRepository.TransferConflictPolicy.REPLACE -> {
+                                if (requestedFile.exists() && !sameExactFile) {
+                                    runCatching { requestedFile.delete() }
+                                }
+                                requestedFile
+                            }
+                        }
+
+                        if (!wasSkipped && destFile != null) {
+                            var copiedBytes = -1L
+                            val streamOk = runCatching {
+                                openVideoStream(video)?.use { inp ->
+                                    FileOutputStream(destFile).use { out ->
+                                        copiedBytes = inp.copyTo(out, 32 * 1024)
+                                    }
+                                    true
+                                } ?: false
+                            }.getOrDefault(false)
+                            val copiedOk = streamOk &&
+                                destFile.exists() &&
+                                isVerifiedByteCopy(copiedBytes, expectedBytes) &&
+                                destFile.length() == copiedBytes
+                            if (copiedOk) {
+                                val scanned = suspendScanVideoFile(destFile.absolutePath, mime)
+                                newContentUri = scanned?.toString() ?: Uri.fromFile(destFile).toString()
+                                if (move) {
+                                    val del = tryDeleteMovedVideoSource(context, video)
+                                    del.pendingDeleteUri?.let { pendingDeleteUris.add(it) }
+                                    del.recoverableSender?.let { pendingSenders.add(it) }
+                                }
+                                transferred = true
+                            } else {
+                                runCatching { destFile.delete() }
+                            }
+                        }
+                    }
+
+                    if (!transferred && !wasSkipped && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        @Suppress("DEPRECATION")
+                        val extRoot = Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
+                        val rawRel = targetDir.absolutePath.removePrefix(extRoot).trim('/')
+                        val relPath = (if (rawRel.isNotBlank() && !rawRel.startsWith("/")) rawRel else "${Environment.DIRECTORY_MOVIES}/Mika").trimEnd('/') + "/"
+                        val existingMedia = resolveExistingMediaStoreVideo(relPath, requestedName)
+                        var proceedMediaStore = true
+                        var displayName = requestedName
+                        if (existingMedia != null) {
+                            when (conflictPolicy) {
+                                MusicRepository.TransferConflictPolicy.SKIP -> {
+                                    wasSkipped = true
+                                    proceedMediaStore = false
+                                }
+                                MusicRepository.TransferConflictPolicy.REPLACE -> {
+                                    if (existingMedia.toString() == video.contentUri) {
+                                        wasSkipped = true
+                                        proceedMediaStore = false
+                                    } else {
+                                        runCatching { resolver.delete(existingMedia, null, null) }
+                                    }
+                                }
+                                MusicRepository.TransferConflictPolicy.RENAME -> {
+                                    var c = 1
+                                    while (resolveExistingMediaStoreVideo(relPath, displayName) != null && c < 200) {
+                                        displayName = if (ext.isNotEmpty()) "$safeBase ($c).$ext" else "$safeBase ($c)"
+                                        c++
+                                    }
+                                }
+                            }
+                        }
+
+                        if (proceedMediaStore) {
+                            val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                            val values = ContentValues().apply {
+                                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                                put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                                put(MediaStore.MediaColumns.IS_PENDING, 1)
+                            }
+                            val inserted = runCatching { resolver.insert(collection, values) }.getOrNull()
+                            if (inserted != null) {
+                                var copiedBytes = -1L
+                                val written = runCatching {
+                                    openVideoStream(video)?.use { inp ->
+                                        resolver.openOutputStream(inserted)?.use { out ->
+                                            copiedBytes = inp.copyTo(out, 32 * 1024)
+                                        } ?: return@runCatching false
+                                    } ?: return@runCatching false
+                                    isVerifiedByteCopy(copiedBytes, expectedBytes)
+                                }.getOrDefault(false)
+                                if (written) {
+                                    runCatching {
+                                        resolver.update(
+                                            inserted,
+                                            ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                                            null,
+                                            null
+                                        )
+                                    }
+                                    newContentUri = inserted.toString()
+                                    if (move) {
+                                        val del = tryDeleteMovedVideoSource(context, video)
+                                        del.pendingDeleteUri?.let { pendingDeleteUris.add(it) }
+                                        del.recoverableSender?.let { pendingSenders.add(it) }
+                                    }
+                                    transferred = true
+                                } else {
+                                    runCatching { resolver.delete(inserted, null, null) }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            if (transferred) success++ else fail++
+            when {
+                wasSkipped -> skipped++
+                transferred -> {
+                    success++
+                    if (move && !newContentUri.isNullOrBlank()) {
+                        migratedPairs.add(video.contentUri to newContentUri)
+                    }
+                }
+                else -> fail++
+            }
         }
-        success to fail
+        onProgress?.invoke(
+            MusicRepository.TransferProgress(
+                completed = videos.size,
+                total = videos.size,
+                currentName = "",
+                moving = move
+            )
+        )
+        VideoTransferResult(
+            succeeded = success,
+            skipped = skipped,
+            failed = fail,
+            moved = move,
+            pendingDeleteUris = pendingDeleteUris.toList(),
+            pendingRecoverableSenders = pendingSenders,
+            migratedUriPairs = migratedPairs
+        )
     }
 
     fun clearCache(context: Context): Long {

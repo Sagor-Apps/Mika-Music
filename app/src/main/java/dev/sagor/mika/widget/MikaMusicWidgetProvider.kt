@@ -120,8 +120,10 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 ids.forEach { appWidgetId ->
                     runCatching {
                         val options = manager.getAppWidgetOptions(appWidgetId)
-                        val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, defaultW).coerceAtLeast(110)
-                        val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, defaultH).coerceAtLeast(52)
+                        val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, defaultW)
+                            .coerceAtLeast(if (preset == WidgetLayoutPreset.SQUARE) 72 else 110)
+                        val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, defaultH)
+                            .coerceAtLeast(if (preset == WidgetLayoutPreset.SQUARE) 72 else 52)
                         val views = buildRemoteViews(
                             context = context,
                             preset = preset,
@@ -146,7 +148,7 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
 
             updateGroup(classicIds, WidgetLayoutPreset.CLASSIC, 250, 90)
             updateGroup(compactIds, WidgetLayoutPreset.COMPACT, 160, 58)
-            updateGroup(squareIds, WidgetLayoutPreset.SQUARE, 108, 108)
+            updateGroup(squareIds, WidgetLayoutPreset.SQUARE, 84, 84)
             updateGroup(expandedIds, WidgetLayoutPreset.EXPANDED, 280, 150)
         }
 
@@ -226,7 +228,7 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 val basePx = when {
                     isExpandedWidget -> 124f
                     isSquareWidget -> minOf(minWidthDp, minHeightDp).let { dim ->
-                        if (dim < 120) 114f else 136f
+                        if (dim < 100) 76f else 92f
                     }
                     isCompactWidget -> 92f
                     isShortHeight -> 88f
@@ -263,7 +265,7 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 android.util.TypedValue.COMPLEX_UNIT_SP,
                 (when {
                     isExpandedWidget -> 16f
-                    isSquareWidget -> if (minHeightDp < 126) 12.2f else 13.2f
+                    isSquareWidget -> if (minHeightDp < 108) 10.5f else 11.5f
                     else -> 15f
                 }) * contentScale
             )
@@ -272,7 +274,7 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 android.util.TypedValue.COMPLEX_UNIT_SP,
                 (when {
                     isExpandedWidget -> 13f
-                    isSquareWidget -> 10.5f
+                    isSquareWidget -> 9.2f
                     else -> 12f
                 }) * contentScale
             )

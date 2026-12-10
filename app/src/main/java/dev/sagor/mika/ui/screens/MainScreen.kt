@@ -1,6 +1,8 @@
 package dev.sagor.mika.ui.screens
 
+import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -1000,7 +1002,7 @@ fun MainLibraryScreen(
                                     .testTag("drawer_menu_button")
                             ) {
                                 Icon(
-                                    imageVector = MikaIcons.Menu,
+                                    imageVector = MikaIcons.DrawerMenu,
                                     contentDescription = "Open navigation menu",
                                     tint = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.size(mikaScaledIcon(24.dp))
@@ -1321,6 +1323,7 @@ fun MainLibraryScreen(
             } else {
                 HorizontalPager(
                     state = pagerState,
+                    userScrollEnabled = !settings.hideTopLibraryTabs,
                     beyondViewportPageCount = 1,
                     key = { page -> tabs.getOrElse(page) { MainTab.SONGS }.name },
                     modifier = Modifier.weight(1f)
@@ -2034,6 +2037,7 @@ private fun PermissionBanner(
     onImportAudio: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -2083,6 +2087,27 @@ private fun PermissionBanner(
             Icon(MikaIcons.AudioFile, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Or Pick Audio File Directly")
+        }
+        Spacer(Modifier.height(6.dp))
+        TextButton(
+            onClick = {
+                runCatching {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null)
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("open_app_settings_button")
+        ) {
+            Icon(MikaIcons.Settings, null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Open App Settings")
         }
     }
 }

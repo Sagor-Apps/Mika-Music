@@ -27,6 +27,7 @@ import dev.sagor.mika.model.CrossfadeStyle
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.sagor.mika.util.MikaLogManager
+import dev.sagor.mika.widget.MikaMusicWidgetProvider
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -386,6 +387,7 @@ class MikaPlaybackService : MediaSessionService() {
                         AudioSpectrumAnalyzer.reset()
                         persistFromServicePlayer(app)
                         player.pause()
+                        MikaMusicWidgetProvider.requestWidgetUpdate(applicationContext)
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -405,6 +407,7 @@ class MikaPlaybackService : MediaSessionService() {
                 AudioSpectrumAnalyzer.reset()
                 persistFromServicePlayer(app)
                 player.pause()
+                MikaMusicWidgetProvider.requestWidgetUpdate(applicationContext)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }

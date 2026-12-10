@@ -171,11 +171,11 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 
-private const val DURATION_HOLD_INTERVAL_MS = 160L
-private const val DURATION_HOLD_BASE_SEEK_MS = 1200L
-private const val DURATION_HOLD_ACCEL_STEP_MS = 200L
-private const val DURATION_HOLD_MAX_SEEK_MS = 2000L
-private const val DURATION_HOLD_ACCEL_EVERY_TICKS = 6
+internal const val DURATION_HOLD_INTERVAL_MS = 160L
+internal const val DURATION_HOLD_BASE_SEEK_MS = 1200L
+internal const val DURATION_HOLD_ACCEL_STEP_MS = 200L
+internal const val DURATION_HOLD_MAX_SEEK_MS = 2000L
+internal const val DURATION_HOLD_ACCEL_EVERY_TICKS = 6
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -198,6 +198,8 @@ fun FullPlayerScreen(
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSeekRelative: (Long) -> Unit,
+    onSeekRelativeHoldTick: (Long) -> Unit = onSeekRelative,
+    onFlushSeekPosition: () -> Unit = {},
     onToggleShuffle: () -> Unit = {},
     onCycleRepeat: () -> Unit = {},
     onCyclePlayMode: (() -> PlayMode)? = null,
@@ -1251,8 +1253,8 @@ fun FullPlayerScreen(
                 )
             }
 
-            if (fpConfig.showQuickActionsRow && fpConfig.style != FullPlayerStyle.ZEN) {
-                Spacer(Modifier.height(12.dp))
+            if (fpConfig.showQuickActionsRow) {
+                Spacer(Modifier.height(16.dp))
 
                 // 5-Icon Quick Action Row: Mood & Rate > Equalizer > Play Mode > Speed controller > Like button
                 val hasMarks = song.rating > 0 || song.mood.isNotBlank()
@@ -1754,7 +1756,7 @@ fun FullPlayerScreen(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(if (fpConfig.showQuickActionsRow) 22.dp else 20.dp))
 
             val effectiveSeekBarStyle = when {
                 settings.showLiveWaveformSeekbar -> SeekBarStyle.LIVE_FLOW_WAVEFORM
@@ -1780,11 +1782,11 @@ fun FullPlayerScreen(
                     .padding(horizontal = 8.dp)
             )
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(24.dp))
 
             // Primary Playback Controls Row (Duration Backward, Previous, Play/Pause, Next, Duration Forward)
             val ctrlScale = fpConfig.controlsScale.coerceIn(0.82f, 1.18f)
-            val showDurationChips = fpConfig.showSkipChips && fpConfig.style != FullPlayerStyle.ZEN
+            val showDurationChips = fpConfig.showSkipChips
             val prevNextSize = if (showDurationChips) {
                 (48f * ctrlScale).coerceIn(48f, 54f).dp
             } else {
@@ -1827,6 +1829,8 @@ fun FullPlayerScreen(
                         fgPrimary = fgPrimary,
                         fgSecondary = fgSecondary,
                         onSeekRelative = onSeekRelative,
+                        onSeekRelativeHoldTick = onSeekRelativeHoldTick,
+                        onFlushSeekPosition = onFlushSeekPosition,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1922,13 +1926,15 @@ fun FullPlayerScreen(
                         fgPrimary = fgPrimary,
                         fgSecondary = fgSecondary,
                         onSeekRelative = onSeekRelative,
+                        onSeekRelativeHoldTick = onSeekRelativeHoldTick,
+                        onFlushSeekPosition = onFlushSeekPosition,
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
 
             // Bottom Utility Bar with balanced spacing from transport controls
-            if (fpConfig.showBottomUtilityBar && fpConfig.style != FullPlayerStyle.ZEN) {
+            if (fpConfig.showBottomUtilityBar) {
                 Spacer(Modifier.height(22.dp))
 
                 Row(
@@ -2112,6 +2118,8 @@ private fun DurationSkipChip(
     fgPrimary: Color,
     fgSecondary: Color,
     onSeekRelative: (Long) -> Unit,
+    onSeekRelativeHoldTick: (Long) -> Unit = onSeekRelative,
+    onFlushSeekPosition: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -2151,8 +2159,9 @@ private fun DurationSkipChip(
                     val accelSteps = tick / DURATION_HOLD_ACCEL_EVERY_TICKS
                     val stepMs = (DURATION_HOLD_BASE_SEEK_MS + accelSteps * DURATION_HOLD_ACCEL_STEP_MS)
                         .coerceAtMost(DURATION_HOLD_MAX_SEEK_MS)
-                    onSeekRelative(if (isForward) stepMs else -stepMs)
-                }
+                    onSeekRelativeHoldTick(if (isForward) stepMs else -stepMs)
+                },
+                onHoldEnd = onFlushSeekPosition
             )
             .testTag(tag)
     ) {

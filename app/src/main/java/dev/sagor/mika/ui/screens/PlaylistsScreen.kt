@@ -183,6 +183,9 @@ fun PlaylistsScreen(
                         icon = MikaIcons.HeartBold,
                         tint = Color(0xFFF43F5E),
                         onCardClick = { onOpenCollection(CollectionType.FAVORITES) },
+                        onPlayClick = { onPlayCollection(CollectionType.FAVORITES) },
+                        canPlay = favoritesCount > 0,
+                        playButtonTestTag = "default_playlist_play_favorites",
                         modifier = Modifier
                             .weight(1f)
                             .testTag("default_playlist_favorites")
@@ -193,6 +196,9 @@ fun PlaylistsScreen(
                         icon = MikaIcons.Lyrics,
                         tint = Color(0xFF06B6D4),
                         onCardClick = { onOpenCollection(CollectionType.LYRICS) },
+                        onPlayClick = { onPlayCollection(CollectionType.LYRICS) },
+                        canPlay = lyricsCount > 0,
+                        playButtonTestTag = "default_playlist_play_lyrics",
                         modifier = Modifier
                             .weight(1f)
                             .testTag("default_playlist_lyrics")
@@ -208,6 +214,9 @@ fun PlaylistsScreen(
                         icon = MikaIcons.Chart,
                         tint = Color(0xFFF59E0B),
                         onCardClick = { onOpenCollection(CollectionType.MOST_PLAYED) },
+                        onPlayClick = { onPlayCollection(CollectionType.MOST_PLAYED) },
+                        canPlay = mostPlayedCount > 0,
+                        playButtonTestTag = "default_playlist_play_most_played",
                         modifier = Modifier
                             .weight(1f)
                             .testTag("default_playlist_most_played")
@@ -218,6 +227,9 @@ fun PlaylistsScreen(
                         icon = MikaIcons.Clock,
                         tint = Color(0xFF10B981),
                         onCardClick = { onOpenCollection(CollectionType.RECENTLY_PLAYED) },
+                        onPlayClick = { onPlayCollection(CollectionType.RECENTLY_PLAYED) },
+                        canPlay = recentlyPlayedCount > 0,
+                        playButtonTestTag = "default_playlist_play_recently_played",
                         modifier = Modifier
                             .weight(1f)
                             .testTag("default_playlist_recently_played")
@@ -731,6 +743,9 @@ private fun SmartPlaylistGridCard(
     icon: ImageVector,
     tint: Color,
     onCardClick: () -> Unit,
+    onPlayClick: (() -> Unit)? = null,
+    canPlay: Boolean = false,
+    playButtonTestTag: String? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -740,30 +755,69 @@ private fun SmartPlaylistGridCard(
         border = BorderStroke(1.1.dp, mikaGlassBorderBrush(accentTint = tint)),
         modifier = modifier
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(mikaGlassFillBrush(tintColor = tint, tintStrength = 0.14f))
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(tint.copy(alpha = 0.20f)),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(mikaScaledIcon(19.dp))
-                )
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(tint.copy(alpha = 0.20f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(mikaScaledIcon(19.dp))
+                    )
+                }
+                if (onPlayClick != null) {
+                    IconButton(
+                        onClick = onPlayClick,
+                        enabled = canPlay,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .then(
+                                if (playButtonTestTag != null) Modifier.testTag(playButtonTestTag)
+                                else Modifier
+                            )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    tint.copy(alpha = if (canPlay) 0.20f else 0.08f)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.PlayBold,
+                                contentDescription = "Play $title",
+                                tint = if (canPlay) {
+                                    tint
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                },
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
             }
+            Spacer(Modifier.height(6.dp))
             Column(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.padding(end = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(

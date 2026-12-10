@@ -1,0 +1,1545 @@
+package dev.sagor.mika.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.sagor.mika.model.EqPreset
+import dev.sagor.mika.model.EqualizerState
+import dev.sagor.mika.model.SoundControlSettings
+import dev.sagor.mika.model.SoundEffectType
+import dev.sagor.mika.ui.components.MikaIconTooltip
+import dev.sagor.mika.ui.components.MikaScreenHeader
+import dev.sagor.mika.ui.components.MikaSleekSlider
+import dev.sagor.mika.ui.components.MikaTooltipIconButton
+import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaColors
+import dev.sagor.mika.util.Formatters
+import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.log2
+import kotlin.math.round
+
+private data class SoundControlPreset(
+    val id: String,
+    val label: String,
+    val speed: Float,
+    val pitchMultiplier: Float
+)
+
+private val soundControlPresets = listOf(
+    SoundControlPreset("normal", "Normal", 1.00f, 1.00f),
+    SoundControlPreset("slowed_deep", "Slowed + Deep", 0.82f, 0.86f),
+    SoundControlPreset("chill", "Chill", 0.90f, 0.95f),
+    SoundControlPreset("podcast", "Podcast", 1.35f, 1.00f),
+    SoundControlPreset("fast", "Fast", 1.50f, 1.00f),
+    SoundControlPreset("nightcore", "Nightcore", 1.25f, 1.22f),
+    SoundControlPreset("turbo", "2x Turbo", 2.00f, 1.00f)
+)
+
+private enum class SoundControlTab(
+    val title: String,
+    val icon: ImageVector,
+    val testTag: String
+) {
+    SPEED_PITCH("Speed & Pitch", MikaIcons.Speedometer, "sound_control_tab_speed_pitch"),
+    EQUALIZER("Equalizer", MikaIcons.Equalizer, "sound_control_tab_equalizer"),
+    EFFECTS_MIX("Effects & Mix", MikaIcons.AudioSquare, "sound_control_tab_effects")
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SoundControlScreen(
+    currentSpeed: Float,
+    skipSilence: Boolean,
+    soundControl: SoundControlSettings,
+    equalizerState: EqualizerState,
+    onUpdateSoundControl: (SoundControlSettings, Float?) -> Unit,
+    onToggleSkipSilence: (Boolean) -> Unit,
+    onEqToggle: (Boolean) -> Unit,
+    onEqSelectPreset: (EqPreset) -> Unit,
+    onEqBandChange: (Int, Int) -> Unit,
+    onEqBassBoostChange: (Int) -> Unit,
+    onEqVirtualizerChange: (Int) -> Unit,
+    onEqReset: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler { onBack() }
+
+    val mikaColors = LocalMikaColors.current
+    val accent = MaterialTheme.colorScheme.primary
+    val secondary = mikaColors.accentSecondary
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val coroutineScope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(pageCount = { SoundControlTab.entries.size })
+    var eqCurveMode by remember { mutableStateOf(true) }
+
+    fun round2(v: Float): Float = round(v * 100f) / 100f
+
+    val chipBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = if (mikaColors.isDark) 0.55f else 0.70f
+    )
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        labelColor = onSurface,
+        iconColor = onSurfaceVariant,
+        selectedContainerColor = accent.copy(alpha = if (mikaColors.isDark) 0.24f else 0.16f),
+        selectedLabelColor = accent,
+        selectedLeadingIconColor = accent
+    )
+
+    val activeEffectsCount = remember(soundControl, equalizerState) {
+        SoundEffectType.entries.count { effect ->
+            when (effect) {
+                SoundEffectType.BASS_ENHANCER -> equalizerState.enabled && equalizerState.bassBoostStrength > 0
+                SoundEffectType.VIRTUAL_SURROUND -> equalizerState.enabled && equalizerState.virtualizerStrength > 0
+                SoundEffectType.REVERB -> soundControl.reverbEnabled
+                SoundEffectType.EIGHT_D -> soundControl.eightDEnabled
+                SoundEffectType.INSTRUMENTAL -> soundControl.instrumentalEnabled
+                SoundEffectType.COMPRESSOR -> soundControl.compressorEnabled
+                SoundEffectType.CROSSFEED -> soundControl.crossfeedEnabled
+                SoundEffectType.ECHO -> soundControl.echoEnabled
+                SoundEffectType.TUBE_WARMTH -> soundControl.tubeWarmthEnabled
+                SoundEffectType.CHORUS -> soundControl.chorusEnabled
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("sound_control_screen"),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            MikaScreenHeader(
+                title = "Sound Control",
+                onNavigationClick = onBack,
+                actions = {
+                    TextButton(
+                        onClick = {
+                            onUpdateSoundControl(SoundControlSettings(), 1.0f)
+                            onToggleSkipSilence(false)
+                            onEqReset()
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = accent),
+                        modifier = Modifier.testTag("sound_control_reset_all")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Refresh,
+                            contentDescription = "Reset all sound controls",
+                            tint = accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset All", fontWeight = FontWeight.Bold, color = accent)
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .navigationBarsPadding()
+        ) {
+            // Live DSP Telemetry Strip
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    accent.copy(alpha = if (mikaColors.isDark) 0.18f else 0.11f),
+                                    secondary.copy(alpha = if (mikaColors.isDark) 0.14f else 0.08f)
+                                )
+                            )
+                        )
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TelemetryStatPill(
+                        label = "Speed",
+                        value = String.format(Locale.US, "%.2fx", currentSpeed),
+                        highlighted = abs(currentSpeed - 1.0f) > 0.01f,
+                        accent = accent
+                    )
+                    TelemetryStatPill(
+                        label = "Pitch",
+                        value = String.format(Locale.US, "%+.1fst", soundControl.pitchSemitones),
+                        highlighted = abs(soundControl.pitchSemitones) > 0.01f,
+                        accent = accent
+                    )
+                    TelemetryStatPill(
+                        label = "EQ",
+                        value = if (equalizerState.enabled) equalizerState.preset.label else "Off",
+                        highlighted = equalizerState.enabled,
+                        accent = accent
+                    )
+                    TelemetryStatPill(
+                        label = "FX",
+                        value = if (activeEffectsCount > 0) "$activeEffectsCount On" else "Clean",
+                        highlighted = activeEffectsCount > 0 || soundControl.loudnessEnhancerEnabled,
+                        accent = accent
+                    )
+                }
+            }
+
+            // Segmented Tab Strip
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, chipBorderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    SoundControlTab.entries.forEachIndexed { idx, tab ->
+                        val selected = pagerState.currentPage == idx
+                        val bg by animateColorAsState(
+                            targetValue = if (selected) accent else Color.Transparent,
+                            animationSpec = tween(180),
+                            label = "sound_tab_bg"
+                        )
+                        val fg by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else onSurfaceVariant,
+                            animationSpec = tween(180),
+                            label = "sound_tab_fg"
+                        )
+                        Surface(
+                            onClick = {
+                                coroutineScope.launch { pagerState.animateScrollToPage(idx) }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = bg,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .testTag(tab.testTag)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.title,
+                                    tint = fg,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = tab.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = fg,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f)
+            ) { page ->
+                when (SoundControlTab.entries[page]) {
+                    SoundControlTab.SPEED_PITCH -> SpeedAndPitchTab(
+                        currentSpeed = currentSpeed,
+                        skipSilence = skipSilence,
+                        soundControl = soundControl,
+                        accent = accent,
+                        secondary = secondary,
+                        chipBorderColor = chipBorderColor,
+                        chipColors = chipColors,
+                        round2 = ::round2,
+                        onUpdateSoundControl = onUpdateSoundControl,
+                        onToggleSkipSilence = onToggleSkipSilence
+                    )
+
+                    SoundControlTab.EQUALIZER -> EqualizerTab(
+                        equalizerState = equalizerState,
+                        eqCurveMode = eqCurveMode,
+                        onToggleCurveMode = { eqCurveMode = !eqCurveMode },
+                        accent = accent,
+                        secondary = secondary,
+                        chipBorderColor = chipBorderColor,
+                        chipColors = chipColors,
+                        onEqToggle = onEqToggle,
+                        onEqSelectPreset = onEqSelectPreset,
+                        onEqBandChange = onEqBandChange,
+                        onEqBassBoostChange = onEqBassBoostChange,
+                        onEqVirtualizerChange = onEqVirtualizerChange,
+                        onEqReset = onEqReset
+                    )
+
+                    SoundControlTab.EFFECTS_MIX -> EffectsAndMixTab(
+                        soundControl = soundControl,
+                        equalizerState = equalizerState,
+                        activeEffectsCount = activeEffectsCount,
+                        accent = accent,
+                        secondary = secondary,
+                        onUpdateSoundControl = onUpdateSoundControl,
+                        onEqBassBoostChange = onEqBassBoostChange,
+                        onEqVirtualizerChange = onEqVirtualizerChange
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedAndPitchTab(
+    currentSpeed: Float,
+    skipSilence: Boolean,
+    soundControl: SoundControlSettings,
+    accent: Color,
+    secondary: Color,
+    chipBorderColor: Color,
+    chipColors: androidx.compose.material3.SelectableChipColors,
+    round2: (Float) -> Float,
+    onUpdateSoundControl: (SoundControlSettings, Float?) -> Unit,
+    onToggleSkipSilence: (Boolean) -> Unit
+) {
+    val mikaColors = LocalMikaColors.current
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Sound Profiles / Presets
+        SoundPanelCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(MikaIcons.SoundControl, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = "Speed & Pitch Profiles",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = onSurface
+                        )
+                    }
+                    Text(
+                        text = "One-tap curves",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = onSurfaceVariant
+                    )
+                }
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(vertical = 2.dp),
+                    modifier = Modifier.testTag("sound_control_presets_row")
+                ) {
+                    items(soundControlPresets, key = { it.id }) { preset ->
+                        val presetSemitones = remember(preset) {
+                            round2(12f * log2(preset.pitchMultiplier))
+                        }
+                        val isSelected = abs(currentSpeed - preset.speed) < 0.015f &&
+                            abs(soundControl.pitchSemitones - presetSemitones) < 0.12f
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                onUpdateSoundControl(
+                                    soundControl.copy(
+                                        pitchSemitones = presetSemitones,
+                                        linkPitchToSpeed = false
+                                    ),
+                                    preset.speed
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = "${preset.label} · ${String.format(Locale.US, "%.2gx", preset.speed)}",
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) accent else onSurface
+                                )
+                            },
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                borderColor = chipBorderColor,
+                                selectedBorderColor = accent.copy(alpha = 0.72f)
+                            ),
+                            modifier = Modifier.testTag("speed_preset_${preset.id}")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Speed Card
+        SoundPanelCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Playback Tempo (Speed)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = onSurface
+                        )
+                        Text(
+                            text = String.format(Locale.US, "%.2fx", currentSpeed),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = accent
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = soundControl.linkPitchToSpeed,
+                            onClick = {
+                                onUpdateSoundControl(
+                                    soundControl.copy(linkPitchToSpeed = !soundControl.linkPitchToSpeed),
+                                    currentSpeed
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = MikaIcons.Link,
+                                    contentDescription = null,
+                                    tint = if (soundControl.linkPitchToSpeed) accent else onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = "Link Pitch",
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (soundControl.linkPitchToSpeed) accent else onSurface
+                                )
+                            },
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = soundControl.linkPitchToSpeed,
+                                borderColor = mikaColors.glassBorder,
+                                selectedBorderColor = accent.copy(alpha = 0.65f)
+                            )
+                        )
+                        MikaTooltipIconButton(
+                            description = "Reset speed",
+                            onClick = {
+                                onUpdateSoundControl(soundControl.copy(linkPitchToSpeed = false), 1.0f)
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Refresh,
+                                contentDescription = "Reset speed",
+                                tint = onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NudgeCircleButton(icon = MikaIcons.ArrowLeft, label = "Decrease speed") {
+                        val next = round2((currentSpeed - 0.05f).coerceIn(0.25f, 2.5f))
+                        onUpdateSoundControl(soundControl, next)
+                    }
+                    MikaSleekSlider(
+                        value = currentSpeed,
+                        onValueChange = { onUpdateSoundControl(soundControl, round2(it.coerceIn(0.25f, 2.5f))) },
+                        valueRange = 0.25f..2.5f,
+                        accentColor = accent,
+                        secondaryColor = secondary,
+                        trackHeight = 6.dp,
+                        thumbRadius = 8.dp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    NudgeCircleButton(icon = MikaIcons.ArrowRight, label = "Increase speed") {
+                        val next = round2((currentSpeed + 0.05f).coerceIn(0.25f, 2.5f))
+                        onUpdateSoundControl(soundControl, next)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 44.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("0.25x", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
+                    Text("1.00x", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
+                    Text("2.50x", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
+                }
+            }
+        }
+
+        // Pitch Card
+        val is432Hz = abs(soundControl.pitchSemitones - (-0.3177f)) < 0.02f
+        SoundPanelCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Pitch Shift (Semitones)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = onSurface
+                        )
+                        Text(
+                            text = String.format(Locale.US, "%+.2f st", soundControl.pitchSemitones),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = accent
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = is432Hz,
+                            onClick = {
+                                val nextPitch = if (is432Hz) 0f else -0.3177f
+                                onUpdateSoundControl(
+                                    soundControl.copy(pitchSemitones = nextPitch, linkPitchToSpeed = false),
+                                    null
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = "432Hz",
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (is432Hz) accent else onSurface
+                                )
+                            },
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = is432Hz,
+                                borderColor = mikaColors.glassBorder,
+                                selectedBorderColor = accent.copy(alpha = 0.65f)
+                            ),
+                            modifier = Modifier.testTag("sound_control_432hz")
+                        )
+                        MikaTooltipIconButton(
+                            description = "Reset pitch",
+                            onClick = {
+                                onUpdateSoundControl(soundControl.copy(pitchSemitones = 0f), null)
+                            },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Refresh,
+                                contentDescription = "Reset pitch",
+                                tint = onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NudgeCircleButton(icon = MikaIcons.ArrowLeft, label = "Lower pitch") {
+                        val next = (soundControl.pitchSemitones - 0.5f).coerceIn(-12f, 12f)
+                        onUpdateSoundControl(soundControl.copy(pitchSemitones = next, linkPitchToSpeed = false), null)
+                    }
+                    MikaSleekSlider(
+                        value = soundControl.pitchSemitones,
+                        onValueChange = {
+                            onUpdateSoundControl(
+                                soundControl.copy(pitchSemitones = round2(it), linkPitchToSpeed = false),
+                                null
+                            )
+                        },
+                        valueRange = -12f..12f,
+                        accentColor = accent,
+                        secondaryColor = secondary,
+                        trackHeight = 6.dp,
+                        thumbRadius = 8.dp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    NudgeCircleButton(icon = MikaIcons.ArrowRight, label = "Raise pitch") {
+                        val next = (soundControl.pitchSemitones + 0.5f).coerceIn(-12f, 12f)
+                        onUpdateSoundControl(soundControl.copy(pitchSemitones = next, linkPitchToSpeed = false), null)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 44.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("-12 st", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
+                    Text("0 st", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
+                    Text("+12 st", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
+                }
+            }
+        }
+
+        // Skip Silence Card
+        SoundPanelCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggleSkipSilence(!skipSilence) },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background((if (skipSilence) accent else onSurfaceVariant).copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.ForwardSkip,
+                            contentDescription = null,
+                            tint = if (skipSilence) accent else onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "Skip Silence",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = onSurface
+                        )
+                        Text(
+                            text = "Automatically jump past quiet gaps and dead air",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = skipSilence,
+                    onCheckedChange = onToggleSkipSilence,
+                    modifier = Modifier.testTag("sound_control_skip_silence")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EqualizerTab(
+    equalizerState: EqualizerState,
+    eqCurveMode: Boolean,
+    onToggleCurveMode: () -> Unit,
+    accent: Color,
+    secondary: Color,
+    chipBorderColor: Color,
+    chipColors: androidx.compose.material3.SelectableChipColors,
+    onEqToggle: (Boolean) -> Unit,
+    onEqSelectPreset: (EqPreset) -> Unit,
+    onEqBandChange: (Int, Int) -> Unit,
+    onEqBassBoostChange: (Int) -> Unit,
+    onEqVirtualizerChange: (Int) -> Unit,
+    onEqReset: () -> Unit
+) {
+    val mikaColors = LocalMikaColors.current
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Master Equalizer Header & Visualizer
+        SoundPanelCard {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background((if (equalizerState.enabled) accent else onSurfaceVariant).copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Equalizer,
+                                contentDescription = null,
+                                tint = if (equalizerState.enabled) accent else onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Master Equalizer",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface
+                            )
+                            Text(
+                                text = if (equalizerState.enabled) "${equalizerState.preset.label} active" else "Bypassed",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (equalizerState.enabled) accent else onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FilterChip(
+                            selected = eqCurveMode,
+                            onClick = onToggleCurveMode,
+                            label = {
+                                Text(
+                                    text = if (eqCurveMode) "Curve" else "Bars",
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (eqCurveMode) accent else onSurface
+                                )
+                            },
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = eqCurveMode,
+                                borderColor = mikaColors.glassBorder,
+                                selectedBorderColor = accent.copy(alpha = 0.65f)
+                            )
+                        )
+                        MikaTooltipIconButton(
+                            description = "Reset equalizer",
+                            onClick = onEqReset,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Refresh,
+                                contentDescription = "Reset equalizer",
+                                tint = onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Switch(
+                            checked = equalizerState.enabled,
+                            onCheckedChange = onEqToggle,
+                            modifier = Modifier.testTag("sound_control_eq_switch")
+                        )
+                    }
+                }
+
+                // Enhanced Visualizer Graph
+                EqFullVisualizerGraph(
+                    bandLevelsMb = equalizerState.bandLevelsMb,
+                    bandFrequenciesHz = equalizerState.bandFrequenciesHz,
+                    minMb = equalizerState.minBandLevelMb,
+                    maxMb = equalizerState.maxBandLevelMb,
+                    curveMode = eqCurveMode,
+                    enabled = equalizerState.enabled,
+                    accent = accent,
+                    secondary = secondary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(126.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
+
+                // Preset Chips
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(EqPreset.entries) { preset ->
+                        val isPresetSelected = equalizerState.preset == preset
+                        FilterChip(
+                            selected = isPresetSelected,
+                            onClick = { onEqSelectPreset(preset) },
+                            label = {
+                                Text(
+                                    text = preset.label,
+                                    color = if (isPresetSelected) accent else onSurface,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isPresetSelected,
+                                borderColor = chipBorderColor,
+                                selectedBorderColor = accent.copy(alpha = 0.65f)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        // Frequency Bands
+        SoundPanelCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Frequency Bands",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = onSurface
+                )
+                equalizerState.bandLevelsMb.forEachIndexed { idx, lvl ->
+                    val hz = equalizerState.bandFrequenciesHz.getOrElse(idx) { 1000 }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = Formatters.formatFrequencyHz(hz),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = onSurfaceVariant,
+                            modifier = Modifier.width(54.dp)
+                        )
+                        MikaSleekSlider(
+                            value = lvl.toFloat(),
+                            onValueChange = { onEqBandChange(idx, it.toInt()) },
+                            valueRange = equalizerState.minBandLevelMb.toFloat()..equalizerState.maxBandLevelMb.toFloat(),
+                            accentColor = accent,
+                            secondaryColor = secondary,
+                            trackHeight = 5.dp,
+                            thumbRadius = 7.dp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = String.format(Locale.US, "%+.1fdB", lvl / 100f),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (equalizerState.enabled) accent else onSurfaceVariant,
+                            modifier = Modifier.width(52.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Hardware Bass Boost & Virtualizer
+        SoundPanelCard {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Spatial & Low-End Engine",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = onSurface
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(MikaIcons.Sound, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                            Text("Bass Boost", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        Text(
+                            text = "${(equalizerState.bassBoostStrength / 10)}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = accent
+                        )
+                    }
+                    MikaSleekSlider(
+                        value = equalizerState.bassBoostStrength.toFloat(),
+                        onValueChange = { onEqBassBoostChange(it.toInt().coerceIn(0, 1000)) },
+                        valueRange = 0f..1000f,
+                        accentColor = accent,
+                        secondaryColor = secondary,
+                        trackHeight = 6.dp,
+                        thumbRadius = 8.dp
+                    )
+                }
+
+                HorizontalDivider(color = mikaColors.glassBorder)
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(MikaIcons.Radar, contentDescription = null, tint = secondary, modifier = Modifier.size(18.dp))
+                            Text("Virtualizer Surround", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        Text(
+                            text = "${(equalizerState.virtualizerStrength / 10)}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = secondary
+                        )
+                    }
+                    MikaSleekSlider(
+                        value = equalizerState.virtualizerStrength.toFloat(),
+                        onValueChange = { onEqVirtualizerChange(it.toInt().coerceIn(0, 1000)) },
+                        valueRange = 0f..1000f,
+                        accentColor = secondary,
+                        secondaryColor = accent,
+                        trackHeight = 6.dp,
+                        thumbRadius = 8.dp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EffectsAndMixTab(
+    soundControl: SoundControlSettings,
+    equalizerState: EqualizerState,
+    activeEffectsCount: Int,
+    accent: Color,
+    secondary: Color,
+    onUpdateSoundControl: (SoundControlSettings, Float?) -> Unit,
+    onEqBassBoostChange: (Int) -> Unit,
+    onEqVirtualizerChange: (Int) -> Unit
+) {
+    val mikaColors = LocalMikaColors.current
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Output Stage: Volume, PreAmp & Mono
+        SoundPanelCard {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Output & Gain Stage",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = onSurface
+                )
+
+                // Player Volume
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (soundControl.playerVolumePct <= 1f) MikaIcons.VolumeMute else MikaIcons.VolumeHigh,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Player Volume",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "${soundControl.playerVolumePct.toInt()}%",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = accent
+                            )
+                            MikaTooltipIconButton(
+                                description = "Reset volume",
+                                onClick = { onUpdateSoundControl(soundControl.copy(playerVolumePct = 100f), null) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Reset volume",
+                                    tint = onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                    MikaSleekSlider(
+                        value = soundControl.playerVolumePct,
+                        onValueChange = { onUpdateSoundControl(soundControl.copy(playerVolumePct = it.coerceIn(0f, 100f)), null) },
+                        valueRange = 0f..100f,
+                        accentColor = accent,
+                        secondaryColor = secondary,
+                        trackHeight = 6.dp,
+                        thumbRadius = 8.dp
+                    )
+                }
+
+                HorizontalDivider(color = mikaColors.glassBorder)
+
+                // Loudness Enhancer
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Loudness Enhancer (PreAmp)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface
+                            )
+                            Text(
+                                text = String.format(Locale.US, "+%.1f dB gain boost", soundControl.preAmpDb),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (soundControl.loudnessEnhancerEnabled) accent else onSurfaceVariant
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MikaTooltipIconButton(
+                                description = "Reset preamp",
+                                onClick = {
+                                    onUpdateSoundControl(
+                                        soundControl.copy(loudnessEnhancerEnabled = false, preAmpDb = 0f),
+                                        null
+                                    )
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Reset preamp",
+                                    tint = onSurfaceVariant,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            Switch(
+                                checked = soundControl.loudnessEnhancerEnabled,
+                                onCheckedChange = {
+                                    val defaultDb = if (it && soundControl.preAmpDb < 0.2f) 3.5f else soundControl.preAmpDb
+                                    onUpdateSoundControl(
+                                        soundControl.copy(loudnessEnhancerEnabled = it, preAmpDb = defaultDb),
+                                        null
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    MikaSleekSlider(
+                        value = soundControl.preAmpDb,
+                        onValueChange = {
+                            onUpdateSoundControl(
+                                soundControl.copy(loudnessEnhancerEnabled = true, preAmpDb = it.coerceIn(0f, 15f)),
+                                null
+                            )
+                        },
+                        valueRange = 0f..15f,
+                        accentColor = accent,
+                        secondaryColor = secondary,
+                        trackHeight = 6.dp,
+                        thumbRadius = 8.dp
+                    )
+                }
+
+                HorizontalDivider(color = mikaColors.glassBorder)
+
+                // Mono Audio
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Mono Audio Downmix",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = onSurface
+                        )
+                        Text(
+                            text = "Merge left and right channels into a centered feed",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = soundControl.monoAudio,
+                        onCheckedChange = { onUpdateSoundControl(soundControl.copy(monoAudio = it), null) }
+                    )
+                }
+            }
+        }
+
+        // DSP Sound Effects Grid
+        SoundPanelCard {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(MikaIcons.AudioSquare, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+                        Column {
+                            Text(
+                                text = "DSP Effects Matrix",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface
+                            )
+                            Text(
+                                text = if (activeEffectsCount == 0) "No DSP modules active" else "$activeEffectsCount active modules",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (activeEffectsCount > 0) accent else onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (activeEffectsCount > 0) {
+                        TextButton(
+                            onClick = {
+                                onEqBassBoostChange(0)
+                                onEqVirtualizerChange(0)
+                                onUpdateSoundControl(
+                                    soundControl.copy(
+                                        reverbEnabled = false,
+                                        eightDEnabled = false,
+                                        instrumentalEnabled = false,
+                                        compressorEnabled = false,
+                                        crossfeedEnabled = false,
+                                        echoEnabled = false,
+                                        tubeWarmthEnabled = false,
+                                        chorusEnabled = false
+                                    ),
+                                    null
+                                )
+                            }
+                        ) {
+                            Text("Clear FX", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = mikaColors.glassBorder)
+
+                SoundEffectType.entries.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pair.forEach { effect ->
+                            val isActive = when (effect) {
+                                SoundEffectType.BASS_ENHANCER -> equalizerState.enabled && equalizerState.bassBoostStrength > 0
+                                SoundEffectType.VIRTUAL_SURROUND -> equalizerState.enabled && equalizerState.virtualizerStrength > 0
+                                SoundEffectType.REVERB -> soundControl.reverbEnabled
+                                SoundEffectType.EIGHT_D -> soundControl.eightDEnabled
+                                SoundEffectType.INSTRUMENTAL -> soundControl.instrumentalEnabled
+                                SoundEffectType.COMPRESSOR -> soundControl.compressorEnabled
+                                SoundEffectType.CROSSFEED -> soundControl.crossfeedEnabled
+                                SoundEffectType.ECHO -> soundControl.echoEnabled
+                                SoundEffectType.TUBE_WARMTH -> soundControl.tubeWarmthEnabled
+                                SoundEffectType.CHORUS -> soundControl.chorusEnabled
+                            }
+                            val (effectIcon, effectDesc) = when (effect) {
+                                SoundEffectType.BASS_ENHANCER -> MikaIcons.Sound to "Deep sub punch"
+                                SoundEffectType.VIRTUAL_SURROUND -> MikaIcons.Radar to "Wide 3D stage"
+                                SoundEffectType.REVERB -> MikaIcons.Waveform to "Hall acoustic space"
+                                SoundEffectType.EIGHT_D -> MikaIcons.Headphone to "Orbiting spatial pan"
+                                SoundEffectType.INSTRUMENTAL -> MikaIcons.MusicNote to "Center vocal attenuate"
+                                SoundEffectType.COMPRESSOR -> MikaIcons.SliderHorizontal to "Dynamic leveler"
+                                SoundEffectType.CROSSFEED -> MikaIcons.Link to "Natural ear blend"
+                                SoundEffectType.ECHO -> MikaIcons.Repeat to "Timed tap delay"
+                                SoundEffectType.TUBE_WARMTH -> MikaIcons.MagicPen to "Warm harmonic saturation"
+                                SoundEffectType.CHORUS -> MikaIcons.Equalizer to "Detuned stereo shimmer"
+                            }
+                            Surface(
+                                onClick = {
+                                    when (effect) {
+                                        SoundEffectType.BASS_ENHANCER -> onEqBassBoostChange(if (isActive) 0 else 650)
+                                        SoundEffectType.VIRTUAL_SURROUND -> onEqVirtualizerChange(if (isActive) 0 else 650)
+                                        SoundEffectType.REVERB -> onUpdateSoundControl(soundControl.copy(reverbEnabled = !isActive), null)
+                                        SoundEffectType.EIGHT_D -> onUpdateSoundControl(soundControl.copy(eightDEnabled = !isActive), null)
+                                        SoundEffectType.INSTRUMENTAL -> onUpdateSoundControl(soundControl.copy(instrumentalEnabled = !isActive), null)
+                                        SoundEffectType.COMPRESSOR -> onUpdateSoundControl(soundControl.copy(compressorEnabled = !isActive), null)
+                                        SoundEffectType.CROSSFEED -> onUpdateSoundControl(soundControl.copy(crossfeedEnabled = !isActive), null)
+                                        SoundEffectType.ECHO -> onUpdateSoundControl(soundControl.copy(echoEnabled = !isActive), null)
+                                        SoundEffectType.TUBE_WARMTH -> onUpdateSoundControl(soundControl.copy(tubeWarmthEnabled = !isActive), null)
+                                        SoundEffectType.CHORUS -> onUpdateSoundControl(soundControl.copy(chorusEnabled = !isActive), null)
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isActive) {
+                                    accent.copy(alpha = 0.20f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+                                },
+                                contentColor = if (isActive) accent else onSurface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isActive) accent.copy(alpha = 0.68f) else mikaColors.glassBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sound_effect_${effect.name.lowercase()}")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Icon(
+                                            imageVector = effectIcon,
+                                            contentDescription = null,
+                                            tint = if (isActive) accent else onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(9.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isActive) accent else onSurfaceVariant.copy(alpha = 0.4f)
+                                                )
+                                        )
+                                    }
+                                    Text(
+                                        text = effect.label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isActive) accent else onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = effectDesc,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TelemetryStatPill(
+    label: String,
+    value: String,
+    highlighted: Boolean,
+    accent: Color
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (highlighted) accent else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun SoundPanelCard(content: @Composable () -> Unit) {
+    val mikaColors = LocalMikaColors.current
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (mikaColors.isDark) 0.42f else 0.55f)
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (mikaColors.isDark) {
+            MaterialTheme.colorScheme.surfaceContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(modifier = Modifier.padding(14.dp)) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun NudgeCircleButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    val mikaColors = LocalMikaColors.current
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (mikaColors.isDark) 0.55f else 0.65f)
+    MikaIconTooltip(description = label) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = onSurface,
+            border = BorderStroke(1.dp, borderColor),
+            modifier = Modifier.size(36.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = onSurface,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EqFullVisualizerGraph(
+    bandLevelsMb: List<Int>,
+    bandFrequenciesHz: List<Int>,
+    minMb: Int,
+    maxMb: Int,
+    curveMode: Boolean,
+    enabled: Boolean,
+    accent: Color,
+    secondary: Color,
+    modifier: Modifier = Modifier
+) {
+    val mikaColors = LocalMikaColors.current
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            val count = bandLevelsMb.size.coerceAtLeast(1)
+            val range = (maxMb - minMb).coerceAtLeast(1).toFloat()
+            val col = if (enabled) accent else Color.Gray.copy(alpha = 0.55f)
+            val col2 = if (enabled) secondary else Color.Gray.copy(alpha = 0.40f)
+            val midY = size.height / 2f
+            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
+
+            listOf(size.height * 0.16f, midY, size.height * 0.84f).forEachIndexed { lineIdx, yPos ->
+                drawLine(
+                    color = mikaColors.glassBorder.copy(alpha = if (lineIdx == 1) 0.85f else 0.45f),
+                    start = Offset(0f, yPos),
+                    end = Offset(size.width, yPos),
+                    strokeWidth = if (lineIdx == 1) 1.2.dp.toPx() else 0.8.dp.toPx(),
+                    pathEffect = if (lineIdx == 1) null else dashEffect
+                )
+            }
+
+            if (curveMode) {
+                val pts = bandLevelsMb.mapIndexed { idx, lvl ->
+                    val x = if (count == 1) size.width / 2f else (idx.toFloat() / (count - 1)) * size.width
+                    val norm = ((lvl - minMb) / range).coerceIn(0f, 1f)
+                    val y = size.height * (1f - norm)
+                    Offset(x, y)
+                }
+                val strokePath = Path()
+                val fillPath = Path()
+                pts.forEachIndexed { idx, pt ->
+                    if (idx == 0) {
+                        strokePath.moveTo(pt.x, pt.y)
+                        fillPath.moveTo(pt.x, size.height)
+                        fillPath.lineTo(pt.x, pt.y)
+                    } else {
+                        val prev = pts[idx - 1]
+                        val cx = (prev.x + pt.x) / 2f
+                        strokePath.cubicTo(cx, prev.y, cx, pt.y, pt.x, pt.y)
+                        fillPath.cubicTo(cx, prev.y, cx, pt.y, pt.x, pt.y)
+                    }
+                }
+                if (pts.isNotEmpty()) {
+                    fillPath.lineTo(pts.last().x, size.height)
+                    fillPath.close()
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(col.copy(alpha = 0.28f), Color.Transparent)
+                        )
+                    )
+                }
+                drawPath(
+                    path = strokePath,
+                    brush = Brush.horizontalGradient(listOf(col, col2)),
+                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                )
+                pts.forEach { pt ->
+                    drawCircle(color = Color.White, radius = 5.5.dp.toPx(), center = pt)
+                    drawCircle(color = col, radius = 4.dp.toPx(), center = pt)
+                }
+            } else {
+                val slot = size.width / count
+                val barW = (slot * 0.44f).coerceIn(8.dp.toPx(), 24.dp.toPx())
+                bandLevelsMb.forEachIndexed { idx, lvl ->
+                    val norm = ((lvl - minMb) / range).coerceIn(0f, 1f)
+                    val y = size.height * (1f - norm)
+                    val top = minOf(y, midY)
+                    val h = abs(y - midY).coerceAtLeast(4.dp.toPx())
+                    val x = idx * slot + (slot - barW) / 2f
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(listOf(col, col2)),
+                        topLeft = Offset(x, top),
+                        size = Size(barW, h),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            bandFrequenciesHz.forEach { hz ->
+                Text(
+                    text = Formatters.formatFrequencyHz(hz),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onSurfaceVariant
+                )
+            }
+        }
+    }
+}

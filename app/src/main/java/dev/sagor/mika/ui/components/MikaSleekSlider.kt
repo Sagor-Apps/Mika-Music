@@ -109,7 +109,7 @@ fun MikaSeekBar(
     beatEnergy: Float = 0f,
     trackWaveform: FloatArray = FloatArray(0),
     liveWaveformHistory: FloatArray = FloatArray(0),
-    waveformBarCount: Int = 44,
+    waveformBarCount: Int = 80,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     secondaryColor: Color = accentColor,
     inactiveTrackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),

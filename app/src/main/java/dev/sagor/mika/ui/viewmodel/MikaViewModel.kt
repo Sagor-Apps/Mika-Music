@@ -34,6 +34,7 @@ import dev.sagor.mika.model.BackgroundEffect
 import dev.sagor.mika.model.BottomNavDest
 import dev.sagor.mika.model.BottomNavMode
 import dev.sagor.mika.model.BottomNavStyle
+import dev.sagor.mika.model.CacheBreakdown
 import dev.sagor.mika.model.CodecEfficiencyStat
 import dev.sagor.mika.model.CrossfadeStyle
 import dev.sagor.mika.model.DailyListeningStat
@@ -151,6 +152,12 @@ data class SystemVideoDeleteRequest(
     val mediaStoreUris: List<Uri>
 )
 
+data class SystemTransferDeleteRequest(
+    val mediaStoreUris: List<Uri>,
+    val recoverableSenders: List<android.content.IntentSender> = emptyList(),
+    val isVideo: Boolean
+)
+
 private data class FolderBrowserPrefs(
     val folderSortField: FolderSortField,
     val folderSortDir: SortDirection,
@@ -210,11 +217,20 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     private val _cacheSizeBytes = MutableStateFlow(0L)
     val cacheSizeBytes: StateFlow<Long> = _cacheSizeBytes.asStateFlow()
 
+    private val _cacheBreakdown = MutableStateFlow(CacheBreakdown())
+    val cacheBreakdown: StateFlow<CacheBreakdown> = _cacheBreakdown.asStateFlow()
+
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
     private val _availableDeviceFolders = MutableStateFlow<List<MediaScanner.DeviceFolderSummary>>(emptyList())
     val availableDeviceFolders: StateFlow<List<MediaScanner.DeviceFolderSummary>> = _availableDeviceFolders.asStateFlow()
+
+    private val _availableVideoFolders = MutableStateFlow<List<MediaScanner.DeviceFolderSummary>>(emptyList())
+    val availableVideoFolders: StateFlow<List<MediaScanner.DeviceFolderSummary>> = _availableVideoFolders.asStateFlow()
+
+    private val _transferProgress = MutableStateFlow<MusicRepository.TransferProgress?>(null)
+    val transferProgress: StateFlow<MusicRepository.TransferProgress?> = _transferProgress.asStateFlow()
 
     private val _genreSortField = MutableStateFlow(GenreSortField.TRACK_COUNT)
     private val _genreSortDirection = MutableStateFlow(SortDirection.DESCENDING)
@@ -266,6 +282,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _pendingSystemVideoDeleteRequest = MutableStateFlow<SystemVideoDeleteRequest?>(null)
     val pendingSystemVideoDeleteRequest: StateFlow<SystemVideoDeleteRequest?> = _pendingSystemVideoDeleteRequest.asStateFlow()
+
+    private val _pendingSystemTransferDeleteRequest = MutableStateFlow<SystemTransferDeleteRequest?>(null)
+    val pendingSystemTransferDeleteRequest: StateFlow<SystemTransferDeleteRequest?> = _pendingSystemTransferDeleteRequest.asStateFlow()
 
     private val _trashedVideos = MutableStateFlow<List<TrashedVideoRecord>>(emptyList())
     val trashedVideos: StateFlow<List<TrashedVideoRecord>> = _trashedVideos.asStateFlow()
@@ -788,7 +807,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { dev.sagor.mika.data.backup.BackupManager.ensureMikaStorageFolders(app) }
             PerTrackArtworkCache.ensureCacheVersionReady(app, app.database.mikaDao())
             dev.sagor.mika.cache.MikaPersistentCache.runStartupMaintenance(app)
-            _cacheSizeBytes.value = repository.getTotalCacheSizeBytes()
+            refreshCacheMetrics()
             refreshLocalBackups()
             if (app.database.mikaDao().countTracksNeedingExtraction() > 0) {
                 TrackCacheExtractionManager.enqueueBackgroundSync(app)
@@ -839,6 +858,12 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectTab(tab: MainTab) {
         _selectedTab.value = tab
+    }
+
+    fun syncAudioPermissionOnResume(granted: Boolean) {
+        if (_hasAudioPermission.value != granted) {
+            onPermissionChanged(granted)
+        }
     }
 
     fun onPermissionChanged(granted: Boolean) {
@@ -1008,7 +1033,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         videos: List<VideoItem>,
         target: MusicRepository.FolderTransferTarget,
         move: Boolean,
-        subfolderName: String? = null
+        subfolderName: String? = null,
+        conflictPolicy: MusicRepository.TransferConflictPolicy = MusicRepository.TransferConflictPolicy.RENAME
     ) {
         if (videos.isEmpty()) return
         viewModelScope.launch {
@@ -1016,28 +1042,72 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 is MusicRepository.FolderTransferTarget.MediaFolder -> Triple(target.folderPath, null, target.displayName)
                 is MusicRepository.FolderTransferTarget.SafTree -> Triple(null, target.treeUri, target.displayName)
             }
-            val (ok, fail) = VideoScanner.copyOrMoveVideosToFolder(
-                context = app,
-                videos = videos,
-                targetFolderPath = folderPath,
-                targetTreeUri = treeUri,
-                move = move,
-                subfolderName = subfolderName
-            )
-            if (ok > 0) {
-                refreshVideos()
+            val result = try {
+                VideoScanner.copyOrMoveVideosToFolder(
+                    context = app,
+                    videos = videos,
+                    targetFolderPath = folderPath,
+                    targetTreeUri = treeUri,
+                    move = move,
+                    subfolderName = subfolderName,
+                    conflictPolicy = conflictPolicy,
+                    onProgress = { progress -> _transferProgress.value = progress }
+                )
+            } finally {
+                _transferProgress.value = null
             }
+            if (result.moved && result.migratedUriPairs.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    app.database.mikaDao().migrateMovedVideos(result.migratedUriPairs)
+                }
+            }
+            if (result.succeeded > 0) {
+                refreshVideos()
+                refreshVideoFolders()
+            }
+            if (result.moved && (result.pendingDeleteUris.isNotEmpty() || result.pendingRecoverableSenders.isNotEmpty())) {
+                _pendingSystemTransferDeleteRequest.value = SystemTransferDeleteRequest(
+                    mediaStoreUris = result.pendingDeleteUris,
+                    recoverableSenders = result.pendingRecoverableSenders,
+                    isVideo = true
+                )
+            }
+            val verb = if (move) "Moved" else "Copied"
+            val parts = buildList {
+                if (result.skipped > 0) add("${result.skipped} skipped")
+                if (result.failed > 0) add("${result.failed} failed")
+            }
+            val suffix = if (parts.isNotEmpty()) " (${parts.joinToString(", ")})" else ""
             _statusMessage.value = when {
-                ok > 0 && fail == 0 -> {
-                    val verb = if (move) "Moved" else "Copied"
-                    if (ok == 1) "$verb 1 video to $destLabel" else "$verb $ok videos to $destLabel"
+                result.succeeded > 0 -> {
+                    val base = if (result.succeeded == 1) "$verb 1 video to $destLabel" else "$verb ${result.succeeded} videos to $destLabel"
+                    "$base$suffix"
                 }
-                ok > 0 -> {
-                    val verb = if (move) "Moved" else "Copied"
-                    "$verb $ok videos to $destLabel ($fail failed)"
-                }
+                result.skipped > 0 -> "Skipped ${result.skipped} video(s) already at $destLabel"
                 else -> if (move) "Unable to move videos to $destLabel" else "Unable to copy videos to $destLabel"
             }
+        }
+    }
+
+    fun completeSystemTransferDeleteRequest(accepted: Boolean) {
+        val req = _pendingSystemTransferDeleteRequest.value ?: return
+        _pendingSystemTransferDeleteRequest.value = null
+        if (accepted) {
+            if (req.isVideo) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    req.mediaStoreUris.forEach { uri ->
+                        VideoScanner.removePersistedVideoUri(app, uri.toString())
+                    }
+                    refreshVideos()
+                    refreshVideoFolders()
+                }
+            } else {
+                rescanLibrary()
+                refreshDeviceFolders()
+            }
+            _statusMessage.value = "Original source file(s) removed after move"
+        } else {
+            _statusMessage.value = "Copied to destination; original source kept"
         }
     }
 
@@ -1238,6 +1308,12 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshVideoFolders() {
+        viewModelScope.launch {
+            _availableVideoFolders.value = VideoScanner.listDeviceVideoFolders(app, _rawVideos.value)
+        }
+    }
+
     private fun scheduleDebouncedRescan() {
         debouncedScanJob?.cancel()
         debouncedScanJob = viewModelScope.launch {
@@ -1258,7 +1334,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 _isScanning.value = false
             }
-            _cacheSizeBytes.value = withContext(Dispatchers.IO) { repository.getTotalCacheSizeBytes() }
+            refreshCacheMetrics()
             refreshTrash()
         }
     }
@@ -2157,12 +2233,19 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun deleteDuplicateSong(song: Song, permanent: Boolean = false) {
-        if (permanent) {
-            finalizePermanentDelete(listOf(song))
-        } else {
-            requestMoveToTrash(listOf(song))
+        requestMoveToTrash(listOf(song))
+    }
+
+    fun saveQueueAsPlaylist(name: String, songs: List<Song>) {
+        val ids = songs.map { it.id }.distinct()
+        if (ids.isEmpty()) {
+            _statusMessage.value = "Queue is empty"
+            return
         }
+        val cleanName = name.trim().ifBlank { "Queue Playlist" }
+        createPlaylist(cleanName, ids)
     }
 
     fun saveArtworkToMikaFolder(song: Song) {
@@ -2226,29 +2309,57 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         songs: List<Song>,
         target: MusicRepository.FolderTransferTarget,
         move: Boolean,
-        subfolderName: String? = null
+        subfolderName: String? = null,
+        conflictPolicy: MusicRepository.TransferConflictPolicy = MusicRepository.TransferConflictPolicy.RENAME
     ) {
         if (songs.isEmpty()) return
         viewModelScope.launch {
-            val result = repository.copyOrMoveSongsToFolder(songs, target, move, subfolderName)
+            val result = try {
+                repository.copyOrMoveSongsToFolder(
+                    songs = songs,
+                    target = target,
+                    move = move,
+                    subfolderName = subfolderName,
+                    conflictPolicy = conflictPolicy,
+                    onProgress = { progress -> _transferProgress.value = progress }
+                )
+            } finally {
+                _transferProgress.value = null
+            }
             when (result) {
                 is MusicRepository.TransferResult.Transferred -> {
-                    if (result.moved && result.updatedSongs.isNotEmpty()) {
+                    if (result.moved && result.migratedSongPairs.isNotEmpty()) {
+                        playbackController.replaceMovedSongs(result.migratedSongPairs)
+                    } else if (result.moved && result.updatedSongs.isNotEmpty()) {
                         playbackController.refreshUpdatedSongs(result.updatedSongs)
                     }
                     runCatching { repository.scanLibrary() }
                     refreshDeviceFolders()
                     clearSelection()
-                    val verb = if (result.moved) "Moved" else "Copied"
-                    val baseMsg = if (result.succeeded == 1) {
-                        "$verb 1 file to ${result.destinationLabel}"
-                    } else {
-                        "$verb ${result.succeeded} files to ${result.destinationLabel}"
+                    if (result.moved && (result.pendingSystemDeleteUris.isNotEmpty() || result.pendingRecoverableSenders.isNotEmpty())) {
+                        _pendingSystemTransferDeleteRequest.value = SystemTransferDeleteRequest(
+                            mediaStoreUris = result.pendingSystemDeleteUris,
+                            recoverableSenders = result.pendingRecoverableSenders,
+                            isVideo = false
+                        )
                     }
-                    _statusMessage.value = if (result.failed > 0) {
-                        "$baseMsg (${result.failed} skipped)"
-                    } else {
-                        baseMsg
+                    val verb = if (result.moved) "Moved" else "Copied"
+                    val details = buildList {
+                        if (result.skipped > 0) add("${result.skipped} skipped")
+                        if (result.failed > 0) add("${result.failed} failed")
+                    }
+                    val suffix = if (details.isNotEmpty()) " (${details.joinToString(", ")})" else ""
+                    _statusMessage.value = when {
+                        result.succeeded > 0 -> {
+                            val baseMsg = if (result.succeeded == 1) {
+                                "$verb 1 file to ${result.destinationLabel}"
+                            } else {
+                                "$verb ${result.succeeded} files to ${result.destinationLabel}"
+                            }
+                            "$baseMsg$suffix"
+                        }
+                        result.skipped > 0 -> "Skipped ${result.skipped} track(s) already in ${result.destinationLabel}"
+                        else -> if (result.moved) "Unable to move files to ${result.destinationLabel}" else "Unable to copy files to ${result.destinationLabel}"
                     }
                 }
                 is MusicRepository.TransferResult.Failure -> {
@@ -2591,10 +2702,22 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         saveFullPlayerConfig(dev.sagor.mika.model.FullPlayerConfig())
     }
 
+    private suspend fun refreshCacheMetrics() {
+        val breakdown = withContext(Dispatchers.IO) { repository.getCacheBreakdown() }
+        _cacheBreakdown.value = breakdown
+        _cacheSizeBytes.value = breakdown.totalBytes
+    }
+
+    fun refreshCacheBreakdown() {
+        viewModelScope.launch {
+            refreshCacheMetrics()
+        }
+    }
+
     fun clearArtworkCache() {
         viewModelScope.launch(Dispatchers.IO) {
             val freed = repository.clearArtworkCache()
-            _cacheSizeBytes.value = repository.getTotalCacheSizeBytes()
+            refreshCacheMetrics()
             _statusMessage.value = "Cleared artwork cache (${dev.sagor.mika.util.Formatters.formatFileSize(freed)})"
         }
     }
@@ -2602,7 +2725,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun clearAllAppCaches() {
         viewModelScope.launch(Dispatchers.IO) {
             val freed = repository.clearAllAppCaches()
-            _cacheSizeBytes.value = repository.getTotalCacheSizeBytes()
+            refreshCacheMetrics()
             _statusMessage.value = "Cleared app cache (${dev.sagor.mika.util.Formatters.formatFileSize(freed)})"
         }
     }
@@ -2627,7 +2750,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             playbackController.clearQueue()
             repository.clearAllAppData()
             VideoScanner.clearAllPersistedVideoSources(app)
-            _cacheSizeBytes.value = withContext(Dispatchers.IO) { repository.getTotalCacheSizeBytes() }
+            refreshCacheMetrics()
             _statusMessage.value = "All Mika Player data cleared"
         }
     }

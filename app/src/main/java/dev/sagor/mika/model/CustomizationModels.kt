@@ -60,11 +60,12 @@ enum class BottomNavDest(val label: String) {
     HOME("Home"),
     FOLDERS("Folders"),
     LIBRARY("Library"),
+    PLAYLISTS("Playlist"),
     VIDEOS("Videos")
 }
 
 enum class BottomNavMode(val label: String, val description: String) {
-    DESTINATIONS("App Destinations", "Home, Folders, Library & Videos bar"),
+    DESTINATIONS("App Destinations", "Home, Folders, Library, Playlist & Videos bar"),
     LIBRARY_TABS("Library Tabs", "Use your Library tabs in the bottom bar")
 }
 
@@ -191,7 +192,6 @@ data class WidgetConfig(
 
 enum class MiniPlayerStyle(val label: String, val description: String) {
     CLASSIC("Classic Dock", "Frosted glass dock with progress ring"),
-    FLOATING_PILL("Floating Pill", "Detached pill with bottom progress bar"),
     VINYL_SPIN("Vinyl Spin", "Rotating disc artwork with warm gradient"),
     ARTWORK_BANNER("Artwork Banner", "Full-bleed blurred album art backdrop"),
     MINIMAL("Minimalist Bar", "Progress-filled bar with favorite button")
@@ -239,8 +239,7 @@ enum class FullPlayerStyle(val label: String, val description: String) {
     CLASSIC("Mika Signature", "Balanced layout with glow, quick icons & visualizer"),
     VINYL("Vinyl Turntable", "Spinning vinyl disc with grooves & tonearm"),
     EDITORIAL("Card Editorial", "Left-aligned title, quick pills & crisp card"),
-    IMMERSIVE("Immersive Poster", "Full-bleed faded art & glass control dock"),
-    ZEN("Minimalist Zen", "Clean distraction-free focus on art & audio")
+    IMMERSIVE("Immersive Poster", "Full-bleed faded art & glass control dock")
 }
 
 enum class SeekBarStyle(val label: String, val description: String) {
@@ -365,7 +364,7 @@ data class FullPlayerConfig(
     val artworkCornerDp: Int = 24,
     val artworkBorderDp: Int = 2,
     val artworkScale: Float = 1.10f,
-    val waveformBarCount: Int = 44,
+    val waveformBarCount: Int = 80,
     val showQueuePosition: Boolean = true,
     val showArtistInTopBar: Boolean = true,
     val showQuickActionsRow: Boolean = true,
@@ -391,4 +390,17 @@ enum class SongTileStyle(val label: String, val description: String) {
     GLASS_TILE("Glass Capsule", "Frosted translucent surface with accent border"),
     COMPACT_DENSE("Compact Dense", "Slim spacing & compact 44dp artwork"),
     SHOWCASE_META("Showcase Meta", "Larger 62dp artwork with album & duration badge")
+}
+
+@Immutable
+data class CacheBreakdown(
+    val artworkBytes: Long = 0L,
+    val videoThumbBytes: Long = 0L,
+    val waveformBytes: Long = 0L,
+    val lyricsBytes: Long = 0L,
+    val metadataBytes: Long = 0L,
+    val coilDiskBytes: Long = 0L
+) {
+    val totalBytes: Long
+        get() = artworkBytes + videoThumbBytes + waveformBytes + lyricsBytes + metadataBytes + coilDiskBytes
 }

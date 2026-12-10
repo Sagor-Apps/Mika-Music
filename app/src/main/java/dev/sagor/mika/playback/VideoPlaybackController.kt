@@ -90,6 +90,14 @@ class VideoPlaybackController(
 
     @Volatile
     private var cachedRememberLastPosition: Boolean = true
+    @Volatile
+    private var cachedAllowSimultaneous: Boolean = false
+    private val videoAudioAttributes: AudioAttributes by lazy {
+        AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+    }
     private var isUiVisible: Boolean = true
     private var isInSystemPip: Boolean = false
     private var consecutiveErrorCount: Int = 0
@@ -110,6 +118,15 @@ class VideoPlaybackController(
                     .map { it.rememberLastPosition }
                     .distinctUntilChanged()
                     .collect { cachedRememberLastPosition = it }
+            }
+            scope.launch {
+                repo.settingsFlow
+                    .map { it.allowSimultaneousPlayback }
+                    .distinctUntilChanged()
+                    .collect { allowSimultaneous ->
+                        cachedAllowSimultaneous = allowSimultaneous
+                        exoPlayer?.setAudioAttributes(videoAudioAttributes, !allowSimultaneous)
+                    }
             }
         }
     }
@@ -197,15 +214,11 @@ class VideoPlaybackController(
 
     private fun ensurePlayer(): ExoPlayer {
         exoPlayer?.let { return it }
-        val attrs = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build()
         val renderersFactory = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         return ExoPlayer.Builder(context, renderersFactory)
-            .setAudioAttributes(attrs, true)
+            .setAudioAttributes(videoAudioAttributes, !cachedAllowSimultaneous)
             .setHandleAudioBecomingNoisy(true)
             .build().also { player ->
                 player.addListener(object : Player.Listener {
@@ -214,7 +227,9 @@ class VideoPlaybackController(
                         if (isPlaying) {
                             consecutiveErrorCount = 0
                             _playbackError.value = null
-                            onBeforeVideoPlay?.invoke()
+                            if (!cachedAllowSimultaneous) {
+                                onBeforeVideoPlay?.invoke()
+                            }
                             startTicker()
                         } else {
                             stopTicker()

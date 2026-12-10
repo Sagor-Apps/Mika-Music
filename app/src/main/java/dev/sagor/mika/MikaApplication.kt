@@ -10,8 +10,19 @@ import dev.sagor.mika.media.ArtworkManager
 import dev.sagor.mika.playback.AudioEffectsController
 import dev.sagor.mika.playback.PlaybackController
 import dev.sagor.mika.playback.VideoPlaybackController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class MikaApplication : Application(), ImageLoaderFactory {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    @Volatile
+    private var allowSimultaneousPlayback: Boolean = false
 
     lateinit var database: MikaDatabase
         private set
@@ -46,11 +57,22 @@ class MikaApplication : Application(), ImageLoaderFactory {
         videoPlaybackController = VideoPlaybackController(this, repository)
         dev.sagor.mika.util.MikaLogManager.log("App", "Mika Player initialized")
 
+        appScope.launch {
+            settingsDataStore.settingsFlow
+                .map { it.allowSimultaneousPlayback }
+                .distinctUntilChanged()
+                .collect { allowSimultaneousPlayback = it }
+        }
+
         playbackController.onBeforeAudioPlay = {
-            videoPlaybackController.pause()
+            if (!allowSimultaneousPlayback) {
+                videoPlaybackController.pause()
+            }
         }
         videoPlaybackController.onBeforeVideoPlay = {
-            playbackController.pausePlayback()
+            if (!allowSimultaneousPlayback) {
+                playbackController.pausePlayback()
+            }
         }
     }
 

@@ -118,11 +118,6 @@ enum class MikaFontOption(val label: String, val description: String) {
     QUICKSAND("Quicksand", "Smooth rounded sans"),
     NUNITO("Nunito ExtraBold", "Bold warm rounded sans"),
     MERIENDA("Merienda", "Expressive brush handwriting"),
-    ARCHIVO_BLACK("Archivo Black", "Heavy impact display"),
-    RUBIK_VINYL("Rubik Vinyl", "Outlined vinyl stencil"),
-    WALLPOET("Wallpoet", "Geometric tech display"),
-    MISS_YOU_BABY("Miss You Baby", "Playful hand script"),
-    LOVELY_MAMMA("Lovely Mamma", "Soft romantic lettering"),
     SOUR_GUMMY("Sour Gummy", "Bubbly rounded display"),
     SYSTEM_DEFAULT("System Default", "Device default font")
 }
