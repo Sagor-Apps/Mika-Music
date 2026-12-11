@@ -122,7 +122,8 @@ class MikaDec10RegressionTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Delete permanently").assertDoesNotExist()
         composeTestRule.onNodeWithText("Permanently delete").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Move to Trash").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Move to Trash").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Delete").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertTrue(movedToTrash)
     }

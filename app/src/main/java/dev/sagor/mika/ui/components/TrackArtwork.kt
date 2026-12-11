@@ -40,8 +40,10 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Size
 import dev.sagor.mika.cache.PerTrackArtworkCache
+import dev.sagor.mika.media.VideoScanner
 import dev.sagor.mika.media.toArtworkRequest
 import dev.sagor.mika.model.Song
+import dev.sagor.mika.model.isVideoTrack
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaActualArtworkInLists
 import dev.sagor.mika.ui.theme.rememberIsAppForeground
@@ -132,7 +134,9 @@ fun TrackArtwork(
                 targetDim,
                 useThumb
             ) {
-                val cachedFile = if (song.artworkExtracted && song.hasArtwork && resolvedTrackKey.isNotBlank()) {
+                val cachedFile = if (song.isVideoTrack()) {
+                    VideoScanner.getValidCachedThumbnailFile(context, song.contentUri)
+                } else if (song.artworkExtracted && song.hasArtwork && resolvedTrackKey.isNotBlank()) {
                     if (useThumb) {
                         PerTrackArtworkCache.thumbArtworkFileIfExists(context, resolvedTrackKey)
                             ?: PerTrackArtworkCache.fullArtworkFileIfExists(context, resolvedTrackKey)
@@ -157,6 +161,7 @@ fun TrackArtwork(
                     ImageRequest.Builder(context)
                         .data(song.toArtworkRequest())
                         .allowHardware(false)
+                        .diskCachePolicy(if (song.isVideoTrack()) CachePolicy.DISABLED else CachePolicy.ENABLED)
                         .size(Size(targetDim, targetDim))
                         .crossfade(crossfade)
                         .build()

@@ -37,7 +37,10 @@ data class VideoItem(
     val mimeType: String,
     val folderName: String,
     val dateAddedSec: Long,
-    val thumbnailPath: String? = null
+    val thumbnailPath: String? = null,
+    val isFavorite: Boolean = false,
+    val rating: Int = 0,
+    val mood: String = ""
 )
 
 @Immutable

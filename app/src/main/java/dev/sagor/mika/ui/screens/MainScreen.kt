@@ -2141,6 +2141,11 @@ fun HiddenSongsScreen(
     onUnhideVideos: (Set<String>) -> Unit = {},
     onMoveHiddenSongsToTrash: (List<Song>) -> Unit = {},
     onMoveHiddenVideosToTrash: (List<VideoItem>) -> Unit = {},
+    onToggleVideoFavorite: (VideoItem) -> Unit = {},
+    onRateAndMoodVideo: ((VideoItem) -> Unit)? = null,
+    onCopyVideos: (List<VideoItem>) -> Unit = {},
+    onMoveVideos: (List<VideoItem>) -> Unit = {},
+    onShareVideos: (List<VideoItem>) -> Unit = {},
     onShowSongInfo: (Song) -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -2518,7 +2523,7 @@ fun HiddenSongsScreen(
                                                                 },
                                                                 text = {
                                                                     Text(
-                                                                        "Move to Trash",
+                                                                        "Delete",
                                                                         color = MaterialTheme.colorScheme.error,
                                                                         fontWeight = FontWeight.Bold
                                                                     )
@@ -2612,7 +2617,7 @@ fun HiddenSongsScreen(
                                                         )
                                                     } else {
                                                         Icon(
-                                                            imageVector = MikaIcons.VideoBold,
+                                                            imageVector = MikaIcons.VideoLinear,
                                                             contentDescription = null,
                                                             tint = accent,
                                                             modifier = Modifier.size(24.dp)
@@ -2646,6 +2651,9 @@ fun HiddenSongsScreen(
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                     val videoMeta = buildList {
+                                                        if (video.isFavorite) add("♥")
+                                                        if (video.rating > 0) add("★${video.rating}")
+                                                        if (video.mood.isNotBlank()) add(video.mood)
                                                         if (video.folderName.isNotBlank()) add(video.folderName)
                                                         if (video.durationMs > 0L) add(Formatters.formatDuration(video.durationMs))
                                                     }.joinToString(" · ")
@@ -2681,56 +2689,21 @@ fun HiddenSongsScreen(
                                                                 modifier = Modifier.size(20.dp)
                                                             )
                                                         }
-                                                        DropdownMenu(
+                                                        VideoItemDropdownMenu(
                                                             expanded = menuExpanded,
-                                                            onDismissRequest = { menuExpanded = false }
-                                                        ) {
-                                                            DropdownMenuItem(
-                                                                leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
-                                                                text = { Text("Play", fontWeight = FontWeight.Bold) },
-                                                                onClick = {
-                                                                    menuExpanded = false
-                                                                    onPlayHiddenVideo(video, hiddenVideos)
-                                                                }
-                                                            )
-                                                            DropdownMenuItem(
-                                                                leadingIcon = { Icon(MikaIcons.Eye, null, modifier = Modifier.size(18.dp)) },
-                                                                text = { Text("Unhide", fontWeight = FontWeight.Bold) },
-                                                                onClick = {
-                                                                    menuExpanded = false
-                                                                    onUnhideVideos(setOf(video.contentUri))
-                                                                }
-                                                            )
-                                                            DropdownMenuItem(
-                                                                leadingIcon = { Icon(MikaIcons.InfoCircle, null, modifier = Modifier.size(18.dp)) },
-                                                                text = { Text("Video Info", fontWeight = FontWeight.Bold) },
-                                                                onClick = {
-                                                                    menuExpanded = false
-                                                                    infoVideo = video
-                                                                }
-                                                            )
-                                                            DropdownMenuItem(
-                                                                leadingIcon = {
-                                                                    Icon(
-                                                                        MikaIcons.Trash,
-                                                                        null,
-                                                                        tint = MaterialTheme.colorScheme.error,
-                                                                        modifier = Modifier.size(18.dp)
-                                                                    )
-                                                                },
-                                                                text = {
-                                                                    Text(
-                                                                        "Move to Trash",
-                                                                        color = MaterialTheme.colorScheme.error,
-                                                                        fontWeight = FontWeight.Bold
-                                                                    )
-                                                                },
-                                                                onClick = {
-                                                                    menuExpanded = false
-                                                                    onMoveHiddenVideosToTrash(listOf(video))
-                                                                }
-                                                            )
-                                                        }
+                                                            onDismiss = { menuExpanded = false },
+                                                            onPlay = { onPlayHiddenVideo(video, hiddenVideos) },
+                                                            isFavorite = video.isFavorite,
+                                                            onToggleFavorite = { onToggleVideoFavorite(video) },
+                                                            onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                                            onCopy = { onCopyVideos(listOf(video)) },
+                                                            onMove = { onMoveVideos(listOf(video)) },
+                                                            onHide = { onUnhideVideos(setOf(video.contentUri)) },
+                                                            hideLabel = "Unhide",
+                                                            onShare = { onShareVideos(listOf(video)) },
+                                                            onInfo = { infoVideo = video },
+                                                            onRemove = { onMoveHiddenVideosToTrash(listOf(video)) }
+                                                        )
                                                     }
                                                 }
                                             }
@@ -2769,7 +2742,7 @@ fun HiddenSongsScreen(
                     ),
                     MikaSelectionAction(
                         id = "trash",
-                        label = "Trash",
+                        label = "Delete",
                         icon = MikaIcons.Trash,
                         isDestructive = true,
                         onClick = trashSelected

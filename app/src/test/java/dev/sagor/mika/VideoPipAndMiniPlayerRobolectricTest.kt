@@ -301,14 +301,18 @@ class VideoPipAndMiniPlayerRobolectricTest {
         composeTestRule.onNodeWithTag("video_error_next_button").assertIsDisplayed().performClick()
         assertTrue(nextTapped)
 
-        // When error clears, subtitle cue & resume pill & audio/subtitle buttons are displayed
+        // When error clears, subtitle cue & resume pill & More menu track options work cleanly
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("video_subtitle_cue").assertIsDisplayed().assertTextContains("Hello subtitles")
         composeTestRule.onNodeWithTag("video_resumed_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("video_more_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("video_audio_tracks_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("video_audio_tracks_sheet").assertIsDisplayed()
         composeTestRule.onNodeWithText("English • Stereo").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("video_more_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("video_subtitles_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()

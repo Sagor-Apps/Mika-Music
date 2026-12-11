@@ -101,6 +101,13 @@ fun SearchScreen(
     onOpenFolder: (String) -> Unit,
     onOpenGenre: (String) -> Unit = {},
     onPlayVideo: (VideoItem) -> Unit = {},
+    onToggleVideoFavorite: (VideoItem) -> Unit = {},
+    onRateAndMoodVideo: ((VideoItem) -> Unit)? = null,
+    onCopyVideo: (VideoItem) -> Unit = {},
+    onMoveVideo: (VideoItem) -> Unit = {},
+    onHideVideo: (VideoItem) -> Unit = {},
+    onShareVideo: (VideoItem) -> Unit = {},
+    onDeleteVideo: (VideoItem) -> Unit = {},
     showLikeButton: Boolean = false,
     swipeLeftAction: TrackSwipeAction = TrackSwipeAction.NONE,
     swipeRightAction: TrackSwipeAction = TrackSwipeAction.NONE,
@@ -128,6 +135,11 @@ fun SearchScreen(
     var confirmClearHistory by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(SearchScopeFilter.ALL) }
     var showSearchActionsMenu by remember { mutableStateOf(false) }
+    var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
+
+    infoVideo?.let { target ->
+        VideoInfoDialog(video = target, onDismiss = { infoVideo = null })
+    }
 
     LaunchedEffect(query, results) {
         val currentCount = when (activeFilter) {
@@ -736,6 +748,7 @@ fun SearchScreen(
                 if (results.videos.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.VIDEOS)) {
                     item { GroupTitle("Videos (${results.videos.size})") }
                     items(results.videos, key = { "vd_${it.id}_${it.contentUri}" }, contentType = { "video_row" }) { video ->
+                        var showVideoMenu by remember(video.contentUri) { mutableStateOf(false) }
                         Surface(
                             onClick = {
                                 onCommitQuery(query)
@@ -745,17 +758,72 @@ fun SearchScreen(
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(MikaIcons.VideoBold, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                                Icon(MikaIcons.VideoLinear, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                                 Spacer(Modifier.width(12.dp))
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(video.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val meta = buildList {
+                                        if (video.rating > 0) add("★${video.rating}")
+                                        if (video.mood.isNotBlank()) add(video.mood)
+                                        if (video.folderName.isNotBlank()) add(video.folderName)
+                                        if (video.durationMs > 0L) add(Formatters.formatDuration(video.durationMs))
+                                    }.joinToString(" · ")
                                     Text(
-                                        "${video.folderName} · ${Formatters.formatDuration(video.durationMs)}",
+                                        text = meta,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onToggleVideoFavorite(video) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("search_video_like_${video.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = if (video.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                                        contentDescription = if (video.isFavorite) "Unlike video" else "Like video",
+                                        tint = if (video.isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Box {
+                                    IconButton(
+                                        onClick = { showVideoMenu = true },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("search_video_more_${video.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = MikaIcons.MoreVert,
+                                            contentDescription = "Video options",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    VideoItemDropdownMenu(
+                                        expanded = showVideoMenu,
+                                        onDismiss = { showVideoMenu = false },
+                                        onPlay = {
+                                            onCommitQuery(query)
+                                            onPlayVideo(video)
+                                        },
+                                        isFavorite = video.isFavorite,
+                                        onToggleFavorite = { onToggleVideoFavorite(video) },
+                                        onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                        onCopy = { onCopyVideo(video) },
+                                        onMove = { onMoveVideo(video) },
+                                        onHide = { onHideVideo(video) },
+                                        onShare = { onShareVideo(video) },
+                                        onInfo = { infoVideo = video },
+                                        onRemove = { onDeleteVideo(video) }
                                     )
                                 }
                             }

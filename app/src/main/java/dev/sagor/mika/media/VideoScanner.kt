@@ -101,6 +101,11 @@ object VideoScanner {
         return MikaPersistentCache.getDirectFile(context, CacheCategory.VIDEO_THUMBS, thumbFileName(uriStr))
     }
 
+    fun getValidCachedThumbnailFile(context: Context, uriStr: String): File? {
+        if (uriStr.isBlank()) return null
+        return MikaPersistentCache.getValidDirectFile(context, CacheCategory.VIDEO_THUMBS, thumbFileName(uriStr))
+    }
+
     internal data class MediaStoreVideoRecord(
         val item: VideoItem,
         val dateModifiedSec: Long,
@@ -2747,9 +2752,182 @@ object VideoScanner {
      */
     fun getCachedMemoryThumbnail(uriStr: String): ImageBitmap? = thumbMemoryCache.get(uriStr)
 
+    fun extractPreferredVideoThumbnailBitmap(
+        context: Context,
+        contentUri: String,
+        filePath: String = "",
+        maxDim: Int = 480
+    ): Bitmap? {
+        val safeMaxDim = maxDim.coerceIn(64, 1080)
+        val uri = contentUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        val localPath = filePath.takeIf { it.isNotBlank() && File(it).isFile && File(it).canRead() }
+            ?: uri?.takeIf { it.scheme.equals("file", ignoreCase = true) }?.path?.takeIf { File(it).isFile && File(it).canRead() }
+
+        fun openRetriever(retriever: MediaMetadataRetriever): Boolean {
+            if (localPath != null && runCatching { retriever.setDataSource(localPath) }.isSuccess) {
+                return true
+            }
+            if (uri != null && runCatching { retriever.setDataSource(context, uri) }.isSuccess) {
+                return true
+            }
+            return false
+        }
+
+        fun decodeSampled(bytes: ByteArray): Bitmap? {
+            if (bytes.isEmpty()) return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > safeMaxDim || bounds.outHeight / sampleSize > safeMaxDim) {
+                sampleSize *= 2
+            }
+            return runCatching {
+                BitmapFactory.decodeByteArray(
+                    bytes,
+                    0,
+                    bytes.size,
+                    BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                )
+            }.getOrNull()
+        }
+
+        val retriever = MediaMetadataRetriever()
+        var opened = false
+        try {
+            opened = openRetriever(retriever)
+            // 1) Try embedded cover art / attached picture first
+            if (opened) {
+                val embeddedBytes = runCatching { retriever.embeddedPicture }.getOrNull()
+                if (embeddedBytes != null && embeddedBytes.isNotEmpty()) {
+                    decodeSampled(embeddedBytes)?.let { return it }
+                }
+            }
+
+            // 2) Try Android Q+ system content thumbnail if available
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri != null && uri.scheme == "content") {
+                val systemThumb = runCatching {
+                    context.contentResolver.loadThumbnail(uri, Size(safeMaxDim, safeMaxDim), null)
+                }.getOrNull()
+                if (systemThumb != null && !systemThumb.isRecycled && systemThumb.width > 0 && systemThumb.height > 0) {
+                    return systemThumb
+                }
+            }
+
+            // 3) Fallback to extracting a video frame
+            if (opened) {
+                val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    runCatching {
+                        retriever.getScaledFrameAtTime(
+                            1_000_000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            safeMaxDim,
+                            safeMaxDim
+                        )
+                    }.getOrNull()
+                        ?: runCatching { retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }.getOrNull()
+                        ?: runCatching { retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }.getOrNull()
+                        ?: runCatching { retriever.frameAtTime }.getOrNull()
+                } else {
+                    runCatching { retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }.getOrNull()
+                        ?: runCatching { retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }.getOrNull()
+                        ?: runCatching { retriever.frameAtTime }.getOrNull()
+                }
+                if (frame != null) return frame
+            }
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            runCatching { retriever.release() }
+        }
+        return null
+    }
+
+    private fun scaleSoftwareThumbnail(raw: Bitmap, targetMaxDim: Int = 480): Bitmap? {
+        if (raw.isRecycled || raw.width <= 0 || raw.height <= 0) return null
+        val software = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && raw.config == Bitmap.Config.HARDWARE) {
+            runCatching { raw.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return null
+        } else {
+            raw
+        }
+        val maxSide = maxOf(software.width, software.height)
+        if (maxSide <= targetMaxDim) return software
+        val scale = targetMaxDim.toFloat() / maxSide.toFloat()
+        val w = (software.width * scale).toInt().coerceAtLeast(1)
+        val h = (software.height * scale).toInt().coerceAtLeast(1)
+        val scaled = runCatching { Bitmap.createScaledBitmap(software, w, h, true) }.getOrNull()
+        if (scaled != null && scaled !== software && software !== raw && !software.isRecycled) {
+            software.recycle()
+        }
+        return scaled ?: software
+    }
+
+    fun ensureVideoThumbnailCached(
+        context: Context,
+        contentUri: String,
+        filePath: String = "",
+        maxDim: Int = 480
+    ): File? {
+        if (contentUri.isBlank()) return null
+        val tName = thumbFileName(contentUri)
+        getValidCachedThumbnailFile(context, contentUri)?.let { return it }
+        val extracted = extractPreferredVideoThumbnailBitmap(
+            context = context,
+            contentUri = contentUri,
+            filePath = filePath,
+            maxDim = maxDim
+        ) ?: return null
+        val prepared = scaleSoftwareThumbnail(extracted, maxDim.coerceIn(160, 720)) ?: return null
+        val written = MikaPersistentCache.writeDirectFileAtomic(context, CacheCategory.VIDEO_THUMBS, tName) { fos ->
+            prepared.compress(Bitmap.CompressFormat.JPEG, 85, fos)
+        }
+        if (prepared !== extracted && !extracted.isRecycled) {
+            extracted.recycle()
+        }
+        if (!prepared.isRecycled) {
+            prepared.recycle()
+        }
+        return written
+    }
+
+    fun getOrLoadVideoThumbnailBitmap(
+        context: Context,
+        contentUri: String,
+        filePath: String = "",
+        maxDim: Int = 480
+    ): Bitmap? {
+        val file = ensureVideoThumbnailCached(
+            context = context,
+            contentUri = contentUri,
+            filePath = filePath,
+            maxDim = maxOf(maxDim, 480)
+        ) ?: return null
+        val safeMaxDim = maxDim.coerceIn(64, 1080)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeFile(file.absolutePath, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sampleSize = 1
+        while (bounds.outWidth / sampleSize > safeMaxDim || bounds.outHeight / sampleSize > safeMaxDim) {
+            sampleSize *= 2
+        }
+        return runCatching {
+            BitmapFactory.decodeFile(
+                file.absolutePath,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+            )
+        }.getOrNull()
+    }
+
     /**
      * Lazy, bounded, LRU + disk cached video thumbnail loader.
-     * Uses Android Q+ hardware ContentResolver.loadThumbnail first, then MediaMetadataRetriever fallback.
+     * Prioritizes embedded album/cover picture first, then platform thumbnail, then video frame fallback,
+     * stored exclusively inside MikaPersistentCache (CacheCategory.VIDEO_THUMBS).
      */
     suspend fun getOrLoadThumbnail(context: Context, video: VideoItem): ImageBitmap? {
         thumbMemoryCache.get(video.contentUri)?.let { return it }
@@ -2778,53 +2956,22 @@ object VideoScanner {
                 thumbSemaphore.withPermit {
                     coroutineContext.ensureActive()
                     thumbMemoryCache.get(video.contentUri)?.let { return@withPermit it }
-                    val uri = runCatching { Uri.parse(video.contentUri) }.getOrNull() ?: return@withPermit null
-
-                    var bitmap: Bitmap? = null
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.scheme == "content") {
-                        bitmap = runCatching {
-                            context.contentResolver.loadThumbnail(uri, Size(480, 270), null)
-                        }.getOrNull()
-                    }
+                    val rawBmp = extractPreferredVideoThumbnailBitmap(
+                        context = context,
+                        contentUri = video.contentUri,
+                        maxDim = 480
+                    ) ?: return@withPermit null
 
                     coroutineContext.ensureActive()
-                    if (bitmap == null) {
-                        val retriever = MediaMetadataRetriever()
-                        bitmap = try {
-                            if (uri.scheme == "file" && uri.path != null) {
-                                retriever.setDataSource(uri.path)
-                            } else {
-                                retriever.setDataSource(context, uri)
-                            }
-                            retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                                ?: retriever.frameAtTime
-                        } catch (_: Throwable) {
-                            null
-                        } finally {
-                            runCatching { retriever.release() }
-                        }
-                    }
-
-                    coroutineContext.ensureActive()
-                    val rawBmp = bitmap ?: return@withPermit null
-                    val targetW = 480
-                    val scale = targetW.toFloat() / rawBmp.width.coerceAtLeast(1)
-                    val scaled = if (scale < 1f) {
-                        Bitmap.createScaledBitmap(
-                            rawBmp,
-                            targetW,
-                            (rawBmp.height * scale).toInt().coerceAtLeast(160),
-                            true
-                        )
-                    } else rawBmp
+                    val scaled = scaleSoftwareThumbnail(rawBmp, 480) ?: return@withPermit null
 
                     MikaPersistentCache.writeDirectFileAtomic(context, CacheCategory.VIDEO_THUMBS, tName) { fos ->
-                        scaled.compress(Bitmap.CompressFormat.JPEG, 82, fos)
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 85, fos)
                     }
 
                     val imageBitmap = scaled.asImageBitmap()
                     thumbMemoryCache.put(video.contentUri, imageBitmap)
-                    if (scaled !== rawBmp) rawBmp.recycle()
+                    if (scaled !== rawBmp && !rawBmp.isRecycled) rawBmp.recycle()
                     imageBitmap
                 }
             }

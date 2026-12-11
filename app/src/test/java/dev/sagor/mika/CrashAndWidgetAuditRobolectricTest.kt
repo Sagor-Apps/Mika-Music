@@ -1036,6 +1036,8 @@ class CrashAndWidgetAuditRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("video_more_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("video_pip_button").assertIsDisplayed().performClick()
         assertTrue(pipClicked)
     }

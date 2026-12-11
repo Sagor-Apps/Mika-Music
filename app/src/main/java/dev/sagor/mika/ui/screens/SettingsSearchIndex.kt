@@ -44,6 +44,11 @@ enum class SettingsCategory(
         subtitle = "Rescan, folders, blacklist & duplicates",
         badgeLabel = "Library"
     ),
+    VIDEO(
+        title = "Video",
+        subtitle = "Video scanning, layout, speed & rotation",
+        badgeLabel = "Video"
+    ),
     STORAGE(
         title = "Storage & History",
         subtitle = "Cache management & history",
@@ -382,20 +387,49 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "auto_scan_folders",
         title = "Auto-Scan & Folders",
-        subtitle = "Startup scan, audio/video auto-scan, library videos & .nomedia",
-        keywords = "auto scan startup audio video include videos library hierarchy subfolder nomedia album artwork",
+        subtitle = "Startup scan, audio auto-scan, hierarchy & .nomedia",
+        keywords = "auto scan startup audio hierarchy subfolder nomedia album artwork",
         icon = MikaIcons.Folder,
         category = SettingsCategory.LIBRARY,
         sectionKey = "auto_scan_folders"
+    ),
+
+    // Video
+    SettingsSearchItem(
+        id = "video_scanning",
+        title = "Auto-Scan Device Videos",
+        subtitle = "Automatically detect videos & rescan library",
+        keywords = "video scan auto detect refresh folder",
+        icon = MikaIcons.VideoLinear,
+        category = SettingsCategory.VIDEO,
+        sectionKey = "video_scanning"
     ),
     SettingsSearchItem(
         id = "include_videos_library",
         title = "Include Videos in Library",
         subtitle = "Show supported device videos inside the Library songs list",
         keywords = "videos include library songs list mp4 mkv",
-        icon = MikaIcons.Folder,
-        category = SettingsCategory.LIBRARY,
-        sectionKey = "auto_scan_folders"
+        icon = MikaIcons.VideoLinear,
+        category = SettingsCategory.VIDEO,
+        sectionKey = "video_scanning"
+    ),
+    SettingsSearchItem(
+        id = "video_display",
+        title = "Video Grid Layout",
+        subtitle = "Toggle grid or list view on the Videos screen",
+        keywords = "video grid list layout view thumbnails",
+        icon = MikaIcons.VideoLinear,
+        category = SettingsCategory.VIDEO,
+        sectionKey = "video_display"
+    ),
+    SettingsSearchItem(
+        id = "video_playback",
+        title = "Video Playback, Rotation & Speed",
+        subtitle = "Remember video position, auto-rotate, default speed & double-tap seek",
+        keywords = "video remember position resume auto rotate orientation default speed seek step double tap",
+        icon = MikaIcons.VideoPlay,
+        category = SettingsCategory.VIDEO,
+        sectionKey = "video_playback"
     ),
     SettingsSearchItem(
         id = "indexing_filters",
@@ -486,6 +520,14 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         keywords = "player background mesh bokeh vignette custom photo",
         icon = MikaIcons.Palette,
         actionKey = "player_bg"
+    ),
+    SettingsSearchItem(
+        id = "qa_cache_viewer",
+        title = "Open Cache Viewer",
+        subtitle = "Full-screen breakdown & clearing of all 6 app caches",
+        keywords = "cache viewer screen total artwork video thumbnail waveform lyrics metadata coil clear",
+        icon = MikaIcons.Database,
+        actionKey = "cache_viewer"
     ),
     SettingsSearchItem(
         id = "qa_backup",

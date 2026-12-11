@@ -131,6 +131,13 @@ fun HomeScreen(
     onToggleVideoPlayPause: () -> Unit = {},
     onExpandVideoPlayer: () -> Unit = {},
     onOpenVideos: () -> Unit = {},
+    onToggleVideoFavorite: (VideoItem) -> Unit = {},
+    onRateAndMoodVideo: ((VideoItem) -> Unit)? = null,
+    onCopyVideo: (VideoItem) -> Unit = {},
+    onMoveVideo: (VideoItem) -> Unit = {},
+    onHideVideo: (VideoItem) -> Unit = {},
+    onShareVideo: (VideoItem) -> Unit = {},
+    onDeleteVideo: (VideoItem) -> Unit = {},
     playHistory: List<PlayHistoryEntity> = emptyList(),
     onRateAndMood: (Song) -> Unit = {},
     albums: List<Album> = emptyList(),
@@ -283,6 +290,11 @@ fun HomeScreen(
         (settings.homeSectionOrder + HomeSectionId.entries)
             .distinct()
             .filter { it !in settings.hiddenHomeSections }
+    }
+
+    var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
+    infoVideo?.let { target ->
+        VideoInfoDialog(video = target, onDismiss = { infoVideo = null })
     }
 
     val bottomClearance = if (bottomNavVisible) 184.dp else 124.dp
@@ -1307,7 +1319,15 @@ fun HomeScreen(
                                                 HomeVideoTileCard(
                                                     video = video,
                                                     isActive = currentVideo?.id == video.id,
-                                                    onClick = { onPlayVideo(video) }
+                                                    onClick = { onPlayVideo(video) },
+                                                    onToggleFavorite = { onToggleVideoFavorite(video) },
+                                                    onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                                    onCopy = { onCopyVideo(video) },
+                                                    onMove = { onMoveVideo(video) },
+                                                    onHide = { onHideVideo(video) },
+                                                    onShare = { onShareVideo(video) },
+                                                    onInfo = { infoVideo = video },
+                                                    onDelete = { onDeleteVideo(video) }
                                                 )
                                             }
                                         }
@@ -1322,17 +1342,27 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeVideoTileCard(
     video: VideoItem,
     isActive: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onRateAndMood: (() -> Unit)?,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onHide: () -> Unit,
+    onShare: () -> Unit,
+    onInfo: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val context = LocalContext.current
     val accent = MaterialTheme.colorScheme.primary
     var thumbBitmap by remember(video.contentUri) {
         mutableStateOf(VideoScanner.getCachedMemoryThumbnail(video.contentUri))
     }
+    var showMenu by remember { mutableStateOf(false) }
     LaunchedEffect(video.contentUri) {
         if (thumbBitmap == null) {
             thumbBitmap = VideoScanner.getOrLoadThumbnail(context, video)
@@ -1340,15 +1370,18 @@ private fun HomeVideoTileCard(
     }
     Column(
         modifier = Modifier
-            .width(138.dp)
+            .width(152.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { showMenu = true }
+            )
             .testTag("home_video_${video.id}")
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(78.dp)
+                .height(86.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .then(
@@ -1397,6 +1430,44 @@ private fun HomeVideoTileCard(
                     )
                 }
             }
+            if (video.rating > 0) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.72f),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(5.dp)
+                ) {
+                    Text(
+                        text = "★${video.rating}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                        color = Color(0xFFF59E0B),
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(48.dp)
+                    .testTag("home_video_like_${video.id}")
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.52f),
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (video.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                            contentDescription = if (video.isFavorite) "Unlike video" else "Like video",
+                            tint = if (video.isFavorite) Color(0xFFF43F5E) else Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
             if (video.durationMs > 0L) {
                 Surface(
                     shape = RoundedCornerShape(topStart = 9.dp),
@@ -1415,21 +1486,61 @@ private fun HomeVideoTileCard(
                 }
             }
         }
-        Spacer(Modifier.height(5.dp))
-        Text(
-            text = video.title,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = if (isActive) accent else MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = video.folderName.ifBlank { "Video" },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (isActive) accent else MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val subtitleText = buildList {
+                    add(video.folderName.ifBlank { "Video" })
+                    if (video.mood.isNotBlank()) add(video.mood)
+                }.joinToString(" · ")
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box {
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("home_video_more_${video.id}")
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.MoreVert,
+                        contentDescription = "Video options",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                VideoItemDropdownMenu(
+                    expanded = showMenu,
+                    onDismiss = { showMenu = false },
+                    onPlay = onClick,
+                    isFavorite = video.isFavorite,
+                    onToggleFavorite = onToggleFavorite,
+                    onRateAndMood = onRateAndMood,
+                    onCopy = onCopy,
+                    onMove = onMove,
+                    onHide = onHide,
+                    onShare = onShare,
+                    onInfo = onInfo,
+                    onRemove = onDelete
+                )
+            }
+        }
     }
 }
 

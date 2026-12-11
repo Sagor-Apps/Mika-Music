@@ -73,6 +73,9 @@ data class TrackArtworkRequest(
 ) {
     fun resolvedKey(): String =
         trackKey.ifBlank { computeTrackKey(filePath = filePath, contentUri = contentUri, id = songId) }
+
+    fun isVideoRequest(): Boolean =
+        mimeType.startsWith("video/", ignoreCase = true) || songId < 0L
 }
 
 fun Song.toArtworkRequest(): TrackArtworkRequest = TrackArtworkRequest(
@@ -214,6 +217,22 @@ object ArtworkManager {
         maxDimension: Int = 600,
         groupByAlbum: Boolean = groupByAlbumEnabled
     ): Bitmap? {
+        if (req.isVideoRequest()) {
+            val customFile = getCustomArtworkFile(context, req.songId)
+            if (customFile.exists() && customFile.length() > 0L) {
+                decodeFileSampled(customFile.absolutePath, maxDimension, preferRgb565 = false)
+                    ?.let(::asSoftwareBitmap)
+                    ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+                    ?.let { return it }
+            }
+            return VideoScanner.getOrLoadVideoThumbnailBitmap(
+                context = context,
+                contentUri = req.contentUri,
+                filePath = req.filePath,
+                maxDim = maxDimension
+            )?.let(::asSoftwareBitmap)
+        }
+
         val trackKey = req.resolvedKey()
         val preferThumb = maxDimension <= 260
         val cachedWebp = if (preferThumb) {
@@ -249,6 +268,15 @@ object ArtworkManager {
         req: TrackArtworkRequest,
         maxDimension: Int
     ): Bitmap? {
+        if (req.isVideoRequest()) {
+            return VideoScanner.getOrLoadVideoThumbnailBitmap(
+                context = context,
+                contentUri = req.contentUri,
+                filePath = req.filePath,
+                maxDim = maxDimension
+            )?.let(::asSoftwareBitmap)
+        }
+
         val trackKey = req.resolvedKey()
         val preferThumb = maxDimension <= 260
         val cachedWebp = if (preferThumb) {
@@ -268,8 +296,6 @@ object ArtworkManager {
         val customFile = getCustomArtworkFile(context, req.songId)
         val extractedBitmap: Bitmap? = if (customFile.exists() && customFile.length() > 0L) {
             decodeFileSampled(customFile.absolutePath, PerTrackArtworkCache.FULL_MAX_DIM_PX, preferRgb565 = false)
-        } else if (req.mimeType.startsWith("video/", ignoreCase = true)) {
-            extractVideoFrameBitmap(context, req.contentUri, req.filePath)
         } else {
             val embeddedBytes = extractEmbeddedPictureBytes(context, req.contentUri, req.filePath)
             if (embeddedBytes != null && embeddedBytes.isNotEmpty()) {
@@ -335,43 +361,6 @@ object ArtworkManager {
                 }.isSuccess
             }
             if (setOk) retriever.embeddedPicture else null
-        } catch (_: Throwable) {
-            null
-        } finally {
-            runCatching { retriever.release() }
-        }
-    }
-
-    private fun extractVideoFrameBitmap(
-        context: Context,
-        contentUri: String,
-        filePath: String
-    ): Bitmap? {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            var setOk = false
-            if (contentUri.isNotBlank()) {
-                setOk = runCatching {
-                    retriever.setDataSource(context, Uri.parse(contentUri))
-                }.isSuccess
-            }
-            if (!setOk && filePath.isNotBlank() && File(filePath).exists()) {
-                setOk = runCatching {
-                    retriever.setDataSource(filePath)
-                }.isSuccess
-            }
-            if (!setOk) return null
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                retriever.getScaledFrameAtTime(
-                    1_500_000L,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                    512,
-                    512
-                ) ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            } else {
-                retriever.getFrameAtTime(1_500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                    ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            }
         } catch (_: Throwable) {
             null
         } finally {

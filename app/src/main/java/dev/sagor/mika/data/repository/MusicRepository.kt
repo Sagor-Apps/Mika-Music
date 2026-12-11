@@ -230,9 +230,32 @@ class MusicRepository(
                 folderName = video.folderName,
                 dateAddedSec = video.dateAddedSec,
                 dateModifiedSec = dateModifiedSec,
-                thumbnailPath = video.thumbnailPath
+                thumbnailPath = video.thumbnailPath,
+                isFavorite = video.isFavorite,
+                rating = video.rating,
+                mood = video.mood
             )
         )
+    }
+
+    suspend fun setVideoFavorite(contentUri: String, isFavorite: Boolean) {
+        if (contentUri.isBlank()) return
+        dao.setVideoFavorite(contentUri, isFavorite)
+    }
+
+    suspend fun setVideosFavoriteBulk(contentUris: List<String>, isFavorite: Boolean) {
+        if (contentUris.isEmpty()) return
+        contentUris.chunked(500).forEach { dao.setVideosFavoriteBulk(it, isFavorite) }
+    }
+
+    suspend fun setVideoMood(contentUri: String, mood: String) {
+        if (contentUri.isBlank()) return
+        dao.setVideoMood(contentUri, mood)
+    }
+
+    suspend fun setVideoRating(contentUri: String, rating: Int) {
+        if (contentUri.isBlank()) return
+        dao.setVideoRating(contentUri, rating.coerceIn(0, 5))
     }
 
     suspend fun deleteVideosByUris(uris: Collection<String>) {

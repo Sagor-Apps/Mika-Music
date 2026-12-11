@@ -257,13 +257,13 @@ fun MikaSelectionTopBar(
                     }
                     onBulkMoveToTrash?.let { action ->
                         MikaTooltipIconButton(
-                            description = "Move to trash",
+                            description = "Delete",
                             onClick = action,
                             modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 MikaIcons.Trash,
-                                contentDescription = "Move selected to trash",
+                                contentDescription = "Delete selected",
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(22.dp)
                             )

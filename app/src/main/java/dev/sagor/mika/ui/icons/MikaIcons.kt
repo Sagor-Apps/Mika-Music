@@ -36,34 +36,6 @@ object MikaIcons {
             }
         }.build()
 
-    private fun filledIcon(name: String, paths: List<String>, fillType: PathFillType = PathFillType.NonZero): ImageVector =
-        ImageVector.Builder(
-            name = "IconsaxBold.$name",
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
-        ).apply {
-            paths.forEach { d ->
-                addPath(
-                    pathData = addPathNodes(d),
-                    fill = SolidColor(Color.Black),
-                    pathFillType = fillType
-                )
-            }
-        }.build()
-
-    private inline fun linearIcon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =
-        ImageVector.Builder(name = "IconsaxLinear.$name", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply(block).build()
-    private inline fun boldIcon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =
-        ImageVector.Builder(name = "IconsaxBold.$name", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply(block).build()
-    private fun ImageVector.Builder.linearStroke(width: Float = 1.9f, block: PathBuilder.() -> Unit) {
-        path(stroke = SolidColor(Color.Black), strokeLineWidth = width, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round, pathBuilder = block)
-    }
-    private fun ImageVector.Builder.boldFill(fillType: PathFillType = PathFillType.NonZero, block: PathBuilder.() -> Unit) {
-        path(fill = SolidColor(Color.Black), pathFillType = fillType, pathBuilder = block)
-    }
-
     val Menu: ImageVector by lazy { brokenIcon("Menu", listOf("M14 4.5h7m-7 5h7m-18 5h18M9.5 8.43V5.57C9.5 4.45 9.05 4 7.92 4H5.07C3.95 4 3.5 4.45 3.5 5.57v2.85c0 1.13.45 1.58 1.57 1.58h2.85c1.13 0 1.58-.45 1.58-1.57m.55 11.07H21m-18 0h2.98")) }
     val HomeLinear: ImageVector by lazy { brokenIcon("HomeLinear", listOf("M22 10.5c0-1.21-.81-2.76-1.8-3.45l-6.18-4.33c-1.4-.98-3.65-.93-5 .12l-5.39 4.2C2.73 7.74 2 9.23 2 10.36v7.41c0 2.32 1.89 4.22 4.21 4.22h11.58c2.32 0 4.21-1.9 4.21-4.21v-3.1m-10 3.31v-3")) }
     val Search: ImageVector by lazy { brokenIcon("Search", listOf("M11.5 2c5.25 0 9.5 4.25 9.5 9.5S16.75 21 11.5 21 2 16.75 2 11.5c0-3.7 2.11-6.9 5.2-8.47M22 22l-2-2")) }
@@ -115,7 +87,7 @@ object MikaIcons {
     val PlaylistAdd: ImageVector by lazy { brokenIcon("PlaylistAdd", listOf("M2 8.65C2 3.9 3.9 2 8.65 2h5.7C19.1 2 21 3.9 21 8.65v5.7c0 .34-.01.67-.03.98A3.94 3.94 0 0 0 18 14c-2.21 0-4 1.79-4 4 0 .75.21 1.46.58 2.06.2.34.46.65.76.91q-.465.03-.99.03h-5.7C3.9 21 2 19.1 2 14.35v-1.38", "M6.72 14.42a1.45 1.45 0 1 0 0-2.9 1.45 1.45 0 0 0 0 2.9", "M13.48 12V6.34c0-1.21-.76-1.37-1.52-1.16l-2.89.79c-.52.14-.89.56-.89 1.16v5.84", "M12.03 13.45a1.45 1.45 0 1 0 0-2.9 1.45 1.45 0 0 0 0 2.9M8.17 8.83l5.31-1.45", "M22 18c0 .75-.21 1.46-.58 2.06A3.97 3.97 0 0 1 18 22a3.97 3.97 0 0 1-3.42-1.94A3.9 3.9 0 0 1 14 18c0-2.21 1.79-4 4-4s4 1.79 4 4m-2.51-.02h-2.98M18 16.52v2.99")) }
     val PlayNext: ImageVector by lazy { brokenIcon("PlayNext", listOf("M6.73 14.97c-.08-.4-.12-.85-.12-1.36v-3.23c0-2.69 1.08-3.77 3.77-3.77h3.23c2.69 0 3.77 1.08 3.77 3.77v3.23c0 2.69-1.08 3.77-3.77 3.77h-3.23", "M22 5.77V9c0 2.69-1.08 3.77-3.77 3.77h-.85v-2.38c0-2.69-1.08-3.77-3.77-3.77h-2.38v-.85C11.23 3.08 12.31 2 15 2h3.23C20.92 2 22 3.08 22 5.77m-9.23 11.61v.85C12.77 20.92 11.69 22 9 22H5.77C3.08 22 2 20.92 2 18.23V15c0-2.69 1.08-3.77 3.77-3.77h.85")) }
     val Cleaning: ImageVector by lazy { brokenIcon("Cleaning", listOf("M9.87 5.67 6.45 7.75 4.89 5.19a2.01 2.01 0 0 1 .67-2.75 2.01 2.01 0 0 1 2.75.67zM9.2 20.44c.66 1.35 2.26 1.82 3.54 1.03l6.43-3.91c1.29-.78 1.6-2.41.71-3.62l-2.77-3.74c-1.2-1.61-3.46-2.16-5.29-1.04l-3.16 1.92a3.98 3.98 0 0 0-1.51 5.18", "m10.756 5.098-5.124 3.12 2.08 3.417 5.125-3.12zM14.31 16.81l1.65 2.71m-4.21-1.15 1.65 2.71m3.47-5.83 1.65 2.71")) }
-    val BroomBold: ImageVector by lazy { filledIcon("BroomBold", listOf("M8.82 4.9 7.54 2.78C7.06 2 6.11 1.56 5.22 1.82c-1.34.4-1.86 1.91-1.19 3.02l1.32 2.17c.15.23.46.31.69.17l2.61-1.59c.24-.15.32-.46.17-.69m10.92 9.31-2.81-3.8c-.98-1.32-2.68-1.94-4.28-1.51 0-.01-.01-.01-.01-.02l-1.66-2.73c-.3-.47-.92-.62-1.39-.33L6.12 7.93c-.48.28-.63.91-.34 1.39l1.65 2.73s0 .01.01.01a4.05 4.05 0 0 0-.61 4.51l2.08 4.24c.64 1.31 2.15 1.81 3.43 1.15.1-.05.13-.17.07-.27l-1.56-2.58a.765.765 0 0 1 .25-1.05c.36-.21.82-.1 1.05.25l1.57 2.58c.06.09.18.12.27.07l.96-.58c.09-.06.12-.18.07-.27l-1.57-2.58c-.21-.36-.1-.82.25-1.05.37-.21.83-.1 1.05.25l1.57 2.58c.06.09.18.12.27.07l.96-.58c.09-.06.12-.18.07-.27l-1.57-2.58c-.21-.36-.1-.82.25-1.05.37-.21.83-.1 1.05.25l1.58 2.57c.06.09.18.12.27.06 1.16-.83 1.42-2.39.54-3.57")) }
+    val BroomBold: ImageVector by lazy { brokenIcon("BroomBold", listOf("M9.87 5.67 6.45 7.75 4.89 5.19a2.01 2.01 0 0 1 .67-2.75 2.01 2.01 0 0 1 2.75.67zM9.2 20.44c.66 1.35 2.26 1.82 3.54 1.03l6.43-3.91c1.29-.78 1.6-2.41.71-3.62l-2.77-3.74c-1.2-1.61-3.46-2.16-5.29-1.04l-3.16 1.92a3.98 3.98 0 0 0-1.51 5.18", "m10.756 5.098-5.124 3.12 2.08 3.417 5.125-3.12zM14.31 16.81l1.65 2.71m-4.21-1.15 1.65 2.71m3.47-5.83 1.65 2.71"), strokeWidth = 2.15f) }
     val Palette: ImageVector by lazy { brokenIcon("Palette", listOf("M2 4.5C2 3 3 2 4.5 2h3C9 2 10 3 10 4.5V18c0 1.08-.44 2.07-1.14 2.79l-.04.04c-.09.09-.19.18-.28.25-.3.26-.64.46-.99.6-.11.05-.22.09-.33.13-.39.13-.81.19-1.22.19-.27 0-.54-.03-.8-.08-.13-.03-.26-.06-.39-.1-.16-.05-.31-.1-.46-.17 0-.01 0-.01-.01 0-.28-.14-.55-.3-.8-.49l-.01-.01c-.13-.1-.25-.2-.36-.32s-.22-.24-.33-.37c-.19-.25-.35-.52-.49-.8.01-.01.01-.01 0-.01 0 0 0-.01-.01-.02-.06-.14-.11-.29-.16-.44a6 6 0 0 1-.1-.39c-.05-.26-.08-.53-.08-.8V8.57", "M22 16.5v3c0 1.5-1 2.5-2.5 2.5H6c.41 0 .83-.06 1.22-.19.11-.04.22-.08.33-.13.35-.14.69-.34.99-.6.09-.07.19-.16.28-.25l.04-.04 6.8-6.79h3.84c1.5 0 2.5 1 2.5 2.5M4.81 21.82c-.6-.18-1.17-.51-1.64-.99-.48-.47-.81-1.04-.99-1.64a4.02 4.02 0 0 0 2.63 2.63", "M18.37 11.29 15.66 14l-6.8 6.79C9.56 20.07 10 19.08 10 18V8.34l2.71-2.71c1.06-1.06 2.48-1.06 3.54 0l2.12 2.12c1.06 1.06 1.06 2.48 0 3.54M6 19a1 1 0 1 0 0-2 1 1 0 0 0 0 2")) }
     val Replay: ImageVector by lazy { brokenIcon("Replay", listOf("M22 8.34v7.32c0 1.5-1.63 2.44-2.93 1.69l-3.17-1.82-3.17-1.83c-.2-.12-.36-.25-.49-.41v-2.56c.13-.16.29-.29.49-.41l3.17-1.83 3.17-1.82c1.3-.77 2.93.17 2.93 1.67", "M9.32 6.65c1.3-.75 2.93.19 2.93 1.69v7.32c0 1.5-1.63 2.44-2.93 1.69l-3.17-1.82-3.17-1.83c-1.3-.75-1.3-2.62 0-3.38l2.41-1.39")) }
     val Forward: ImageVector by lazy { brokenIcon("Forward", listOf("M2 8.34v7.32c0 1.5 1.63 2.44 2.93 1.69l3.17-1.82 3.17-1.83c.2-.12.36-.25.49-.41v-2.56c-.13-.16-.29-.29-.49-.41L8.1 8.49 4.93 6.67C3.63 5.9 2 6.84 2 8.34", "M14.68 6.65c-1.3-.75-2.93.19-2.93 1.69v7.32c0 1.5 1.63 2.44 2.93 1.69l3.17-1.82 3.17-1.83c1.3-.75 1.3-2.62 0-3.38l-2.18-1.26")) }
@@ -190,280 +162,111 @@ object MikaIcons {
     val Sound: ImageVector by lazy { brokenIcon("Sound", listOf("M3 8.25v7.5m4.5-10v12.5M12 9.96v10.79m0-17.5v2.72m4.5-.22v12.5m4.5-10v7.5")) }
 
     val HeartBold: ImageVector by lazy {
-        boldIcon("HeartBold") {
-            boldFill {
-                moveTo(12.62f, 20.81f)
-                curveTo(12.28f, 20.93f, 11.72f, 20.93f, 11.38f, 20.81f)
-                curveTo(8.48f, 19.82f, 2f, 15.69f, 2f, 8.69f)
-                curveTo(2f, 5.6f, 4.49f, 3.1f, 7.56f, 3.1f)
-                curveTo(9.38f, 3.1f, 10.99f, 3.98f, 12f, 5.34f)
-                curveTo(13.01f, 3.98f, 14.63f, 3.1f, 16.44f, 3.1f)
-                curveTo(19.51f, 3.1f, 22f, 5.6f, 22f, 8.69f)
-                curveTo(22f, 15.69f, 15.52f, 19.82f, 12.62f, 20.81f)
-                close()
-            }
-        }
+        brokenIcon(
+            "HeartBold",
+            listOf(
+                "M20.59 4.97c.88.99 1.41 2.29 1.41 3.72 0 7-6.48 11.13-9.38 12.13-.34.12-.9.12-1.24 0C8.48 19.82 2 15.69 2 8.69 2 5.6 4.49 3.1 7.56 3.1c1.82 0 3.43.88 4.44 2.24a5.53 5.53 0 0 1 4.44-2.24",
+                "M6.2 8.9c0-1.45.95-2.65 2.2-3.05"
+            ),
+            strokeWidth = 2.35f
+        )
     }
 
     val PlayBold: ImageVector by lazy {
-        boldIcon("PlayBold") {
-            boldFill {
-                moveTo(6.5f, 6.2f)
-                curveTo(6.5f, 4.4f, 8.5f, 3.3f, 10.05f, 4.25f)
-                lineTo(19.35f, 9.95f)
-                curveTo(20.85f, 10.88f, 20.85f, 13.12f, 19.35f, 14.05f)
-                lineTo(10.05f, 19.75f)
-                curveTo(8.5f, 20.7f, 6.5f, 19.6f, 6.5f, 17.8f)
-                close()
-            }
-        }
+        brokenIcon(
+            "PlayBold",
+            listOf("M17.13 7.98c3.83 2.21 3.83 5.83 0 8.04l-3.09 1.78-3.09 1.78C7.13 21.79 4 19.98 4 15.56V8.44c0-4.42 3.13-6.23 6.96-4.02l2.25 1.3"),
+            strokeWidth = 2.25f
+        )
     }
 
     val PauseBold: ImageVector by lazy {
-        boldIcon("PauseBold") {
-            boldFill {
-                moveTo(7.4f, 4.2f)
-                curveTo(8.45f, 4.2f, 9.3f, 5.05f, 9.3f, 6.1f)
-                verticalLineTo(17.9f)
-                curveTo(9.3f, 18.95f, 8.45f, 19.8f, 7.4f, 19.8f)
-                curveTo(6.35f, 19.8f, 5.5f, 18.95f, 5.5f, 17.9f)
-                verticalLineTo(6.1f)
-                curveTo(5.5f, 5.05f, 6.35f, 4.2f, 7.4f, 4.2f)
-                close()
-                moveTo(16.6f, 4.2f)
-                curveTo(17.65f, 4.2f, 18.5f, 5.05f, 18.5f, 6.1f)
-                verticalLineTo(17.9f)
-                curveTo(18.5f, 18.95f, 17.65f, 19.8f, 16.6f, 19.8f)
-                curveTo(15.55f, 19.8f, 14.7f, 18.95f, 14.7f, 17.9f)
-                verticalLineTo(6.1f)
-                curveTo(14.7f, 5.05f, 15.55f, 4.2f, 16.6f, 4.2f)
-                close()
-            }
-        }
+        brokenIcon(
+            "PauseBold",
+            listOf("M5.01 3C3.57 3 3 3.54 3 4.89v14.22C3 20.46 3.57 21 5.01 21h3.63c1.43 0 2.01-.54 2.01-1.89V4.89c0-1.35-.57-1.89-2.01-1.89m10.35 18c1.43 0 2.01-.54 2.01-1.89V4.89C21 3.54 20.43 3 18.99 3h-3.63c-1.43 0-2.01.54-2.01 1.89v14.22c0 1.35.57 1.89 2.01 1.89"),
+            strokeWidth = 2.25f
+        )
     }
 
     val PreviousBold: ImageVector by lazy {
-        boldIcon("PreviousBold") {
-            boldFill {
-                moveTo(4.9f, 5.0f)
-                curveTo(5.56f, 5.0f, 6.1f, 5.54f, 6.1f, 6.2f)
-                verticalLineTo(17.8f)
-                curveTo(6.1f, 18.46f, 5.56f, 19.0f, 4.9f, 19.0f)
-                curveTo(4.24f, 19.0f, 3.7f, 18.46f, 3.7f, 17.8f)
-                verticalLineTo(6.2f)
-                curveTo(3.7f, 5.54f, 4.24f, 5.0f, 4.9f, 5.0f)
-                close()
-                moveTo(18.8f, 6.5f)
-                verticalLineTo(17.5f)
-                curveTo(18.8f, 18.9f, 17.22f, 19.72f, 16.04f, 18.94f)
-                lineTo(8.35f, 13.44f)
-                curveTo(7.28f, 12.74f, 7.28f, 11.26f, 8.35f, 10.56f)
-                lineTo(16.04f, 5.06f)
-                curveTo(17.22f, 4.28f, 18.8f, 5.1f, 18.8f, 6.5f)
-                close()
-            }
-        }
+        brokenIcon(
+            "PreviousBold",
+            listOf("M12.27 7.39 16.42 5c1.7-.98 3.83.24 3.83 2.21v9.57c0 1.96-2.13 3.19-3.83 2.21l-4.15-2.39-4.15-2.4c-1.7-.98-1.7-3.43 0-4.41m-4.36 8.39V17m0-3V5.82"),
+            strokeWidth = 2.2f
+        )
     }
 
     val NextBold: ImageVector by lazy {
-        boldIcon("NextBold") {
-            boldFill {
-                moveTo(19.1f, 5.0f)
-                curveTo(19.76f, 5.0f, 20.3f, 5.54f, 20.3f, 6.2f)
-                verticalLineTo(17.8f)
-                curveTo(20.3f, 18.46f, 19.76f, 19.0f, 19.1f, 19.0f)
-                curveTo(18.44f, 19.0f, 17.9f, 18.46f, 17.9f, 17.8f)
-                verticalLineTo(6.2f)
-                curveTo(17.9f, 5.54f, 18.44f, 5.0f, 19.1f, 5.0f)
-                close()
-                moveTo(5.2f, 6.5f)
-                verticalLineTo(17.5f)
-                curveTo(5.2f, 18.9f, 6.78f, 19.72f, 7.96f, 18.94f)
-                lineTo(15.65f, 13.44f)
-                curveTo(16.72f, 12.74f, 16.72f, 11.26f, 15.65f, 10.56f)
-                lineTo(7.96f, 5.06f)
-                curveTo(6.78f, 4.28f, 5.2f, 5.1f, 5.2f, 6.5f)
-                close()
-            }
-        }
+        brokenIcon(
+            "NextBold",
+            listOf("M11.73 7.39 7.58 5c-1.7-.98-3.83.24-3.83 2.21v9.57c0 1.96 2.13 3.19 3.83 2.21l4.15-2.39 4.15-2.4c1.7-.98 1.7-3.43 0-4.41m4.36 8.39V17m0-3V5.82"),
+            strokeWidth = 2.2f
+        )
     }
 
     val HomeBold: ImageVector by lazy {
-        boldIcon("HomeBold") {
-            boldFill {
-                moveTo(9.02f, 2.84f)
-                lineTo(3.63f, 7.04f)
-                curveTo(2.73f, 7.74f, 2f, 9.23f, 2f, 10.36f)
-                verticalLineTo(17.77f)
-                curveTo(2f, 20.09f, 3.89f, 21.99f, 6.21f, 21.99f)
-                horizontalLineTo(17.79f)
-                curveTo(20.11f, 21.99f, 22f, 20.09f, 22f, 17.78f)
-                verticalLineTo(10.5f)
-                curveTo(22f, 9.29f, 21.19f, 7.74f, 20.2f, 7.05f)
-                lineTo(14.02f, 2.72f)
-                curveTo(12.62f, 1.74f, 10.37f, 1.79f, 9.02f, 2.84f)
-                close()
-            }
-        }
+        brokenIcon(
+            "HomeBold",
+            listOf("M22 10.5c0-1.21-.81-2.76-1.8-3.45l-6.18-4.33c-1.4-.98-3.65-.93-5 .12l-5.39 4.2C2.73 7.74 2 9.23 2 10.36v7.41c0 2.32 1.89 4.22 4.21 4.22h11.58c2.32 0 4.21-1.9 4.21-4.21v-3.1m-10 3.31v-3"),
+            strokeWidth = 2.3f
+        )
     }
 
     val FolderBold: ImageVector by lazy {
-        boldIcon("FolderBold") {
-            boldFill {
-                moveTo(22f, 11f); verticalLineTo(17f)
-                curveTo(22f, 21f, 21f, 22f, 17f, 22f)
-                horizontalLineTo(7f)
-                curveTo(3f, 22f, 2f, 21f, 2f, 17f)
-                verticalLineTo(7f)
-                curveTo(2f, 3f, 3f, 2f, 7f, 2f)
-                horizontalLineTo(8.5f)
-                curveTo(10f, 2f, 10.33f, 2.44f, 10.9f, 3.2f)
-                lineTo(12.4f, 5.2f)
-                curveTo(12.78f, 5.7f, 13f, 6f, 14f, 6f)
-                horizontalLineTo(17f)
-                curveTo(21f, 6f, 22f, 7f, 22f, 11f)
-                close()
-            }
-        }
+        brokenIcon(
+            "FolderBold",
+            listOf("M8 2h9q3 0 3 3v1.38", "M2 13.02V7c0-4 1-5 5-5h1.5c1.5 0 1.83.44 2.4 1.2l1.5 2c.38.5.6.8 1.6.8h3c4 0 5 1 5 5m0 3.99V17c0 4-1 5-5 5H7c-4 0-5-1-5-5"),
+            strokeWidth = 2.3f
+        )
     }
 
     val MusicNoteBold: ImageVector by lazy {
-        boldIcon("MusicNoteBold") {
-            boldFill {
-                moveTo(18.6f, 2.25f)
-                lineTo(11.3f, 4.2f)
-                curveTo(9.8f, 4.6f, 8.8f, 5.75f, 8.8f, 7.35f)
-                verticalLineTo(14.7f)
-                curveTo(8.1f, 14.3f, 7.25f, 14.1f, 6.35f, 14.15f)
-                curveTo(4.35f, 14.25f, 2.8f, 15.85f, 2.8f, 17.85f)
-                curveTo(2.8f, 19.9f, 4.45f, 21.55f, 6.5f, 21.55f)
-                curveTo(8.55f, 21.55f, 10.2f, 19.9f, 10.2f, 17.85f)
-                verticalLineTo(10.1f)
-                lineTo(19.6f, 7.55f)
-                verticalLineTo(12.9f)
-                curveTo(18.9f, 12.5f, 18.05f, 12.3f, 17.15f, 12.35f)
-                curveTo(15.15f, 12.45f, 13.6f, 14.05f, 13.6f, 16.05f)
-                curveTo(13.6f, 18.1f, 15.25f, 19.75f, 17.3f, 19.75f)
-                curveTo(19.35f, 19.75f, 21.0f, 18.1f, 21.0f, 16.05f)
-                verticalLineTo(4.4f)
-                curveTo(21.0f, 2.75f, 19.95f, 1.9f, 18.6f, 2.25f)
-                close()
-            }
-        }
+        brokenIcon(
+            "MusicNoteBold",
+            listOf("M6.28 22a3.12 3.12 0 1 0 0-6.24 3.12 3.12 0 0 0 0 6.24", "M20.84 7.96V4.6c0-2.6-1.63-2.96-3.28-2.51l-6.24 1.7C10.18 4.1 9.4 5 9.4 6.3v12.57m11.44-2.07V12m-3.12 7.92a3.12 3.12 0 1 0 0-6.24 3.12 3.12 0 0 0 0 6.24M9.4 9.52 20.84 6.4"),
+            strokeWidth = 2.3f
+        )
     }
 
     val VideoBold: ImageVector by lazy {
-        boldIcon("VideoBold") {
-            boldFill(PathFillType.EvenOdd) {
-                moveTo(9f, 2f); horizontalLineTo(15f)
-                curveTo(20f, 2f, 22f, 4f, 22f, 9f)
-                verticalLineTo(15f)
-                curveTo(22f, 20f, 20f, 22f, 15f, 22f)
-                horizontalLineTo(9f)
-                curveTo(4f, 22f, 2f, 20f, 2f, 15f)
-                verticalLineTo(9f)
-                curveTo(2f, 4f, 4f, 2f, 9f, 2f)
-                close()
-                moveTo(9.5f, 9.5f)
-                curveTo(9.5f, 8.2f, 10.9f, 7.4f, 12.05f, 8.05f)
-                lineTo(16.0f, 10.35f)
-                curveTo(17.1f, 11.0f, 17.1f, 12.6f, 16.0f, 13.25f)
-                lineTo(12.05f, 15.55f)
-                curveTo(10.9f, 16.2f, 9.5f, 15.4f, 9.5f, 14.1f)
-                close()
-            }
-        }
+        brokenIcon(
+            "VideoBold",
+            listOf("M22 15V9c0-5-2-7-7-7H9C4 2 2 4 2 9v6c0 5 2 7 7 7h6c5 0 7-2 7-7M2.52 7.11h18.96m-12.96-5v4.86m6.96-4.86v4.41", "M9.75 14.45v-1.2c0-1.54 1.09-2.17 2.42-1.4l1.04.6 1.04.6c1.33.77 1.33 2.03 0 2.8l-1.04.6-1.04.6c-1.33.77-2.42.14-2.42-1.4z"),
+            strokeWidth = 2.3f
+        )
     }
 
     val PlaylistBold: ImageVector by lazy {
-        boldIcon("PlaylistBold") {
-            boldFill(PathFillType.EvenOdd) {
-                moveTo(9f, 2f); horizontalLineTo(15f)
-                curveTo(16.1f, 2f, 17f, 2.9f, 17f, 4f)
-                curveTo(17f, 4.55f, 16.55f, 5f, 16f, 5f)
-                horizontalLineTo(8f)
-                curveTo(7.45f, 5f, 7f, 4.55f, 7f, 4f)
-                curveTo(7f, 2.9f, 7.9f, 2f, 9f, 2f)
-                close()
-                moveTo(7f, 6.5f); horizontalLineTo(17f)
-                curveTo(20f, 6.5f, 22f, 8f, 22f, 11.5f)
-                verticalLineTo(17f)
-                curveTo(22f, 20.5f, 20f, 22f, 17f, 22f)
-                horizontalLineTo(7f)
-                curveTo(4f, 22f, 2f, 20.5f, 2f, 17f)
-                verticalLineTo(11.5f)
-                curveTo(2f, 8f, 4f, 6.5f, 7f, 6.5f)
-                close()
-                moveTo(14.8f, 10.1f)
-                lineTo(11.1f, 11.1f)
-                curveTo(10.45f, 11.28f, 10.1f, 11.75f, 10.1f, 12.4f)
-                verticalLineTo(16.15f)
-                curveTo(9.75f, 15.95f, 9.32f, 15.88f, 8.85f, 15.95f)
-                curveTo(7.85f, 16.08f, 7.15f, 17.0f, 7.3f, 18.0f)
-                curveTo(7.45f, 19.0f, 8.38f, 19.65f, 9.38f, 19.5f)
-                curveTo(10.32f, 19.35f, 11.0f, 18.55f, 11.0f, 17.6f)
-                verticalLineTo(13.55f)
-                lineTo(14.4f, 12.62f)
-                verticalLineTo(15.05f)
-                curveTo(14.05f, 14.85f, 13.62f, 14.78f, 13.15f, 14.85f)
-                curveTo(12.15f, 14.98f, 11.45f, 15.9f, 11.6f, 16.9f)
-                curveTo(11.75f, 17.9f, 12.68f, 18.55f, 13.68f, 18.4f)
-                curveTo(14.62f, 18.25f, 15.3f, 17.45f, 15.3f, 16.5f)
-                verticalLineTo(11.0f)
-                curveTo(15.3f, 10.3f, 14.8f, 10.1f, 14.8f, 10.1f)
-                close()
-            }
-        }
+        brokenIcon(
+            "PlaylistBold",
+            listOf("M2 12c0-3.5 2-5 5-5h10c3 0 5 1.5 5 5v5c0 3.5-2 5-5 5H7c-3 0-5-1.5-5-5v-.83M16 4.5h2m-12 0h7.17M9 2h6", "M8.89 19.11a1.37 1.37 0 1 0 0-2.74 1.37 1.37 0 0 0 0 2.74", "M15.28 16.83v-5.35c0-1.14-.71-1.3-1.44-1.1l-2.74.75c-.5.14-.84.53-.84 1.1v5.51", "M13.91 18.2a1.37 1.37 0 1 0 0-2.74 1.37 1.37 0 0 0 0 2.74m-3.65-4.37 5.02-1.37"),
+            strokeWidth = 2.3f
+        )
     }
 
     val FullscreenExit: ImageVector by lazy {
-        linearIcon("FullscreenExit") {
-            linearStroke {
-                moveTo(9f, 22f); horizontalLineTo(15f)
-                curveTo(20f, 22f, 22f, 20f, 22f, 15f)
-                verticalLineTo(9f)
-                curveTo(22f, 4f, 20f, 2f, 15f, 2f)
-                horizontalLineTo(9f)
-                curveTo(4f, 2f, 2f, 4f, 2f, 9f)
-                verticalLineTo(15f)
-                curveTo(2f, 20f, 4f, 22f, 9f, 22f)
-                close()
-                moveTo(13.8f, 10.2f); lineTo(17.2f, 6.8f)
-                moveTo(13.8f, 10.2f); horizontalLineTo(16.8f)
-                moveTo(13.8f, 10.2f); verticalLineTo(7.2f)
-                moveTo(10.2f, 13.8f); lineTo(6.8f, 17.2f)
-                moveTo(10.2f, 13.8f); horizontalLineTo(7.2f)
-                moveTo(10.2f, 13.8f); verticalLineTo(16.8f)
-            }
-        }
+        brokenIcon(
+            "FullscreenExit",
+            listOf(
+                "M2 12.98V15c0 5 2 7 7 7h6c5 0 7-2 7-7V9c0-5-2-7-7-7H9C4 2 2 4 2 9",
+                "M18 6l-4 4m0 0h3.2M14 10V6.8",
+                "M6 18l4-4m0 0H6.8M10 14v3.2"
+            )
+        )
     }
 
     val Discord: ImageVector by lazy {
-        linearIcon("Discord") {
-            linearStroke(1.8f) {
-                moveTo(9.1f, 5.5f)
-                curveTo(10.95f, 5.15f, 13.05f, 5.15f, 14.9f, 5.5f)
-                lineTo(16.1f, 4.5f)
-                curveTo(18.6f, 5.25f, 20.55f, 7.1f, 21.15f, 14.8f)
-                curveTo(19.8f, 16.95f, 17.8f, 18.1f, 15.85f, 18.6f)
-                lineTo(14.85f, 16.9f)
-                moveTo(14.9f, 5.5f); curveTo(13.05f, 5.15f, 10.95f, 5.15f, 9.1f, 5.5f)
-                lineTo(7.9f, 4.5f)
-                curveTo(5.4f, 5.25f, 3.45f, 7.1f, 2.85f, 14.8f)
-                curveTo(4.2f, 16.95f, 6.2f, 18.1f, 8.15f, 18.6f)
-                lineTo(9.15f, 16.9f)
-                moveTo(7.2f, 15.6f)
-                curveTo(10.1f, 17.1f, 13.9f, 17.1f, 16.8f, 15.6f)
-                moveTo(9.1f, 12.3f); curveTo(9.5f, 12.3f, 9.8f, 12.0f, 9.8f, 11.6f)
-                curveTo(9.8f, 11.2f, 9.5f, 10.9f, 9.1f, 10.9f)
-                curveTo(8.7f, 10.9f, 8.4f, 11.2f, 8.4f, 11.6f)
-                curveTo(8.4f, 12.0f, 8.7f, 12.3f, 9.1f, 12.3f); close()
-                moveTo(14.9f, 12.3f); curveTo(15.3f, 12.3f, 15.6f, 12.0f, 15.6f, 11.6f)
-                curveTo(15.6f, 11.2f, 15.3f, 10.9f, 14.9f, 10.9f)
-                curveTo(14.5f, 10.9f, 14.2f, 11.2f, 14.2f, 11.6f)
-                curveTo(14.2f, 12.0f, 14.5f, 12.3f, 14.9f, 12.3f); close()
-            }
-        }
+        brokenIcon(
+            "Discord",
+            listOf(
+                "M9.1 5.5c1.85-.35 3.95-.35 5.8 0l1.2-1c2.5.75 4.45 2.6 5.05 10.3-1.35 2.15-3.35 3.3-5.3 3.8l-1-1.7",
+                "M14.9 5.5c-1.85-.35-3.95-.35-5.8 0l-1.2-1C5.4 5.25 3.45 7.1 2.85 14.8c1.35 2.15 3.35 3.3 5.3 3.8l1-1.7",
+                "M7.2 15.6c2.9 1.5 6.7 1.5 9.6 0",
+                "M9.1 12.3a.7.7 0 1 0 0-1.4.7.7 0 0 0 0 1.4",
+                "M14.9 12.3a.7.7 0 1 0 0-1.4.7.7 0 0 0 0 1.4"
+            ),
+            strokeWidth = 1.8f
+        )
     }
 
     val Facebook: ImageVector by lazy {
@@ -519,105 +322,71 @@ object MikaIcons {
     }
 
     val StarFilled: ImageVector by lazy {
-        filledIcon(
+        brokenIcon(
             "StarFilled",
-            listOf(
-                "M12 2.8l2.58 5.23 5.77.84-4.18 4.07.99 5.75L12 15.97l-5.16 2.72.99-5.75L3.65 8.87l5.77-.84L12 2.8z"
-            )
+            listOf("M20.1 8.61c2.04.34 2.52 1.82 1.05 3.28l-2.48 2.48c-.42.42-.65 1.23-.52 1.81l.71 3.07c.56 2.43-.73 3.37-2.88 2.1l-2.99-1.77c-.54-.32-1.43-.32-1.98 0l-2.99 1.77c-2.14 1.27-3.44.32-2.88-2.1l.71-3.07c.13-.58-.1-1.39-.52-1.81l-2.48-2.48c-1.46-1.46-.99-2.94 1.05-3.28l3.19-.53c.53-.09 1.17-.56 1.41-1.05l1.76-3.52c.95-1.91 2.51-1.91 3.47 0l1.76 3.52c.1.21.28.42.49.59"),
+            strokeWidth = 2.35f
         )
     }
 
     val PlayOutlineClean: ImageVector by lazy {
-        linearIcon("PlayOutlineClean") {
-            linearStroke(2.1f) {
-                moveTo(7.2f, 5.4f)
-                lineTo(18.6f, 12f)
-                lineTo(7.2f, 18.6f)
-                close()
-            }
-        }
+        brokenIcon(
+            "PlayOutlineClean",
+            listOf("M17.13 7.98c3.83 2.21 3.83 5.83 0 8.04l-3.09 1.78-3.09 1.78C7.13 21.79 4 19.98 4 15.56V8.44c0-4.42 3.13-6.23 6.96-4.02l2.25 1.3")
+        )
     }
 
     val PauseOutlineClean: ImageVector by lazy {
-        linearIcon("PauseOutlineClean") {
-            linearStroke(2.1f) {
-                moveTo(8f, 5.2f); verticalLineTo(18.8f)
-                moveTo(16f, 5.2f); verticalLineTo(18.8f)
-            }
-        }
+        brokenIcon(
+            "PauseOutlineClean",
+            listOf("M5.01 3C3.57 3 3 3.54 3 4.89v14.22C3 20.46 3.57 21 5.01 21h3.63c1.43 0 2.01-.54 2.01-1.89V4.89c0-1.35-.57-1.89-2.01-1.89m10.35 18c1.43 0 2.01-.54 2.01-1.89V4.89C21 3.54 20.43 3 18.99 3h-3.63c-1.43 0-2.01.54-2.01 1.89v14.22c0 1.35.57 1.89 2.01 1.89")
+        )
     }
 
     val PrevOutlineClean: ImageVector by lazy {
-        linearIcon("PrevOutlineClean") {
-            linearStroke(2.0f) {
-                moveTo(5.6f, 5.5f); verticalLineTo(18.5f)
-                moveTo(18.2f, 5.8f); lineTo(8.8f, 12f); lineTo(18.2f, 18.2f); close()
-            }
-        }
+        brokenIcon(
+            "PrevOutlineClean",
+            listOf("M12.27 7.39 16.42 5c1.7-.98 3.83.24 3.83 2.21v9.57c0 1.96-2.13 3.19-3.83 2.21l-4.15-2.39-4.15-2.4c-1.7-.98-1.7-3.43 0-4.41m-4.36 8.39V17m0-3V5.82")
+        )
     }
 
     val NextOutlineClean: ImageVector by lazy {
-        linearIcon("NextOutlineClean") {
-            linearStroke(2.0f) {
-                moveTo(18.4f, 5.5f); verticalLineTo(18.5f)
-                moveTo(5.8f, 5.8f); lineTo(15.2f, 12f); lineTo(5.8f, 18.2f); close()
-            }
-        }
+        brokenIcon(
+            "NextOutlineClean",
+            listOf("M11.73 7.39 7.58 5c-1.7-.98-3.83.24-3.83 2.21v9.57c0 1.96 2.13 3.19 3.83 2.21l4.15-2.39 4.15-2.4c1.7-.98 1.7-3.43 0-4.41m4.36 8.39V17m0-3V5.82")
+        )
     }
 
     val PlayCapsule: ImageVector by lazy {
-        boldIcon("PlayCapsule") {
-            boldFill {
-                moveTo(8.0f, 5.2f)
-                curveTo(8.0f, 4.0f, 9.35f, 3.25f, 10.4f, 3.9f)
-                lineTo(19.6f, 9.7f)
-                curveTo(20.6f, 10.35f, 20.6f, 11.65f, 19.6f, 12.3f)
-                lineTo(10.4f, 18.1f)
-                curveTo(9.35f, 18.75f, 8.0f, 18.0f, 8.0f, 16.8f)
-                close()
-            }
-        }
+        brokenIcon(
+            "PlayCapsule",
+            listOf("M17.13 7.98c3.83 2.21 3.83 5.83 0 8.04l-3.09 1.78-3.09 1.78C7.13 21.79 4 19.98 4 15.56V8.44c0-4.42 3.13-6.23 6.96-4.02l2.25 1.3"),
+            strokeWidth = 2.15f
+        )
     }
 
     val PauseCapsule: ImageVector by lazy {
-        boldIcon("PauseCapsule") {
-            boldFill {
-                moveTo(6.2f, 4.5f)
-                curveTo(7.4f, 4.5f, 8.4f, 5.5f, 8.4f, 6.7f)
-                verticalLineTo(17.3f)
-                curveTo(8.4f, 18.5f, 7.4f, 19.5f, 6.2f, 19.5f)
-                curveTo(5.0f, 19.5f, 4.0f, 18.5f, 4.0f, 17.3f)
-                verticalLineTo(6.7f)
-                curveTo(4.0f, 5.5f, 5.0f, 4.5f, 6.2f, 4.5f)
-                close()
-                moveTo(17.8f, 4.5f)
-                curveTo(19.0f, 4.5f, 20.0f, 5.5f, 20.0f, 6.7f)
-                verticalLineTo(17.3f)
-                curveTo(20.0f, 18.5f, 19.0f, 19.5f, 17.8f, 19.5f)
-                curveTo(16.6f, 19.5f, 15.6f, 18.5f, 15.6f, 17.3f)
-                verticalLineTo(6.7f)
-                curveTo(15.6f, 5.5f, 16.6f, 4.5f, 17.8f, 4.5f)
-                close()
-            }
-        }
+        brokenIcon(
+            "PauseCapsule",
+            listOf("M5.01 3C3.57 3 3 3.54 3 4.89v14.22C3 20.46 3.57 21 5.01 21h3.63c1.43 0 2.01-.54 2.01-1.89V4.89c0-1.35-.57-1.89-2.01-1.89m10.35 18c1.43 0 2.01-.54 2.01-1.89V4.89C21 3.54 20.43 3 18.99 3h-3.63c-1.43 0-2.01.54-2.01 1.89v14.22c0 1.35.57 1.89 2.01 1.89"),
+            strokeWidth = 2.15f
+        )
     }
 
     val PrevMinimal: ImageVector by lazy {
-        linearIcon("PrevMinimal") {
-            linearStroke(2.1f) {
-                moveTo(14.5f, 6.5f); lineTo(9.0f, 12.0f); lineTo(14.5f, 17.5f)
-                moveTo(6.5f, 7.0f); verticalLineTo(17.0f)
-            }
-        }
+        brokenIcon(
+            "PrevMinimal",
+            listOf("M12.27 7.39 16.42 5c1.7-.98 3.83.24 3.83 2.21v9.57c0 1.96-2.13 3.19-3.83 2.21l-4.15-2.39-4.15-2.4c-1.7-.98-1.7-3.43 0-4.41m-4.36 8.39V17m0-3V5.82"),
+            strokeWidth = 1.75f
+        )
     }
 
     val NextMinimal: ImageVector by lazy {
-        linearIcon("NextMinimal") {
-            linearStroke(2.1f) {
-                moveTo(9.5f, 6.5f); lineTo(15.0f, 12.0f); lineTo(9.5f, 17.5f)
-                moveTo(17.5f, 7.0f); verticalLineTo(17.0f)
-            }
-        }
+        brokenIcon(
+            "NextMinimal",
+            listOf("M11.73 7.39 7.58 5c-1.7-.98-3.83.24-3.83 2.21v9.57c0 1.96 2.13 3.19 3.83 2.21l4.15-2.39 4.15-2.4c1.7-.98 1.7-3.43 0-4.41m4.36 8.39V17m0-3V5.82"),
+            strokeWidth = 1.75f
+        )
     }
 
     val Stop: ImageVector by lazy {
@@ -631,17 +400,30 @@ object MikaIcons {
         brokenIcon(
             "Pin",
             listOf(
-                "M15.4 3.6c.7-.7 1.85-.7 2.55 0l2.45 2.45c.7.7.7 1.85 0 2.55l-2.3 2.3-.28 3.65-2.15 2.15-4.37-4.37-4.37-4.37 2.15-2.15 3.65-.28z",
+                "M15.4 3.6c.7-.7 1.85-.7 2.55 0l2.45 2.45c.7.7.7 1.85 0 2.55l-2.3 2.3-.28 3.65-2.15 2.15-8.74-8.74 2.15-2.15 2.4-.18",
                 "M9.4 14.6 4 20"
             )
         )
     }
 
     val PinBold: ImageVector by lazy {
-        filledIcon(
+        brokenIcon(
             "PinBold",
             listOf(
-                "M18.67 3.31c-.97-.97-2.55-.97-3.52 0l-2.38 2.38-3.44.27c-.58.05-1.12.3-1.53.71L6.76 7.7c-.56.56-.56 1.47 0 2.03l3.18 3.18-5.41 5.41a1 1 0 1 0 1.42 1.42l5.41-5.41 3.18 3.18c.56.56 1.47.56 2.03 0l1.03-1.03c.41-.41.66-.95.71-1.53l.27-3.44 2.38-2.38c.97-.97.97-2.55 0-3.52z"
+                "M15.4 3.6c.7-.7 1.85-.7 2.55 0l2.45 2.45c.7.7.7 1.85 0 2.55l-2.3 2.3-.28 3.65-2.15 2.15-8.74-8.74 2.15-2.15 2.4-.18",
+                "M9.4 14.6 4 20"
+            ),
+            strokeWidth = 2.35f
+        )
+    }
+
+    val Database: ImageVector by lazy {
+        brokenIcon(
+            "Database",
+            listOf(
+                "M4 18V6c0-2.5 2-4 8-4s8 1.5 8 4v12c0 2.5-2 4-8 4-4.5 0-6.8-.9-7.6-2.4",
+                "M4 11c0 2.2 3.6 3.5 8 3.5s8-1.3 8-3.5",
+                "M4 6.5c0 2.2 3.6 3.5 8 3.5 3.4 0 6.3-.8 7.5-2.1"
             )
         )
     }

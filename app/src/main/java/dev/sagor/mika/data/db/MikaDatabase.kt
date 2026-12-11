@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TrackTagOverrideEntity::class,
         VideoEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class MikaDatabase : RoomDatabase() {
@@ -149,6 +149,14 @@ abstract class MikaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE videos ADD COLUMN isFavorite INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE videos ADD COLUMN rating INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE videos ADD COLUMN mood TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): MikaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -166,7 +174,8 @@ abstract class MikaDatabase : RoomDatabase() {
                         MIGRATION_7_8,
                         MIGRATION_8_9,
                         MIGRATION_9_10,
-                        MIGRATION_10_11
+                        MIGRATION_10_11,
+                        MIGRATION_11_12
                     )
                     .build()
                     .also { INSTANCE = it }

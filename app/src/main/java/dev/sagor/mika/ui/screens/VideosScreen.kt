@@ -111,6 +111,9 @@ fun VideosScreen(
     onDeleteVideos: ((List<VideoItem>) -> Unit)? = null,
     onHideVideos: (List<VideoItem>) -> Unit = {},
     onShareVideos: (List<VideoItem>) -> Unit = {},
+    onToggleVideoFavorite: (VideoItem) -> Unit = {},
+    onBulkFavoriteVideos: (List<VideoItem>, Boolean) -> Unit = { _, _ -> },
+    onRateAndMoodVideo: ((VideoItem) -> Unit)? = null,
     onSelectionModeChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -558,7 +561,7 @@ fun VideosScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = MikaIcons.VideoBold,
+                                imageVector = MikaIcons.VideoLinear,
                                 contentDescription = null,
                                 tint = accent,
                                 modifier = Modifier.size(38.dp)
@@ -593,7 +596,7 @@ fun VideosScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = MikaIcons.VideoBold,
+                                imageVector = MikaIcons.VideoLinear,
                                 contentDescription = null,
                                 tint = accent,
                                 modifier = Modifier.size(38.dp)
@@ -693,6 +696,8 @@ fun VideosScreen(
                                     }
                                 },
                                 onLongClick = { toggleVideoSelection(video.contentUri) },
+                                onToggleFavorite = { onToggleVideoFavorite(video) },
+                                onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
                                 onCopy = { onCopyVideos(listOf(video)) },
                                 onMove = { onMoveVideos(listOf(video)) },
                                 onHide = { onHideVideos(listOf(video)) },
@@ -753,6 +758,8 @@ fun VideosScreen(
                                         }
                                     },
                                     onLongClick = { toggleVideoSelection(video.contentUri) },
+                                    onToggleFavorite = { onToggleVideoFavorite(video) },
+                                    onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
                                     onCopy = { onCopyVideos(listOf(video)) },
                                     onMove = { onMoveVideos(listOf(video)) },
                                     onHide = { onHideVideos(listOf(video)) },
@@ -783,6 +790,17 @@ fun VideosScreen(
                     onClick = {
                         val visibleUris = filteredVideos.map { it.contentUri }
                         selectedVideoUris = visibleUris.filterTo(LinkedHashSet()) { it !in selectedVideoUris }
+                    }
+                ),
+                MikaSelectionAction(
+                    id = "favorite",
+                    label = "Favorite",
+                    icon = MikaIcons.HeartLinear,
+                    onClick = {
+                        val targets = selectedVideos
+                        selectedVideoUris = emptySet()
+                        dragSelectActive = false
+                        onBulkFavoriteVideos(targets, true)
                     }
                 ),
                 MikaSelectionAction(
@@ -855,6 +873,8 @@ private fun VideoGridCard(
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onRateAndMood: (() -> Unit)?,
     onCopy: () -> Unit,
     onMove: () -> Unit,
     onHide: () -> Unit,
@@ -914,7 +934,7 @@ private fun VideoGridCard(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Icon(MikaIcons.VideoBold, null, tint = accent, modifier = Modifier.size(30.dp))
+                    Icon(MikaIcons.VideoLinear, null, tint = accent, modifier = Modifier.size(30.dp))
                 }
                 if (isSelected) {
                     Box(
@@ -987,6 +1007,26 @@ private fun VideoGridCard(
                         )
                     }
                 }
+                if (video.rating > 0 || video.mood.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color.Black.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(5.dp)
+                    ) {
+                        Text(
+                            text = buildList {
+                                if (video.rating > 0) add("★${video.rating}")
+                                if (video.mood.isNotBlank()) add(video.mood)
+                            }.joinToString(" "),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFFFBBF24),
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1011,6 +1051,19 @@ private fun VideoGridCard(
                     )
                 }
                 if (!isSelectionMode) {
+                    IconButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("video_like_${video.id}")
+                    ) {
+                        Icon(
+                            imageVector = if (video.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                            contentDescription = if (video.isFavorite) "Unlike video" else "Like video",
+                            tint = if (video.isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                     Box {
                         IconButton(
                             onClick = { showMenu = true },
@@ -1024,6 +1077,9 @@ private fun VideoGridCard(
                             expanded = showMenu,
                             onDismiss = { showMenu = false },
                             onPlay = onClick,
+                            isFavorite = video.isFavorite,
+                            onToggleFavorite = onToggleFavorite,
+                            onRateAndMood = onRateAndMood,
                             onCopy = onCopy,
                             onMove = onMove,
                             onHide = onHide,
@@ -1048,6 +1104,8 @@ private fun VideoListCard(
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onRateAndMood: (() -> Unit)?,
     onCopy: () -> Unit,
     onMove: () -> Unit,
     onHide: () -> Unit,
@@ -1130,7 +1188,7 @@ private fun VideoListCard(
                     )
                 } else {
                     Icon(
-                        imageVector = MikaIcons.VideoBold,
+                        imageVector = MikaIcons.VideoLinear,
                         contentDescription = null,
                         tint = accent,
                         modifier = Modifier.size(28.dp)
@@ -1205,6 +1263,28 @@ private fun VideoListCard(
                             )
                         }
                     }
+                    if (video.rating > 0) {
+                        Text(
+                            text = "★${video.rating}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFFF59E0B),
+                            maxLines = 1
+                        )
+                    }
+                    if (video.mood.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = accent.copy(alpha = 0.12f)
+                        ) {
+                            Text(
+                                text = video.mood,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = accent,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                     val meta = buildList {
                         if (video.folderName.isNotBlank()) add(video.folderName)
                         if (video.sizeBytes > 0L) add(Formatters.formatFileSize(video.sizeBytes))
@@ -1220,6 +1300,19 @@ private fun VideoListCard(
             }
 
             if (!isSelectionMode) {
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("video_like_${video.id}")
+                ) {
+                    Icon(
+                        imageVector = if (video.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                        contentDescription = if (video.isFavorite) "Unlike video" else "Like video",
+                        tint = if (video.isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
                 Box {
                     IconButton(
                         onClick = { showMenu = true },
@@ -1238,6 +1331,9 @@ private fun VideoListCard(
                         expanded = showMenu,
                         onDismiss = { showMenu = false },
                         onPlay = onClick,
+                        isFavorite = video.isFavorite,
+                        onToggleFavorite = onToggleFavorite,
+                        onRateAndMood = onRateAndMood,
                         onCopy = onCopy,
                         onMove = onMove,
                         onHide = onHide,
@@ -1252,16 +1348,20 @@ private fun VideoListCard(
 }
 
 @Composable
-private fun VideoItemDropdownMenu(
+fun VideoItemDropdownMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
-    onCopy: () -> Unit,
-    onMove: () -> Unit,
-    onHide: () -> Unit,
-    onShare: () -> Unit,
-    onInfo: () -> Unit,
-    onRemove: () -> Unit
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    onRateAndMood: (() -> Unit)? = null,
+    onCopy: (() -> Unit)? = null,
+    onMove: (() -> Unit)? = null,
+    onHide: (() -> Unit)? = null,
+    hideLabel: String = "Hide",
+    onShare: (() -> Unit)? = null,
+    onInfo: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -1272,49 +1372,82 @@ private fun VideoItemDropdownMenu(
             text = { Text("Play", fontWeight = FontWeight.Bold) },
             onClick = { onDismiss(); onPlay() }
         )
-        DropdownMenuItem(
-            leadingIcon = { Icon(MikaIcons.Copy, null, modifier = Modifier.size(18.dp)) },
-            text = { Text("Copy to Folder", fontWeight = FontWeight.Bold) },
-            onClick = { onDismiss(); onCopy() }
-        )
-        DropdownMenuItem(
-            leadingIcon = { Icon(MikaIcons.FolderMove, null, modifier = Modifier.size(18.dp)) },
-            text = { Text("Move to Folder", fontWeight = FontWeight.Bold) },
-            onClick = { onDismiss(); onMove() }
-        )
-        DropdownMenuItem(
-            leadingIcon = { Icon(MikaIcons.EyeSlash, null, modifier = Modifier.size(18.dp)) },
-            text = { Text("Hide", fontWeight = FontWeight.Bold) },
-            onClick = { onDismiss(); onHide() }
-        )
-        DropdownMenuItem(
-            leadingIcon = { Icon(MikaIcons.Share, null, modifier = Modifier.size(18.dp)) },
-            text = { Text("Share", fontWeight = FontWeight.Bold) },
-            onClick = { onDismiss(); onShare() }
-        )
-        DropdownMenuItem(
-            leadingIcon = { Icon(MikaIcons.InfoCircle, null, modifier = Modifier.size(18.dp)) },
-            text = { Text("Video Info", fontWeight = FontWeight.Bold) },
-            onClick = { onDismiss(); onInfo() }
-        )
-        DropdownMenuItem(
-            leadingIcon = {
-                Icon(
-                    MikaIcons.Trash,
-                    null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(18.dp)
-                )
-            },
-            text = {
-                Text(
-                    "Move to Trash",
-                    color = MaterialTheme.colorScheme.error,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            onClick = { onDismiss(); onRemove() }
-        )
+        if (onToggleFavorite != null) {
+            DropdownMenuItem(
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                        contentDescription = null,
+                        tint = if (isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                text = { Text(if (isFavorite) "Unlike" else "Like", fontWeight = FontWeight.Bold) },
+                onClick = { onDismiss(); onToggleFavorite() }
+            )
+        }
+        if (onRateAndMood != null) {
+            DropdownMenuItem(
+                leadingIcon = { Icon(MikaIcons.Mood, null, modifier = Modifier.size(18.dp)) },
+                text = { Text("Mood & Rating", fontWeight = FontWeight.Bold) },
+                onClick = { onDismiss(); onRateAndMood() }
+            )
+        }
+        if (onCopy != null) {
+            DropdownMenuItem(
+                leadingIcon = { Icon(MikaIcons.Copy, null, modifier = Modifier.size(18.dp)) },
+                text = { Text("Copy to Folder", fontWeight = FontWeight.Bold) },
+                onClick = { onDismiss(); onCopy() }
+            )
+        }
+        if (onMove != null) {
+            DropdownMenuItem(
+                leadingIcon = { Icon(MikaIcons.FolderMove, null, modifier = Modifier.size(18.dp)) },
+                text = { Text("Move to Folder", fontWeight = FontWeight.Bold) },
+                onClick = { onDismiss(); onMove() }
+            )
+        }
+        if (onHide != null) {
+            DropdownMenuItem(
+                leadingIcon = { Icon(MikaIcons.EyeSlash, null, modifier = Modifier.size(18.dp)) },
+                text = { Text(hideLabel, fontWeight = FontWeight.Bold) },
+                onClick = { onDismiss(); onHide() }
+            )
+        }
+        if (onShare != null) {
+            DropdownMenuItem(
+                leadingIcon = { Icon(MikaIcons.Share, null, modifier = Modifier.size(18.dp)) },
+                text = { Text("Share", fontWeight = FontWeight.Bold) },
+                onClick = { onDismiss(); onShare() }
+            )
+        }
+        if (onInfo != null) {
+            DropdownMenuItem(
+                leadingIcon = { Icon(MikaIcons.InfoCircle, null, modifier = Modifier.size(18.dp)) },
+                text = { Text("Video Info", fontWeight = FontWeight.Bold) },
+                onClick = { onDismiss(); onInfo() }
+            )
+        }
+        if (onRemove != null) {
+            DropdownMenuItem(
+                leadingIcon = {
+                    Icon(
+                        MikaIcons.Trash,
+                        null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                text = {
+                    Text(
+                        "Delete",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                onClick = { onDismiss(); onRemove() }
+            )
+        }
     }
 }
 
@@ -1327,7 +1460,7 @@ fun VideoInfoDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = MikaIcons.VideoBold,
+                imageVector = MikaIcons.VideoLinear,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
             )

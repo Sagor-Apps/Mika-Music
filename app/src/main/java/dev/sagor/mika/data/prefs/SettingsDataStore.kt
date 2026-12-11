@@ -172,6 +172,10 @@ class SettingsDataStore(private val context: Context) {
         val AUTO_SCAN_VIDEO = booleanPreferencesKey("auto_scan_video")
         val INCLUDE_VIDEOS_IN_LIBRARY = booleanPreferencesKey("include_videos_in_library")
         val VIDEO_GRID_VIEW = booleanPreferencesKey("video_grid_view")
+        val REMEMBER_VIDEO_POSITION = booleanPreferencesKey("remember_video_position")
+        val AUTO_ROTATE_VIDEO = booleanPreferencesKey("auto_rotate_video")
+        val DEFAULT_VIDEO_SPEED = floatPreferencesKey("default_video_speed")
+        val VIDEO_SEEK_STEP_SEC = intPreferencesKey("video_seek_step_sec")
 
         val ENABLE_BLUR_EFFECT = booleanPreferencesKey("enable_blur_effect")
         val ENABLE_GLOW_EFFECT = booleanPreferencesKey("enable_glow_effect")
@@ -434,6 +438,10 @@ class SettingsDataStore(private val context: Context) {
             autoScanVideo = prefs[Keys.AUTO_SCAN_VIDEO] ?: true,
             includeVideosInLibrary = prefs[Keys.INCLUDE_VIDEOS_IN_LIBRARY] ?: false,
             videoGridView = prefs[Keys.VIDEO_GRID_VIEW] ?: false,
+            rememberVideoPosition = prefs[Keys.REMEMBER_VIDEO_POSITION] ?: true,
+            autoRotateVideo = prefs[Keys.AUTO_ROTATE_VIDEO] ?: true,
+            defaultVideoSpeed = (prefs[Keys.DEFAULT_VIDEO_SPEED] ?: 1.0f).finiteOr(1.0f).coerceIn(0.25f, 2.5f),
+            videoSeekStepSec = (prefs[Keys.VIDEO_SEEK_STEP_SEC] ?: 10).coerceIn(3, 60),
             enableBlurEffect = prefs[Keys.ENABLE_BLUR_EFFECT] ?: false,
             enableGlowEffect = prefs[Keys.ENABLE_GLOW_EFFECT] ?: true,
             enableParallaxEffect = prefs[Keys.ENABLE_PARALLAX_EFFECT] ?: false,
@@ -977,6 +985,30 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateRememberVideoPosition(remember: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.REMEMBER_VIDEO_POSITION] = remember
+        }
+    }
+
+    suspend fun updateAutoRotateVideo(autoRotate: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.AUTO_ROTATE_VIDEO] = autoRotate
+        }
+    }
+
+    suspend fun updateDefaultVideoSpeed(speed: Float) {
+        context.mikaDataStore.edit {
+            it[Keys.DEFAULT_VIDEO_SPEED] = speed.coerceIn(0.25f, 2.5f)
+        }
+    }
+
+    suspend fun updateVideoSeekStepSec(seconds: Int) {
+        context.mikaDataStore.edit {
+            it[Keys.VIDEO_SEEK_STEP_SEC] = seconds.coerceIn(3, 60)
+        }
+    }
+
     suspend fun updateFoldersHierarchy(enableHierarchy: Boolean, skipSingleSubfolder: Boolean) {
         context.mikaDataStore.edit {
             it[Keys.ENABLE_FOLDERS_HIERARCHY] = enableHierarchy
@@ -1304,6 +1336,10 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.AUTO_SCAN_VIDEO] = restored.autoScanVideo
             it[Keys.INCLUDE_VIDEOS_IN_LIBRARY] = restored.includeVideosInLibrary
             it[Keys.VIDEO_GRID_VIEW] = restored.videoGridView
+            it[Keys.REMEMBER_VIDEO_POSITION] = restored.rememberVideoPosition
+            it[Keys.AUTO_ROTATE_VIDEO] = restored.autoRotateVideo
+            it[Keys.DEFAULT_VIDEO_SPEED] = restored.defaultVideoSpeed.finiteOr(1.0f).coerceIn(0.25f, 2.5f)
+            it[Keys.VIDEO_SEEK_STEP_SEC] = restored.videoSeekStepSec.coerceIn(3, 60)
             it[Keys.ENABLE_BLUR_EFFECT] = restored.enableBlurEffect
             it[Keys.ENABLE_GLOW_EFFECT] = restored.enableGlowEffect
             it[Keys.ENABLE_PARALLAX_EFFECT] = restored.enableParallaxEffect

@@ -552,7 +552,7 @@ fun FloatingVideoPipOverlay(
                                 modifier = Modifier.testTag("video_pip_prev")
                             ) {
                                 Icon(
-                                    imageVector = MikaIcons.PreviousBold,
+                                    imageVector = MikaIcons.PrevLinear,
                                     contentDescription = "Previous video",
                                     tint = Color.White,
                                     modifier = Modifier.size(if (isCompactWidth) 14.dp else 16.dp)
@@ -573,7 +573,7 @@ fun FloatingVideoPipOverlay(
                                         .testTag("video_pip_play_pause")
                                 ) {
                                     Icon(
-                                        imageVector = if (videoState.isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
+                                        imageVector = if (videoState.isPlaying) MikaIcons.PauseLinear else MikaIcons.PlayLinear,
                                         contentDescription = if (videoState.isPlaying) "Pause" else "Play",
                                         tint = Color.White,
                                         modifier = Modifier.size(if (isCompactWidth) 18.dp else 21.dp)
@@ -591,7 +591,7 @@ fun FloatingVideoPipOverlay(
                                 modifier = Modifier.testTag("video_pip_next")
                             ) {
                                 Icon(
-                                    imageVector = MikaIcons.NextBold,
+                                    imageVector = MikaIcons.NextLinear,
                                     contentDescription = "Next video",
                                     tint = Color.White,
                                     modifier = Modifier.size(if (isCompactWidth) 14.dp else 16.dp)

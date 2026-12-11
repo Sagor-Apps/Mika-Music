@@ -637,7 +637,7 @@ fun QueueSheet(
                                                 }
                                             )
                                             DropdownMenuItem(
-                                                leadingIcon = { Icon(MikaIcons.BroomBold, null, modifier = Modifier.size(18.dp)) },
+                                                leadingIcon = { Icon(MikaIcons.Cleaning, null, modifier = Modifier.size(18.dp)) },
                                                 text = { Text("Clear Queue") },
                                                 onClick = {
                                                     showMoreMenu = false
@@ -1122,7 +1122,7 @@ fun QueueSheet(
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            MikaIcons.BroomBold,
+                                            MikaIcons.Cleaning,
                                             contentDescription = "Clear queue",
                                             tint = Color.White,
                                             modifier = Modifier.size(mikaScaledIcon(20.dp))

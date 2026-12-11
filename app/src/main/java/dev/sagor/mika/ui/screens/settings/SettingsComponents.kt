@@ -434,12 +434,13 @@ internal fun SettingsActionRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)

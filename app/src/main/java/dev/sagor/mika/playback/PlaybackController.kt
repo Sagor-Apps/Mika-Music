@@ -27,6 +27,7 @@ import dev.sagor.mika.model.RepeatMode
 import dev.sagor.mika.model.SleepTimerState
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.SoundControlSettings
+import dev.sagor.mika.model.isVideoTrack
 import dev.sagor.mika.model.resolvedPlayMode
 import dev.sagor.mika.util.MikaLogManager
 import dev.sagor.mika.widget.MikaMusicWidgetProvider
@@ -154,6 +155,17 @@ class PlaybackController(
 
     private suspend fun resolveSavedTrackPosition(song: Song, settings: AppSettings? = null): Long {
         val activeSettings = settings ?: getFreshSettings()
+        if (song.isVideoTrack()) {
+            if (!activeSettings.rememberVideoPosition || song.durationMs <= 0L) return 0L
+            val rawSaved = withContext(Dispatchers.IO) {
+                repository.getVideoPlaybackPosition(song.contentUri)
+            }
+            return VideoPlaybackController.resolveEffectiveVideoResumePosition(
+                savedPosMs = rawSaved,
+                durationMs = song.durationMs,
+                rememberLastPosition = true
+            )
+        }
         if (!song.meetsPositionMemoryThreshold(activeSettings)) return 0L
         val cached = trackPositionCache[song.id]
         val rawSaved = cached ?: withContext(Dispatchers.IO) {
@@ -178,6 +190,24 @@ class PlaybackController(
         if (isIsolatedQueueMode) return
         val effectiveDuration = maxOf(song.durationMs, durationOverrideMs)
         val currentSettings = cachedSettings
+        if (song.isVideoTrack()) {
+            if (!forceResetToZero && !currentSettings.rememberVideoPosition) return
+            val toSave = if (forceResetToZero) {
+                0L
+            } else {
+                VideoPlaybackController.computeVideoPositionToPersist(posMs, effectiveDuration) ?: return
+            }
+            if (!persistToDbNow && !forceResetToZero) return
+            val playedAtMs = System.currentTimeMillis()
+            scope.launch(Dispatchers.IO + NonCancellable) {
+                repository.saveVideoPlaybackProgress(
+                    contentUri = song.contentUri,
+                    positionMs = toSave,
+                    playedAtMs = playedAtMs
+                )
+            }
+            return
+        }
         if (!forceResetToZero && !song.meetsPositionMemoryThreshold(currentSettings, effectiveDuration)) {
             return
         }
@@ -911,8 +941,12 @@ class PlaybackController(
     private suspend fun extractJpegBytes(song: Song): ByteArray? {
         val maxInlineIpcBytes = 160_000
         val trackKey = song.resolvedTrackKey()
-        val cachedWebp = dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
-            ?: dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, trackKey)
+        val cachedWebp = if (song.isVideoTrack()) {
+            dev.sagor.mika.media.VideoScanner.getValidCachedThumbnailFile(context, song.contentUri)
+        } else {
+            dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
+                ?: dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, trackKey)
+        }
         if (cachedWebp != null && cachedWebp.length() in 1L..maxInlineIpcBytes.toLong()) {
             val direct = runCatching { cachedWebp.readBytes() }.getOrNull()
             if (direct != null && direct.isNotEmpty()) return direct
@@ -1119,6 +1153,75 @@ class PlaybackController(
             }
             persistCurrentSnapshot(startPos)
         }
+    }
+
+    fun setCurrentQueueIndexPaused(index: Int, positionMs: Long = 0L) {
+        val player = mediaController ?: return
+        if (index !in queueSongs.indices) return
+        val targetSong = queueSongs[index]
+        val clampedPos = positionMs.coerceAtLeast(0L)
+        if (player.playbackState == Player.STATE_IDLE) {
+            player.prepare()
+        }
+        player.pause()
+        player.seekTo(index, clampedPos)
+        lastAutoResumedMediaId = targetSong.id.toString()
+        activeTrackedSong = targetSong
+        activeTrackedPosMs = clampedPos
+        _playbackState.value = _playbackState.value.copy(
+            currentIndex = index,
+            currentSong = targetSong,
+            isPlaying = false,
+            remainingTrackRepeats = 0
+        )
+        _playbackProgress.value = _playbackProgress.value.copy(
+            positionMs = clampedPos,
+            durationMs = targetSong.durationMs
+        )
+    }
+
+    fun syncActiveVideoFromFullScreen(videoUri: String?, positionMs: Long, resumePlaying: Boolean) {
+        val player = mediaController ?: return
+        if (queueSongs.isEmpty()) return
+        val targetIndex = if (!videoUri.isNullOrBlank()) {
+            queueSongs.indexOfFirst { it.contentUri == videoUri }
+                .takeIf { it >= 0 } ?: _playbackState.value.currentIndex
+        } else {
+            _playbackState.value.currentIndex
+        }
+        if (targetIndex !in queueSongs.indices) return
+        val targetSong = queueSongs[targetIndex]
+        val clampedPos = positionMs.coerceAtLeast(0L)
+        if (player.playbackState == Player.STATE_IDLE) {
+            player.prepare()
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (clampedPos > 0L) {
+            pendingSeekSongId = targetSong.id
+            pendingSeekTargetMs = clampedPos
+            pendingSeekDeadlineElapsedMs = now + 4000L
+            seekHoldUntilElapsedMs = now + 900L
+        }
+        activeTrackedSong = targetSong
+        activeTrackedPosMs = clampedPos
+        _playbackState.value = _playbackState.value.copy(
+            currentIndex = targetIndex,
+            currentSong = targetSong,
+            isPlaying = resumePlaying,
+            remainingTrackRepeats = 0
+        )
+        _playbackProgress.value = _playbackProgress.value.copy(
+            positionMs = clampedPos,
+            durationMs = targetSong.durationMs
+        )
+        player.seekTo(targetIndex, clampedPos)
+        if (resumePlaying) {
+            onBeforeAudioPlay?.invoke()
+            player.play()
+        } else {
+            player.pause()
+        }
+        persistCurrentSnapshot(clampedPos)
     }
 
     fun togglePlayPause() {
@@ -1645,6 +1748,41 @@ class PlaybackController(
         }
     }
 
+    fun updateVideoMetadataByUri(
+        contentUri: String,
+        isFavorite: Boolean? = null,
+        rating: Int? = null,
+        mood: String? = null
+    ) {
+        if (contentUri.isBlank()) return
+        var changed = false
+        for (i in queueSongs.indices) {
+            val s = queueSongs[i]
+            if (s.contentUri == contentUri) {
+                queueSongs[i] = s.copy(
+                    isFavorite = isFavorite ?: s.isFavorite,
+                    rating = rating ?: s.rating,
+                    mood = mood ?: s.mood
+                )
+                changed = true
+            }
+        }
+        val cur = _playbackState.value.currentSong
+        val updatedCur = if (cur?.contentUri == contentUri) {
+            cur.copy(
+                isFavorite = isFavorite ?: cur.isFavorite,
+                rating = rating ?: cur.rating,
+                mood = mood ?: cur.mood
+            )
+        } else cur
+        if (changed || updatedCur != cur) {
+            _playbackState.value = _playbackState.value.copy(
+                queue = if (changed) queueSongs.toList() else _playbackState.value.queue,
+                currentSong = updatedCur
+            )
+        }
+    }
+
     fun refreshUpdatedSongs(updatedSongs: List<Song>) {
         if (updatedSongs.isEmpty()) return
         val byId = updatedSongs.associateBy { it.id }
@@ -2016,8 +2154,13 @@ class PlaybackController(
         cachedFileNames: Set<String>? = null
     ): MediaItem {
         val trackKey = resolvedTrackKey()
-        val cachedFile = dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFile(context, trackKey)
-        val hasCachedFile = if (cachedFileNames != null) {
+        val cachedFile = if (isVideoTrack()) {
+            dev.sagor.mika.media.VideoScanner.getValidCachedThumbnailFile(context, contentUri)
+                ?: dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFile(context, trackKey)
+        } else {
+            dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFile(context, trackKey)
+        }
+        val hasCachedFile = if (cachedFileNames != null && !isVideoTrack()) {
             cachedFile.name in cachedFileNames
         } else {
             cachedFile.exists()

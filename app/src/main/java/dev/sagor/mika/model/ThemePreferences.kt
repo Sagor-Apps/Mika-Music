@@ -204,6 +204,10 @@ data class AppSettings(
     val autoScanVideo: Boolean = true,
     val includeVideosInLibrary: Boolean = false,
     val videoGridView: Boolean = false,
+    val rememberVideoPosition: Boolean = true,
+    val autoRotateVideo: Boolean = true,
+    val defaultVideoSpeed: Float = 1.0f,
+    val videoSeekStepSec: Int = 10,
     // Backup & Restore schedule & default location
     val autoBackupIntervalDays: Int = 0,
     val lastAutoBackupAtMs: Long = 0L,

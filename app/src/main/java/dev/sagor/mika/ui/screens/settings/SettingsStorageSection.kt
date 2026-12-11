@@ -40,7 +40,8 @@ internal fun LazyListScope.settingsStorageCategoryItems(
     accent: Color,
     activeHighlightKey: String?,
     onRefreshCacheBreakdown: () -> Unit,
-    onRequestClearAction: (ConfirmClearAction) -> Unit
+    onRequestClearAction: (ConfirmClearAction) -> Unit,
+    onOpenCacheViewer: () -> Unit = {}
 ) {
     val totalCacheBytes = if (cacheBreakdown.totalBytes > 0L) {
         cacheBreakdown.totalBytes
@@ -181,7 +182,7 @@ internal fun LazyListScope.settingsStorageCategoryItems(
                     .testTag("cache_viewer_clear_button")
             ) {
                 Icon(
-                    imageVector = MikaIcons.BroomBold,
+                    imageVector = MikaIcons.Cleaning,
                     contentDescription = null,
                     modifier = Modifier.size(mikaScaledIcon(18.dp))
                 )
@@ -199,7 +200,22 @@ internal fun LazyListScope.settingsStorageCategoryItems(
             highlighted = activeHighlightKey == "cache_history"
         ) {
             SettingsActionRow(
-                icon = MikaIcons.BroomBold,
+                icon = MikaIcons.Database,
+                title = "Open Cache Viewer",
+                subtitle = "Inspect detailed size breakdown across all 6 caches",
+                modifier = Modifier.testTag("open_cache_viewer_button"),
+                trailing = {
+                    Icon(
+                        imageVector = MikaIcons.ArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = onOpenCacheViewer
+            )
+            SettingsActionRow(
+                icon = MikaIcons.Cleaning,
                 title = "Clear All App Cache",
                 subtitle = "Free ${Formatters.formatFileSize(totalCacheBytes)} across artwork, video & waveform caches",
                 onClick = { onRequestClearAction(ConfirmClearAction.ALL_APP_CACHE) }

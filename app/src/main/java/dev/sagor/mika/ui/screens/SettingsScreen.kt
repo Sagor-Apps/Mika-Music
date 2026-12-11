@@ -97,6 +97,7 @@ import dev.sagor.mika.ui.screens.settings.settingsPlaybackCategoryItems
 import dev.sagor.mika.ui.screens.settings.settingsPlayerEffectsCategoryItems
 import dev.sagor.mika.ui.screens.settings.settingsStorageCategoryItems
 import dev.sagor.mika.ui.screens.settings.settingsThemeCategoryItems
+import dev.sagor.mika.ui.screens.settings.settingsVideoCategoryItems
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.util.Formatters
 import kotlinx.coroutines.delay
@@ -230,6 +231,14 @@ fun SettingsScreen(
     onSetHideStatusBar: (Boolean) -> Unit = {},
     onResetAllSettings: () -> Unit = {},
     onClearAllAppData: () -> Unit = {},
+    videoCount: Int = 0,
+    onRescanVideos: () -> Unit = {},
+    onSetVideoGridView: (Boolean) -> Unit = {},
+    onSetRememberVideoPosition: (Boolean) -> Unit = {},
+    onSetAutoRotateVideo: (Boolean) -> Unit = {},
+    onSetDefaultVideoSpeed: (Float) -> Unit = {},
+    onSetVideoSeekStepSec: (Int) -> Unit = {},
+    onOpenCacheViewer: () -> Unit = {},
     isDrawerOpen: Boolean = false,
     initialCategoryName: String? = null,
     initialHighlightKey: String? = null,
@@ -612,6 +621,7 @@ fun SettingsScreen(
                                                 entry.actionKey == "backup" -> onOpenBackup()
                                                 entry.actionKey == "stats" -> onOpenStatistics()
                                                 entry.actionKey == "listening_analytics" -> onOpenListeningAnalytics()
+                                                entry.actionKey == "cache_viewer" -> onOpenCacheViewer()
                                                 entry.actionKey == "about" -> onOpenAbout()
                                             }
                                         },
@@ -624,7 +634,7 @@ fun SettingsScreen(
                 } else {
                     MikaVerticalFastScroller(
                         listState = hubListState,
-                        totalItems = 15,
+                        totalItems = 17,
                         modifier = Modifier.fillMaxSize()
                     ) {
                         LazyColumn(
@@ -700,6 +710,15 @@ fun SettingsScreen(
                             }
                             item {
                                 SettingsHubRow(
+                                    icon = MikaIcons.VideoLinear,
+                                    title = SettingsCategory.VIDEO.title,
+                                    subtitle = SettingsCategory.VIDEO.subtitle,
+                                    onClick = { openCategory(SettingsCategory.VIDEO, null, null) },
+                                    testTag = "settings_cat_video"
+                                )
+                            }
+                            item {
+                                SettingsHubRow(
                                     icon = MikaIcons.Cleaning,
                                     title = SettingsCategory.STORAGE.title,
                                     subtitle = SettingsCategory.STORAGE.subtitle,
@@ -743,6 +762,15 @@ fun SettingsScreen(
                                     title = "Home Screen Widget",
                                     onClick = onOpenWidgetSettings,
                                     testTag = "settings_hub_widget"
+                                )
+                            }
+                            item {
+                                SettingsHubRow(
+                                    icon = MikaIcons.Database,
+                                    title = "Cache Viewer",
+                                    subtitle = Formatters.formatFileSize(maxOf(cacheSizeBytes, cacheBreakdown.totalBytes)),
+                                    onClick = onOpenCacheViewer,
+                                    testTag = "settings_hub_cache_viewer"
                                 )
                             }
                             item {
@@ -830,6 +858,11 @@ fun SettingsScreen(
                             "indexing_filters" to 1,
                             "extension_blacklist" to 1,
                             "duplicate_detector" to 2
+                        )
+                        SettingsCategory.VIDEO -> mapOf(
+                            "video_scanning" to 0,
+                            "video_display" to 1,
+                            "video_playback" to 2
                         )
                         SettingsCategory.STORAGE -> mapOf(
                             "cache_viewer" to 0,
@@ -992,7 +1025,6 @@ fun SettingsScreen(
                                 isScanningDuplicates = isScanningDuplicates,
                                 onSetAutoScanOnStartup = onSetAutoScanOnStartup,
                                 onSetAutoScan = onSetAutoScan,
-                                onSetIncludeVideosInLibrary = onSetIncludeVideosInLibrary,
                                 onSetObeyNoMedia = onSetObeyNoMedia,
                                 onSetGroupArtworkByAlbum = onSetGroupArtworkByAlbum,
                                 onSetFoldersHierarchy = onSetFoldersHierarchy,
@@ -1008,13 +1040,28 @@ fun SettingsScreen(
                                 onScanDuplicates = onScanDuplicates,
                                 onDeleteDuplicateSong = onDeleteDuplicateSong
                             )
+                            SettingsCategory.VIDEO -> settingsVideoCategoryItems(
+                                settings = settings,
+                                accent = accent,
+                                activeHighlightKey = activeHighlightKey,
+                                videoCount = videoCount,
+                                onSetAutoScanVideo = { onSetAutoScan(null, it) },
+                                onSetIncludeVideosInLibrary = onSetIncludeVideosInLibrary,
+                                onSetVideoGridView = onSetVideoGridView,
+                                onSetRememberVideoPosition = onSetRememberVideoPosition,
+                                onSetAutoRotateVideo = onSetAutoRotateVideo,
+                                onSetDefaultVideoSpeed = onSetDefaultVideoSpeed,
+                                onSetVideoSeekStepSec = onSetVideoSeekStepSec,
+                                onRescanVideos = onRescanVideos
+                            )
                             SettingsCategory.STORAGE -> settingsStorageCategoryItems(
                                 cacheSizeBytes = cacheSizeBytes,
                                 cacheBreakdown = cacheBreakdown,
                                 accent = accent,
                                 activeHighlightKey = activeHighlightKey,
                                 onRefreshCacheBreakdown = onRefreshCacheBreakdown,
-                                onRequestClearAction = { pendingClearAction = it }
+                                onRequestClearAction = { pendingClearAction = it },
+                                onOpenCacheViewer = onOpenCacheViewer
                             )
                         }
                     }

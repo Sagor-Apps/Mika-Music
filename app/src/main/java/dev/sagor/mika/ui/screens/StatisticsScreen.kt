@@ -426,7 +426,7 @@ fun StatisticsScreen(
                                     StatsCuteMetricCard(
                                         value = "${videos.size}",
                                         label = "Videos",
-                                        icon = MikaIcons.VideoBold,
+                                        icon = MikaIcons.VideoLinear,
                                         tint = accent,
                                         modifier = Modifier.weight(1f)
                                     )

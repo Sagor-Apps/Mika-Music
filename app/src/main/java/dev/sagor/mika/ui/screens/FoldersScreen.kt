@@ -137,6 +137,13 @@ fun FoldersScreen(
     onUpdateHierarchyOptions: (Boolean, Boolean) -> Unit = { _, _ -> },
     videos: List<VideoItem> = emptyList(),
     onPlayVideo: (VideoItem) -> Unit = {},
+    onToggleVideoFavorite: (VideoItem) -> Unit = {},
+    onRateAndMoodVideo: ((VideoItem) -> Unit)? = null,
+    onCopyVideos: (List<VideoItem>) -> Unit = {},
+    onMoveVideos: (List<VideoItem>) -> Unit = {},
+    onHideVideos: (List<VideoItem>) -> Unit = {},
+    onShareVideos: (List<VideoItem>) -> Unit = {},
+    onDeleteVideos: (List<VideoItem>) -> Unit = {},
     onExcludeFolder: (String) -> Unit = {},
     pinnedFolders: Set<String> = emptySet(),
     onTogglePinFolder: (String) -> Unit = {},
@@ -198,6 +205,12 @@ fun FoldersScreen(
             selectedVideoFolder != null -> selectedVideoFolder = null
             else -> onNavigateUp()
         }
+    }
+
+    var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
+
+    infoVideo?.let { target ->
+        VideoInfoDialog(video = target, onDismiss = { infoVideo = null })
     }
 
     if (showInnerSortSheet) {
@@ -679,6 +692,7 @@ fun FoldersScreen(
                 if (activeVidFolder != null) {
                     val activeVideos = videoFolders.firstOrNull { it.folderName == activeVidFolder }?.videos.orEmpty()
                     items(activeVideos, key = { "v_${it.id}_${it.contentUri}" }, contentType = { "video_item" }) { video ->
+                        var showVideoMenu by remember(video.contentUri) { mutableStateOf(false) }
                         MikaGlassSurface(
                             shape = RoundedCornerShape(18.dp),
                             tintColor = secondary,
@@ -691,7 +705,7 @@ fun FoldersScreen(
                                     .clickable { onPlayVideo(video) }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 FolderVideoThumbnailBox(
                                     video = video,
@@ -707,15 +721,63 @@ fun FoldersScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    val meta = buildList {
+                                        if (video.rating > 0) add("★${video.rating}")
+                                        if (video.mood.isNotBlank()) add(video.mood)
+                                        if (video.durationMs > 0L) add(Formatters.formatDuration(video.durationMs))
+                                        if (video.sizeBytes > 0L) add(Formatters.formatFileSize(video.sizeBytes))
+                                    }.joinToString(" · ")
                                     Text(
-                                        text = buildList {
-                                            if (video.durationMs > 0L) add(Formatters.formatDuration(video.durationMs))
-                                            if (video.sizeBytes > 0L) add(Formatters.formatFileSize(video.sizeBytes))
-                                        }.joinToString(" · "),
+                                        text = meta,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { onToggleVideoFavorite(video) },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("video_folder_like_${video.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (video.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                                            contentDescription = if (video.isFavorite) "Unlike video" else "Like video",
+                                            tint = if (video.isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Box {
+                                        IconButton(
+                                            onClick = { showVideoMenu = true },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("video_folder_more_${video.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.MoreVert,
+                                                contentDescription = "Video options",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        VideoItemDropdownMenu(
+                                            expanded = showVideoMenu,
+                                            onDismiss = { showVideoMenu = false },
+                                            onPlay = { onPlayVideo(video) },
+                                            isFavorite = video.isFavorite,
+                                            onToggleFavorite = { onToggleVideoFavorite(video) },
+                                            onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                            onCopy = { onCopyVideos(listOf(video)) },
+                                            onMove = { onMoveVideos(listOf(video)) },
+                                            onHide = { onHideVideos(listOf(video)) },
+                                            onShare = { onShareVideos(listOf(video)) },
+                                            onInfo = { infoVideo = video },
+                                            onRemove = { onDeleteVideos(listOf(video)) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -800,7 +862,7 @@ fun FoldersScreen(
                                             ) {
                                                 if (isPinned) {
                                                     Icon(
-                                                        imageVector = MikaIcons.PinBold,
+                                                        imageVector = MikaIcons.Pin,
                                                         contentDescription = "Pinned folder",
                                                         tint = accent,
                                                         modifier = Modifier.size(14.dp)
@@ -939,7 +1001,7 @@ fun FoldersScreen(
                                             ) {
                                                 if (isPinned) {
                                                     Icon(
-                                                        imageVector = MikaIcons.PinBold,
+                                                        imageVector = MikaIcons.Pin,
                                                         contentDescription = "Pinned folder",
                                                         tint = secondary,
                                                         modifier = Modifier.size(14.dp)
@@ -991,7 +1053,7 @@ fun FoldersScreen(
                                                 DropdownMenuItem(
                                                     leadingIcon = {
                                                         Icon(
-                                                            imageVector = if (isPinned) MikaIcons.PinBold else MikaIcons.Pin,
+                                                            imageVector = MikaIcons.Pin,
                                                             contentDescription = null,
                                                             tint = if (isPinned) secondary else MaterialTheme.colorScheme.onSurface,
                                                             modifier = Modifier.size(18.dp)
@@ -1164,7 +1226,7 @@ private fun FolderVideoThumbnailBox(
             )
         } else {
             Icon(
-                imageVector = MikaIcons.VideoBold,
+                imageVector = MikaIcons.VideoLinear,
                 contentDescription = video?.title,
                 tint = accent,
                 modifier = Modifier.size(22.dp)

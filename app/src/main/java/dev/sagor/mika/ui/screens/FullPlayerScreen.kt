@@ -1042,7 +1042,9 @@ fun FullPlayerScreen(
                                         activeSong.artworkExtracted,
                                         activeSong.hasArtwork
                                     ) {
-                                        val cachedFile = if (activeSong.artworkExtracted && activeSong.hasArtwork && trackKey.isNotBlank()) {
+                                        val cachedFile = if (activeSong.isVideoTrack()) {
+                                            dev.sagor.mika.media.VideoScanner.getValidCachedThumbnailFile(context, activeSong.contentUri)
+                                        } else if (activeSong.artworkExtracted && activeSong.hasArtwork && trackKey.isNotBlank()) {
                                             PerTrackArtworkCache.fullArtworkFileIfExists(context, trackKey)
                                                 ?: PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
                                         } else {

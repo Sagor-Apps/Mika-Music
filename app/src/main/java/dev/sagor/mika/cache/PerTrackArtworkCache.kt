@@ -252,40 +252,10 @@ object PerTrackArtworkCache {
                         ?: 0
                 }
 
-                if (candidateBitmap == null) {
-                    if (song.isVideoTrack()) {
-                        val targetUs = if (song.durationMs > 2_000L) {
-                            (song.durationMs * 1000L) / 5L
-                        } else {
-                            0L
-                        }
-                        val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                            runCatching {
-                                retriever.getScaledFrameAtTime(
-                                    targetUs,
-                                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                                    FULL_MAX_DIM_PX,
-                                    FULL_MAX_DIM_PX
-                                )
-                            }.getOrNull() ?: runCatching {
-                                retriever.getFrameAtTime(targetUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                            }.getOrNull()
-                        } else {
-                            runCatching {
-                                retriever.getFrameAtTime(targetUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                            }.getOrNull()
-                        }
-                        if (frame != null) {
-                            candidateBitmap = ensureSoftwareScaled(frame, FULL_MAX_DIM_PX)
-                            if (candidateBitmap !== frame && !frame.isRecycled) {
-                                frame.recycle()
-                            }
-                        }
-                    } else {
-                        val embeddedBytes = runCatching { retriever.embeddedPicture }.getOrNull()
-                        if (embeddedBytes != null && embeddedBytes.isNotEmpty()) {
-                            candidateBitmap = decodeSampledBitmap(embeddedBytes, FULL_MAX_DIM_PX)
-                        }
+                if (candidateBitmap == null && !song.isVideoTrack()) {
+                    val embeddedBytes = runCatching { retriever.embeddedPicture }.getOrNull()
+                    if (embeddedBytes != null && embeddedBytes.isNotEmpty()) {
+                        candidateBitmap = decodeSampledBitmap(embeddedBytes, FULL_MAX_DIM_PX)
                     }
                 }
             } catch (_: Throwable) {
@@ -295,6 +265,28 @@ object PerTrackArtworkCache {
             }
         } else {
             runCatching { retriever.release() }
+        }
+
+        if (song.isVideoTrack()) {
+            // Store video thumbnails exclusively in MikaPersistentCache CacheCategory.VIDEO_THUMBS
+            deleteTrackArtwork(context, trackKey)
+            val thumbFile = dev.sagor.mika.media.VideoScanner.ensureVideoThumbnailCached(
+                context = context,
+                contentUri = song.contentUri,
+                filePath = song.filePath
+            )
+            return TrackExtractionResult(
+                songId = song.id,
+                trackKey = trackKey,
+                albumArtist = albumArtist,
+                bitrate = bitrate,
+                genre = genre,
+                year = year,
+                trackNumber = trackNumber,
+                hasArtwork = thumbFile != null,
+                artworkExtracted = true,
+                extractedAt = now
+            )
         }
 
         // Priority 3: API 29+ per-item ContentResolver.loadThumbnail (strictly per-URI, no album lookup)

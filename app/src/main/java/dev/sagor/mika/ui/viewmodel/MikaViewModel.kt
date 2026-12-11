@@ -91,9 +91,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -222,6 +225,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    private val _openFullPlayerRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val openFullPlayerRequests: SharedFlow<Unit> = _openFullPlayerRequests.asSharedFlow()
 
     private val _availableDeviceFolders = MutableStateFlow<List<MediaScanner.DeviceFolderSummary>>(emptyList())
     val availableDeviceFolders: StateFlow<List<MediaScanner.DeviceFolderSummary>> = _availableDeviceFolders.asStateFlow()
@@ -429,8 +435,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val favoriteSongIds: StateFlow<Set<Long>> = favorites
-        .map { list -> list.mapTo(HashSet(list.size)) { it.id } }
+    val favoriteSongIds: StateFlow<Set<Long>> = combine(favorites, _rawVideos) { audioFavs, allVideos ->
+        val ids = HashSet<Long>(audioFavs.size + allVideos.size / 4)
+        audioFavs.forEach { ids.add(it.id) }
+        allVideos.forEach { vid -> if (vid.isFavorite) ids.add(vid.toLibrarySong().id) }
+        ids
+    }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     val recentlyPlayed: StateFlow<List<Song>> = repository.recentlyPlayedFlow
@@ -919,7 +930,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             val item = VideoScanner.inspectVideoUri(app, uri)
             if (item != null) {
                 repository.upsertVideo(item)
-                videoPlaybackController.playVideo(item, listOf(item), openFullScreen = true)
+                videoPlaybackController.stopAndDismiss()
+                val song = item.toLibrarySong()
+                playbackController.playSong(song, listOf(song))
+                _openFullPlayerRequests.tryEmit(Unit)
             } else {
                 _statusMessage.value = "Unable to open video file"
             }
@@ -928,35 +942,101 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playVideo(video: VideoItem) {
         val currentList = videos.value.ifEmpty { listOf(video) }
-        videoPlaybackController.playVideo(video, currentList, openFullScreen = true)
+        playVideoInContext(video, currentList)
+    }
+
+    fun playVideoInContext(video: VideoItem, contextList: List<VideoItem>) {
+        videoPlaybackController.stopAndDismiss()
+        val rawList = if (contextList.isEmpty()) listOf(video) else contextList
+        val mapped = rawList.map { it.toLibrarySong() }
+        val targetIdx = rawList.indexOfFirst { it.contentUri == video.contentUri || it.id == video.id }
+        val targetSong = if (targetIdx >= 0) mapped[targetIdx] else video.toLibrarySong()
+        val finalQueue = if (targetIdx >= 0) mapped else listOf(targetSong) + mapped
+        playbackController.playSong(targetSong, finalQueue)
+        _openFullPlayerRequests.tryEmit(Unit)
     }
 
     fun expandLibraryVideoToFullVideo(song: Song) {
         val currentPosMs = playbackProgress.value.positionMs.coerceAtLeast(0L)
         playbackController.pausePlayback()
-        val matched = _rawVideos.value.firstOrNull {
-            it.contentUri == song.contentUri ||
-                (it.title == song.title && it.durationMs == song.durationMs && it.sizeBytes == song.sizeBytes)
+        val targetVideo = resolveVideoItemForSong(song)
+        val sharedVideoQueue = playbackState.value.queue
+            .filter { it.isVideoTrack() }
+            .map { resolveVideoItemForSong(it) }
+            .ifEmpty { videos.value.ifEmpty { listOf(targetVideo) } }
+        val queue = if (sharedVideoQueue.any { it.contentUri == targetVideo.contentUri }) {
+            sharedVideoQueue
+        } else {
+            listOf(targetVideo) + sharedVideoQueue
         }
-        val targetVideo = matched ?: VideoItem(
-            id = song.id.toString(),
-            contentUri = song.contentUri,
-            title = song.title,
-            durationMs = song.durationMs,
-            width = 0,
-            height = 0,
-            sizeBytes = song.sizeBytes,
-            mimeType = song.mimeType.ifBlank { "video/mp4" },
-            folderName = song.folderName,
-            dateAddedSec = song.dateAddedSec
-        )
-        val queue = if (matched != null) videos.value.ifEmpty { listOf(targetVideo) } else listOf(targetVideo)
+        videoPlaybackController.setPlaybackSpeed(settings.value.defaultVideoSpeed)
         videoPlaybackController.playVideo(
             video = targetVideo,
             queue = queue,
             openFullScreen = true,
-            startPositionMs = currentPosMs.takeIf { it > 0L }
+            startPositionMs = currentPosMs
         )
+    }
+
+    fun skipSharedQueueFromFullVideo(delta: Int) {
+        val q = playbackState.value.queue
+        if (q.isEmpty()) {
+            if (delta > 0) videoPlaybackController.skipNext() else videoPlaybackController.skipPrevious()
+            return
+        }
+        if (delta < 0 && videoPositionState.value.positionMs > 3_000L) {
+            videoPlaybackController.seekTo(0L)
+            return
+        }
+        val curIdx = playbackState.value.currentIndex.coerceIn(0, q.lastIndex)
+        val rawTarget = curIdx + delta
+        val targetIndex = when {
+            rawTarget in q.indices -> rawTarget
+            q.size > 1 && playbackState.value.repeatMode == dev.sagor.mika.model.RepeatMode.ALL ->
+                ((rawTarget % q.size) + q.size) % q.size
+            else -> return
+        }
+        selectSharedQueueIndexFromFullVideo(targetIndex)
+    }
+
+    fun selectSharedQueueIndexFromFullVideo(index: Int) {
+        val q = playbackState.value.queue
+        if (q.isEmpty()) {
+            videoPlaybackController.skipToIndex(index)
+            return
+        }
+        if (index !in q.indices) return
+        val targetSong = q[index]
+        if (targetSong.isVideoTrack()) {
+            playbackController.setCurrentQueueIndexPaused(index, 0L)
+            val targetVideo = resolveVideoItemForSong(targetSong)
+            val videoQueue = q.filter { it.isVideoTrack() }
+                .map { resolveVideoItemForSong(it) }
+                .ifEmpty { listOf(targetVideo) }
+            videoPlaybackController.setPlaybackSpeed(settings.value.defaultVideoSpeed)
+            videoPlaybackController.playVideo(
+                video = targetVideo,
+                queue = videoQueue,
+                openFullScreen = true,
+                isolated = false
+            )
+        } else {
+            videoPlaybackController.stopAndDismiss()
+            playbackController.skipToQueueIndex(index)
+            _openFullPlayerRequests.tryEmit(Unit)
+        }
+    }
+
+    fun returnFromFullVideoToMusicPlayer() {
+        val posMs = videoPositionState.value.positionMs.coerceAtLeast(0L)
+        val vs = videoState.value
+        val activeUri = vs.currentVideo?.contentUri
+        val wasPlaying = vs.isPlaying
+        videoPlaybackController.stopAndDismiss()
+        if (playbackState.value.queue.isNotEmpty()) {
+            playbackController.syncActiveVideoFromFullScreen(activeUri, posMs, wasPlaying)
+            _openFullPlayerRequests.tryEmit(Unit)
+        }
     }
 
     fun refreshTrash() {
@@ -1008,12 +1088,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playFromTrashVideo(video: VideoItem, contextList: List<VideoItem>) {
-        videoPlaybackController.playVideo(
-            video = video,
-            queue = contextList.ifEmpty { listOf(video) },
-            openFullScreen = true,
-            isolated = true
-        )
+        videoPlaybackController.stopAndDismiss()
+        val rawList = if (contextList.isEmpty()) listOf(video) else contextList
+        val mapped = rawList.map { it.toLibrarySong() }
+        val targetIdx = rawList.indexOfFirst { it.contentUri == video.contentUri || it.id == video.id }
+        val targetSong = if (targetIdx >= 0) mapped[targetIdx] else video.toLibrarySong()
+        playbackController.playIsolatedQueue(mapped, targetSong)
+        _openFullPlayerRequests.tryEmit(Unit)
     }
 
     fun playFromHiddenAudio(song: Song, contextList: List<Song>) {
@@ -1021,12 +1102,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playFromHiddenVideo(video: VideoItem, contextList: List<VideoItem>) {
-        videoPlaybackController.playVideo(
-            video = video,
-            queue = contextList.ifEmpty { listOf(video) },
-            openFullScreen = true,
-            isolated = true
-        )
+        videoPlaybackController.stopAndDismiss()
+        val rawList = if (contextList.isEmpty()) listOf(video) else contextList
+        val mapped = rawList.map { it.toLibrarySong() }
+        val targetIdx = rawList.indexOfFirst { it.contentUri == video.contentUri || it.id == video.id }
+        val targetSong = if (targetIdx >= 0) mapped[targetIdx] else video.toLibrarySong()
+        playbackController.playIsolatedQueue(mapped, targetSong)
+        _openFullPlayerRequests.tryEmit(Unit)
     }
 
     fun copyOrMoveVideosToFolder(
@@ -1184,7 +1266,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         val req = _pendingSystemVideoTrashRequest.value ?: return
         _pendingSystemVideoTrashRequest.value = null
         if (!accepted && !fallbackLocalOnFailure) {
-            _statusMessage.value = if (req.isTrash) "Move to Trash cancelled" else "Restore cancelled"
+            _statusMessage.value = if (req.isTrash) "Delete cancelled" else "Restore cancelled"
             return
         }
         if (req.isTrash) {
@@ -1200,6 +1282,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (videos.isEmpty()) return
         val uris = videos.map { it.contentUri }.toSet()
+        val libraryIds = videos.map { it.toLibrarySong().id }.toSet()
+        playbackController.removeSongsFromQueue(libraryIds)
         if (videoState.value.currentVideo?.contentUri in uris) {
             videoPlaybackController.stopAndDismiss()
         }
@@ -1229,9 +1313,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 _trashedVideos.value = VideoScanner.loadAllDeviceTrashedVideos(app)
             }
             _statusMessage.value = if (videos.size == 1) {
-                "Moved \"${videos.first().title}\" to Trash"
+                "Deleted \"${videos.first().title}\""
             } else {
-                "Moved ${videos.size} videos to Trash"
+                "Deleted ${videos.size} videos"
             }
         }
     }
@@ -1264,6 +1348,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun finalizePermanentDeleteVideos(videos: List<VideoItem>, deletedBySystemPrompt: Boolean = false) {
         if (videos.isEmpty()) return
         val uris = videos.map { it.contentUri }.toSet()
+        val libraryIds = videos.map { it.toLibrarySong().id }.toSet()
+        playbackController.removeSongsFromQueue(libraryIds)
         if (videoState.value.currentVideo?.contentUri in uris) {
             videoPlaybackController.stopAndDismiss()
         }
@@ -1405,7 +1491,82 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         playbackController.addToQueue(songs)
     }
 
+    fun toggleVideoFavorite(video: VideoItem) {
+        val latest = _rawVideos.value.firstOrNull { it.contentUri == video.contentUri } ?: video
+        val targetFav = !latest.isFavorite
+        playbackController.updateVideoMetadataByUri(video.contentUri, isFavorite = targetFav)
+        videoPlaybackController.updateVideoMetadata(video.contentUri, isFavorite = targetFav)
+        viewModelScope.launch {
+            repository.setVideoFavorite(video.contentUri, targetFav)
+        }
+    }
+
+    fun bulkSetVideosFavorite(videos: List<VideoItem>, favorite: Boolean) {
+        if (videos.isEmpty()) return
+        videos.forEach { vid ->
+            playbackController.updateVideoMetadataByUri(vid.contentUri, isFavorite = favorite)
+            videoPlaybackController.updateVideoMetadata(vid.contentUri, isFavorite = favorite)
+        }
+        viewModelScope.launch {
+            repository.setVideosFavoriteBulk(videos.map { it.contentUri }, favorite)
+        }
+    }
+
+    fun setVideoMood(video: VideoItem, mood: String) {
+        val trimmed = mood.trim()
+        playbackController.updateVideoMetadataByUri(video.contentUri, mood = trimmed)
+        videoPlaybackController.updateVideoMetadata(video.contentUri, mood = trimmed)
+        viewModelScope.launch {
+            repository.setVideoMood(video.contentUri, trimmed)
+        }
+    }
+
+    fun setVideoRating(video: VideoItem, rating: Int) {
+        val clamped = rating.coerceIn(0, 5)
+        playbackController.updateVideoMetadataByUri(video.contentUri, rating = clamped)
+        videoPlaybackController.updateVideoMetadata(video.contentUri, rating = clamped)
+        viewModelScope.launch {
+            repository.setVideoRating(video.contentUri, clamped)
+        }
+    }
+
+    private fun resolveVideoItemForSong(song: Song): VideoItem {
+        return _rawVideos.value.firstOrNull {
+            it.contentUri == song.contentUri ||
+                (it.title == song.title && it.durationMs == song.durationMs && it.sizeBytes == song.sizeBytes)
+        } ?: VideoItem(
+            id = song.contentUri,
+            contentUri = song.contentUri,
+            title = song.title,
+            durationMs = song.durationMs,
+            width = 0,
+            height = 0,
+            sizeBytes = song.sizeBytes,
+            mimeType = song.mimeType.ifBlank { "video/mp4" },
+            folderName = song.folderName,
+            dateAddedSec = song.dateAddedSec,
+            isFavorite = song.isFavorite,
+            rating = song.rating,
+            mood = song.mood
+        )
+    }
+
+    private fun findTracksByIds(ids: Set<Long>): List<Song> {
+        if (ids.isEmpty()) return emptyList()
+        val byId = HashMap<Long, Song>()
+        rawSongs.value.forEach { if (it.id in ids) byId[it.id] = it }
+        librarySongs.value.forEach { if (it.id in ids) byId.putIfAbsent(it.id, it) }
+        playbackState.value.queue.forEach { if (it.id in ids) byId.putIfAbsent(it.id, it) }
+        return byId.values.toList()
+    }
+
     fun toggleFavorite(songId: Long) {
+        val videoSong = (librarySongs.value + playbackState.value.queue)
+            .firstOrNull { it.id == songId && it.isVideoTrack() }
+        if (videoSong != null) {
+            toggleVideoFavorite(resolveVideoItemForSong(videoSong))
+            return
+        }
         val currentlyFav = songId in favoriteSongIds.value ||
             playbackState.value.currentSong?.takeIf { it.id == songId }?.isFavorite == true ||
             rawSongs.value.firstOrNull { it.id == songId }?.isFavorite == true
@@ -1418,14 +1579,27 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSongMood(songId: Long, mood: String) {
-        playbackController.updateSongsMoodRatingInQueue(setOf(songId), mood = mood.trim())
+        val trimmed = mood.trim()
+        val videoSong = (librarySongs.value + playbackState.value.queue)
+            .firstOrNull { it.id == songId && it.isVideoTrack() }
+        if (videoSong != null) {
+            setVideoMood(resolveVideoItemForSong(videoSong), trimmed)
+            return
+        }
+        playbackController.updateSongsMoodRatingInQueue(setOf(songId), mood = trimmed)
         viewModelScope.launch {
-            repository.setSongMood(songId, mood)
+            repository.setSongMood(songId, trimmed)
         }
     }
 
     fun setSongRating(songId: Long, rating: Int) {
         val clamped = rating.coerceIn(0, 5)
+        val videoSong = (librarySongs.value + playbackState.value.queue)
+            .firstOrNull { it.id == songId && it.isVideoTrack() }
+        if (videoSong != null) {
+            setVideoRating(resolveVideoItemForSong(videoSong), clamped)
+            return
+        }
         playbackController.updateSongsMoodRatingInQueue(setOf(songId), rating = clamped)
         viewModelScope.launch {
             repository.setSongRating(songId, clamped)
@@ -1433,22 +1607,45 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun bulkSetMood(mood: String) {
-        val ids = _selectedSongIds.value.toList()
+        val ids = _selectedSongIds.value
         if (ids.isEmpty()) return
-        playbackController.updateSongsMoodRatingInQueue(ids.toSet(), mood = mood.trim())
+        val trimmed = mood.trim()
+        val matched = findTracksByIds(ids)
+        val (videoTracks, audioTracks) = matched.partition { it.isVideoTrack() }
+        val audioIds = if (matched.isNotEmpty()) audioTracks.map { it.id } else ids.filter { it > 0L }
+        playbackController.updateSongsMoodRatingInQueue(ids, mood = trimmed)
+        videoTracks.forEach { vSong ->
+            videoPlaybackController.updateVideoMetadata(vSong.contentUri, mood = trimmed)
+        }
         viewModelScope.launch {
-            repository.setSongMoodBulk(ids, mood)
+            if (audioIds.isNotEmpty()) {
+                repository.setSongMoodBulk(audioIds, trimmed)
+            }
+            videoTracks.forEach { vSong ->
+                repository.setVideoMood(vSong.contentUri, trimmed)
+            }
             clearSelection()
         }
     }
 
     fun bulkSetRating(rating: Int) {
-        val ids = _selectedSongIds.value.toList()
+        val ids = _selectedSongIds.value
         if (ids.isEmpty()) return
         val clamped = rating.coerceIn(0, 5)
-        playbackController.updateSongsMoodRatingInQueue(ids.toSet(), rating = clamped)
+        val matched = findTracksByIds(ids)
+        val (videoTracks, audioTracks) = matched.partition { it.isVideoTrack() }
+        val audioIds = if (matched.isNotEmpty()) audioTracks.map { it.id } else ids.filter { it > 0L }
+        playbackController.updateSongsMoodRatingInQueue(ids, rating = clamped)
+        videoTracks.forEach { vSong ->
+            videoPlaybackController.updateVideoMetadata(vSong.contentUri, rating = clamped)
+        }
         viewModelScope.launch {
-            repository.setSongRatingBulk(ids, clamped)
+            if (audioIds.isNotEmpty()) {
+                repository.setSongRatingBulk(audioIds, clamped)
+            }
+            videoTracks.forEach { vSong ->
+                repository.setVideoRating(vSong.contentUri, clamped)
+            }
             clearSelection()
         }
     }
@@ -1496,10 +1693,22 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun bulkFavorite(favorite: Boolean) {
-        val ids = _selectedSongIds.value.toList()
-        playbackController.updateSongsFavoriteInQueue(ids.toSet(), favorite)
+        val ids = _selectedSongIds.value
+        if (ids.isEmpty()) return
+        val matched = findTracksByIds(ids)
+        val (videoTracks, audioTracks) = matched.partition { it.isVideoTrack() }
+        val audioIds = if (matched.isNotEmpty()) audioTracks.map { it.id } else ids.filter { it > 0L }
+        playbackController.updateSongsFavoriteInQueue(ids, favorite)
+        videoTracks.forEach { vSong ->
+            videoPlaybackController.updateVideoMetadata(vSong.contentUri, isFavorite = favorite)
+        }
         viewModelScope.launch {
-            repository.setFavoritesBulk(ids, favorite)
+            if (audioIds.isNotEmpty()) {
+                repository.setFavoritesBulk(audioIds, favorite)
+            }
+            if (videoTracks.isNotEmpty()) {
+                repository.setVideosFavoriteBulk(videoTracks.map { it.contentUri }, favorite)
+            }
             clearSelection()
         }
     }
@@ -1509,12 +1718,18 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun requestMoveToTrash(songs: List<Song>) {
         if (songs.isEmpty()) return
+        val (videoTracks, audioTracks) = songs.partition { it.isVideoTrack() }
+        if (videoTracks.isNotEmpty()) {
+            requestMoveVideosToTrash(videoTracks.map(::resolveVideoItemForSong))
+            clearSelection()
+        }
+        if (audioTracks.isEmpty()) return
         val hasMediaStoreItems = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
-            songs.any(::isMediaStoreBacked)
+            audioTracks.any(::isMediaStoreBacked)
         if (hasMediaStoreItems) {
-            _pendingSystemTrashRequest.value = SystemTrashRequest(songs = songs, isTrash = true)
+            _pendingSystemTrashRequest.value = SystemTrashRequest(songs = audioTracks, isTrash = true)
         } else {
-            finalizeMoveToTrash(songs)
+            finalizeMoveToTrash(audioTracks)
         }
     }
 
@@ -1533,7 +1748,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         val req = _pendingSystemTrashRequest.value ?: return
         _pendingSystemTrashRequest.value = null
         if (!accepted) {
-            _statusMessage.value = if (req.isTrash) "Move to Trash cancelled" else "Restore cancelled"
+            _statusMessage.value = if (req.isTrash) "Delete cancelled" else "Restore cancelled"
             return
         }
         if (req.isTrash) {
@@ -1550,9 +1765,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.moveSongsToTrash(ids)
             val label = if (songs.size == 1) {
-                "Moved \"${songs.first().title}\" to Trash"
+                "Deleted \"${songs.first().title}\""
             } else {
-                "Moved ${songs.size} tracks to Trash"
+                "Deleted ${songs.size} tracks"
             }
             _statusMessage.value = label
             clearSelection()
@@ -1590,14 +1805,17 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun bulkMoveToTrash() {
         val ids = _selectedSongIds.value
         if (ids.isEmpty()) return
-        val songs = rawSongs.value.filter { it.id in ids }
-        if (songs.isNotEmpty()) {
-            requestMoveToTrash(songs)
+        val tracks = findTracksByIds(ids)
+        if (tracks.isNotEmpty()) {
+            requestMoveToTrash(tracks)
         } else {
+            val audioIds = ids.filter { it > 0L }
             playbackController.removeSongsFromQueue(ids)
             viewModelScope.launch {
-                repository.moveSongsToTrash(ids.toList())
-                _statusMessage.value = if (ids.size == 1) "Moved 1 track to Trash" else "Moved ${ids.size} tracks to Trash"
+                if (audioIds.isNotEmpty()) {
+                    repository.moveSongsToTrash(audioIds)
+                }
+                _statusMessage.value = if (ids.size == 1) "Deleted 1 track" else "Deleted ${ids.size} tracks"
                 clearSelection()
             }
         }
@@ -1895,6 +2113,22 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setVideoGridView(grid: Boolean) {
         viewModelScope.launch { repository.settingsDataStore.updateVideoGridView(grid) }
+    }
+
+    fun setRememberVideoPosition(remember: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateRememberVideoPosition(remember) }
+    }
+
+    fun setAutoRotateVideo(autoRotate: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateAutoRotateVideo(autoRotate) }
+    }
+
+    fun setDefaultVideoSpeed(speed: Float) {
+        viewModelScope.launch { repository.settingsDataStore.updateDefaultVideoSpeed(speed) }
+    }
+
+    fun setVideoSeekStepSec(seconds: Int) {
+        viewModelScope.launch { repository.settingsDataStore.updateVideoSeekStepSec(seconds) }
     }
 
     fun setSoundControl(soundControl: SoundControlSettings, speedOverride: Float? = null) {
@@ -2313,10 +2547,22 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         conflictPolicy: MusicRepository.TransferConflictPolicy = MusicRepository.TransferConflictPolicy.RENAME
     ) {
         if (songs.isEmpty()) return
+        val (videoTracks, audioTracks) = songs.partition { it.isVideoTrack() }
+        if (videoTracks.isNotEmpty()) {
+            copyOrMoveVideosToFolder(
+                videos = videoTracks.map(::resolveVideoItemForSong),
+                target = target,
+                move = move,
+                subfolderName = subfolderName,
+                conflictPolicy = conflictPolicy
+            )
+            clearSelection()
+        }
+        if (audioTracks.isEmpty()) return
         viewModelScope.launch {
             val result = try {
                 repository.copyOrMoveSongsToFolder(
-                    songs = songs,
+                    songs = audioTracks,
                     target = target,
                     move = move,
                     subfolderName = subfolderName,
@@ -3349,6 +3595,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         val libraryId = -(0x4000_0000_0000L + hashKey)
         val resolvedFolder = folderName.ifBlank { "Videos" }
         val resolvedFolderPath = "/Videos/$resolvedFolder"
+        val resolvedFilePath = runCatching {
+            val u = Uri.parse(contentUri)
+            if (u.scheme.equals("file", ignoreCase = true)) u.path.orEmpty() else ""
+        }.getOrDefault("")
         return Song(
             id = libraryId,
             title = title,
@@ -3358,14 +3608,17 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             artistId = -900L,
             durationMs = durationMs,
             contentUri = contentUri,
-            filePath = "",
+            filePath = resolvedFilePath,
             folderPath = resolvedFolderPath,
             folderName = resolvedFolder,
             mimeType = mimeType.ifBlank { "video/mp4" },
             sizeBytes = sizeBytes,
             dateAddedSec = dateAddedSec,
             dateModifiedSec = dateAddedSec,
-            trackKey = computeTrackKey("", contentUri, libraryId)
+            isFavorite = isFavorite,
+            mood = mood,
+            rating = rating,
+            trackKey = computeTrackKey(resolvedFilePath, contentUri, libraryId)
         )
     }
 

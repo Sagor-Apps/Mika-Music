@@ -576,13 +576,28 @@ interface MikaDao {
     @Query("UPDATE videos SET lastPositionMs = :positionMs, lastPlayedAt = :playedAt WHERE contentUri = :contentUri")
     suspend fun updateVideoPlaybackProgress(contentUri: String, positionMs: Long, playedAt: Long)
 
+    @Query("UPDATE videos SET isFavorite = :isFavorite WHERE contentUri = :contentUri")
+    suspend fun setVideoFavorite(contentUri: String, isFavorite: Boolean)
+
+    @Query("UPDATE videos SET isFavorite = :isFavorite WHERE contentUri IN (:contentUris)")
+    suspend fun setVideosFavoriteBulk(contentUris: List<String>, isFavorite: Boolean)
+
+    @Query("UPDATE videos SET mood = :mood WHERE contentUri = :contentUri")
+    suspend fun setVideoMood(contentUri: String, mood: String)
+
+    @Query("UPDATE videos SET rating = :rating WHERE contentUri = :contentUri")
+    suspend fun setVideoRating(contentUri: String, rating: Int)
+
     @Transaction
     suspend fun upsertVideoPreservingResume(video: VideoEntity) {
         val existing = getVideoByUri(video.contentUri)
         val merged = if (existing != null) {
             video.copy(
                 lastPositionMs = if (video.lastPositionMs > 0L) video.lastPositionMs else existing.lastPositionMs,
-                lastPlayedAt = maxOf(video.lastPlayedAt, existing.lastPlayedAt)
+                lastPlayedAt = maxOf(video.lastPlayedAt, existing.lastPlayedAt),
+                isFavorite = video.isFavorite || existing.isFavorite,
+                rating = if (video.rating > 0) video.rating else existing.rating,
+                mood = video.mood.ifBlank { existing.mood }
             )
         } else {
             video
@@ -602,7 +617,10 @@ interface MikaDao {
                 if (existing != null) {
                     item.copy(
                         lastPositionMs = if (item.lastPositionMs > 0L) item.lastPositionMs else existing.lastPositionMs,
-                        lastPlayedAt = maxOf(item.lastPlayedAt, existing.lastPlayedAt)
+                        lastPlayedAt = maxOf(item.lastPlayedAt, existing.lastPlayedAt),
+                        isFavorite = item.isFavorite || existing.isFavorite,
+                        rating = if (item.rating > 0) item.rating else existing.rating,
+                        mood = item.mood.ifBlank { existing.mood }
                     )
                 } else {
                     item
@@ -621,7 +639,10 @@ interface MikaDao {
             if (newRow != null) {
                 val merged = newRow.copy(
                     lastPositionMs = if (newRow.lastPositionMs > 0L) newRow.lastPositionMs else oldRow.lastPositionMs,
-                    lastPlayedAt = maxOf(newRow.lastPlayedAt, oldRow.lastPlayedAt)
+                    lastPlayedAt = maxOf(newRow.lastPlayedAt, oldRow.lastPlayedAt),
+                    isFavorite = newRow.isFavorite || oldRow.isFavorite,
+                    rating = maxOf(newRow.rating, oldRow.rating),
+                    mood = newRow.mood.ifBlank { oldRow.mood }
                 )
                 upsertVideos(listOf(merged))
             } else {

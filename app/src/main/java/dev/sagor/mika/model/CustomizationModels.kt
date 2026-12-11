@@ -301,7 +301,7 @@ enum class TrackSwipeAction(val label: String) {
     ADD_TO_PLAYLIST("Add to Playlist"),
     FAVORITE("Like / Unlike"),
     SHARE("Share"),
-    TRASH("Delete (Move to Trash)"),
+    TRASH("Delete"),
     SONG_INFO("Song Info"),
     EDIT_TAGS("Edit Tags"),
     SET_AS_RINGTONE("Set as Ringtone"),

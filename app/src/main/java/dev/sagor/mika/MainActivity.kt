@@ -110,6 +110,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -216,6 +217,7 @@ import dev.sagor.mika.ui.screens.SoundControlScreen
 import dev.sagor.mika.ui.screens.SpeedAndPitchSheet
 import dev.sagor.mika.ui.screens.StatisticsScreen
 import dev.sagor.mika.ui.screens.TrashScreen
+import dev.sagor.mika.ui.screens.VideoInfoDialog
 import dev.sagor.mika.ui.screens.VideosScreen
 import dev.sagor.mika.ui.screens.WidgetSettingsScreen
 import dev.sagor.mika.playback.MikaPlaybackService
@@ -1000,6 +1002,8 @@ fun MikaAppRoot(
     var actionSong by remember { mutableStateOf<Song?>(null) }
     var infoSong by remember { mutableStateOf<Song?>(null) }
     var rateMoodSong by remember { mutableStateOf<Song?>(null) }
+    var rateMoodVideo by remember { mutableStateOf<VideoItem?>(null) }
+    var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
     var tagEditorSongs by remember { mutableStateOf<List<Song>?>(null) }
     var renameTargetSong by remember { mutableStateOf<Song?>(null) }
     var playlistSongIdsToAdd by remember { mutableStateOf<List<Long>?>(null) }
@@ -1009,12 +1013,20 @@ fun MikaAppRoot(
     var customTransferTreeUri by remember { mutableStateOf<String?>(null) }
     var customTransferTreeLabel by remember { mutableStateOf<String?>(null) }
     var returnToFullPlayerAfterVideoExit by remember { mutableStateOf(false) }
+    var isFloatingMiniPlayerManuallyEnabled by rememberSaveable { mutableStateOf(false) }
     var listArtworkViewerSong by remember { mutableStateOf<Song?>(null) }
     var isVideoSelectionActive by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.openFullPlayerRequests.collect {
+            openFullPlayer()
+        }
+    }
 
     LaunchedEffect(videoState.currentVideo) {
         if (videoState.currentVideo == null) {
             returnToFullPlayerAfterVideoExit = false
+            isFloatingMiniPlayerManuallyEnabled = false
         }
     }
 
@@ -1188,6 +1200,8 @@ fun MikaAppRoot(
         actionSong != null ||
         infoSong != null ||
         rateMoodSong != null ||
+        rateMoodVideo != null ||
+        infoVideo != null ||
         tagEditorSongs != null ||
         renameTargetSong != null ||
         playlistSongIdsToAdd != null ||
@@ -1454,6 +1468,21 @@ fun MikaAppRoot(
                                     onOpenVideos = {
                                         navController.navigate(MikaRoute.Videos) { launchSingleTop = true }
                                     },
+                                    onToggleVideoFavorite = viewModel::toggleVideoFavorite,
+                                    onRateAndMoodVideo = { rateMoodVideo = it },
+                                    onCopyVideo = { video ->
+                                        viewModel.refreshVideoFolders()
+                                        folderTransferInitialMove = false
+                                        folderTransferVideos = listOf(video)
+                                    },
+                                    onMoveVideo = { video ->
+                                        viewModel.refreshVideoFolders()
+                                        folderTransferInitialMove = true
+                                        folderTransferVideos = listOf(video)
+                                    },
+                                    onHideVideo = { video -> viewModel.hideVideos(listOf(video)) },
+                                    onShareVideo = { video -> viewModel.shareVideos(context, listOf(video)) },
+                                    onDeleteVideo = { video -> viewModel.requestMoveVideosToTrash(listOf(video)) },
                                     playHistory = playHistory,
                                     onRateAndMood = { rateMoodSong = it },
                                     albums = albums,
@@ -1511,6 +1540,21 @@ fun MikaAppRoot(
                                     onUpdateHierarchyOptions = viewModel::setFoldersHierarchy,
                                     videos = videos,
                                     onPlayVideo = viewModel::playVideo,
+                                    onToggleVideoFavorite = viewModel::toggleVideoFavorite,
+                                    onRateAndMoodVideo = { rateMoodVideo = it },
+                                    onCopyVideos = { list ->
+                                        viewModel.refreshVideoFolders()
+                                        folderTransferInitialMove = false
+                                        folderTransferVideos = list
+                                    },
+                                    onMoveVideos = { list ->
+                                        viewModel.refreshVideoFolders()
+                                        folderTransferInitialMove = true
+                                        folderTransferVideos = list
+                                    },
+                                    onHideVideos = viewModel::hideVideos,
+                                    onShareVideos = { list -> viewModel.shareVideos(context, list) },
+                                    onDeleteVideos = viewModel::requestMoveVideosToTrash,
                                     onExcludeFolder = viewModel::toggleExcludedFolder,
                                     pinnedFolders = settings.pinnedFolders,
                                     onTogglePinFolder = viewModel::togglePinnedFolder,
@@ -1707,6 +1751,21 @@ fun MikaAppRoot(
                                     navController.navigate(MikaRoute.GenreDetail(genreName))
                                 },
                                 onPlayVideo = viewModel::playVideo,
+                                onToggleVideoFavorite = viewModel::toggleVideoFavorite,
+                                onRateAndMoodVideo = { rateMoodVideo = it },
+                                onCopyVideo = { video ->
+                                    viewModel.refreshVideoFolders()
+                                    folderTransferInitialMove = false
+                                    folderTransferVideos = listOf(video)
+                                },
+                                onMoveVideo = { video ->
+                                    viewModel.refreshVideoFolders()
+                                    folderTransferInitialMove = true
+                                    folderTransferVideos = listOf(video)
+                                },
+                                onHideVideo = { video -> viewModel.hideVideos(listOf(video)) },
+                                onShareVideo = { video -> viewModel.shareVideos(context, listOf(video)) },
+                                onDeleteVideo = { video -> viewModel.requestMoveVideosToTrash(listOf(video)) },
                                 showLikeButton = settings.showLikeButtonInList,
                                 swipeLeftAction = settings.swipeLeftAction,
                                 swipeRightAction = settings.swipeRightAction,
@@ -1864,7 +1923,15 @@ fun MikaAppRoot(
                                 onSetQueueSwipeActions = viewModel::setQueueSwipeActions,
                                 onSetHideStatusBar = viewModel::setHideStatusBar,
                                 onResetAllSettings = viewModel::resetAllSettings,
-                                onClearAllAppData = viewModel::clearAllAppData
+                                onClearAllAppData = viewModel::clearAllAppData,
+                                videoCount = videos.size,
+                                onRescanVideos = viewModel::refreshVideos,
+                                onSetVideoGridView = viewModel::setVideoGridView,
+                                onSetRememberVideoPosition = viewModel::setRememberVideoPosition,
+                                onSetAutoRotateVideo = viewModel::setAutoRotateVideo,
+                                onSetDefaultVideoSpeed = viewModel::setDefaultVideoSpeed,
+                                onSetVideoSeekStepSec = viewModel::setVideoSeekStepSec,
+                                onOpenCacheViewer = { navController.navigate(MikaRoute.CacheViewer) }
                             )
                         }
 
@@ -1951,10 +2018,21 @@ fun MikaAppRoot(
                                 onPlayHiddenVideo = viewModel::playFromHiddenVideo,
                                 onUnhideSongs = viewModel::unhideSongs,
                                 onUnhideVideos = viewModel::unhideVideos,
-                                onMoveHiddenSongsToTrash = { songs ->
-                                    songs.forEach { viewModel.moveSongToTrash(it) }
-                                },
+                                onMoveHiddenSongsToTrash = viewModel::requestMoveToTrash,
                                 onMoveHiddenVideosToTrash = viewModel::requestMoveVideosToTrash,
+                                onToggleVideoFavorite = viewModel::toggleVideoFavorite,
+                                onRateAndMoodVideo = { rateMoodVideo = it },
+                                onCopyVideos = { list ->
+                                    viewModel.refreshVideoFolders()
+                                    folderTransferInitialMove = false
+                                    folderTransferVideos = list
+                                },
+                                onMoveVideos = { list ->
+                                    viewModel.refreshVideoFolders()
+                                    folderTransferInitialMove = true
+                                    folderTransferVideos = list
+                                },
+                                onShareVideos = { list -> viewModel.shareVideos(context, list) },
                                 onShowSongInfo = { infoSong = it }
                             )
                         }
@@ -2036,6 +2114,16 @@ fun MikaAppRoot(
                                 onBack = { navController.popBackStack() },
                                 onUpdateFullPlayerConfig = viewModel::saveFullPlayerConfig,
                                 onResetFullPlayerConfig = viewModel::resetFullPlayerConfig
+                            )
+                        }
+
+                        composable<MikaRoute.CacheViewer> {
+                            dev.sagor.mika.ui.screens.CacheViewerScreen(
+                                cacheSizeBytes = cacheSizeBytes,
+                                cacheBreakdown = cacheBreakdown,
+                                onBack = { navController.popBackStack() },
+                                onRefreshCacheBreakdown = viewModel::refreshCacheBreakdown,
+                                onClearAllAppCaches = viewModel::clearAllAppCaches
                             )
                         }
 
@@ -2343,6 +2431,9 @@ fun MikaAppRoot(
                                 onDeleteVideos = viewModel::requestMoveVideosToTrash,
                                 onHideVideos = viewModel::hideVideos,
                                 onShareVideos = { list -> viewModel.shareVideos(context, list) },
+                                onToggleVideoFavorite = viewModel::toggleVideoFavorite,
+                                onBulkFavoriteVideos = viewModel::bulkSetVideosFavorite,
+                                onRateAndMoodVideo = { rateMoodVideo = it },
                                 onSelectionModeChange = { active -> isVideoSelectionActive = active }
                             )
                         }
@@ -2545,7 +2636,7 @@ fun MikaAppRoot(
                                         ),
                                         MikaSelectionAction(
                                             id = "trash",
-                                            label = "Trash",
+                                            label = "Delete",
                                             icon = MikaIcons.Trash,
                                             isDestructive = true,
                                             onClick = viewModel::bulkMoveToTrash
@@ -2888,8 +2979,9 @@ fun MikaAppRoot(
                         }
                     }
 
-                    // Floating PiP Video Window overlay
-                    val showMiniVideoPip = !isInPipMode &&
+                    // Floating PiP Video Window overlay (only shown when manually enabled from video player More menu)
+                    val showMiniVideoPip = isFloatingMiniPlayerManuallyEnabled &&
+                        !isInPipMode &&
                         !isOnLyricsRoute &&
                         !isOnSoundControlRoute &&
                         videoState.currentVideo != null &&
@@ -2915,10 +3007,13 @@ fun MikaAppRoot(
                             onDetachTextureView = viewModel.videoPlaybackController::detachTextureView,
                             onExpand = { viewModel.videoPlaybackController.setFullScreen(true) },
                             onTogglePlayPause = viewModel.videoPlaybackController::togglePlayPause,
-                            onSkipNext = viewModel.videoPlaybackController::skipNext,
-                            onSkipPrevious = viewModel.videoPlaybackController::skipPrevious,
+                            onSkipNext = { viewModel.skipSharedQueueFromFullVideo(1) },
+                            onSkipPrevious = { viewModel.skipSharedQueueFromFullVideo(-1) },
                             onSeekTo = viewModel.videoPlaybackController::seekTo,
-                            onDismiss = viewModel.videoPlaybackController::stopAndDismiss,
+                            onDismiss = {
+                                isFloatingMiniPlayerManuallyEnabled = false
+                                viewModel.videoPlaybackController.stopAndDismiss()
+                            },
                             positionStateFlow = viewModel.videoPositionState,
                             scaleFactor = miniPipScale,
                             onScaleFactorChange = { miniPipScale = it },
@@ -3016,6 +3111,7 @@ fun MikaAppRoot(
                         onAttachVideoSurface = viewModel.playbackController::attachVideoSurfaceView,
                         onDetachVideoSurface = viewModel.playbackController::detachVideoSurfaceView,
                         onExpandVideoPlayer = { s ->
+                            isFloatingMiniPlayerManuallyEnabled = false
                             returnToFullPlayerAfterVideoExit = true
                             minimizeFullPlayer()
                             viewModel.expandLibraryVideoToFullVideo(s)
@@ -3031,16 +3127,25 @@ fun MikaAppRoot(
 
             // Full-Screen Video Player Overlay (also hosts clean PiP surface when entered from fullscreen)
             if (videoState.currentVideo != null && videoState.isFullScreenOpen) {
+                val activeVideo = videoState.currentVideo
+                val liveActiveVideo = activeVideo?.let { cur ->
+                    videos.firstOrNull { it.contentUri == cur.contentUri }
+                        ?: hiddenVideos.firstOrNull { it.contentUri == cur.contentUri }
+                        ?: cur
+                }
                 FullVideoPlayerScreen(
-                    videoState = videoState,
+                    videoState = if (liveActiveVideo != null && liveActiveVideo != activeVideo) {
+                        videoState.copy(currentVideo = liveActiveVideo)
+                    } else {
+                        videoState
+                    },
                     videoAspectRatio = videoAspectRatio,
                     onMinimize = {
-                        if (returnToFullPlayerAfterVideoExit) {
-                            returnToFullPlayerAfterVideoExit = false
-                            viewModel.videoPlaybackController.stopAndDismiss()
-                            openFullPlayer()
-                        } else {
+                        if (isFloatingMiniPlayerManuallyEnabled) {
                             viewModel.videoPlaybackController.setFullScreen(false)
+                        } else {
+                            returnToFullPlayerAfterVideoExit = false
+                            viewModel.returnFromFullVideoToMusicPlayer()
                         }
                     },
                     onAttachSurface = viewModel.videoPlaybackController::attachSurfaceView,
@@ -3048,8 +3153,8 @@ fun MikaAppRoot(
                     onTogglePlayPause = viewModel.videoPlaybackController::togglePlayPause,
                     onSeekTo = viewModel.videoPlaybackController::seekTo,
                     onSeekRelative = viewModel.videoPlaybackController::seekRelative,
-                    onSkipNext = viewModel.videoPlaybackController::skipNext,
-                    onSkipPrevious = viewModel.videoPlaybackController::skipPrevious,
+                    onSkipNext = { viewModel.skipSharedQueueFromFullVideo(1) },
+                    onSkipPrevious = { viewModel.skipSharedQueueFromFullVideo(-1) },
                     onSetSpeed = viewModel.videoPlaybackController::setPlaybackSpeed,
                     onCycleResizeMode = viewModel.videoPlaybackController::cycleResizeMode,
                     onToggleLock = viewModel.videoPlaybackController::toggleControlsLocked,
@@ -3070,15 +3175,52 @@ fun MikaAppRoot(
                     onLoadExternalSubtitle = viewModel.videoPlaybackController::loadExternalSubtitle,
                     onClearError = viewModel.videoPlaybackController::clearPlaybackError,
                     onCloseFromError = {
-                        if (returnToFullPlayerAfterVideoExit) {
-                            returnToFullPlayerAfterVideoExit = false
-                            viewModel.videoPlaybackController.stopAndDismiss()
+                        returnToFullPlayerAfterVideoExit = false
+                        viewModel.videoPlaybackController.stopAndDismiss()
+                        if (playbackState.currentSong != null) {
                             openFullPlayer()
-                        } else {
-                            viewModel.videoPlaybackController.stopAndDismiss()
                         }
                     },
                     onConsumeResumedBanner = viewModel.videoPlaybackController::consumeResumedBanner,
+                    autoRotateEnabled = settings.autoRotateVideo,
+                    seekStepSec = settings.videoSeekStepSec,
+                    sharedQueue = playbackState.queue,
+                    sharedQueueIndex = playbackState.currentIndex,
+                    onSelectSharedQueueIndex = viewModel::selectSharedQueueIndexFromFullVideo,
+                    onSelectVideoQueueIndex = viewModel.videoPlaybackController::skipToIndex,
+                    onEnableFloatingMiniPlayer = {
+                        isFloatingMiniPlayerManuallyEnabled = true
+                        viewModel.videoPlaybackController.setFullScreen(false)
+                    },
+                    onToggleFavorite = liveActiveVideo?.let { target ->
+                        { viewModel.toggleVideoFavorite(target) }
+                    },
+                    onOpenRateAndMood = liveActiveVideo?.let { target ->
+                        { rateMoodVideo = target }
+                    },
+                    onShowVideoInfo = liveActiveVideo?.let { target ->
+                        { infoVideo = target }
+                    },
+                    onCopyVideo = liveActiveVideo?.let { target ->
+                        {
+                            viewModel.refreshVideoFolders()
+                            folderTransferInitialMove = false
+                            folderTransferVideos = listOf(target)
+                        }
+                    },
+                    onMoveVideo = liveActiveVideo?.let { target ->
+                        {
+                            viewModel.refreshVideoFolders()
+                            folderTransferInitialMove = true
+                            folderTransferVideos = listOf(target)
+                        }
+                    },
+                    onShareVideo = liveActiveVideo?.let { target ->
+                        { viewModel.shareVideo(context, target) }
+                    },
+                    onDeleteVideo = liveActiveVideo?.let { target ->
+                        { viewModel.requestMoveVideosToTrash(listOf(target)) }
+                    },
                     modifier = Modifier.zIndex(20f)
                 )
             } else if (isInPipMode && videoState.currentVideo != null) {
@@ -3266,6 +3408,34 @@ fun MikaAppRoot(
                         viewModel.setSongMood(liveSong.id, mood)
                     },
                     onDismiss = { rateMoodSong = null }
+                )
+            }
+
+            rateMoodVideo?.let { target ->
+                val liveVideo = videos.firstOrNull { it.contentUri == target.contentUri }
+                    ?: hiddenVideos.firstOrNull { it.contentUri == target.contentUri }
+                    ?: target
+                RateAndMoodDialog(
+                    titleLabel = "${liveVideo.title} · ${liveVideo.folderName.ifBlank { "Video" }}",
+                    initialRating = liveVideo.rating,
+                    initialMood = liveVideo.mood,
+                    isFavorite = liveVideo.isFavorite,
+                    onToggleFavorite = { viewModel.toggleVideoFavorite(liveVideo) },
+                    onSave = { rating, mood ->
+                        viewModel.setVideoRating(liveVideo, rating)
+                        viewModel.setVideoMood(liveVideo, mood)
+                    },
+                    onDismiss = { rateMoodVideo = null }
+                )
+            }
+
+            infoVideo?.let { target ->
+                val liveVideo = videos.firstOrNull { it.contentUri == target.contentUri }
+                    ?: hiddenVideos.firstOrNull { it.contentUri == target.contentUri }
+                    ?: target
+                VideoInfoDialog(
+                    video = liveVideo,
+                    onDismiss = { infoVideo = null }
                 )
             }
 

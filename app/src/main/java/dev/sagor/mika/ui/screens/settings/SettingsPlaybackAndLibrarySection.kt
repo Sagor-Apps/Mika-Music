@@ -121,7 +121,6 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
     isScanningDuplicates: Boolean,
     onSetAutoScanOnStartup: (Boolean) -> Unit,
     onSetAutoScan: (Boolean?, Boolean?) -> Unit,
-    onSetIncludeVideosInLibrary: (Boolean) -> Unit,
     onSetObeyNoMedia: (Boolean) -> Unit,
     onSetGroupArtworkByAlbum: (Boolean) -> Unit,
     onSetFoldersHierarchy: (Boolean, Boolean) -> Unit,
@@ -152,20 +151,6 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
                 checked = settings.autoScanAudio,
                 onCheckedChange = { onSetAutoScan(it, null) },
                 modifier = Modifier.testTag("auto_scan_audio_switch")
-            )
-            SettingsSwitchRowWithSubtitle(
-                title = "Auto-Scan Device Videos",
-                subtitle = "Automatically detect videos stored on device",
-                checked = settings.autoScanVideo,
-                onCheckedChange = { onSetAutoScan(null, it) },
-                modifier = Modifier.testTag("auto_scan_video_switch")
-            )
-            SettingsSwitchRowWithSubtitle(
-                title = "Include Videos in Library",
-                subtitle = "Show supported device videos inside the Library songs list",
-                checked = settings.includeVideosInLibrary,
-                onCheckedChange = onSetIncludeVideosInLibrary,
-                modifier = Modifier.testTag("include_videos_in_library_switch")
             )
             SettingsSwitchRowWithSubtitle(
                 title = "Obey .nomedia Files",

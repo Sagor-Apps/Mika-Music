@@ -253,7 +253,7 @@ fun SongActionsSheet(
                         onDismiss()
                         onHideSong()
                     }
-                    ActionDialogRow(MikaIcons.Trash, "Move to Trash") {
+                    ActionDialogRow(MikaIcons.Trash, "Delete") {
                         onDismiss()
                         onMoveToTrash()
                     }

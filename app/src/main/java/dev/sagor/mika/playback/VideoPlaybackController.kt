@@ -115,7 +115,7 @@ class VideoPlaybackController(
         repository?.let { repo ->
             scope.launch {
                 repo.settingsFlow
-                    .map { it.rememberLastPosition }
+                    .map { it.rememberVideoPosition }
                     .distinctUntilChanged()
                     .collect { cachedRememberLastPosition = it }
             }
@@ -759,6 +759,44 @@ class VideoPlaybackController(
 
     fun toggleControlsLocked() {
         _state.value = _state.value.copy(isControlsLocked = !_state.value.isControlsLocked)
+    }
+
+    fun updateVideoMetadata(
+        contentUri: String,
+        isFavorite: Boolean? = null,
+        rating: Int? = null,
+        mood: String? = null
+    ) {
+        if (contentUri.isBlank()) return
+        val cur = _state.value
+        val updatedQueue = cur.queue.map { item ->
+            if (item.contentUri == contentUri) {
+                item.copy(
+                    isFavorite = isFavorite ?: item.isFavorite,
+                    rating = rating ?: item.rating,
+                    mood = mood ?: item.mood
+                )
+            } else {
+                item
+            }
+        }
+        val updatedCur = cur.currentVideo?.let { v ->
+            if (v.contentUri == contentUri) {
+                v.copy(
+                    isFavorite = isFavorite ?: v.isFavorite,
+                    rating = rating ?: v.rating,
+                    mood = mood ?: v.mood
+                )
+            } else {
+                v
+            }
+        }
+        if (updatedQueue != cur.queue || updatedCur != cur.currentVideo) {
+            _state.value = cur.copy(
+                currentVideo = updatedCur,
+                queue = updatedQueue
+            )
+        }
     }
 
     fun stopAndDismiss() {

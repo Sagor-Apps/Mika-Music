@@ -572,36 +572,53 @@ fun SongRow(
                 }
             }
 
-            if (!isSelectionMode && showLikeButton && onToggleFavorite != null) {
-                IconButton(
-                    onClick = { onToggleFavorite(song) },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("song_like_${song.id}")
-                ) {
-                    Icon(
-                        imageVector = if (song.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
-                        contentDescription = if (song.isFavorite) "Unlike ${song.title}" else "Like ${song.title}",
-                        tint = if (song.isFavorite) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(mikaScaledIcon(19.dp))
-                    )
-                }
-            }
-
             if (!isSelectionMode) {
-                IconButton(
-                    onClick = onMoreClick,
-                    modifier = Modifier
-                        .width(44.dp)
-                        .height(48.dp)
-                        .testTag("song_more_${song.id}")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = MikaIcons.MoreVert,
-                        contentDescription = "More options for ${song.title}",
-                        tint = if (isCurrentTrack) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(mikaScaledIcon(22.dp))
-                    )
+                    if (showLikeButton && onToggleFavorite != null) {
+                        Box(
+                            contentAlignment = Alignment.CenterEnd,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable { onToggleFavorite(song) }
+                                .testTag("song_like_${song.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (song.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                                contentDescription = if (song.isFavorite) "Unlike ${song.title}" else "Like ${song.title}",
+                                tint = if (song.isFavorite) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(end = 2.dp)
+                                    .size(mikaScaledIcon(19.dp))
+                            )
+                        }
+                    }
+
+                    Box(
+                        contentAlignment = if (showLikeButton && onToggleFavorite != null) {
+                            Alignment.CenterStart
+                        } else {
+                            Alignment.Center
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onMoreClick)
+                            .testTag("song_more_${song.id}")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.MoreVert,
+                            contentDescription = "More options for ${song.title}",
+                            tint = if (isCurrentTrack) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(
+                                    start = if (showLikeButton && onToggleFavorite != null) 4.dp else 0.dp
+                                )
+                                .size(mikaScaledIcon(22.dp))
+                        )
+                    }
                 }
             }
         }

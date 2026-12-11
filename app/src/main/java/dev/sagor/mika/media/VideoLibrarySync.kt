@@ -324,7 +324,10 @@ object VideoLibrarySync {
             if (donor == null) return candidate
             return candidate.copy(
                 lastPositionMs = if (candidate.lastPositionMs > 0L) candidate.lastPositionMs else donor.lastPositionMs,
-                lastPlayedAt = maxOf(candidate.lastPlayedAt, donor.lastPlayedAt)
+                lastPlayedAt = maxOf(candidate.lastPlayedAt, donor.lastPlayedAt),
+                isFavorite = candidate.isFavorite || donor.isFavorite,
+                rating = maxOf(candidate.rating, donor.rating),
+                mood = candidate.mood.ifBlank { donor.mood }
             )
         }
 
@@ -401,7 +404,10 @@ object VideoLibrarySync {
                     dateModifiedSec = rec.dateModifiedSec,
                     thumbnailPath = thumbPath,
                     lastPositionMs = prev?.lastPositionMs ?: 0L,
-                    lastPlayedAt = prev?.lastPlayedAt ?: 0L
+                    lastPlayedAt = prev?.lastPlayedAt ?: 0L,
+                    isFavorite = prev?.isFavorite ?: false,
+                    rating = prev?.rating ?: 0,
+                    mood = prev?.mood ?: ""
                 )
             }
             registerEntity(entity)
@@ -456,7 +462,10 @@ object VideoLibrarySync {
                                     dateModifiedSec = candidate.lastModSec,
                                     thumbnailPath = probed.thumbnailPath ?: thumbPath,
                                     lastPositionMs = prev?.lastPositionMs ?: 0L,
-                                    lastPlayedAt = prev?.lastPlayedAt ?: 0L
+                                    lastPlayedAt = prev?.lastPlayedAt ?: 0L,
+                                    isFavorite = prev?.isFavorite ?: false,
+                                    rating = prev?.rating ?: 0,
+                                    mood = prev?.mood ?: ""
                                 )
                             }
                         }
@@ -520,7 +529,10 @@ object VideoLibrarySync {
                                     dateModifiedSec = header.lastModifiedSec.takeIf { it > 0L } ?: probed.dateAddedSec,
                                     thumbnailPath = probed.thumbnailPath ?: thumbPath,
                                     lastPositionMs = prev?.lastPositionMs ?: 0L,
-                                    lastPlayedAt = prev?.lastPlayedAt ?: 0L
+                                    lastPlayedAt = prev?.lastPlayedAt ?: 0L,
+                                    isFavorite = prev?.isFavorite ?: false,
+                                    rating = prev?.rating ?: 0,
+                                    mood = prev?.mood ?: ""
                                 )
                             }
                         }
@@ -574,7 +586,10 @@ object VideoLibrarySync {
                                 dateModifiedSec = modSec,
                                 thumbnailPath = probed.thumbnailPath ?: thumbPath,
                                 lastPositionMs = prev?.lastPositionMs ?: 0L,
-                                lastPlayedAt = prev?.lastPlayedAt ?: 0L
+                                lastPlayedAt = prev?.lastPlayedAt ?: 0L,
+                                isFavorite = prev?.isFavorite ?: false,
+                                rating = prev?.rating ?: 0,
+                                mood = prev?.mood ?: ""
                             )
                         }
                     }
@@ -618,7 +633,10 @@ object VideoLibrarySync {
                         dateModifiedSec = modSec,
                         thumbnailPath = probed.thumbnailPath ?: thumbPath,
                         lastPositionMs = prev.lastPositionMs,
-                        lastPlayedAt = prev.lastPlayedAt
+                        lastPlayedAt = prev.lastPlayedAt,
+                        isFavorite = prev.isFavorite,
+                        rating = prev.rating,
+                        mood = prev.mood
                     )
                 }
                 registerEntity(entity)

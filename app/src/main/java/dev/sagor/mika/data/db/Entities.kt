@@ -199,7 +199,10 @@ data class VideoEntity(
     val dateModifiedSec: Long = 0L,
     val thumbnailPath: String? = null,
     val lastPositionMs: Long = 0L,
-    val lastPlayedAt: Long = 0L
+    val lastPlayedAt: Long = 0L,
+    val isFavorite: Boolean = false,
+    val rating: Int = 0,
+    val mood: String = ""
 ) {
     fun toDomain(): dev.sagor.mika.model.VideoItem = dev.sagor.mika.model.VideoItem(
         id = id,
@@ -212,7 +215,10 @@ data class VideoEntity(
         mimeType = mimeType,
         folderName = folderName,
         dateAddedSec = dateAddedSec,
-        thumbnailPath = thumbnailPath
+        thumbnailPath = thumbnailPath,
+        isFavorite = isFavorite,
+        rating = rating,
+        mood = mood
     )
 }
 
