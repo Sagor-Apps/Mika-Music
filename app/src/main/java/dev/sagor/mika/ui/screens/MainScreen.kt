@@ -1702,36 +1702,19 @@ private fun UnifiedSubTabActionBar(
 
             if (sortMeta != null) {
                 val (sortLabel, sortDir) = sortMeta
-                Surface(
+                val dirLabel = if (sortDir == SortDirection.ASCENDING) "Ascending" else "Descending"
+                val sortDescription = "Sort by $sortLabel ($dirLabel)"
+                MikaTooltipIconButton(
+                    description = sortDescription,
                     onClick = onOpenSort,
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
-                    modifier = Modifier.testTag("unified_sort_pill")
+                    modifier = Modifier.testTag("unified_sort_button")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = sortLabel,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Icon(
-                            imageVector = if (sortDir == SortDirection.ASCENDING) {
-                                MikaIcons.ArrowUp
-                            } else {
-                                MikaIcons.ArrowDown
-                            },
-                            contentDescription = if (sortDir == SortDirection.ASCENDING) "Ascending" else "Descending",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(mikaScaledIcon(15.dp))
-                        )
-                    }
+                    Icon(
+                        imageVector = MikaIcons.Sort,
+                        contentDescription = sortDescription,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(mikaScaledIcon(20.dp))
+                    )
                 }
             }
         }

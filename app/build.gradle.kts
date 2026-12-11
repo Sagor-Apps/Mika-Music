@@ -18,10 +18,6 @@ android {
     versionCode = 7
     versionName = "1.0.7"
 
-    ndk {
-      abiFilters += "arm64-v8a"
-    }
-
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -55,6 +51,9 @@ android {
 
   buildTypes {
     release {
+      ndk {
+        abiFilters += "arm64-v8a"
+      }
       isCrunchPngs = false
       isMinifyEnabled = true
       isShrinkResources = true
