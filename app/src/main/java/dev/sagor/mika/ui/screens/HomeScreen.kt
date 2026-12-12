@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sagor.mika.data.db.PlayHistoryEntity
+import dev.sagor.mika.media.VideoScanner
 import dev.sagor.mika.model.Album
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.Artist
@@ -185,7 +186,7 @@ fun HomeScreen(
         computeUnplayedSongs(allSongs, limit = 18)
     }
 
-    val mixes = remember(allSongs, favorites, mostPlayed, recentlyAdded, randomSongs, unplayedSongs, accent, secondary) {
+    val mixes = remember(allSongs, favorites, mostPlayed, recentlyAdded, randomSongs, accent, secondary) {
         buildList {
             if (allSongs.isNotEmpty()) {
                 val recSongs = (mostPlayed.take(6) + favorites.take(4) + randomSongs)
@@ -201,36 +202,14 @@ fun HomeScreen(
                     )
                 )
             }
-            if (randomSongs.isNotEmpty()) {
-                add(
-                    HomeMixDeck(
-                        id = "random_mix",
-                        title = "Random Mix",
-                        subtitle = randomSongs.take(3).joinToString(" · ") { it.title },
-                        songs = randomSongs,
-                        accent = Color(0xFF0EA5E9)
-                    )
-                )
-            }
             if (favorites.isNotEmpty()) {
                 add(
                     HomeMixDeck(
                         id = "favorites_mix",
                         title = "Favorites Mix",
-                        subtitle = favorites.take(3).joinToString(" · ") { it.artist.ifBlank { it.title } },
+                        subtitle = favorites.take(3).joinToString(" · ") { it.artist },
                         songs = favorites.take(18),
                         accent = Color(0xFFF43F5E)
-                    )
-                )
-            }
-            if (unplayedSongs.isNotEmpty()) {
-                add(
-                    HomeMixDeck(
-                        id = "unplayed_mix",
-                        title = "Unplayed Mix",
-                        subtitle = unplayedSongs.take(3).joinToString(" · ") { it.title },
-                        songs = unplayedSongs,
-                        accent = Color(0xFF8B5CF6)
                     )
                 )
             }
@@ -311,6 +290,11 @@ fun HomeScreen(
         (settings.homeSectionOrder + HomeSectionId.entries)
             .distinct()
             .filter { it !in settings.hiddenHomeSections }
+    }
+
+    var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
+    infoVideo?.let { target ->
+        VideoInfoDialog(video = target, onDismiss = { infoVideo = null })
     }
 
     val bottomClearance = if (bottomNavVisible) 184.dp else 124.dp
@@ -660,14 +644,12 @@ fun HomeScreen(
                             HomeIconSectionHeader(
                                 title = "Mixes",
                                 icon = MikaIcons.Radar,
-                                actionIcon = MikaIcons.Refresh,
-                                actionDescription = "Reshuffle random mix",
-                                onActionClick = { randomSeed = System.nanoTime() }
+                                actionIcon = null,
+                                onActionClick = null
                             )
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.testTag("home_mixes_row")
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(mixes, key = { it.id }, contentType = { "home_mix_card" }) { mix ->
                                     val leadSong = mix.songs.firstOrNull()
@@ -821,6 +803,76 @@ fun HomeScreen(
                                                     onLongClick = { handleSongLongPress(song) }
                                                 )
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HomeSectionId.RANDOM_SONGS -> {
+                            if (randomSongs.isNotEmpty()) {
+                                item(key = "home_random_songs") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            HomeIconSectionHeader(
+                                title = "Random Songs",
+                                icon = MikaIcons.Shuffle,
+                                actionIcon = MikaIcons.Refresh,
+                                actionDescription = "Reshuffle random songs",
+                                onActionClick = { randomSeed = System.nanoTime() }
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(randomSongs, key = { "rnd_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
+                                    HomeArtworkTileCard(
+                                        song = song,
+                                        isCurrent = song.id == currentSong?.id,
+                                        isPlaying = isPlayingAudio,
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = song.id in selectedSongIds,
+                                        topCornerBadge = null,
+                                        bottomCircleCount = song.playCount.takeIf { it > 0 },
+                                        onClick = { handleSongTap(song, randomSongs) },
+                                        onLongClick = { handleSongLongPress(song) }
+                                    )
+                                }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HomeSectionId.UNPLAYED_SONGS -> {
+                            if (unplayedSongs.isNotEmpty()) {
+                                item(key = "home_unplayed_songs") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            HomeIconSectionHeader(
+                                title = "Unplayed Songs",
+                                icon = MikaIcons.MusicNote,
+                                actionIcon = MikaIcons.PlayBold,
+                                actionDescription = "Play unplayed songs",
+                                onActionClick = {
+                                    unplayedSongs.firstOrNull()?.let { onPlaySong(it, unplayedSongs) }
+                                }
+                            )
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(unplayedSongs, key = { "unp_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
+                                    HomeArtworkTileCard(
+                                        song = song,
+                                        isCurrent = song.id == currentSong?.id,
+                                        isPlaying = isPlayingAudio,
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = song.id in selectedSongIds,
+                                        topCornerBadge = "New",
+                                        bottomCircleCount = null,
+                                        onClick = { handleSongTap(song, unplayedSongs) },
+                                        onLongClick = { handleSongLongPress(song) }
+                                    )
+                                }
                                         }
                                     }
                                 }
@@ -1215,8 +1267,278 @@ fun HomeScreen(
                             }
                         }
 
+                        HomeSectionId.FAVORITES -> {
+                            if (favorites.isNotEmpty()) {
+                                item(key = "home_favorites_audio") {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        HomeIconSectionHeader(
+                                            title = "Favorites",
+                                            icon = MikaIcons.HeartBold,
+                                            actionIcon = MikaIcons.ArrowRight,
+                                            onActionClick = { onOpenCollection(CollectionType.FAVORITES) }
+                                        )
+                                        LazyRow(
+                                            contentPadding = PaddingValues(horizontal = 16.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            items(favorites.take(18), key = { "fav_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
+                                                HomeArtworkTileCard(
+                                                    song = song,
+                                                    isCurrent = song.id == currentSong?.id,
+                                                    isPlaying = isPlayingAudio,
+                                                    isSelectionMode = isSelectionMode,
+                                                    isSelected = song.id in selectedSongIds,
+                                                    topCornerBadge = null,
+                                                    bottomCircleCount = null,
+                                                    onClick = { handleSongTap(song, favorites) },
+                                                    onLongClick = { handleSongLongPress(song) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HomeSectionId.VIDEOS -> {
+                            if (videos.isNotEmpty()) {
+                                item(key = "home_videos_section") {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        HomeIconSectionHeader(
+                                            title = "Videos",
+                                            icon = MikaIcons.VideoLinear,
+                                            actionIcon = MikaIcons.ArrowRight,
+                                            onActionClick = onOpenVideos
+                                        )
+                                        LazyRow(
+                                            contentPadding = PaddingValues(horizontal = 16.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            modifier = Modifier.testTag("home_videos_carousel")
+                                        ) {
+                                            items(videos.take(16), key = { "vid_${it.id}_${it.contentUri}" }, contentType = { "home_video_card" }) { video ->
+                                                HomeVideoTileCard(
+                                                    video = video,
+                                                    isActive = currentVideo?.id == video.id,
+                                                    onClick = { onPlayVideo(video) },
+                                                    onToggleFavorite = { onToggleVideoFavorite(video) },
+                                                    onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                                    onCopy = { onCopyVideo(video) },
+                                                    onMove = { onMoveVideo(video) },
+                                                    onHide = { onHideVideo(video) },
+                                                    onShare = { onShareVideo(video) },
+                                                    onInfo = { infoVideo = video },
+                                                    onDelete = { onDeleteVideo(video) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeVideoTileCard(
+    video: VideoItem,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onRateAndMood: (() -> Unit)?,
+    onCopy: () -> Unit,
+    onMove: () -> Unit,
+    onHide: () -> Unit,
+    onShare: () -> Unit,
+    onInfo: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val context = LocalContext.current
+    val accent = MaterialTheme.colorScheme.primary
+    var thumbBitmap by remember(video.contentUri) {
+        mutableStateOf(VideoScanner.getCachedMemoryThumbnail(video.contentUri))
+    }
+    var showMenu by remember { mutableStateOf(false) }
+    LaunchedEffect(video.contentUri) {
+        if (thumbBitmap == null) {
+            thumbBitmap = VideoScanner.getOrLoadThumbnail(context, video)
+        }
+    }
+    Column(
+        modifier = Modifier
+            .width(152.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { showMenu = true }
+            )
+            .testTag("home_video_${video.id}")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(86.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(
+                    if (isActive) {
+                        Modifier.border(2.dp, accent, RoundedCornerShape(12.dp))
+                    } else Modifier
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            val bmp = thumbBitmap
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = video.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    imageVector = MikaIcons.VideoLinear,
+                    contentDescription = video.title,
+                    tint = accent,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))
+                        )
+                    )
+            )
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.62f),
+                modifier = Modifier.size(30.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = MikaIcons.PlayBold,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+            if (video.rating > 0) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.72f),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(5.dp)
+                ) {
+                    Text(
+                        text = "★${video.rating}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                        color = Color(0xFFF59E0B),
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+            }
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(48.dp)
+                    .testTag("home_video_like_${video.id}")
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.52f),
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (video.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                            contentDescription = if (video.isFavorite) "Unlike video" else "Like video",
+                            tint = if (video.isFavorite) Color(0xFFF43F5E) else Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+            if (video.durationMs > 0L) {
+                Surface(
+                    shape = RoundedCornerShape(topStart = 9.dp),
+                    color = Color.Black.copy(alpha = 0.72f),
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                ) {
+                    Text(
+                        text = Formatters.formatDuration(video.durationMs),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (isActive) accent else MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val subtitleText = buildList {
+                    add(video.folderName.ifBlank { "Video" })
+                    if (video.mood.isNotBlank()) add(video.mood)
+                }.joinToString(" · ")
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box {
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("home_video_more_${video.id}")
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.MoreVert,
+                        contentDescription = "Video options",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                VideoItemDropdownMenu(
+                    expanded = showMenu,
+                    onDismiss = { showMenu = false },
+                    onPlay = onClick,
+                    isFavorite = video.isFavorite,
+                    onToggleFavorite = onToggleFavorite,
+                    onRateAndMood = onRateAndMood,
+                    onCopy = onCopy,
+                    onMove = onMove,
+                    onHide = onHide,
+                    onShare = onShare,
+                    onInfo = onInfo,
+                    onRemove = onDelete
+                )
             }
         }
     }

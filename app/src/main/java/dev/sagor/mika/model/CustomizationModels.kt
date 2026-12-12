@@ -235,6 +235,13 @@ data class MiniPlayerConfig(
     )
 }
 
+enum class FullPlayerStyle(val label: String, val description: String) {
+    CLASSIC("Mika Signature", "Balanced layout with glow, quick icons & visualizer"),
+    VINYL("Vinyl Turntable", "Spinning vinyl disc with grooves & tonearm"),
+    EDITORIAL("Card Editorial", "Left-aligned title, quick pills & crisp card"),
+    IMMERSIVE("Immersive Poster", "Full-bleed faded art & glass control dock")
+}
+
 enum class SeekBarStyle(val label: String, val description: String) {
     SLEEK_CAPSULE("Sleek Capsule", "Gradient capsule track with glowing ring thumb"),
     WAVEFORM_BARS("Waveform Bars", "Audio spectrum bars lighting up along playback"),
@@ -326,7 +333,8 @@ enum class AppIconPreset(val label: String, val subtitle: String) {
     BLACK("Mika Dark", "Dark M crest"),
     BLUE("Sky Blue", "Blue gradient M"),
     MI("Ice Line", "Soft ice-blue M"),
-    HEADPHONE_M("Mika Violet", "Neon purple M")
+    HEADPHONE_M("Mika Violet", "Neon purple M"),
+    CUSTOM("From Storage", "Pick your own")
 }
 
 enum class HomeSectionId(val label: String) {
@@ -334,19 +342,22 @@ enum class HomeSectionId(val label: String) {
     MIXES("Your Mixes"),
     RECENT_LISTENS("Recent Listens"),
     RECENTLY_ADDED("Recently Added"),
+    RANDOM_SONGS("Random Mix"),
+    UNPLAYED_SONGS("Unplayed Tracks"),
     MOST_PLAYED("Most Played"),
     TOP_ARTISTS("Top Artists"),
     TOP_ALBUMS("Top Albums"),
     MOOD_MIXES("Moods & Vibes"),
     RATED_TRACKS("Top Rated"),
-    PLAYLISTS("Your Playlists")
+    PLAYLISTS("Your Playlists"),
+    FAVORITES("Favorites"),
+    VIDEOS("Videos")
 }
 
 @Serializable
 @Immutable
 data class FullPlayerConfig(
-    val vinylTurntableArtwork: Boolean = false,
-    val immersiveArtworkBackdrop: Boolean = false,
+    val style: FullPlayerStyle = FullPlayerStyle.CLASSIC,
     val visualizerStyle: VisualizerStyle = VisualizerStyle.BARS,
     val seekBarStyle: SeekBarStyle = SeekBarStyle.SLEEK_CAPSULE,
     val showSimpleLyricsInVisualizer: Boolean = false,

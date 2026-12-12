@@ -41,6 +41,7 @@ import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.SongRow
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.BrandDisplayFontFamily
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

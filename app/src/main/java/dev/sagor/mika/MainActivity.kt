@@ -222,6 +222,7 @@ import dev.sagor.mika.ui.screens.VideosScreen
 import dev.sagor.mika.ui.screens.WidgetSettingsScreen
 import dev.sagor.mika.playback.MikaPlaybackService
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.BrandDisplayFontFamily
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
 import dev.sagor.mika.ui.theme.LocalMikaOnListArtworkGesture
@@ -813,6 +814,12 @@ fun MikaAppRoot(
                 }
             }
         }
+    }
+
+    val pickCustomAppIconLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri?.let { viewModel.importCustomAppIcon(it) }
     }
 
     var pendingOsDeleteSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -1799,7 +1806,9 @@ fun MikaAppRoot(
                                 onOpenCategory = { categoryName, highlightKey ->
                                     navController.navigate(
                                         MikaRoute.Settings(category = categoryName, highlightKey = highlightKey)
-                                    )
+                                    ) {
+                                        launchSingleTop = true
+                                    }
                                 },
                                 onBack = { navController.popBackStack() },
                                 onSetThemeMode = viewModel::setThemeMode,
@@ -1882,6 +1891,12 @@ fun MikaAppRoot(
                                 onSetAutoScan = viewModel::setAutoScan,
                                 onSetAppIconScale = viewModel::setAppIconScale,
                                 onSetAppIconPreset = viewModel::setAppIconPreset,
+                                onPickCustomAppIcon = {
+                                    pickCustomAppIconLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                onSetSeekBarStyle = viewModel::setSeekBarStyle,
                                 onSetPlaybackIconStyle = viewModel::setPlaybackIconStyle,
                                 onSetShowActualArtworkRatio = viewModel::setShowActualArtworkRatio,
                                 onSetShowLikeButtonInList = viewModel::setShowLikeButtonInList,
@@ -2087,8 +2102,7 @@ fun MikaAppRoot(
                                 artworkAccentPair = artworkColors,
                                 onBack = { navController.popBackStack() },
                                 onUpdateMiniPlayerConfig = viewModel::saveMiniPlayerConfig,
-                                onResetMiniPlayerConfig = viewModel::resetMiniPlayerConfig,
-                                onSetSeekBarStyle = viewModel::setSeekBarStyle
+                                onResetMiniPlayerConfig = viewModel::resetMiniPlayerConfig
                             )
                         }
 
@@ -2099,11 +2113,7 @@ fun MikaAppRoot(
                                 artworkAccentPair = artworkColors,
                                 onBack = { navController.popBackStack() },
                                 onUpdateFullPlayerConfig = viewModel::saveFullPlayerConfig,
-                                onResetFullPlayerConfig = viewModel::resetFullPlayerConfig,
-                                onOpenPlayerBackground = { showPlayerBackgroundDialog = true },
-                                onOpenWidgetSettings = { navController.navigate(MikaRoute.WidgetSettings) },
-                                onSetVisualEffects = viewModel::setVisualEffects,
-                                onSetHideStatusBar = viewModel::setHideStatusBar
+                                onResetFullPlayerConfig = viewModel::resetFullPlayerConfig
                             )
                         }
 
@@ -2529,32 +2539,7 @@ fun MikaAppRoot(
                             }
                         }
 
-                        composable<MikaRoute.SoundControl>(
-                            enterTransition = {
-                                slideInVertically(
-                                    animationSpec = tween(280, easing = FastOutSlowInEasing),
-                                    initialOffsetY = { it / 4 }
-                                ) + fadeIn(animationSpec = tween(240))
-                            },
-                            exitTransition = {
-                                slideOutVertically(
-                                    animationSpec = tween(240, easing = FastOutSlowInEasing),
-                                    targetOffsetY = { it / 5 }
-                                ) + fadeOut(animationSpec = tween(200))
-                            },
-                            popEnterTransition = {
-                                slideInVertically(
-                                    animationSpec = tween(280, easing = FastOutSlowInEasing),
-                                    initialOffsetY = { it / 4 }
-                                ) + fadeIn(animationSpec = tween(240))
-                            },
-                            popExitTransition = {
-                                slideOutVertically(
-                                    animationSpec = tween(260, easing = FastOutSlowInEasing),
-                                    targetOffsetY = { it / 3 }
-                                ) + fadeOut(animationSpec = tween(220))
-                            }
-                        ) {
+                        composable<MikaRoute.SoundControl> {
                             SoundControlScreen(
                                 currentSpeed = playbackState.playbackSpeed,
                                 skipSilence = settings.skipSilence,

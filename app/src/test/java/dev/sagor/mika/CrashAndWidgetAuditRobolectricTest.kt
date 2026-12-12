@@ -25,6 +25,7 @@ import dev.sagor.mika.model.Artist
 import dev.sagor.mika.model.EqualizerState
 import dev.sagor.mika.model.FolderItem
 import dev.sagor.mika.model.FullPlayerConfig
+import dev.sagor.mika.model.FullPlayerStyle
 import dev.sagor.mika.model.GenreItem
 import dev.sagor.mika.model.GenreSortField
 import dev.sagor.mika.model.LibraryStats
@@ -463,7 +464,7 @@ class CrashAndWidgetAuditRobolectricTest {
             MikaTheme(
                 settings = AppSettings(
                     fullPlayerConfig = FullPlayerConfig(
-                        vinylTurntableArtwork = true,
+                        style = FullPlayerStyle.VINYL,
                         seekBarStyle = SeekBarStyle.REAL_WAVEFORM
                     ),
                     miniPlayerConfig = MiniPlayerConfig(
@@ -503,7 +504,7 @@ class CrashAndWidgetAuditRobolectricTest {
                     onMoreClick = {},
                     settings = AppSettings(
                         fullPlayerConfig = FullPlayerConfig(
-                            vinylTurntableArtwork = true,
+                            style = FullPlayerStyle.VINYL,
                             seekBarStyle = SeekBarStyle.REAL_WAVEFORM
                         )
                     )
@@ -873,12 +874,7 @@ class CrashAndWidgetAuditRobolectricTest {
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.setContent {
             MikaTheme(settings = AppSettings()) {
-                listOf(
-                    FullPlayerConfig(),
-                    FullPlayerConfig(vinylTurntableArtwork = true),
-                    FullPlayerConfig(immersiveArtworkBackdrop = true),
-                    FullPlayerConfig(centerMetadata = false)
-                ).forEach { fullConfig ->
+                FullPlayerStyle.entries.forEach { fullStyle ->
                     SeekBarStyle.entries.forEach { seekStyle ->
                         FullPlayerScreen(
                             playbackState = playbackState,
@@ -909,7 +905,8 @@ class CrashAndWidgetAuditRobolectricTest {
                             onShowSongInfo = {},
                             onMoreClick = {},
                             settings = AppSettings(
-                                fullPlayerConfig = fullConfig.copy(
+                                fullPlayerConfig = FullPlayerConfig(
+                                    style = fullStyle,
                                     seekBarStyle = seekStyle
                                 )
                             )
@@ -942,7 +939,7 @@ class CrashAndWidgetAuditRobolectricTest {
     }
 
     @Test
-    fun `track list display options and bundled fonts and dev avatar render cleanly`() {
+    fun `track list display options and new sour gummy font and dev avatar render cleanly`() {
         val songs = sampleSongs()
         val context = ApplicationProvider.getApplicationContext<Context>()
         val devAvatarDrawable = context.getDrawable(R.drawable.img_developer_avatar)
@@ -951,8 +948,8 @@ class CrashAndWidgetAuditRobolectricTest {
         composeTestRule.setContent {
             MikaTheme(
                 settings = AppSettings(
-                    generalFont = MikaFontOption.NUNITO,
-                    headingFont = MikaFontOption.NUNITO,
+                    generalFont = MikaFontOption.SOUR_GUMMY,
+                    headingFont = MikaFontOption.SOUR_GUMMY,
                     showActualArtworkInLists = true,
                     showLikeButtonInList = true,
                     showActualArtworkRatio = true

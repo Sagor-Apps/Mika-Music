@@ -43,7 +43,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,23 +63,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sagor.mika.model.AppSettings
-import dev.sagor.mika.model.BackgroundEffect
 import dev.sagor.mika.model.FullPlayerConfig
+import dev.sagor.mika.model.FullPlayerStyle
 import dev.sagor.mika.model.MicroMiniPlayerPosition
 import dev.sagor.mika.model.MicroMiniPlayerStyle
 import dev.sagor.mika.model.MiniPlayerConfig
 import dev.sagor.mika.model.MiniPlayerStyle
 import dev.sagor.mika.model.PlaybackProgressState
 import dev.sagor.mika.model.PlaybackUiState
-import dev.sagor.mika.model.SeekBarStyle
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.VisualizerStyle
 import dev.sagor.mika.ui.components.MikaScreenHeader
-import dev.sagor.mika.ui.components.MikaSeekBar
 import dev.sagor.mika.ui.components.MiniPlayer
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.screens.settings.SettingsActionRow
+import dev.sagor.mika.ui.theme.BrandDisplayFontFamily
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,8 +95,7 @@ fun MiniPlayerSettingsScreen(
     artworkAccentPair: Pair<Color, Color>?,
     onBack: () -> Unit,
     onUpdateMiniPlayerConfig: (MiniPlayerConfig) -> Unit,
-    onResetMiniPlayerConfig: () -> Unit,
-    onSetSeekBarStyle: (SeekBarStyle) -> Unit = {}
+    onResetMiniPlayerConfig: () -> Unit
 ) {
     var draftMini by remember(settings.miniPlayerConfig) { mutableStateOf(settings.miniPlayerConfig) }
     val accent = MaterialTheme.colorScheme.primary
@@ -426,106 +422,6 @@ fun MiniPlayerSettingsScreen(
                     )
                 )
             }
-
-            item {
-                StudioSectionHeader("SEEK BAR STYLES", accent)
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.testTag("seek_bar_style_section")
-                ) {
-                    val mikaColors = LocalMikaColors.current
-                    var previewProgress by remember { mutableFloatStateOf(0.58f) }
-                    val previewWaveform = remember {
-                        floatArrayOf(
-                            0.28f, 0.55f, 0.82f, 0.44f, 0.91f, 0.65f, 0.36f, 0.76f,
-                            0.95f, 0.52f, 0.40f, 0.84f, 0.68f, 0.31f, 0.74f, 0.88f,
-                            0.59f, 0.43f, 0.79f, 0.61f, 0.33f, 0.70f, 0.90f, 0.48f,
-                            0.37f, 0.66f, 0.85f, 0.50f, 0.38f, 0.72f, 0.54f, 0.29f
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Choose how the playback progress seek bar looks and animates in Full Player.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        SeekBarStyle.entries.forEach { style ->
-                            val selected = settings.seekBarStyle == style
-                            Surface(
-                                onClick = { onSetSeekBarStyle(style) },
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (selected) {
-                                    accent.copy(alpha = 0.14f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-                                },
-                                border = BorderStroke(
-                                    width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("seek_bar_style_${style.name.lowercase()}")
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = style.label,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (selected) {
-                                            Icon(
-                                                imageVector = MikaIcons.Check,
-                                                contentDescription = "Selected",
-                                                tint = accent,
-                                                modifier = Modifier.size(mikaScaledIcon(18.dp))
-                                            )
-                                        }
-                                    }
-                                    MikaSeekBar(
-                                        value = previewProgress,
-                                        onValueChange = {
-                                            previewProgress = it
-                                            onSetSeekBarStyle(style)
-                                        },
-                                        seekBarStyle = style,
-                                        isPlaying = selected,
-                                        accentColor = accent,
-                                        secondaryColor = mikaColors.accentSecondary,
-                                        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-                                        thumbCenterColor = MaterialTheme.colorScheme.surface,
-                                        trackHeight = 6.dp,
-                                        thumbRadius = 7.dp,
-                                        touchHeight = 32.dp,
-                                        trackWaveform = previewWaveform,
-                                        liveWaveformHistory = previewWaveform
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -538,11 +434,7 @@ fun PlayerSettingsScreen(
     artworkAccentPair: Pair<Color, Color>?,
     onBack: () -> Unit,
     onUpdateFullPlayerConfig: (FullPlayerConfig) -> Unit,
-    onResetFullPlayerConfig: () -> Unit,
-    onOpenPlayerBackground: () -> Unit = {},
-    onOpenWidgetSettings: () -> Unit = {},
-    onSetVisualEffects: (Boolean?, Boolean?, Boolean?, BackgroundEffect?) -> Unit = { _, _, _, _ -> },
-    onSetHideStatusBar: (Boolean) -> Unit = {}
+    onResetFullPlayerConfig: () -> Unit
 ) {
     var draftFull by remember(settings.fullPlayerConfig) { mutableStateOf(settings.fullPlayerConfig) }
     val accent = MaterialTheme.colorScheme.primary
@@ -581,6 +473,47 @@ fun PlayerSettingsScreen(
                     song = previewSong,
                     artworkAccentPair = artworkAccentPair
                 )
+            }
+
+            item {
+                StudioSectionHeader("FULL SCREEN PLAYER STYLE", accent)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(FullPlayerStyle.entries, key = { it.name }) { style ->
+                        val selected = draftFull.style == style
+                        Surface(
+                            onClick = {
+                                draftFull = draftFull.copy(style = style)
+                                onUpdateFullPlayerConfig(draftFull)
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier.width(156.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = style.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = style.description,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             item {
@@ -729,74 +662,8 @@ fun PlayerSettingsScreen(
                         Triple("Show Play Mode Button", draftFull.showShuffleRepeat) { v ->
                             draftFull = draftFull.copy(showShuffleRepeat = v)
                             onUpdateFullPlayerConfig(draftFull)
-                        },
-                        Triple("Vinyl Turntable Artwork", draftFull.vinylTurntableArtwork) { v ->
-                            draftFull = draftFull.copy(vinylTurntableArtwork = v)
-                            onUpdateFullPlayerConfig(draftFull)
-                        },
-                        Triple("Immersive Poster Backdrop", draftFull.immersiveArtworkBackdrop) { v ->
-                            draftFull = draftFull.copy(immersiveArtworkBackdrop = v)
-                            onUpdateFullPlayerConfig(draftFull)
                         }
                     )
-                )
-            }
-
-            item {
-                StudioSectionHeader("STUDIOS & VISUAL POLISH", accent)
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface
-                ) {
-                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                        SettingsActionRow(
-                            icon = MikaIcons.Palette,
-                            title = "Player Background",
-                            subtitle = "${settings.playerBackgroundMode.label} · ${if (settings.playerBackgroundAnimated) "Animated" else "Static"}",
-                            trailing = {
-                                Icon(
-                                    imageVector = MikaIcons.ArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(mikaScaledIcon(18.dp))
-                                )
-                            },
-                            onClick = onOpenPlayerBackground
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        )
-                        SettingsActionRow(
-                            icon = MikaIcons.HomeLinear,
-                            title = "Home Screen Widget",
-                            subtitle = "Customize widget layout, theme & tap actions",
-                            trailing = {
-                                Icon(
-                                    imageVector = MikaIcons.ArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(mikaScaledIcon(18.dp))
-                                )
-                            },
-                            onClick = onOpenWidgetSettings
-                        )
-                    }
-                }
-            }
-
-            item {
-                StudioSectionHeader("VISUAL EFFECTS & STATUS BAR", accent)
-                VisualAndBackgroundEffectsCard(
-                    settings = settings,
-                    onToggleBlur = { onSetVisualEffects(it, null, null, null) },
-                    onToggleGlow = { onSetVisualEffects(null, it, null, null) },
-                    onToggleParallax = { onSetVisualEffects(null, null, it, null) },
-                    onSelectBackgroundEffect = { onSetVisualEffects(null, null, null, it) },
-                    onOpenPlayerBackground = onOpenPlayerBackground,
-                    onOpenWidgetSettings = onOpenWidgetSettings,
-                    showStudioLinks = false,
-                    onToggleHideStatusBar = onSetHideStatusBar
                 )
             }
         }
@@ -833,7 +700,7 @@ private fun FullPlayerStylePreviewCard(
 ) {
     val accent = artworkAccentPair?.first ?: MaterialTheme.colorScheme.primary
     val secondary = artworkAccentPair?.second ?: LocalMikaColors.current.accentSecondary
-    val cornerDp = if (config.vinylTurntableArtwork) 100.dp else config.artworkCornerDp.dp
+    val cornerDp = if (config.style == FullPlayerStyle.VINYL) 100.dp else config.artworkCornerDp.dp
 
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -846,8 +713,8 @@ private fun FullPlayerStylePreviewCard(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            accent.copy(alpha = if (config.immersiveArtworkBackdrop) 0.36f else 0.24f),
-                            secondary.copy(alpha = if (config.immersiveArtworkBackdrop) 0.20f else 0.12f),
+                            accent.copy(alpha = 0.24f),
+                            secondary.copy(alpha = 0.12f),
                             MaterialTheme.colorScheme.surface
                         )
                     )
@@ -862,7 +729,7 @@ private fun FullPlayerStylePreviewCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (config.showQueuePosition) "1 / 24 · Player Preview" else "Player Preview",
+                    text = if (config.showQueuePosition) "1 / 24 · ${config.style.label}" else config.style.label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = accent

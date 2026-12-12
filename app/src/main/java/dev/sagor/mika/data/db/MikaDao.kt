@@ -30,8 +30,7 @@ data class TrackExtractionResult(
     val trackNumber: Int,
     val hasArtwork: Boolean,
     val artworkExtracted: Boolean,
-    val extractedAt: Long,
-    val hasLyrics: Boolean = false
+    val extractedAt: Long
 )
 
 data class RestoredSongStateRecord(
@@ -505,7 +504,6 @@ interface MikaDao {
             "year = CASE WHEN year = 0 AND :year > 0 THEN :year ELSE year END, " +
             "trackNumber = CASE WHEN trackNumber = 0 AND :trackNumber > 0 THEN :trackNumber ELSE trackNumber END, " +
             "hasArtwork = :hasArtwork, " +
-            "hasLyrics = CASE WHEN :hasLyrics = 1 THEN 1 ELSE hasLyrics END, " +
             "artworkExtracted = :artworkExtracted, " +
             "extractedAt = :extractedAt " +
             "WHERE id = :songId"
@@ -520,8 +518,7 @@ interface MikaDao {
         trackNumber: Int,
         hasArtwork: Boolean,
         artworkExtracted: Boolean,
-        extractedAt: Long,
-        hasLyrics: Boolean = false
+        extractedAt: Long
     )
 
     @Transaction
@@ -537,8 +534,7 @@ interface MikaDao {
                 trackNumber = u.trackNumber,
                 hasArtwork = u.hasArtwork,
                 artworkExtracted = u.artworkExtracted,
-                extractedAt = u.extractedAt,
-                hasLyrics = u.hasLyrics
+                extractedAt = u.extractedAt
             )
         }
     }

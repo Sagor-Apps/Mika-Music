@@ -27,11 +27,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -47,13 +51,18 @@ import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MikaFontOption
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
+import dev.sagor.mika.model.SeekBarStyle
 import dev.sagor.mika.model.SongTileStyle
 import dev.sagor.mika.model.StatsSectionId
+import dev.sagor.mika.ui.components.MikaSeekBar
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.CompactSlimSlider
 import dev.sagor.mika.ui.screens.SettingsCollapsibleGroupCard
+import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.theme.resolveMikaFontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 private data class FontScalePreset(
@@ -75,6 +84,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
     activeHighlightKey: String?,
     pendingExpandGroupKey: String?,
     onConsumedExpandKey: () -> Unit,
+    onPickCustomAppIcon: () -> Unit,
     onSetAppIconPreset: (AppIconPreset) -> Unit,
     onSetGeneralFont: (MikaFontOption) -> Unit,
     onSetHeadingFont: (MikaFontOption) -> Unit,
@@ -85,6 +95,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
     onSetPlayingTrackHighlightStyle: (PlayingTrackHighlightStyle) -> Unit,
     onSetSongTileStyle: (SongTileStyle) -> Unit,
     onSetPlaybackIconStyle: (PlaybackIconStyle) -> Unit,
+    onSetSeekBarStyle: (SeekBarStyle) -> Unit,
     onSetShowActualArtworkInLists: (Boolean) -> Unit,
     onSetShowLikeButtonInList: (Boolean) -> Unit,
     onSetShowActualArtworkRatio: (Boolean) -> Unit,
@@ -104,7 +115,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
             highlighted = activeHighlightKey == "launcher_icon"
         ) {
             Text(
-                text = "Choose a built-in app icon preset for your home screen.",
+                text = "Choose an app icon preset or import a custom image from storage.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -121,9 +132,16 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                         AppIconPreset.BLUE -> R.drawable.ic_app_preset_blue
                         AppIconPreset.MI -> R.drawable.ic_app_preset_mi
                         AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
+                        AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_boy
                     }
                     Surface(
-                        onClick = { onSetAppIconPreset(preset) },
+                        onClick = {
+                            if (preset == AppIconPreset.CUSTOM) {
+                                onPickCustomAppIcon()
+                            } else {
+                                onSetAppIconPreset(preset)
+                            }
+                        },
                         shape = RoundedCornerShape(16.dp),
                         color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
                         border = BorderStroke(
@@ -146,12 +164,42 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Image(
-                                    painter = painterResource(id = previewRes),
-                                    contentDescription = preset.label,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                                val customBitmap by produceState<ImageBitmap?>(
+                                    initialValue = null,
+                                    key1 = preset,
+                                    key2 = settings.customAppIconPath
+                                ) {
+                                    value = if (preset == AppIconPreset.CUSTOM && settings.customAppIconPath.isNotBlank()) {
+                                        withContext(Dispatchers.IO) {
+                                            decodeSampledIconBitmap(settings.customAppIconPath, 192)
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                }
+                                val loadedCustomBitmap = customBitmap
+                                if (preset == AppIconPreset.CUSTOM && loadedCustomBitmap == null) {
+                                    Icon(
+                                        imageVector = MikaIcons.AddCircle,
+                                        contentDescription = "Pick custom app icon",
+                                        tint = accent,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                } else if (loadedCustomBitmap != null) {
+                                    Image(
+                                        bitmap = loadedCustomBitmap,
+                                        contentDescription = preset.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Image(
+                                        painter = painterResource(id = previewRes),
+                                        contentDescription = preset.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                             }
                             Text(
                                 text = preset.label,
@@ -163,6 +211,13 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                         }
                     }
                 }
+            }
+            if (settings.customAppIconPath.isNotBlank()) {
+                Text(
+                    text = "Custom icon ready · Tap 'From Storage' to change",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent
+                )
             }
         }
     }
@@ -643,6 +698,99 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                             Icon(preview.previous, "Previous icon", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
                             Icon(preview.play, "Play icon", tint = if (selected) accent else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
                             Icon(preview.next, "Next icon", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    item {
+        SettingsSectionCard(
+            title = "Seek Bar Styles",
+            highlighted = activeHighlightKey == "seek_bar_style"
+        ) {
+            Text(
+                text = "Choose how the playback progress seek bar looks and animates in Full Player.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val mikaColors = LocalMikaColors.current
+            var previewProgress by remember { mutableFloatStateOf(0.58f) }
+            val previewWaveform = remember {
+                floatArrayOf(
+                    0.28f, 0.55f, 0.82f, 0.44f, 0.91f, 0.65f, 0.36f, 0.76f,
+                    0.95f, 0.52f, 0.40f, 0.84f, 0.68f, 0.31f, 0.74f, 0.88f,
+                    0.59f, 0.43f, 0.79f, 0.61f, 0.33f, 0.70f, 0.90f, 0.48f,
+                    0.37f, 0.66f, 0.85f, 0.50f, 0.38f, 0.72f, 0.54f, 0.29f
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SeekBarStyle.entries.forEach { style ->
+                    val selected = settings.seekBarStyle == style
+                    Surface(
+                        onClick = { onSetSeekBarStyle(style) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) {
+                            accent.copy(alpha = 0.14f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+                        },
+                        border = BorderStroke(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("seek_bar_style_${style.name.lowercase()}")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = style.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (selected) {
+                                    Icon(
+                                        imageVector = MikaIcons.Check,
+                                        contentDescription = "Selected",
+                                        tint = accent,
+                                        modifier = Modifier.size(mikaScaledIcon(18.dp))
+                                    )
+                                }
+                            }
+                            MikaSeekBar(
+                                value = previewProgress,
+                                onValueChange = {
+                                    previewProgress = it
+                                    onSetSeekBarStyle(style)
+                                },
+                                seekBarStyle = style,
+                                isPlaying = selected,
+                                accentColor = accent,
+                                secondaryColor = mikaColors.accentSecondary,
+                                inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+                                thumbCenterColor = MaterialTheme.colorScheme.surface,
+                                trackHeight = 6.dp,
+                                thumbRadius = 7.dp,
+                                touchHeight = 32.dp,
+                                trackWaveform = previewWaveform,
+                                liveWaveformHistory = previewWaveform
+                            )
                         }
                     }
                 }

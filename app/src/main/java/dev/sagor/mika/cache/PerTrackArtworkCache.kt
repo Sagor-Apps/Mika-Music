@@ -9,7 +9,6 @@ import android.os.Build
 import android.util.Size
 import dev.sagor.mika.data.db.MikaDao
 import dev.sagor.mika.data.db.TrackExtractionResult
-import dev.sagor.mika.media.LyricsParser
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.computeTrackKey
 import dev.sagor.mika.model.isVideoTrack
@@ -17,7 +16,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 object PerTrackArtworkCache {
-    const val CURRENT_CACHE_VERSION = 2
+    const val CURRENT_CACHE_VERSION = 1
     const val FULL_MAX_DIM_PX = 720
     const val THUMB_MAX_DIM_PX = 200
     private const val WEBP_QUALITY = 85
@@ -175,13 +174,6 @@ object PerTrackArtworkCache {
         val trackKey = song.resolvedTrackKey()
         val now = System.currentTimeMillis()
 
-        val detectedLyrics = if (!song.isVideoTrack()) {
-            LyricsParser.loadLyricsSync(context, song)?.lines?.isNotEmpty() == true
-        } else {
-            false
-        }
-        val effectiveHasLyrics = song.hasLyrics || detectedLyrics
-
         if (isArtworkCleared) {
             deleteTrackArtwork(context, trackKey)
             return TrackExtractionResult(
@@ -194,8 +186,7 @@ object PerTrackArtworkCache {
                 trackNumber = song.trackNumber,
                 hasArtwork = false,
                 artworkExtracted = true,
-                extractedAt = now,
-                hasLyrics = effectiveHasLyrics
+                extractedAt = now
             )
         }
 
@@ -336,8 +327,7 @@ object PerTrackArtworkCache {
             trackNumber = trackNumber,
             hasArtwork = saved,
             artworkExtracted = true,
-            extractedAt = now,
-            hasLyrics = effectiveHasLyrics
+            extractedAt = now
         )
     }
 

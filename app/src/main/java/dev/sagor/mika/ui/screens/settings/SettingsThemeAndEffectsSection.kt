@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import dev.sagor.mika.model.AccentPalette
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.ArtworkGestureAction
+import dev.sagor.mika.model.BackgroundEffect
 import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.ThemeMode
 import dev.sagor.mika.model.TrackSwipeAction
@@ -50,6 +51,7 @@ import dev.sagor.mika.ui.screens.ColorAndThemeExtrasCard
 import dev.sagor.mika.ui.screens.ListArtworkGesturesCollapsibleCard
 import dev.sagor.mika.ui.screens.PlayerArtworkGesturesCollapsibleCard
 import dev.sagor.mika.ui.screens.SwipeActionChipSelector
+import dev.sagor.mika.ui.screens.VisualAndBackgroundEffectsCard
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 
 internal fun LazyListScope.settingsThemeCategoryItems(
@@ -378,6 +380,67 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                 onOpenDarkColorPicker = onOpenDarkColorPicker,
                 onToggleApplyColorOnApp = onSetApplyColorOnApp,
                 onToggleApplyColorOnPlayer = onSetApplyColorOnPlayer
+            )
+        }
+    }
+}
+
+internal fun LazyListScope.settingsPlayerEffectsCategoryItems(
+    settings: AppSettings,
+    activeHighlightKey: String?,
+    onOpenPlayerBackground: () -> Unit,
+    onOpenWidgetSettings: () -> Unit,
+    onSetVisualEffects: (Boolean?, Boolean?, Boolean?, BackgroundEffect?) -> Unit,
+    onSetHideStatusBar: (Boolean) -> Unit
+) {
+    item {
+        SettingsSectionCard(
+            title = "Studios & Visual Polish",
+            highlighted = activeHighlightKey == "studios"
+        ) {
+            SettingsActionRow(
+                icon = MikaIcons.Palette,
+                title = "Player Background",
+                subtitle = "${settings.playerBackgroundMode.label} · ${if (settings.playerBackgroundAnimated) "Animated" else "Static"}",
+                trailing = {
+                    Icon(
+                        imageVector = MikaIcons.ArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(mikaScaledIcon(18.dp))
+                    )
+                },
+                onClick = onOpenPlayerBackground
+            )
+            SettingsActionRow(
+                icon = MikaIcons.HomeLinear,
+                title = "Home Screen Widget",
+                subtitle = "Customize widget layout, theme & tap actions",
+                trailing = {
+                    Icon(
+                        imageVector = MikaIcons.ArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(mikaScaledIcon(18.dp))
+                    )
+                },
+                onClick = onOpenWidgetSettings
+            )
+        }
+    }
+
+    item {
+        HighlightableSectionWrapper(highlighted = activeHighlightKey == "visual_effects") {
+            VisualAndBackgroundEffectsCard(
+                settings = settings,
+                onToggleBlur = { onSetVisualEffects(it, null, null, null) },
+                onToggleGlow = { onSetVisualEffects(null, it, null, null) },
+                onToggleParallax = { onSetVisualEffects(null, null, it, null) },
+                onSelectBackgroundEffect = { onSetVisualEffects(null, null, null, it) },
+                onOpenPlayerBackground = onOpenPlayerBackground,
+                onOpenWidgetSettings = onOpenWidgetSettings,
+                showStudioLinks = false,
+                onToggleHideStatusBar = onSetHideStatusBar
             )
         }
     }

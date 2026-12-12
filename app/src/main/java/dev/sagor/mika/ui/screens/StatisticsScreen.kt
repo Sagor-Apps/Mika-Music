@@ -77,6 +77,7 @@ import dev.sagor.mika.ui.components.TotalListensAreaChart
 import dev.sagor.mika.ui.components.WeekdayBarChart
 import dev.sagor.mika.ui.components.YearDistributionChart
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.BrandDisplayFontFamily
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.util.Formatters

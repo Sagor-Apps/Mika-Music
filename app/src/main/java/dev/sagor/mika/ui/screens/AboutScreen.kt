@@ -270,6 +270,7 @@ fun AboutScreen(
             AppIconPreset.BLUE -> R.drawable.ic_app_preset_blue
             AppIconPreset.MI -> R.drawable.ic_app_preset_mi
             AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
+            AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_boy
         }
         Dialog(
             onDismissRequest = { showAppInfoDialog = false },
@@ -691,6 +692,7 @@ fun AboutScreen(
                                 AppIconPreset.BLUE -> R.drawable.ic_app_preset_blue
                                 AppIconPreset.MI -> R.drawable.ic_app_preset_mi
                                 AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
+                                AppIconPreset.CUSTOM -> R.drawable.ic_app_preset_boy
                             }
                             Image(
                                 painter = painterResource(id = aboutIconRes),

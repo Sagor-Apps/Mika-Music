@@ -174,7 +174,6 @@ fun QueueSheet(
     var showMoreMenu by remember { mutableStateOf(false) }
     var showAddTracksDialog by remember { mutableStateOf(false) }
     var showSavePlaylistDialog by remember { mutableStateOf(false) }
-    var showClearQueueConfirm by remember { mutableStateOf(false) }
     var savePlaylistName by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
@@ -251,24 +250,29 @@ fun QueueSheet(
                 if (abs(delta) > 0.5f) {
                     val consumed = listState.scrollBy(delta)
                     if (abs(consumed) > 0.5f) {
-                        dragOffsetY += consumed
-                        val stepPx = (itemHeightPx + itemSpacingPx).coerceAtLeast(48f)
-                        val thresholdPx = (stepPx * 0.52f).coerceAtLeast(28f)
-                        while (dragOffsetY > thresholdPx && dragCurrentIndex in 0 until draftEntries.lastIndex) {
-                            val idx = dragCurrentIndex
-                            val moved = draftEntries.removeAt(idx)
-                            draftEntries.add(idx + 1, moved)
-                            dragCurrentIndex = idx + 1
-                            dragOffsetY -= stepPx
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        while (dragOffsetY < -thresholdPx && dragCurrentIndex > 0 && dragCurrentIndex < draftEntries.size) {
-                            val idx = dragCurrentIndex
-                            val moved = draftEntries.removeAt(idx)
-                            draftEntries.add(idx - 1, moved)
-                            dragCurrentIndex = idx - 1
-                            dragOffsetY += stepPx
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val updatedInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == activeKey }
+                        val idx = dragCurrentIndex
+                        if (updatedInfo != null && idx >= 0) {
+                            val center = updatedInfo.offset + dragOffsetY + updatedInfo.size / 2f
+                            if (delta > 0f && idx < draftEntries.lastIndex) {
+                                val nextInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == idx + 1 }
+                                if (nextInfo != null && center > nextInfo.offset + nextInfo.size / 2f) {
+                                    val moved = draftEntries.removeAt(idx)
+                                    draftEntries.add(idx + 1, moved)
+                                    dragCurrentIndex = idx + 1
+                                    dragOffsetY -= (nextInfo.offset - updatedInfo.offset).toFloat()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            } else if (delta < 0f && idx > 0) {
+                                val prevInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == idx - 1 }
+                                if (prevInfo != null && center < prevInfo.offset + prevInfo.size / 2f) {
+                                    val moved = draftEntries.removeAt(idx)
+                                    draftEntries.add(idx - 1, moved)
+                                    dragCurrentIndex = idx - 1
+                                    dragOffsetY += (updatedInfo.offset - prevInfo.offset).toFloat()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
                         }
                     }
                 }
@@ -378,46 +382,7 @@ fun QueueSheet(
         )
     }
 
-    if (showClearQueueConfirm) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showClearQueueConfirm = false },
-            title = { Text("Clear Queue?", fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    text = "Remove all ${playbackState.queue.size} ${if (playbackState.queue.size == 1) "track" else "tracks"} from the current playback queue and stop playback?",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearQueueConfirm = false
-                        onClearQueue()
-                        onDismiss()
-                    },
-                    modifier = Modifier.testTag("queue_clear_confirm_button")
-                ) {
-                    Text(
-                        "Clear",
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showClearQueueConfirm = false },
-                    modifier = Modifier.testTag("queue_clear_cancel_button")
-                ) {
-                    Text("Cancel", fontWeight = FontWeight.Bold)
-                }
-            },
-            modifier = Modifier.testTag("queue_clear_confirm_dialog")
-        )
-    }
-
-    BackHandler(enabled = !showAddTracksDialog && !showSavePlaylistDialog && !showClearQueueConfirm) {
+    BackHandler(enabled = !showAddTracksDialog && !showSavePlaylistDialog) {
         onDismiss()
     }
 
@@ -674,14 +639,11 @@ fun QueueSheet(
                                             DropdownMenuItem(
                                                 leadingIcon = { Icon(MikaIcons.Cleaning, null, modifier = Modifier.size(18.dp)) },
                                                 text = { Text("Clear Queue") },
-                                                enabled = playbackState.queue.isNotEmpty(),
                                                 onClick = {
                                                     showMoreMenu = false
-                                                    if (playbackState.queue.isNotEmpty()) {
-                                                        showClearQueueConfirm = true
-                                                    }
-                                                },
-                                                modifier = Modifier.testTag("queue_menu_clear_button")
+                                                    onClearQueue()
+                                                    onDismiss()
+                                                }
                                             )
                                         }
                                     }
@@ -743,9 +705,6 @@ fun QueueSheet(
                                 )
                             }
                         } else {
-                            val currentEntryKey = remember(canonicalEntries, playbackState.currentIndex) {
-                                canonicalEntries.getOrNull(playbackState.currentIndex)?.stableKey
-                            }
                             LazyColumn(
                                 state = listState,
                                 userScrollEnabled = draggingKey == null,
@@ -763,10 +722,9 @@ fun QueueSheet(
                                     val song = entry.song
                                     val itemKey = entry.stableKey
                                     val queueIndex = entry.originalIndex
-                                    val liveIndex = if (isFiltered) queueIndex else visibleIdx
-                                    val isCurrent = itemKey == currentEntryKey
+                                    val isCurrent = queueIndex == playbackState.currentIndex
                                     val isDragging = itemKey == draggingKey
-                                    val latestCurrentPos by rememberUpdatedState(liveIndex)
+                                    val latestCurrentPos by rememberUpdatedState(visibleIdx)
                                     val rowShape = RoundedCornerShape(14.dp)
 
                                     val queueHighlightStyle = LocalMikaPlayingHighlightStyle.current
@@ -808,19 +766,13 @@ fun QueueSheet(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .then(
-                                                if (isDragging) {
-                                                    Modifier
-                                                } else {
-                                                    Modifier.animateItem(
-                                                        fadeInSpec = null,
-                                                        fadeOutSpec = null,
-                                                        placementSpec = spring(
-                                                            stiffness = Spring.StiffnessMediumLow,
-                                                            dampingRatio = Spring.DampingRatioNoBouncy
-                                                        )
-                                                    )
-                                                }
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                fadeOutSpec = null,
+                                                placementSpec = spring(
+                                                    stiffness = Spring.StiffnessMediumLow,
+                                                    dampingRatio = Spring.DampingRatioNoBouncy
+                                                )
                                             )
                                             .zIndex(if (isDragging) 10f else 0f)
                                             .clip(rowShape)
@@ -958,15 +910,7 @@ fun QueueSheet(
                                                         }
                                                     } else Modifier
                                                 )
-                                                .clickable {
-                                                    val idx = if (isFiltered) {
-                                                        queueIndex
-                                                    } else {
-                                                        draftEntries.indexOfFirst { it.stableKey == itemKey }
-                                                            .takeIf { it >= 0 } ?: queueIndex
-                                                    }
-                                                    onSelectIndex(idx)
-                                                }
+                                                .clickable { onSelectIndex(queueIndex) }
                                                 .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp)
                                                 .testTag("queue_item_${song.id}"),
                                             verticalAlignment = Alignment.CenterVertically
@@ -1001,7 +945,7 @@ fun QueueSheet(
                                                 Box(
                                                     contentAlignment = Alignment.Center,
                                                     modifier = Modifier
-                                                        .size(48.dp)
+                                                        .size(44.dp)
                                                         .clip(RoundedCornerShape(10.dp))
                                                         .pointerInput(itemKey) {
                                                             awaitEachGesture {
@@ -1025,23 +969,56 @@ fun QueueSheet(
                                                                         lastY = change.position.y
                                                                         change.consume()
                                                                         dragOffsetY += dy
-                                                                        val fullStepPx = (itemHeightPx + itemSpacingPx).coerceAtLeast(48f)
-                                                                        val thresholdPx = (fullStepPx * 0.52f).coerceAtLeast(28f)
-                                                                        while (dragOffsetY > thresholdPx && dragCurrentIndex < draftEntries.lastIndex) {
-                                                                            val next = dragCurrentIndex + 1
-                                                                            val moved = draftEntries.removeAt(dragCurrentIndex)
-                                                                            draftEntries.add(next, moved)
-                                                                            dragCurrentIndex = next
-                                                                            dragOffsetY -= fullStepPx
-                                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                        }
-                                                                        while (dragOffsetY < -thresholdPx && dragCurrentIndex > 0) {
-                                                                            val prev = dragCurrentIndex - 1
-                                                                            val moved = draftEntries.removeAt(dragCurrentIndex)
-                                                                            draftEntries.add(prev, moved)
-                                                                            dragCurrentIndex = prev
-                                                                            dragOffsetY += fullStepPx
-                                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                        val visible = listState.layoutInfo.visibleItemsInfo
+                                                                        val currentInfo = visible.firstOrNull { it.key == itemKey }
+                                                                        val curIdx = dragCurrentIndex
+                                                                        if (currentInfo != null && curIdx >= 0) {
+                                                                            val visualCenter = currentInfo.offset + dragOffsetY + currentInfo.size / 2f
+                                                                            while (dragCurrentIndex < draftEntries.lastIndex) {
+                                                                                val cur = dragCurrentIndex
+                                                                                val cInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == itemKey } ?: currentInfo
+                                                                                val nInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == cur + 1 }
+                                                                                val cCenter = cInfo.offset + dragOffsetY + cInfo.size / 2f
+                                                                                if (nInfo != null && cCenter > nInfo.offset + nInfo.size / 2f) {
+                                                                                    val moved = draftEntries.removeAt(cur)
+                                                                                    draftEntries.add(cur + 1, moved)
+                                                                                    dragCurrentIndex = cur + 1
+                                                                                    dragOffsetY -= (nInfo.offset - cInfo.offset).toFloat().coerceAtLeast(1f)
+                                                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                                } else break
+                                                                            }
+                                                                            while (dragCurrentIndex > 0) {
+                                                                                val cur = dragCurrentIndex
+                                                                                val cInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == itemKey } ?: currentInfo
+                                                                                val pInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == cur - 1 }
+                                                                                val cCenter = cInfo.offset + dragOffsetY + cInfo.size / 2f
+                                                                                if (pInfo != null && cCenter < pInfo.offset + pInfo.size / 2f) {
+                                                                                    val moved = draftEntries.removeAt(cur)
+                                                                                    draftEntries.add(cur - 1, moved)
+                                                                                    dragCurrentIndex = cur - 1
+                                                                                    dragOffsetY += (cInfo.offset - pInfo.offset).toFloat().coerceAtLeast(1f)
+                                                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                                } else break
+                                                                            }
+                                                                        } else {
+                                                                            val fullStepPx = (itemHeightPx + itemSpacingPx).coerceAtLeast(48f)
+                                                                            val thresholdPx = (fullStepPx * 0.52f).coerceAtLeast(32f)
+                                                                            while (dragOffsetY > thresholdPx && dragCurrentIndex < draftEntries.lastIndex) {
+                                                                                val next = dragCurrentIndex + 1
+                                                                                val moved = draftEntries.removeAt(dragCurrentIndex)
+                                                                                draftEntries.add(next, moved)
+                                                                                dragCurrentIndex = next
+                                                                                dragOffsetY -= fullStepPx
+                                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                            }
+                                                                            while (dragOffsetY < -thresholdPx && dragCurrentIndex > 0) {
+                                                                                val prev = dragCurrentIndex - 1
+                                                                                val moved = draftEntries.removeAt(dragCurrentIndex)
+                                                                                draftEntries.add(prev, moved)
+                                                                                dragCurrentIndex = prev
+                                                                                dragOffsetY += fullStepPx
+                                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                            }
                                                                         }
                                                                     }
                                                                 } finally {
@@ -1053,13 +1030,13 @@ fun QueueSheet(
                                                                     dragOffsetY = 0f
                                                                     if (start >= 0 && end >= 0 && start != end) {
                                                                         pendingCommitSongIds = draftEntries.map { it.song.id }
-                                                                        pendingCommitDeadlineMs = SystemClock.elapsedRealtime() + 1200L
+                                                                        pendingCommitDeadlineMs = SystemClock.elapsedRealtime() + 650L
                                                                         latestMoveItem(start, end)
                                                                     }
                                                                 }
                                                             }
                                                         }
-                                                        .testTag("queue_drag_handle_$liveIndex")
+                                                        .testTag("queue_drag_handle_$queueIndex")
                                                 ) {
                                                     Icon(
                                                         imageVector = MikaIcons.DragHandle,
@@ -1070,16 +1047,8 @@ fun QueueSheet(
                                                 }
                                             }
                                             IconButton(
-                                                onClick = {
-                                                    val idx = if (isFiltered) {
-                                                        queueIndex
-                                                    } else {
-                                                        draftEntries.indexOfFirst { it.stableKey == itemKey }
-                                                            .takeIf { it >= 0 } ?: queueIndex
-                                                    }
-                                                    onRemoveIndex(idx)
-                                                },
-                                                modifier = Modifier.size(48.dp)
+                                                onClick = { onRemoveIndex(queueIndex) },
+                                                modifier = Modifier.size(44.dp)
                                             ) {
                                                 Icon(
                                                     MikaIcons.Close,
@@ -1140,11 +1109,9 @@ fun QueueSheet(
                         ) {
                             MikaIconTooltip(description = "Clear queue") {
                                 Surface(
-                                    enabled = playbackState.queue.isNotEmpty(),
                                     onClick = {
-                                        if (playbackState.queue.isNotEmpty()) {
-                                            showClearQueueConfirm = true
-                                        }
+                                        onClearQueue()
+                                        onDismiss()
                                     },
                                     shape = CircleShape,
                                     color = dockButtonBg,

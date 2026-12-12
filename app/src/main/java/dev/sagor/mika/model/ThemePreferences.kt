@@ -114,9 +114,11 @@ enum class GradientStyle(val label: String) {
 
 enum class MikaFontOption(val label: String, val description: String) {
     LEXEND_DECA("Lexend Deca", "Balanced geometric sans"),
+    JOURNAL("Journal Display", "Editorial signature display"),
     QUICKSAND("Quicksand", "Smooth rounded sans"),
     NUNITO("Nunito ExtraBold", "Bold warm rounded sans"),
     MERIENDA("Merienda", "Expressive brush handwriting"),
+    SOUR_GUMMY("Sour Gummy", "Bubbly rounded display"),
     SYSTEM_DEFAULT("System Default", "Device default font")
 }
 
@@ -213,6 +215,7 @@ data class AppSettings(
     val backupLocationLabel: String = "Internal Storage/Mika/Backups",
     // App Icon Customization
     val appIconPreset: AppIconPreset = AppIconPreset.BOY,
+    val customAppIconPath: String = "",
     // Included SAF audio & video folder URIs
     val includedFolderUris: Set<String> = emptySet(),
     val videoFolderUris: Set<String> = emptySet(),

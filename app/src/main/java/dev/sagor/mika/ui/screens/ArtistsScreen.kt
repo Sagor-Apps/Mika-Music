@@ -47,6 +47,7 @@ import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.SongRow
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.BrandDisplayFontFamily
 
 @Composable
 fun ArtistsScreen(

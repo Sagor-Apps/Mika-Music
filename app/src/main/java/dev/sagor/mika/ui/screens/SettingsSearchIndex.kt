@@ -16,8 +16,13 @@ enum class SettingsCategory(
     ),
     APPEARANCE(
         title = "Appearance & Styles",
-        subtitle = "App icons, typography, tabs, tiles & layouts",
+        subtitle = "App icons, typography, tabs, tiles, seek bars & layouts",
         badgeLabel = "Appearance"
+    ),
+    PLAYER_EFFECTS(
+        title = "Player & Effects",
+        subtitle = "Blur, glow, parallax, status bar, player background & widget",
+        badgeLabel = "Effects"
     ),
     GESTURES(
         title = "Gestures & Actions",
@@ -131,8 +136,8 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "launcher_icon",
         title = "Launcher App Icon",
-        subtitle = "Switch between built-in Mika launcher icon presets",
-        keywords = "app icon preset aurora violet mono crystal classic mika girl boy",
+        subtitle = "Switch presets or pick icon from storage",
+        keywords = "app icon preset custom aurora violet mono crystal classic mika girl storage",
         icon = MikaIcons.MagicPen,
         category = SettingsCategory.APPEARANCE,
         sectionKey = "launcher_icon"
@@ -141,7 +146,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         id = "general_font",
         title = "Font Style, Size & Corners",
         subtitle = "Change general & heading fonts, scale text, icons & corners",
-        keywords = "font style general font heading font lexend deca quicksand archivo rubik wallpoet nunito outfit font size text scale typography app icon size corner border radius rounded",
+        keywords = "font style general font heading font merienda quicksand archivo rubik wallpoet nunito font size text scale typography app icon size corner border radius rounded",
         icon = MikaIcons.Lyrics,
         category = SettingsCategory.APPEARANCE,
         sectionKey = "typography_sizing"
@@ -203,10 +208,11 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "seek_bar_style",
         title = "Seek Bar Styles",
-        subtitle = "Capsule, waveform, live flow, wavy or minimal glow in Mini Player settings",
-        keywords = "seek bar slider progress style waveform live flow wavy pulse minimal glow mini player",
+        subtitle = "Capsule, waveform, live flow, wavy or minimal glow",
+        keywords = "seek bar slider progress style waveform live flow wavy pulse minimal glow",
         icon = MikaIcons.SliderHorizontal,
-        actionKey = "mini_player"
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "seek_bar_style"
     ),
     SettingsSearchItem(
         id = "list_display_options",
@@ -221,7 +227,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         id = "home_customization",
         title = "Home Screen Layout",
         subtitle = "Greeting banner, show/hide & reorder Home sections",
-        keywords = "home greeting sections mixes layout reorder hide",
+        keywords = "home greeting sections videos mixes layout reorder hide",
         icon = MikaIcons.HomeLinear,
         category = SettingsCategory.APPEARANCE,
         sectionKey = "home_customization",
@@ -231,7 +237,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         id = "home_sections_reorder",
         title = "Home Sections Visibility & Order",
         subtitle = "Show, hide, or reorder Home screen sections",
-        keywords = "home sections reorder visibility hide quick mixes recent",
+        keywords = "home sections reorder visibility hide quick mixes recent videos",
         icon = MikaIcons.HomeLinear,
         category = SettingsCategory.APPEARANCE,
         sectionKey = "home_sections",
@@ -248,22 +254,24 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         collapsibleGroupKey = "stats_sections"
     ),
 
-    // Player & Visual Effects (merged into Player settings)
+    // Player & Effects
     SettingsSearchItem(
         id = "visual_effects",
         title = "Visual Effects & Status Bar",
         subtitle = "Blur, glow, parallax, hide status bar & seasonal effects",
-        keywords = "blur glow parallax snow sakura status bar hide fullscreen ambient effect player",
+        keywords = "blur glow parallax snow sakura status bar hide fullscreen ambient effect",
         icon = MikaIcons.Star,
-        actionKey = "full_player"
+        category = SettingsCategory.PLAYER_EFFECTS,
+        sectionKey = "visual_effects"
     ),
     SettingsSearchItem(
         id = "hide_status_bar",
         title = "Hide Status Bar",
         subtitle = "Fullscreen immersive mode across the app",
-        keywords = "status bar hide fullscreen immersive top bar player",
+        keywords = "status bar hide fullscreen immersive top bar",
         icon = MikaIcons.EyeSlash,
-        actionKey = "full_player"
+        category = SettingsCategory.PLAYER_EFFECTS,
+        sectionKey = "visual_effects"
     ),
     SettingsSearchItem(
         id = "studios_visual_polish",
@@ -271,7 +279,8 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         subtitle = "Customize player background art and home screen widget",
         keywords = "player background mesh bokeh vignette custom photo widget home screen studio",
         icon = MikaIcons.Palette,
-        actionKey = "full_player"
+        category = SettingsCategory.PLAYER_EFFECTS,
+        sectionKey = "studios"
     ),
 
     // Gestures & Actions
@@ -491,8 +500,8 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "qa_full_player",
         title = "Player",
-        subtitle = "Customize Full Screen Player toggles, visualizer, visual effects & background",
-        keywords = "full player vinyl turntable immersive artwork visualizer waveform blur glow parallax background widget",
+        subtitle = "Customize Full Screen Player style, visualizer, artwork & seekbar",
+        keywords = "full player style visualizer vinyl editorial immersive artwork waveform bar count",
         icon = MikaIcons.StyleTune,
         actionKey = "full_player"
     ),

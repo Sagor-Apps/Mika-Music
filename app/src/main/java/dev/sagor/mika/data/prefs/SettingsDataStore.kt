@@ -54,9 +54,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 private val Context.mikaDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "mika_preferences",
@@ -169,6 +166,7 @@ class SettingsDataStore(private val context: Context) {
         val APPLY_COLOR_ON_APP = booleanPreferencesKey("apply_color_on_app")
         val APPLY_COLOR_ON_PLAYER = booleanPreferencesKey("apply_color_on_player")
         val APP_ICON_PRESET = stringPreferencesKey("app_icon_preset")
+        val CUSTOM_APP_ICON_PATH = stringPreferencesKey("custom_app_icon_path")
 
         val AUTO_SCAN_AUDIO = booleanPreferencesKey("auto_scan_audio")
         val AUTO_SCAN_VIDEO = booleanPreferencesKey("auto_scan_video")
@@ -331,7 +329,8 @@ class SettingsDataStore(private val context: Context) {
             runCatching { widgetJson.decodeFromString<MiniPlayerConfig>(migrated) }.getOrNull()
         } ?: MiniPlayerConfig()).sanitized()
         val parsedFullPlayerConfig = (prefs[Keys.FULL_PLAYER_CONFIG_JSON]?.let { raw ->
-            decodeFullPlayerConfigResilient(raw)
+            val migrated = raw.replace("\"ZEN\"", "\"CLASSIC\"")
+            runCatching { widgetJson.decodeFromString<FullPlayerConfig>(migrated) }.getOrNull()
         } ?: FullPlayerConfig()).sanitized()
         val parsedSoundControl = (prefs[Keys.SOUND_CONTROL_JSON]?.let { raw ->
             runCatching { widgetJson.decodeFromString<SoundControlSettings>(raw) }.getOrNull()
@@ -519,10 +518,11 @@ class SettingsDataStore(private val context: Context) {
                 when (raw) {
                     "MIKA_GIRL" -> AppIconPreset.GIRL
                     "VIOLET_LINE" -> AppIconPreset.HEADPHONE_M
-                    "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM" -> AppIconPreset.BOY
+                    "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE" -> AppIconPreset.BOY
                     else -> runCatching { AppIconPreset.valueOf(raw) }.getOrNull()
                 }
             } ?: AppIconPreset.BOY,
+            customAppIconPath = prefs[Keys.CUSTOM_APP_ICON_PATH] ?: "",
             widgetConfig = parsedWidgetConfig,
             miniPlayerConfig = parsedMiniPlayerConfig,
             fullPlayerConfig = parsedFullPlayerConfig,
@@ -1117,9 +1117,10 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
-    suspend fun updateAppIconPreset(preset: AppIconPreset) {
+    suspend fun updateAppIconPreset(preset: AppIconPreset, customPath: String? = null) {
         context.mikaDataStore.edit { prefs ->
             prefs[Keys.APP_ICON_PRESET] = preset.name
+            customPath?.let { prefs[Keys.CUSTOM_APP_ICON_PATH] = it }
         }
     }
 
@@ -1385,24 +1386,11 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.AUTO_BACKUP_INTERVAL_DAYS] = restored.autoBackupIntervalDays.coerceIn(0, 90)
             it[Keys.BACKUP_LOCATION_LABEL] = restored.backupLocationLabel.ifBlank { "Internal Storage/Mika/Backups" }
             it[Keys.APP_ICON_PRESET] = restored.appIconPreset.name
+            it[Keys.CUSTOM_APP_ICON_PATH] = restored.customAppIconPath
             it[Keys.WIDGET_CONFIG_JSON] = widgetJson.encodeToString(restored.widgetConfig.sanitized())
             it[Keys.MINI_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(restored.miniPlayerConfig.sanitized())
             it[Keys.FULL_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(restored.fullPlayerConfig.sanitized())
             it[Keys.SOUND_CONTROL_JSON] = widgetJson.encodeToString(restored.soundControl.sanitized())
-        }
-    }
-
-    private fun decodeFullPlayerConfigResilient(raw: String): FullPlayerConfig? {
-        val base = runCatching { widgetJson.decodeFromString<FullPlayerConfig>(raw) }.getOrNull()
-            ?: return null
-        val obj = runCatching { widgetJson.parseToJsonElement(raw).jsonObject }.getOrNull()
-            ?: return base
-        val legacyStyle = obj["style"]?.jsonPrimitive?.content ?: return base
-        return when (legacyStyle) {
-            "VINYL" -> base.copy(vinylTurntableArtwork = true)
-            "IMMERSIVE" -> base.copy(immersiveArtworkBackdrop = true)
-            "EDITORIAL" -> base.copy(centerMetadata = false)
-            else -> base
         }
     }
 }
