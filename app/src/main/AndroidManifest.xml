@@ -17,6 +17,11 @@
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Android 11+ package visibility for Media3 Android Auto connection state provider -->
+    <queries>
+        <provider android:authorities="androidx.car.app.connection" />
+    </queries>
+
     <application
         android:name="dev.sagor.mika.MikaApplication"
         android:allowBackup="true"
