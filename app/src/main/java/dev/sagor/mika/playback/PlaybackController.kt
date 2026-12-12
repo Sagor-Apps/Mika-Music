@@ -104,6 +104,8 @@ class PlaybackController(
     private var isIsolatedQueueMode: Boolean = false
     private var pendingTargetSongId: Long? = null
     private var pendingTargetDeadlineElapsedMs: Long = 0L
+    private var pendingMoveExpectedIndex: Int = -1
+    private var pendingMoveDeadlineElapsedMs: Long = 0L
     private var suppressZeroSaveUntilElapsedMs: Long = 0L
     private var activeTrackedSong: Song? = null
     private var activeTrackedPosMs: Long = 0L
@@ -372,6 +374,20 @@ class PlaybackController(
                 snapshotSongMatched && clampedSnapshot > 0L -> clampedSnapshot
                 perTrackSavedPosMs > 0L -> perTrackSavedPosMs
                 else -> 0L
+            }
+        }
+
+        internal fun computeMovedCurrentIndex(
+            currentIndex: Int,
+            fromIndex: Int,
+            toIndex: Int
+        ): Int {
+            if (currentIndex < 0 || fromIndex == toIndex) return currentIndex
+            return when {
+                currentIndex == fromIndex -> toIndex
+                fromIndex < toIndex && currentIndex in (fromIndex + 1)..toIndex -> currentIndex - 1
+                toIndex < fromIndex && currentIndex in toIndex until fromIndex -> currentIndex + 1
+                else -> currentIndex
             }
         }
     }
@@ -1081,10 +1097,27 @@ class PlaybackController(
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         val player = mediaController ?: return
         if (fromIndex !in queueSongs.indices || toIndex !in queueSongs.indices || fromIndex == toIndex) return
+        val previousCurrentIdx = _playbackState.value.currentIndex.takeIf { it in queueSongs.indices }
+            ?: player.currentMediaItemIndex.takeIf { it in queueSongs.indices }
+            ?: -1
         val item = queueSongs.removeAt(fromIndex)
         queueSongs.add(toIndex, item)
+        val updatedCurrentIdx = computeMovedCurrentIndex(previousCurrentIdx, fromIndex, toIndex)
+        val updatedCurrentSong = queueSongs.getOrNull(updatedCurrentIdx)
+        pendingMoveExpectedIndex = updatedCurrentIdx
+        pendingMoveDeadlineElapsedMs = android.os.SystemClock.elapsedRealtime() + 600L
+        _playbackState.value = _playbackState.value.copy(
+            queue = queueSongs.toList(),
+            currentIndex = updatedCurrentIdx,
+            currentSong = updatedCurrentSong ?: _playbackState.value.currentSong
+        )
         player.moveMediaItem(fromIndex, toIndex)
-        syncQueueSnapshot()
+        if (!isIsolatedQueueMode) {
+            val ids = queueSongs.map { it.id }
+            scope.launch(Dispatchers.IO) {
+                repository.savePlaybackQueue(ids)
+            }
+        }
     }
 
     fun clearQueue() {
@@ -2114,10 +2147,24 @@ class PlaybackController(
     private fun syncCurrentItemFromPlayer() {
         val player = mediaController ?: return
         if (isApplyingQueue) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now < pendingMoveDeadlineElapsedMs && pendingMoveExpectedIndex in queueSongs.indices) {
+            val movedSong = queueSongs[pendingMoveExpectedIndex]
+            if (player.currentMediaItem?.mediaId?.toLongOrNull() == movedSong.id ||
+                player.currentMediaItem == null
+            ) {
+                _playbackState.value = _playbackState.value.copy(
+                    currentIndex = pendingMoveExpectedIndex,
+                    currentSong = movedSong
+                )
+                syncProgressOnce(player)
+                return
+            }
+        }
         val (idx, song) = resolvePlayerSong(player)
         val targetPending = pendingTargetSongId
         if (targetPending != null &&
-            android.os.SystemClock.elapsedRealtime() < pendingTargetDeadlineElapsedMs &&
+            now < pendingTargetDeadlineElapsedMs &&
             song?.id != targetPending
         ) {
             return
@@ -2132,14 +2179,23 @@ class PlaybackController(
     private fun syncStateFromPlayer() {
         val player = mediaController ?: return
         if (isApplyingQueue) return
-        val (idx, song) = resolvePlayerSong(player)
+        val now = android.os.SystemClock.elapsedRealtime()
+        val useMovedIndex = now < pendingMoveDeadlineElapsedMs &&
+            pendingMoveExpectedIndex in queueSongs.indices &&
+            (player.currentMediaItem?.mediaId?.toLongOrNull() == queueSongs[pendingMoveExpectedIndex].id ||
+                player.currentMediaItem == null)
+        val (resolvedIdx, resolvedSong) = if (useMovedIndex) {
+            pendingMoveExpectedIndex to queueSongs[pendingMoveExpectedIndex]
+        } else {
+            resolvePlayerSong(player)
+        }
         val targetPending = pendingTargetSongId
         val keepPendingSong = targetPending != null &&
-            android.os.SystemClock.elapsedRealtime() < pendingTargetDeadlineElapsedMs &&
-            song?.id != targetPending
+            now < pendingTargetDeadlineElapsedMs &&
+            resolvedSong?.id != targetPending
         _playbackState.value = _playbackState.value.copy(
-            currentIndex = if (keepPendingSong) _playbackState.value.currentIndex else idx,
-            currentSong = if (keepPendingSong) _playbackState.value.currentSong else (song ?: _playbackState.value.currentSong),
+            currentIndex = if (keepPendingSong) _playbackState.value.currentIndex else resolvedIdx,
+            currentSong = if (keepPendingSong) _playbackState.value.currentSong else (resolvedSong ?: _playbackState.value.currentSong),
             isPlaying = player.isPlaying,
             shuffleEnabled = player.shuffleModeEnabled,
             repeatMode = player.repeatMode.toDomainRepeat(),

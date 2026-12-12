@@ -1645,8 +1645,9 @@ class MusicRepository(
 
     suspend fun loadLyrics(song: Song): LyricsData? {
         val lyrics = LyricsParser.loadLyrics(context, song)
-        if (lyrics != null && !song.hasLyrics) {
-            dao.setHasLyrics(song.id, true)
+        val hasNow = lyrics != null && lyrics.lines.isNotEmpty()
+        if (hasNow != song.hasLyrics) {
+            dao.setHasLyrics(song.id, hasNow)
         }
         return lyrics
     }

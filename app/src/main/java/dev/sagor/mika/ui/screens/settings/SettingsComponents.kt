@@ -717,22 +717,3 @@ private fun HueSpectrumBar(
         }
     }
 }
-
-internal fun decodeSampledIconBitmap(path: String, maxDimPx: Int): ImageBitmap? {
-    if (path.isBlank()) return null
-    return runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(path, bounds)
-        val rawW = bounds.outWidth
-        val rawH = bounds.outHeight
-        if (rawW <= 0 || rawH <= 0) return null
-        var sample = 1
-        while ((rawW / sample) > maxDimPx * 2 || (rawH / sample) > maxDimPx * 2) {
-            sample *= 2
-        }
-        val opts = BitmapFactory.Options().apply {
-            inSampleSize = sample
-        }
-        BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
-    }.getOrNull()
-}

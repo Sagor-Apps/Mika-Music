@@ -55,7 +55,6 @@ import dev.sagor.mika.model.LibraryStats
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.theme.BrandDisplayFontFamily
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.PendingBackupPreview
 import dev.sagor.mika.util.Formatters
