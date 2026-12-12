@@ -92,6 +92,10 @@ class VideoPlaybackController(
     private var cachedRememberLastPosition: Boolean = true
     @Volatile
     private var cachedAllowSimultaneous: Boolean = false
+    @Volatile
+    private var cachedAutoPlayNextVideo: Boolean = true
+    @Volatile
+    private var cachedAutoPlayOnNextPrevious: Boolean = true
     private val videoAudioAttributes: AudioAttributes by lazy {
         AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -127,6 +131,21 @@ class VideoPlaybackController(
                         cachedAllowSimultaneous = allowSimultaneous
                         exoPlayer?.setAudioAttributes(videoAudioAttributes, !allowSimultaneous)
                     }
+            }
+            scope.launch {
+                repo.settingsFlow
+                    .map { it.autoPlayNextVideo }
+                    .distinctUntilChanged()
+                    .collect { autoPlayNext ->
+                        cachedAutoPlayNextVideo = autoPlayNext
+                        exoPlayer?.pauseAtEndOfMediaItems = !autoPlayNext
+                    }
+            }
+            scope.launch {
+                repo.settingsFlow
+                    .map { it.autoPlayOnNextPrevious }
+                    .distinctUntilChanged()
+                    .collect { cachedAutoPlayOnNextPrevious = it }
             }
         }
     }
@@ -240,6 +259,12 @@ class VideoPlaybackController(
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         flushActiveVideoProgress(forceDb = true)
+                        if (!cachedAutoPlayNextVideo &&
+                            reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                            !_state.value.isLooping
+                        ) {
+                            player.pause()
+                        }
                         val idx = player.currentMediaItemIndex
                         val list = _state.value.queue
                         val current = list.getOrNull(idx)
@@ -330,6 +355,7 @@ class VideoPlaybackController(
                     is SurfaceView -> player.setVideoSurfaceView(target)
                     is TextureView -> player.setVideoTextureView(target)
                 }
+                player.pauseAtEndOfMediaItems = !cachedAutoPlayNextVideo
                 exoPlayer = player
             }
     }
@@ -534,11 +560,11 @@ class VideoPlaybackController(
         queue: List<VideoItem> = listOf(video),
         openFullScreen: Boolean = true,
         startPositionMs: Long? = null,
-        isolated: Boolean = false
+        isolated: Boolean = false,
+        autoPlay: Boolean = true
     ) {
         pendingPlayJob?.cancel()
         flushActiveVideoProgress(forceDb = true)
-        onBeforeVideoPlay?.invoke()
         _playbackError.value = null
         _resumedBanner.value = null
         consecutiveErrorCount = 0
@@ -555,7 +581,8 @@ class VideoPlaybackController(
                 openFullScreen = openFullScreen,
                 startPosMs = (startPositionMs ?: 0L).coerceAtLeast(0L),
                 isolated = isolated,
-                showResumeBanner = false
+                showResumeBanner = false,
+                autoPlay = autoPlay
             )
             return
         }
@@ -577,7 +604,8 @@ class VideoPlaybackController(
                 openFullScreen = openFullScreen,
                 startPosMs = effectiveStart,
                 isolated = isolated,
-                showResumeBanner = effectiveStart > 0L
+                showResumeBanner = effectiveStart > 0L,
+                autoPlay = autoPlay
             )
         }
     }
@@ -589,7 +617,8 @@ class VideoPlaybackController(
         openFullScreen: Boolean,
         startPosMs: Long,
         isolated: Boolean,
-        showResumeBanner: Boolean
+        showResumeBanner: Boolean,
+        autoPlay: Boolean
     ) {
         val player = ensurePlayer()
         val mediaItems = list.map { MediaItem.fromUri(Uri.parse(it.contentUri)) }
@@ -614,7 +643,8 @@ class VideoPlaybackController(
             currentIndex = startIndex,
             isFullScreenOpen = openFullScreen,
             isControlsLocked = false,
-            isIsolatedQueue = isolated
+            isIsolatedQueue = isolated,
+            isPlaying = if (autoPlay) _state.value.isPlaying else false
         )
         if (showResumeBanner && safeStartPos > RESUME_MIN_POS_MS) {
             _resumedBanner.value = ResumedVideoBanner(
@@ -628,8 +658,14 @@ class VideoPlaybackController(
         player.playbackParameters = PlaybackParameters(_state.value.playbackSpeed)
         player.volume = if (_state.value.isMuted) 0f else 1f
         player.repeatMode = if (_state.value.isLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        player.pauseAtEndOfMediaItems = !cachedAutoPlayNextVideo
         player.prepare()
-        player.play()
+        if (autoPlay) {
+            onBeforeVideoPlay?.invoke()
+            player.play()
+        } else {
+            player.pause()
+        }
     }
 
     fun consumeResumedBanner() {
@@ -686,6 +722,7 @@ class VideoPlaybackController(
     fun skipNext() {
         val player = exoPlayer ?: return
         if (player.hasNextMediaItem()) {
+            val shouldAutoPlay = player.isPlaying || cachedAutoPlayOnNextPrevious
             flushActiveVideoProgress(forceDb = true)
             _playbackError.value = null
             consecutiveErrorCount = 0
@@ -693,14 +730,24 @@ class VideoPlaybackController(
             if (player.playbackState == Player.STATE_IDLE) {
                 player.prepare()
             }
-            player.play()
+            if (shouldAutoPlay) {
+                onBeforeVideoPlay?.invoke()
+                player.play()
+            } else {
+                player.pause()
+            }
         }
     }
 
     fun skipPrevious() {
         val player = exoPlayer ?: return
+        val shouldAutoPlay = player.isPlaying || cachedAutoPlayOnNextPrevious
         if (player.currentPosition > 3000L || !player.hasPreviousMediaItem()) {
             seekTo(0L)
+            if (shouldAutoPlay && !player.isPlaying) {
+                onBeforeVideoPlay?.invoke()
+                player.play()
+            }
         } else {
             flushActiveVideoProgress(forceDb = true)
             _playbackError.value = null
@@ -709,7 +756,12 @@ class VideoPlaybackController(
             if (player.playbackState == Player.STATE_IDLE) {
                 player.prepare()
             }
-            player.play()
+            if (shouldAutoPlay) {
+                onBeforeVideoPlay?.invoke()
+                player.play()
+            } else {
+                player.pause()
+            }
         }
     }
 

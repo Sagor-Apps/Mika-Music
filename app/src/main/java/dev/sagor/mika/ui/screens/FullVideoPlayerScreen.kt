@@ -105,6 +105,7 @@ import androidx.media3.common.text.Cue
 import com.example.R
 import dev.sagor.mika.model.ResumedVideoBanner
 import dev.sagor.mika.model.Song
+import dev.sagor.mika.model.VideoOrientationMode
 import dev.sagor.mika.model.VideoPlaybackUiState
 import dev.sagor.mika.model.VideoPositionState
 import dev.sagor.mika.model.VideoResizeMode
@@ -190,6 +191,33 @@ internal fun computeCentroidZoomPan(
     )
 }
 
+internal fun resolveTargetVideoOrientation(
+    isFullScreenOpen: Boolean,
+    isInPipMode: Boolean,
+    manualLandscapeOverride: Boolean?,
+    orientationMode: VideoOrientationMode,
+    autoRotateEnabled: Boolean,
+    hasMeasuredVideoAspectRatio: Boolean,
+    videoAspectRatio: Float
+): Int {
+    return when {
+        !isFullScreenOpen || isInPipMode -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        manualLandscapeOverride == true -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        manualLandscapeOverride == false -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        else -> when (orientationMode) {
+            VideoOrientationMode.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            VideoOrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            VideoOrientationMode.SYSTEM -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            VideoOrientationMode.VIDEO -> when {
+                !autoRotateEnabled -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                hasMeasuredVideoAspectRatio && videoAspectRatio > 1.02f -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                hasMeasuredVideoAspectRatio && videoAspectRatio < 0.98f -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullVideoPlayerScreen(
@@ -227,7 +255,14 @@ fun FullVideoPlayerScreen(
     onCloseFromError: () -> Unit = onMinimize,
     onConsumeResumedBanner: () -> Unit = {},
     autoRotateEnabled: Boolean = true,
+    orientationMode: VideoOrientationMode = VideoOrientationMode.VIDEO,
     seekStepSec: Int = 10,
+    doubleTapToSeekEnabled: Boolean = true,
+    longPress2xSpeedEnabled: Boolean = true,
+    doubleTapToPauseEnabled: Boolean = true,
+    horizontalSwipeSeekEnabled: Boolean = true,
+    rightSwipeVolumeEnabled: Boolean = true,
+    leftSwipeBrightnessEnabled: Boolean = true,
     sharedQueue: List<Song> = emptyList(),
     sharedQueueIndex: Int = -1,
     onSelectSharedQueueIndex: (Int) -> Unit = {},
@@ -309,26 +344,32 @@ fun FullVideoPlayerScreen(
         onMinimize()
     }
 
-    val autoLandscape = autoRotateEnabled && hasMeasuredVideoAspectRatio && videoAspectRatio > 1.02f
+    val autoLandscape = when (orientationMode) {
+        VideoOrientationMode.VIDEO -> autoRotateEnabled && hasMeasuredVideoAspectRatio && videoAspectRatio > 1.02f
+        VideoOrientationMode.LANDSCAPE -> true
+        VideoOrientationMode.PORTRAIT, VideoOrientationMode.SYSTEM -> false
+    }
     val isLandscapeActive = manualLandscapeOverride ?: autoLandscape
 
     LaunchedEffect(
         videoState.isFullScreenOpen,
         isInPipMode,
         autoRotateEnabled,
+        orientationMode,
         hasMeasuredVideoAspectRatio,
         videoAspectRatio,
         manualLandscapeOverride
     ) {
         if (activity == null) return@LaunchedEffect
-        val targetOrientation = when {
-            !videoState.isFullScreenOpen || isInPipMode -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            manualLandscapeOverride == true -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            manualLandscapeOverride == false -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            autoRotateEnabled && hasMeasuredVideoAspectRatio && videoAspectRatio > 1.02f ->
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        }
+        val targetOrientation = resolveTargetVideoOrientation(
+            isFullScreenOpen = videoState.isFullScreenOpen,
+            isInPipMode = isInPipMode,
+            manualLandscapeOverride = manualLandscapeOverride,
+            orientationMode = orientationMode,
+            autoRotateEnabled = autoRotateEnabled,
+            hasMeasuredVideoAspectRatio = hasMeasuredVideoAspectRatio,
+            videoAspectRatio = videoAspectRatio
+        )
         if (activity.requestedOrientation != targetOrientation) {
             activity.requestedOrientation = targetOrientation
         }
@@ -341,6 +382,12 @@ fun FullVideoPlayerScreen(
     val latestIsPlaying by rememberUpdatedState(videoState.isPlaying)
     val latestIsLocked by rememberUpdatedState(videoState.isControlsLocked)
     val latestSeekStepSec by rememberUpdatedState(safeSeekStepSec)
+    val latestDoubleTapToSeek by rememberUpdatedState(doubleTapToSeekEnabled)
+    val latestLongPress2xSpeed by rememberUpdatedState(longPress2xSpeedEnabled)
+    val latestDoubleTapToPause by rememberUpdatedState(doubleTapToPauseEnabled)
+    val latestHorizontalSwipeSeek by rememberUpdatedState(horizontalSwipeSeekEnabled)
+    val latestRightSwipeVolume by rememberUpdatedState(rightSwipeVolumeEnabled)
+    val latestLeftSwipeBrightness by rememberUpdatedState(leftSwipeBrightnessEnabled)
     val latestOnSeekTo by rememberUpdatedState(onSeekTo)
     val latestOnSeekRelative by rememberUpdatedState(onSeekRelative)
     val latestOnTogglePlayPause by rememberUpdatedState(onTogglePlayPause)
@@ -482,6 +529,7 @@ fun FullVideoPlayerScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .testTag("video_gesture_surface")
                     .pointerInput(videoState.isControlsLocked, isInPipMode, playbackError != null) {
                         if (isInPipMode || playbackError != null) return@pointerInput
                         var lastTapTime = 0L
@@ -531,8 +579,9 @@ fun FullVideoPlayerScreen(
                             var brightnessDraft = playerBrightness
 
                             val longPressJob = gestureScope.launch {
+                                if (!latestLongPress2xSpeed) return@launch
                                 delay(420L)
-                                if (mode == 0 && !cancelledForGesture) {
+                                if (latestLongPress2xSpeed && mode == 0 && !cancelledForGesture) {
                                     longPressActivated = true
                                     speedBefore2x = latestSpeed
                                     is2xFastForwardActive = true
@@ -610,39 +659,48 @@ fun FullVideoPlayerScreen(
                                             val upChange = event.changes.firstOrNull { it.id == down.id }
                                                 ?: event.changes.firstOrNull()
                                             if (upChange != null && !upChange.isConsumed) {
-                                                val now = upChange.uptimeMillis
-                                                val dist = hypot(upChange.position.x - lastTapX, upChange.position.y - lastTapY)
-                                                if (now - lastTapTime <= 270L && dist <= doubleTapSlopPx) {
+                                                if (!latestDoubleTapToSeek && !latestDoubleTapToPause) {
                                                     pendingSingleTapJob?.cancel()
                                                     lastTapTime = 0L
-                                                    val w = size.width.toFloat().coerceAtLeast(1f)
-                                                    val stepSec = latestSeekStepSec
-                                                    when {
-                                                        upChange.position.x < w * 0.35f -> {
-                                                            latestOnSeekRelative(-stepSec * 1000L)
-                                                            showTransientHud(VideoHudMode.ACTION, "-${stepSec}s")
-                                                        }
-                                                        upChange.position.x > w * 0.65f -> {
-                                                            latestOnSeekRelative(stepSec * 1000L)
-                                                            showTransientHud(VideoHudMode.ACTION, "+${stepSec}s")
-                                                        }
-                                                        else -> {
-                                                            val willPlay = !latestIsPlaying
-                                                            latestOnTogglePlayPause()
-                                                            showTransientHud(
-                                                                VideoHudMode.ACTION,
-                                                                if (willPlay) "Play" else "Pause"
-                                                            )
-                                                        }
-                                                    }
+                                                    controlsVisible = !controlsVisible
                                                 } else {
-                                                    lastTapTime = now
-                                                    lastTapX = upChange.position.x
-                                                    lastTapY = upChange.position.y
-                                                    pendingSingleTapJob?.cancel()
-                                                    pendingSingleTapJob = gestureScope.launch {
-                                                        delay(260L)
-                                                        controlsVisible = !controlsVisible
+                                                    val now = upChange.uptimeMillis
+                                                    val dist = hypot(upChange.position.x - lastTapX, upChange.position.y - lastTapY)
+                                                    if (now - lastTapTime <= 270L && dist <= doubleTapSlopPx) {
+                                                        pendingSingleTapJob?.cancel()
+                                                        lastTapTime = 0L
+                                                        val w = size.width.toFloat().coerceAtLeast(1f)
+                                                        val stepSec = latestSeekStepSec
+                                                        when {
+                                                            latestDoubleTapToSeek && upChange.position.x < w * 0.35f -> {
+                                                                latestOnSeekRelative(-stepSec * 1000L)
+                                                                showTransientHud(VideoHudMode.ACTION, "-${stepSec}s")
+                                                            }
+                                                            latestDoubleTapToSeek && upChange.position.x > w * 0.65f -> {
+                                                                latestOnSeekRelative(stepSec * 1000L)
+                                                                showTransientHud(VideoHudMode.ACTION, "+${stepSec}s")
+                                                            }
+                                                            latestDoubleTapToPause && (!latestDoubleTapToSeek || upChange.position.x in (w * 0.35f)..(w * 0.65f)) -> {
+                                                                val willPlay = !latestIsPlaying
+                                                                latestOnTogglePlayPause()
+                                                                showTransientHud(
+                                                                    VideoHudMode.ACTION,
+                                                                    if (willPlay) "Play" else "Pause"
+                                                                )
+                                                            }
+                                                            else -> {
+                                                                controlsVisible = !controlsVisible
+                                                            }
+                                                        }
+                                                    } else {
+                                                        lastTapTime = now
+                                                        lastTapX = upChange.position.x
+                                                        lastTapY = upChange.position.y
+                                                        pendingSingleTapJob?.cancel()
+                                                        pendingSingleTapJob = gestureScope.launch {
+                                                            delay(260L)
+                                                            controlsVisible = !controlsVisible
+                                                        }
                                                     }
                                                 }
                                             }
@@ -696,9 +754,9 @@ fun FullVideoPlayerScreen(
                                             cancelledForGesture = true
                                             mode = when {
                                                 userZoomScale > 1.01f -> 5
-                                                abs(totalX) > abs(totalY) * 1.15f -> 1
-                                                down.position.x < size.width / 2f -> 2
-                                                else -> 3
+                                                abs(totalX) > abs(totalY) * 1.15f -> if (latestHorizontalSwipeSeek) 1 else -1
+                                                down.position.x < size.width / 2f -> if (latestLeftSwipeBrightness) 2 else -1
+                                                else -> if (latestRightSwipeVolume) 3 else -1
                                             }
                                         }
                                     }

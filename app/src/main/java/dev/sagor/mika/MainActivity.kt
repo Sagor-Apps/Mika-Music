@@ -284,7 +284,8 @@ private data class PipParamsSnapshot(
     val hasVideo: Boolean,
     val isPlaying: Boolean,
     val aspectRatio: Float,
-    val sourceRect: Rect?
+    val sourceRect: Rect?,
+    val enablePipOnMinimize: Boolean = true
 )
 
 class MainActivity : ComponentActivity() {
@@ -333,10 +334,12 @@ class MainActivity : ComponentActivity() {
                             .map { Triple(it.currentVideo?.id, it.isPlaying, it.isFullScreenOpen) }
                             .distinctUntilChanged(),
                         viewModel.videoAspectRatio,
-                        fullScreenVideoBounds,
-                        miniVideoBounds,
-                        miniVideoVisible
-                    ) { (videoId, isPlaying, isFullScreen), ratio, fullBounds, miniBounds, miniVisible ->
+                        combine(fullScreenVideoBounds, miniVideoBounds, miniVideoVisible) { fullB, miniB, miniV ->
+                            Triple(fullB, miniB, miniV)
+                        },
+                        viewModel.settings.map { it.enablePipOnMinimize }.distinctUntilChanged()
+                    ) { (videoId, isPlaying, isFullScreen), ratio, boundsTuple, enablePipOnMinimize ->
+                        val (fullBounds, miniBounds, miniVisible) = boundsTuple
                         PipParamsSnapshot(
                             hasVideo = videoId != null,
                             isPlaying = isPlaying,
@@ -346,7 +349,8 @@ class MainActivity : ComponentActivity() {
                                 isFullScreen -> fullBounds
                                 miniVisible -> miniBounds
                                 else -> null
-                            }
+                            },
+                            enablePipOnMinimize = enablePipOnMinimize
                         )
                     }.distinctUntilChanged().collect { snapshot ->
                         updatePictureInPictureParams(snapshot)
@@ -454,7 +458,7 @@ class MainActivity : ComponentActivity() {
             .map { buildPipRemoteAction(it, snapshot.isPlaying) }
         builder.setActions(actions)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(snapshot.hasVideo && snapshot.isPlaying)
+            builder.setAutoEnterEnabled(snapshot.hasVideo && snapshot.isPlaying && snapshot.enablePipOnMinimize)
             builder.setSeamlessResizeEnabled(false)
         }
         return builder.build()
@@ -513,7 +517,8 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode &&
             !isInPipState &&
             vs.currentVideo != null &&
-            vs.isPlaying
+            vs.isPlaying &&
+            viewModel.settings.value.enablePipOnMinimize
         ) {
             enterVideoPipMode()
         }
@@ -1916,6 +1921,16 @@ fun MikaAppRoot(
                                 onSetAutoRotateVideo = viewModel::setAutoRotateVideo,
                                 onSetDefaultVideoSpeed = viewModel::setDefaultVideoSpeed,
                                 onSetVideoSeekStepSec = viewModel::setVideoSeekStepSec,
+                                onSetAutoPlayOnNextPrevious = viewModel::setAutoPlayOnNextPrevious,
+                                onSetAutoPlayNextVideo = viewModel::setAutoPlayNextVideo,
+                                onSetVideoDoubleTapToSeek = viewModel::setVideoDoubleTapToSeek,
+                                onSetVideoLongPress2xSpeed = viewModel::setVideoLongPress2xSpeed,
+                                onSetVideoDoubleTapToPause = viewModel::setVideoDoubleTapToPause,
+                                onSetVideoHorizontalSwipeSeek = viewModel::setVideoHorizontalSwipeSeek,
+                                onSetVideoRightSwipeVolume = viewModel::setVideoRightSwipeVolume,
+                                onSetVideoLeftSwipeBrightness = viewModel::setVideoLeftSwipeBrightness,
+                                onSetEnablePipOnMinimize = viewModel::setEnablePipOnMinimize,
+                                onSetVideoOrientationMode = viewModel::setVideoOrientationMode,
                                 onOpenCacheViewer = { navController.navigate(MikaRoute.CacheViewer) }
                             )
                         }
@@ -3198,7 +3213,14 @@ fun MikaAppRoot(
                     },
                     onConsumeResumedBanner = viewModel.videoPlaybackController::consumeResumedBanner,
                     autoRotateEnabled = settings.autoRotateVideo,
+                    orientationMode = settings.videoOrientationMode,
                     seekStepSec = settings.videoSeekStepSec,
+                    doubleTapToSeekEnabled = settings.videoDoubleTapToSeek,
+                    longPress2xSpeedEnabled = settings.videoLongPress2xSpeed,
+                    doubleTapToPauseEnabled = settings.videoDoubleTapToPause,
+                    horizontalSwipeSeekEnabled = settings.videoHorizontalSwipeSeek,
+                    rightSwipeVolumeEnabled = settings.videoRightSwipeVolume,
+                    leftSwipeBrightnessEnabled = settings.videoLeftSwipeBrightness,
                     sharedQueue = playbackState.queue,
                     sharedQueueIndex = playbackState.currentIndex,
                     onSelectSharedQueueIndex = viewModel::selectSharedQueueIndexFromFullVideo,

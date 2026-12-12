@@ -75,6 +75,7 @@ import dev.sagor.mika.model.ThemeMode
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.ResumedVideoBanner
 import dev.sagor.mika.model.VideoItem
+import dev.sagor.mika.model.VideoOrientationMode
 import dev.sagor.mika.model.VideoPlaybackUiState
 import dev.sagor.mika.model.VideoPositionState
 import dev.sagor.mika.model.VideoSortField
@@ -1006,10 +1007,11 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 ((rawTarget % q.size) + q.size) % q.size
             else -> return
         }
-        selectSharedQueueIndexFromFullVideo(targetIndex)
+        val shouldAutoPlay = videoState.value.isPlaying || settings.value.autoPlayOnNextPrevious
+        selectSharedQueueIndexFromFullVideo(targetIndex, autoPlay = shouldAutoPlay)
     }
 
-    fun selectSharedQueueIndexFromFullVideo(index: Int) {
+    fun selectSharedQueueIndexFromFullVideo(index: Int, autoPlay: Boolean = true) {
         val q = playbackState.value.queue
         if (q.isEmpty()) {
             videoPlaybackController.skipToIndex(index)
@@ -1028,11 +1030,12 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 video = targetVideo,
                 queue = videoQueue,
                 openFullScreen = true,
-                isolated = false
+                isolated = false,
+                autoPlay = autoPlay
             )
         } else {
             videoPlaybackController.stopAndDismiss()
-            playbackController.skipToQueueIndex(index)
+            playbackController.skipToQueueIndex(index, autoPlay = autoPlay)
             _openFullPlayerRequests.tryEmit(Unit)
         }
     }
@@ -2139,6 +2142,46 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setVideoSeekStepSec(seconds: Int) {
         viewModelScope.launch { repository.settingsDataStore.updateVideoSeekStepSec(seconds) }
+    }
+
+    fun setAutoPlayOnNextPrevious(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateAutoPlayOnNextPrevious(enabled) }
+    }
+
+    fun setVideoDoubleTapToSeek(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateVideoDoubleTapToSeek(enabled) }
+    }
+
+    fun setVideoLongPress2xSpeed(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateVideoLongPress2xSpeed(enabled) }
+    }
+
+    fun setVideoDoubleTapToPause(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateVideoDoubleTapToPause(enabled) }
+    }
+
+    fun setVideoHorizontalSwipeSeek(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateVideoHorizontalSwipeSeek(enabled) }
+    }
+
+    fun setVideoRightSwipeVolume(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateVideoRightSwipeVolume(enabled) }
+    }
+
+    fun setVideoLeftSwipeBrightness(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateVideoLeftSwipeBrightness(enabled) }
+    }
+
+    fun setAutoPlayNextVideo(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateAutoPlayNextVideo(enabled) }
+    }
+
+    fun setEnablePipOnMinimize(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateEnablePipOnMinimize(enabled) }
+    }
+
+    fun setVideoOrientationMode(mode: VideoOrientationMode) {
+        viewModelScope.launch { repository.settingsDataStore.updateVideoOrientationMode(mode) }
     }
 
     fun setSoundControl(soundControl: SoundControlSettings, speedOverride: Float? = null) {

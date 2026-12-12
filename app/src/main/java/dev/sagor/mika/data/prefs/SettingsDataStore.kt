@@ -48,6 +48,7 @@ import dev.sagor.mika.model.TabLongPressAction
 import dev.sagor.mika.model.TabTapAction
 import dev.sagor.mika.model.ThemeMode
 import dev.sagor.mika.model.TrackSwipeAction
+import dev.sagor.mika.model.VideoOrientationMode
 import dev.sagor.mika.model.WidgetConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -107,6 +108,7 @@ class SettingsDataStore(private val context: Context) {
         val PAUSE_FADE_MS = intPreferencesKey("pause_fade_ms")
         val JUMP_TO_FIRST_AFTER_QUEUE = booleanPreferencesKey("jump_to_first_after_queue")
         val PREVIOUS_BUTTON_REPLAYS = booleanPreferencesKey("previous_button_replays")
+        val AUTO_PLAY_ON_NEXT_PREVIOUS = booleanPreferencesKey("auto_play_on_next_previous")
         val RESTORE_MIN_DURATION_MIN = intPreferencesKey("restore_min_duration_min")
 
         val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
@@ -178,6 +180,15 @@ class SettingsDataStore(private val context: Context) {
         val AUTO_ROTATE_VIDEO = booleanPreferencesKey("auto_rotate_video")
         val DEFAULT_VIDEO_SPEED = floatPreferencesKey("default_video_speed")
         val VIDEO_SEEK_STEP_SEC = intPreferencesKey("video_seek_step_sec")
+        val VIDEO_DOUBLE_TAP_SEEK = booleanPreferencesKey("video_double_tap_seek")
+        val VIDEO_LONG_PRESS_2X = booleanPreferencesKey("video_long_press_2x")
+        val VIDEO_DOUBLE_TAP_PAUSE = booleanPreferencesKey("video_double_tap_pause")
+        val VIDEO_HORIZONTAL_SWIPE_SEEK = booleanPreferencesKey("video_horizontal_swipe_seek")
+        val VIDEO_RIGHT_SWIPE_VOLUME = booleanPreferencesKey("video_right_swipe_volume")
+        val VIDEO_LEFT_SWIPE_BRIGHTNESS = booleanPreferencesKey("video_left_swipe_brightness")
+        val AUTO_PLAY_NEXT_VIDEO = booleanPreferencesKey("auto_play_next_video")
+        val ENABLE_PIP_ON_MINIMIZE = booleanPreferencesKey("enable_pip_on_minimize")
+        val VIDEO_ORIENTATION_MODE = stringPreferencesKey("video_orientation_mode")
 
         val ENABLE_BLUR_EFFECT = booleanPreferencesKey("enable_blur_effect")
         val ENABLE_GLOW_EFFECT = booleanPreferencesKey("enable_glow_effect")
@@ -371,6 +382,7 @@ class SettingsDataStore(private val context: Context) {
             pauseFadeDurationMs = (prefs[Keys.PAUSE_FADE_MS] ?: 200).coerceIn(0, 3000),
             jumpToFirstAfterQueue = prefs[Keys.JUMP_TO_FIRST_AFTER_QUEUE] ?: true,
             previousButtonReplays = prefs[Keys.PREVIOUS_BUTTON_REPLAYS] ?: false,
+            autoPlayOnNextPrevious = prefs[Keys.AUTO_PLAY_ON_NEXT_PREVIOUS] ?: true,
             restorePositionMinDurationMin = (prefs[Keys.RESTORE_MIN_DURATION_MIN] ?: 10).coerceIn(0, 60),
             playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: 1.0f).finiteOr(1.0f).coerceIn(0.25f, 2.5f),
             playbackPitch = (prefs[Keys.PLAYBACK_PITCH] ?: 1.0f).finiteOr(1.0f).coerceIn(0.5f, 2.0f),
@@ -443,6 +455,17 @@ class SettingsDataStore(private val context: Context) {
             autoRotateVideo = prefs[Keys.AUTO_ROTATE_VIDEO] ?: true,
             defaultVideoSpeed = (prefs[Keys.DEFAULT_VIDEO_SPEED] ?: 1.0f).finiteOr(1.0f).coerceIn(0.25f, 2.5f),
             videoSeekStepSec = (prefs[Keys.VIDEO_SEEK_STEP_SEC] ?: 10).coerceIn(3, 60),
+            videoDoubleTapToSeek = prefs[Keys.VIDEO_DOUBLE_TAP_SEEK] ?: true,
+            videoLongPress2xSpeed = prefs[Keys.VIDEO_LONG_PRESS_2X] ?: true,
+            videoDoubleTapToPause = prefs[Keys.VIDEO_DOUBLE_TAP_PAUSE] ?: true,
+            videoHorizontalSwipeSeek = prefs[Keys.VIDEO_HORIZONTAL_SWIPE_SEEK] ?: true,
+            videoRightSwipeVolume = prefs[Keys.VIDEO_RIGHT_SWIPE_VOLUME] ?: true,
+            videoLeftSwipeBrightness = prefs[Keys.VIDEO_LEFT_SWIPE_BRIGHTNESS] ?: true,
+            autoPlayNextVideo = prefs[Keys.AUTO_PLAY_NEXT_VIDEO] ?: true,
+            enablePipOnMinimize = prefs[Keys.ENABLE_PIP_ON_MINIMIZE] ?: true,
+            videoOrientationMode = prefs[Keys.VIDEO_ORIENTATION_MODE]?.let {
+                runCatching { VideoOrientationMode.valueOf(it) }.getOrNull()
+            } ?: VideoOrientationMode.VIDEO,
             enableBlurEffect = prefs[Keys.ENABLE_BLUR_EFFECT] ?: false,
             enableGlowEffect = prefs[Keys.ENABLE_GLOW_EFFECT] ?: true,
             enableParallaxEffect = prefs[Keys.ENABLE_PARALLAX_EFFECT] ?: false,
@@ -1009,6 +1032,66 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateAutoPlayOnNextPrevious(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.AUTO_PLAY_ON_NEXT_PREVIOUS] = enabled
+        }
+    }
+
+    suspend fun updateVideoDoubleTapToSeek(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.VIDEO_DOUBLE_TAP_SEEK] = enabled
+        }
+    }
+
+    suspend fun updateVideoLongPress2xSpeed(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.VIDEO_LONG_PRESS_2X] = enabled
+        }
+    }
+
+    suspend fun updateVideoDoubleTapToPause(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.VIDEO_DOUBLE_TAP_PAUSE] = enabled
+        }
+    }
+
+    suspend fun updateVideoHorizontalSwipeSeek(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.VIDEO_HORIZONTAL_SWIPE_SEEK] = enabled
+        }
+    }
+
+    suspend fun updateVideoRightSwipeVolume(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.VIDEO_RIGHT_SWIPE_VOLUME] = enabled
+        }
+    }
+
+    suspend fun updateVideoLeftSwipeBrightness(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.VIDEO_LEFT_SWIPE_BRIGHTNESS] = enabled
+        }
+    }
+
+    suspend fun updateAutoPlayNextVideo(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.AUTO_PLAY_NEXT_VIDEO] = enabled
+        }
+    }
+
+    suspend fun updateEnablePipOnMinimize(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.ENABLE_PIP_ON_MINIMIZE] = enabled
+        }
+    }
+
+    suspend fun updateVideoOrientationMode(mode: VideoOrientationMode) {
+        context.mikaDataStore.edit {
+            it[Keys.VIDEO_ORIENTATION_MODE] = mode.name
+        }
+    }
+
     suspend fun updateFoldersHierarchy(enableHierarchy: Boolean, skipSingleSubfolder: Boolean) {
         context.mikaDataStore.edit {
             it[Keys.ENABLE_FOLDERS_HIERARCHY] = enableHierarchy
@@ -1287,6 +1370,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.PAUSE_FADE_MS] = restored.pauseFadeDurationMs.coerceIn(0, 3000)
             it[Keys.JUMP_TO_FIRST_AFTER_QUEUE] = restored.jumpToFirstAfterQueue
             it[Keys.PREVIOUS_BUTTON_REPLAYS] = restored.previousButtonReplays
+            it[Keys.AUTO_PLAY_ON_NEXT_PREVIOUS] = restored.autoPlayOnNextPrevious
             it[Keys.RESTORE_MIN_DURATION_MIN] = restored.restorePositionMinDurationMin.coerceIn(0, 60)
             it[Keys.PLAYBACK_SPEED] = restored.playbackSpeed.finiteOr(1.0f).coerceIn(0.25f, 2.5f)
             it[Keys.PLAYBACK_PITCH] = restored.playbackPitch.finiteOr(1.0f).coerceIn(0.5f, 2.0f)
@@ -1339,6 +1423,15 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.AUTO_ROTATE_VIDEO] = restored.autoRotateVideo
             it[Keys.DEFAULT_VIDEO_SPEED] = restored.defaultVideoSpeed.finiteOr(1.0f).coerceIn(0.25f, 2.5f)
             it[Keys.VIDEO_SEEK_STEP_SEC] = restored.videoSeekStepSec.coerceIn(3, 60)
+            it[Keys.VIDEO_DOUBLE_TAP_SEEK] = restored.videoDoubleTapToSeek
+            it[Keys.VIDEO_LONG_PRESS_2X] = restored.videoLongPress2xSpeed
+            it[Keys.VIDEO_DOUBLE_TAP_PAUSE] = restored.videoDoubleTapToPause
+            it[Keys.VIDEO_HORIZONTAL_SWIPE_SEEK] = restored.videoHorizontalSwipeSeek
+            it[Keys.VIDEO_RIGHT_SWIPE_VOLUME] = restored.videoRightSwipeVolume
+            it[Keys.VIDEO_LEFT_SWIPE_BRIGHTNESS] = restored.videoLeftSwipeBrightness
+            it[Keys.AUTO_PLAY_NEXT_VIDEO] = restored.autoPlayNextVideo
+            it[Keys.ENABLE_PIP_ON_MINIMIZE] = restored.enablePipOnMinimize
+            it[Keys.VIDEO_ORIENTATION_MODE] = restored.videoOrientationMode.name
             it[Keys.ENABLE_BLUR_EFFECT] = restored.enableBlurEffect
             it[Keys.ENABLE_GLOW_EFFECT] = restored.enableGlowEffect
             it[Keys.ENABLE_PARALLAX_EFFECT] = restored.enableParallaxEffect

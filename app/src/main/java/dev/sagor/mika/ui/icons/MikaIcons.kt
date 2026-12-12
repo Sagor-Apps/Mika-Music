@@ -523,6 +523,16 @@ object MikaIcons {
         )
     }
 
+    val TouchTap: ImageVector by lazy {
+        brokenIcon(
+            "TouchTap",
+            listOf(
+                "M6.3 9.2a4.8 4.8 0 1 1 8.4 0",
+                "M9 12.5V7a1.5 1.5 0 0 1 3 0v4.8l3.7 1.4c1 .4 1.6 1.4 1.4 2.5l-.6 3.5c-.2 1.1-1.1 1.8-2.2 1.8H10.2c-1 0-1.9-.5-2.5-1.3l-2.3-3.2c-.5-.7-.3-1.7.4-2.1.7-.4 1.5-.2 2 .4L9 16.5"
+            )
+        )
+    }
+
     data class PlaybackTransportIcons(
         val previous: ImageVector,
         val play: ImageVector,

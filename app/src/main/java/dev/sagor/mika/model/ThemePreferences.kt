@@ -120,6 +120,13 @@ enum class MikaFontOption(val label: String, val description: String) {
     SYSTEM_DEFAULT("System Default", "Device default font")
 }
 
+enum class VideoOrientationMode(val label: String) {
+    VIDEO("Video"),
+    SYSTEM("System"),
+    LANDSCAPE("Landscape"),
+    PORTRAIT("Portrait")
+}
+
 @Immutable
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -206,6 +213,15 @@ data class AppSettings(
     val autoRotateVideo: Boolean = true,
     val defaultVideoSpeed: Float = 1.0f,
     val videoSeekStepSec: Int = 10,
+    val videoDoubleTapToSeek: Boolean = true,
+    val videoLongPress2xSpeed: Boolean = true,
+    val videoDoubleTapToPause: Boolean = true,
+    val videoHorizontalSwipeSeek: Boolean = true,
+    val videoRightSwipeVolume: Boolean = true,
+    val videoLeftSwipeBrightness: Boolean = true,
+    val autoPlayNextVideo: Boolean = true,
+    val enablePipOnMinimize: Boolean = true,
+    val videoOrientationMode: VideoOrientationMode = VideoOrientationMode.VIDEO,
     // Backup & Restore schedule & default location
     val autoBackupIntervalDays: Int = 0,
     val lastAutoBackupAtMs: Long = 0L,
@@ -233,6 +249,7 @@ data class AppSettings(
     // Queue & Seek Behavior
     val jumpToFirstAfterQueue: Boolean = true,
     val previousButtonReplays: Boolean = false,
+    val autoPlayOnNextPrevious: Boolean = true,
     val restorePositionMinDurationMin: Int = 10,
     // Visual Effects & Player Background
     val enableBlurEffect: Boolean = false,

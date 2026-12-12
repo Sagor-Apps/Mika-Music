@@ -358,8 +358,8 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "playback_audio",
         title = "Gapless, Crossfade & Mixing",
-        subtitle = "Skip silence, fade curve, play/pause fade & seek step",
-        keywords = "gapless crossfade fade play pause skip interval silence queue previous replay restore",
+        subtitle = "Skip silence, fade curve, auto play on next/previous & seek step",
+        keywords = "gapless crossfade fade play pause skip interval silence queue previous replay restore auto play next",
         icon = MikaIcons.Equalizer,
         category = SettingsCategory.PLAYBACK,
         sectionKey = "playback_audio"
@@ -415,12 +415,39 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     ),
     SettingsSearchItem(
         id = "video_playback",
-        title = "Video Playback, Rotation & Speed",
-        subtitle = "Remember video position, auto-rotate, default speed & double-tap seek",
-        keywords = "video remember position resume auto rotate orientation default speed seek step double tap",
+        title = "Video Playback & Auto-Play Next",
+        subtitle = "Remember playback position, auto-play next video & default speed",
+        keywords = "video remember position resume auto play next video default speed",
         icon = MikaIcons.VideoPlay,
         category = SettingsCategory.VIDEO,
         sectionKey = "video_playback"
+    ),
+    SettingsSearchItem(
+        id = "video_touch_gestures",
+        title = "Video Touch Gestures",
+        subtitle = "Double tap to seek, skip duration, long press 2x speed & double tap to pause",
+        keywords = "video touch gesture double tap seek skip duration long press 2x speed pause",
+        icon = MikaIcons.TouchTap,
+        category = SettingsCategory.VIDEO,
+        sectionKey = "video_touch_gestures"
+    ),
+    SettingsSearchItem(
+        id = "video_swipe_gestures",
+        title = "Video Swipe Gestures",
+        subtitle = "Horizontal seek swipe, right volume swipe & left brightness swipe",
+        keywords = "video swipe gesture horizontal seek right volume left brightness",
+        icon = MikaIcons.SwapHorizontal,
+        category = SettingsCategory.VIDEO,
+        sectionKey = "video_swipe_gestures"
+    ),
+    SettingsSearchItem(
+        id = "video_other",
+        title = "Picture-in-Picture & Screen Orientation",
+        subtitle = "Enable pip after minimizing & force screen orientation (Video, System, Landscape, Portrait)",
+        keywords = "pip picture in picture minimize orientation force video system landscape portrait rotate",
+        icon = MikaIcons.PictureInPicture,
+        category = SettingsCategory.VIDEO,
+        sectionKey = "video_other"
     ),
     SettingsSearchItem(
         id = "indexing_filters",

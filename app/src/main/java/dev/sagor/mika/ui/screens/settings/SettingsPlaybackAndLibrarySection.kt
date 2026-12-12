@@ -65,7 +65,8 @@ internal fun LazyListScope.settingsPlaybackCategoryItems(
     onSetSkipInterval: (Int) -> Unit,
     onSetRestorePositionMinDurationMin: (Int) -> Unit,
     onSetRememberLastPosition: (Boolean) -> Unit,
-    onSetAllowSimultaneousPlayback: (Boolean) -> Unit
+    onSetAllowSimultaneousPlayback: (Boolean) -> Unit,
+    onSetAutoPlayOnNextPrevious: (Boolean) -> Unit = {}
 ) {
     item {
         HighlightableSectionWrapper(highlighted = activeHighlightKey == "playback_audio") {
@@ -83,7 +84,8 @@ internal fun LazyListScope.settingsPlaybackCategoryItems(
                 onToggleJumpToFirst = onSetJumpToFirstAfterQueue,
                 onTogglePreviousReplays = onSetPreviousButtonReplays,
                 onSkipIntervalSec = onSetSkipInterval,
-                onRestoreMinDurationMin = onSetRestorePositionMinDurationMin
+                onRestoreMinDurationMin = onSetRestorePositionMinDurationMin,
+                onToggleAutoPlayOnNextPrevious = onSetAutoPlayOnNextPrevious
             )
         }
     }

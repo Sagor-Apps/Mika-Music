@@ -235,6 +235,16 @@ fun SettingsScreen(
     onSetAutoRotateVideo: (Boolean) -> Unit = {},
     onSetDefaultVideoSpeed: (Float) -> Unit = {},
     onSetVideoSeekStepSec: (Int) -> Unit = {},
+    onSetAutoPlayOnNextPrevious: (Boolean) -> Unit = {},
+    onSetAutoPlayNextVideo: (Boolean) -> Unit = {},
+    onSetVideoDoubleTapToSeek: (Boolean) -> Unit = {},
+    onSetVideoLongPress2xSpeed: (Boolean) -> Unit = {},
+    onSetVideoDoubleTapToPause: (Boolean) -> Unit = {},
+    onSetVideoHorizontalSwipeSeek: (Boolean) -> Unit = {},
+    onSetVideoRightSwipeVolume: (Boolean) -> Unit = {},
+    onSetVideoLeftSwipeBrightness: (Boolean) -> Unit = {},
+    onSetEnablePipOnMinimize: (Boolean) -> Unit = {},
+    onSetVideoOrientationMode: (dev.sagor.mika.model.VideoOrientationMode) -> Unit = {},
     onOpenCacheViewer: () -> Unit = {},
     isDrawerOpen: Boolean = false,
     initialCategoryName: String? = null,
@@ -845,7 +855,10 @@ fun SettingsScreen(
                         SettingsCategory.VIDEO -> mapOf(
                             "video_scanning" to 0,
                             "video_display" to 1,
-                            "video_playback" to 2
+                            "video_playback" to 2,
+                            "video_touch_gestures" to 3,
+                            "video_swipe_gestures" to 4,
+                            "video_other" to 5
                         )
                         SettingsCategory.STORAGE -> mapOf(
                             "cache_viewer" to 0,
@@ -986,7 +999,8 @@ fun SettingsScreen(
                                 onSetSkipInterval = onSetSkipInterval,
                                 onSetRestorePositionMinDurationMin = onSetRestorePositionMinDurationMin,
                                 onSetRememberLastPosition = onSetRememberLastPosition,
-                                onSetAllowSimultaneousPlayback = onSetAllowSimultaneousPlayback
+                                onSetAllowSimultaneousPlayback = onSetAllowSimultaneousPlayback,
+                                onSetAutoPlayOnNextPrevious = onSetAutoPlayOnNextPrevious
                             )
                             SettingsCategory.LIBRARY -> settingsLibraryCategoryItems(
                                 settings = settings,
@@ -1025,7 +1039,16 @@ fun SettingsScreen(
                                 onSetAutoRotateVideo = onSetAutoRotateVideo,
                                 onSetDefaultVideoSpeed = onSetDefaultVideoSpeed,
                                 onSetVideoSeekStepSec = onSetVideoSeekStepSec,
-                                onRescanVideos = onRescanVideos
+                                onRescanVideos = onRescanVideos,
+                                onSetAutoPlayNextVideo = onSetAutoPlayNextVideo,
+                                onSetVideoDoubleTapToSeek = onSetVideoDoubleTapToSeek,
+                                onSetVideoLongPress2xSpeed = onSetVideoLongPress2xSpeed,
+                                onSetVideoDoubleTapToPause = onSetVideoDoubleTapToPause,
+                                onSetVideoHorizontalSwipeSeek = onSetVideoHorizontalSwipeSeek,
+                                onSetVideoRightSwipeVolume = onSetVideoRightSwipeVolume,
+                                onSetVideoLeftSwipeBrightness = onSetVideoLeftSwipeBrightness,
+                                onSetEnablePipOnMinimize = onSetEnablePipOnMinimize,
+                                onSetVideoOrientationMode = onSetVideoOrientationMode
                             )
                             SettingsCategory.STORAGE -> settingsStorageCategoryItems(
                                 cacheSizeBytes = cacheSizeBytes,

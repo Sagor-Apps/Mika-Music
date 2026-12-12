@@ -1144,7 +1144,7 @@ class PlaybackController(
         }
     }
 
-    fun skipToQueueIndex(index: Int) {
+    fun skipToQueueIndex(index: Int, autoPlay: Boolean = true) {
         val player = mediaController ?: return
         if (index !in queueSongs.indices) return
         saveOutgoingActiveTrackPosition()
@@ -1180,9 +1180,13 @@ class PlaybackController(
                 durationMs = targetSong.durationMs
             )
             player.seekTo(index, startPos)
-            if (!player.isPlaying) {
-                onBeforeAudioPlay?.invoke()
-                player.play()
+            if (autoPlay) {
+                if (!player.isPlaying) {
+                    onBeforeAudioPlay?.invoke()
+                    player.play()
+                }
+            } else if (player.isPlaying) {
+                player.pause()
             }
             persistCurrentSnapshot(startPos)
         }
@@ -1324,6 +1328,7 @@ class PlaybackController(
             connect()
             return
         }
+        val shouldAutoPlay = player.isPlaying || cachedSettings.autoPlayOnNextPrevious
         val curPos = currentEffectivePositionMs(player)
         activeTrackedPosMs = curPos
         saveOutgoingActiveTrackPosition(overridePosMs = curPos)
@@ -1347,6 +1352,10 @@ class PlaybackController(
                 )
             }
             player.seekToNextMediaItem()
+            if (shouldAutoPlay && !player.isPlaying) {
+                onBeforeAudioPlay?.invoke()
+                player.play()
+            }
         } else if (cachedSettings.jumpToFirstAfterQueue && queueSongs.isNotEmpty()) {
             val targetSong = queueSongs.first()
             val now = android.os.SystemClock.elapsedRealtime()
@@ -1364,6 +1373,10 @@ class PlaybackController(
                 durationMs = targetSong.durationMs
             )
             player.seekTo(0, 0L)
+            if (shouldAutoPlay && !player.isPlaying) {
+                onBeforeAudioPlay?.invoke()
+                player.play()
+            }
         }
     }
 
@@ -1373,6 +1386,7 @@ class PlaybackController(
             connect()
             return
         }
+        val shouldAutoPlay = player.isPlaying || cachedSettings.autoPlayOnNextPrevious
         val curPos = currentEffectivePositionMs(player)
         val replayThresholdMs = if (cachedSettings.previousButtonReplays) {
             cachedSettings.skipIntervalSec * 1000L
@@ -1381,6 +1395,10 @@ class PlaybackController(
         }
         if (cachedSettings.previousButtonReplays && curPos > replayThresholdMs) {
             seekTo(0L)
+            if (shouldAutoPlay && !player.isPlaying) {
+                onBeforeAudioPlay?.invoke()
+                player.play()
+            }
         } else if (player.hasPreviousMediaItem()) {
             activeTrackedPosMs = curPos
             saveOutgoingActiveTrackPosition(overridePosMs = curPos)
@@ -1403,8 +1421,16 @@ class PlaybackController(
                 )
             }
             player.seekToPreviousMediaItem()
+            if (shouldAutoPlay && !player.isPlaying) {
+                onBeforeAudioPlay?.invoke()
+                player.play()
+            }
         } else {
             seekTo(0L)
+            if (shouldAutoPlay && !player.isPlaying) {
+                onBeforeAudioPlay?.invoke()
+                player.play()
+            }
         }
     }
 

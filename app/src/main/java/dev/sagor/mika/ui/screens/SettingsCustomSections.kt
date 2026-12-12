@@ -688,7 +688,8 @@ fun PlaybackAudioAndQueueExtras(
     onToggleJumpToFirst: (Boolean) -> Unit,
     onTogglePreviousReplays: (Boolean) -> Unit,
     onSkipIntervalSec: (Int) -> Unit,
-    onRestoreMinDurationMin: (Int) -> Unit
+    onRestoreMinDurationMin: (Int) -> Unit,
+    onToggleAutoPlayOnNextPrevious: (Boolean) -> Unit = {}
 ) {
     var showStyleMenu by remember { mutableStateOf(false) }
 
@@ -973,6 +974,15 @@ fun PlaybackAudioAndQueueExtras(
                     checked = settings.previousButtonReplays,
                     onCheckedChange = onTogglePreviousReplays,
                     testTag = "previous_replays_switch"
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                ExtrasSwitchRow(
+                    icon = MikaIcons.PlayNext,
+                    title = "Auto Play on Next/Previous",
+                    subtitle = null,
+                    checked = settings.autoPlayOnNextPrevious,
+                    onCheckedChange = onToggleAutoPlayOnNextPrevious,
+                    testTag = "auto_play_on_next_previous_switch"
                 )
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 Column(
