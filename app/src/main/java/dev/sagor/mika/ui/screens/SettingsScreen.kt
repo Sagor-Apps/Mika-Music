@@ -94,7 +94,6 @@ import dev.sagor.mika.ui.screens.settings.settingsGesturesCategoryItems
 import dev.sagor.mika.ui.screens.settings.settingsLibraryCategoryItems
 import dev.sagor.mika.ui.screens.settings.settingsNavigationCategoryItems
 import dev.sagor.mika.ui.screens.settings.settingsPlaybackCategoryItems
-import dev.sagor.mika.ui.screens.settings.settingsPlayerEffectsCategoryItems
 import dev.sagor.mika.ui.screens.settings.settingsStorageCategoryItems
 import dev.sagor.mika.ui.screens.settings.settingsThemeCategoryItems
 import dev.sagor.mika.ui.screens.settings.settingsVideoCategoryItems
@@ -203,8 +202,6 @@ fun SettingsScreen(
     onSetAutoScan: (Boolean?, Boolean?) -> Unit = { _, _ -> },
     onSetAppIconScale: (Float) -> Unit = {},
     onSetAppIconPreset: (AppIconPreset) -> Unit = {},
-    onPickCustomAppIcon: () -> Unit = {},
-    onSetSeekBarStyle: (SeekBarStyle) -> Unit = {},
     onSetPlaybackIconStyle: (PlaybackIconStyle) -> Unit = {},
     onSetShowActualArtworkInLists: (Boolean) -> Unit = {},
     onSetShowActualArtworkRatio: (Boolean) -> Unit = {},
@@ -665,15 +662,6 @@ fun SettingsScreen(
                             }
                             item {
                                 SettingsHubRow(
-                                    icon = MikaIcons.Star,
-                                    title = SettingsCategory.PLAYER_EFFECTS.title,
-                                    subtitle = SettingsCategory.PLAYER_EFFECTS.subtitle,
-                                    onClick = { openCategory(SettingsCategory.PLAYER_EFFECTS, null, null) },
-                                    testTag = "settings_cat_player_effects"
-                                )
-                            }
-                            item {
-                                SettingsHubRow(
                                     icon = MikaIcons.SwapHorizontal,
                                     title = SettingsCategory.GESTURES.title,
                                     subtitle = SettingsCategory.GESTURES.subtitle,
@@ -751,7 +739,7 @@ fun SettingsScreen(
                                 SettingsHubRow(
                                     icon = MikaIcons.StyleTune,
                                     title = "Player",
-                                    subtitle = "${settings.fullPlayerConfig.style.label} · ${settings.fullPlayerConfig.visualizerStyle.label}",
+                                    subtitle = "${settings.fullPlayerConfig.visualizerStyle.label} · Layout & Effects",
                                     onClick = onOpenPlayerSettings,
                                     testTag = "settings_hub_player"
                                 )
@@ -825,16 +813,11 @@ fun SettingsScreen(
                             "playing_highlight_style" to 3,
                             "song_tile_style" to 4,
                             "playback_icons" to 5,
-                            "seek_bar_style" to 6,
-                            "list_display" to 7,
-                            "home_customization" to 8,
-                            "home_sections" to 8,
-                            "statistics_layout" to 9,
-                            "stats_sections" to 9
-                        )
-                        SettingsCategory.PLAYER_EFFECTS -> mapOf(
-                            "studios" to 0,
-                            "visual_effects" to 1
+                            "list_display" to 6,
+                            "home_customization" to 7,
+                            "home_sections" to 7,
+                            "statistics_layout" to 8,
+                            "stats_sections" to 8
                         )
                         SettingsCategory.GESTURES -> mapOf(
                             "player_artwork_gestures" to 0,
@@ -931,7 +914,6 @@ fun SettingsScreen(
                                 activeHighlightKey = activeHighlightKey,
                                 pendingExpandGroupKey = pendingExpandGroupKey,
                                 onConsumedExpandKey = { pendingExpandGroupKey = null },
-                                onPickCustomAppIcon = onPickCustomAppIcon,
                                 onSetAppIconPreset = onSetAppIconPreset,
                                 onSetGeneralFont = onSetGeneralFont,
                                 onSetHeadingFont = onSetHeadingFont,
@@ -942,7 +924,6 @@ fun SettingsScreen(
                                 onSetPlayingTrackHighlightStyle = onSetPlayingTrackHighlightStyle,
                                 onSetSongTileStyle = onSetSongTileStyle,
                                 onSetPlaybackIconStyle = onSetPlaybackIconStyle,
-                                onSetSeekBarStyle = onSetSeekBarStyle,
                                 onSetShowActualArtworkInLists = onSetShowActualArtworkInLists,
                                 onSetShowLikeButtonInList = onSetShowLikeButtonInList,
                                 onSetShowActualArtworkRatio = onSetShowActualArtworkRatio,
@@ -955,14 +936,6 @@ fun SettingsScreen(
                                 onResetStatsSectionLayout = onResetStatsSectionLayout,
                                 onToggleStatsSectionHidden = onToggleStatsSectionHidden,
                                 onMoveStatsSection = onMoveStatsSection
-                            )
-                            SettingsCategory.PLAYER_EFFECTS -> settingsPlayerEffectsCategoryItems(
-                                settings = settings,
-                                activeHighlightKey = activeHighlightKey,
-                                onOpenPlayerBackground = onOpenPlayerBackground,
-                                onOpenWidgetSettings = onOpenWidgetSettings,
-                                onSetVisualEffects = onSetVisualEffects,
-                                onSetHideStatusBar = onSetHideStatusBar
                             )
                             SettingsCategory.GESTURES -> settingsGesturesCategoryItems(
                                 settings = settings,

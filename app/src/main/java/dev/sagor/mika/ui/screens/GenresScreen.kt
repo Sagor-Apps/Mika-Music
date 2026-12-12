@@ -52,7 +52,6 @@ import dev.sagor.mika.ui.components.SongRow
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.components.TypedSortBottomSheet
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.theme.BrandDisplayFontFamily
 import dev.sagor.mika.util.Formatters
 
 @OptIn(ExperimentalMaterial3Api::class)

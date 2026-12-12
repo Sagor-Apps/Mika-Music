@@ -1580,14 +1580,14 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `app icon presets include Boy Girl Black Blue Mi Headphone and Custom and bottom nav library tabs default cleanly`() = runBlocking {
+    fun `app icon presets include Boy Girl Black Blue Mi and Headphone without Custom and bottom nav library tabs default cleanly`() = runBlocking {
         assertEquals("Mika Boy", dev.sagor.mika.model.AppIconPreset.BOY.label)
         assertEquals("Mika Girl", dev.sagor.mika.model.AppIconPreset.GIRL.label)
         assertEquals("Mika Dark", dev.sagor.mika.model.AppIconPreset.BLACK.label)
         assertEquals("Sky Blue", dev.sagor.mika.model.AppIconPreset.BLUE.label)
         assertEquals("Ice Line", dev.sagor.mika.model.AppIconPreset.MI.label)
         assertEquals("Mika Violet", dev.sagor.mika.model.AppIconPreset.HEADPHONE_M.label)
-        assertEquals(7, dev.sagor.mika.model.AppIconPreset.entries.size)
+        assertEquals(6, dev.sagor.mika.model.AppIconPreset.entries.size)
 
         val defaults = AppSettings()
         assertEquals(dev.sagor.mika.model.BottomNavMode.DESTINATIONS, defaults.bottomNavMode)
@@ -1699,8 +1699,9 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("sound_control_tab_speed_pitch").assertIsDisplayed()
         composeTestRule.onNodeWithTag("sound_control_tab_equalizer").assertIsDisplayed()
         composeTestRule.onNodeWithTag("sound_control_tab_effects").assertIsDisplayed()
-        composeTestRule.onNodeWithText("0.8x").assertDoesNotExist()
-        composeTestRule.onNodeWithText("1.0x").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("sound_control_preview_display").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sound_control_presets_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("speed_preset_normal").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("sound_control_skip_silence").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(true, skipSilenceToggled)
@@ -2082,7 +2083,7 @@ class ExampleRobolectricTest {
 
     @Test
     fun `bundled font options resolve distinct general and heading typography`() {
-        assertEquals(7, MikaFontOption.entries.size)
+        assertEquals(5, MikaFontOption.entries.size)
         val typ = mikaTypography(
             scale = 1.0f,
             generalFont = MikaFontOption.QUICKSAND,
@@ -2092,12 +2093,12 @@ class ExampleRobolectricTest {
         assertNotNull(typ.bodyMedium.fontFamily)
         assertTrue(typ.headlineLarge.fontFamily != typ.bodyMedium.fontFamily)
 
-        val sourTyp = mikaTypography(
+        val nunitoTyp = mikaTypography(
             scale = 1.0f,
-            generalFont = MikaFontOption.SOUR_GUMMY,
-            headingFont = MikaFontOption.SOUR_GUMMY
+            generalFont = MikaFontOption.NUNITO,
+            headingFont = MikaFontOption.NUNITO
         )
-        assertNotNull(sourTyp.bodyMedium.fontFamily)
+        assertNotNull(nunitoTyp.bodyMedium.fontFamily)
     }
 
     @Test
@@ -2171,7 +2172,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `home screen displays greeting banner and videos carousel and respects hidden sections`() {
+    fun `home screen displays greeting banner and mixes and omits removed videos section`() {
         val song = sampleHomeSong(
             id = 201L,
             title = "Morning Breeze",
@@ -2182,6 +2183,19 @@ class ExampleRobolectricTest {
             playCount = 4,
             lastPlayedAt = 1_700_000_000L,
             dateAddedSec = 1_700_000_000L,
+            mood = "",
+            rating = 0
+        )
+        val unplayedSong = sampleHomeSong(
+            id = 202L,
+            title = "Fresh Track",
+            artistId = 1L,
+            artist = "Artist",
+            albumId = 2L,
+            album = "Album",
+            playCount = 0,
+            lastPlayedAt = 0L,
+            dateAddedSec = 1_700_000_100L,
             mood = "",
             rating = 0
         )
@@ -2200,11 +2214,11 @@ class ExampleRobolectricTest {
         composeTestRule.setContent {
             dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
                 dev.sagor.mika.ui.screens.HomeScreen(
-                    allSongs = listOf(song),
+                    allSongs = listOf(song, unplayedSong),
                     recentlyPlayed = listOf(song),
-                    recentlyAdded = listOf(song),
+                    recentlyAdded = listOf(song, unplayedSong),
                     mostPlayed = listOf(song),
-                    favorites = emptyList(),
+                    favorites = listOf(song.copy(isFavorite = true)),
                     recentPlaylists = emptyList(),
                     playlistsCount = 0,
                     trashedCount = 0,
@@ -2242,8 +2256,15 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_greeting_banner").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_quick_grid").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("home_screen").performScrollToNode(hasTestTag("home_videos_carousel"))
-        composeTestRule.onNodeWithTag("home_videos_carousel").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_videos_carousel").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("home_screen").performScrollToNode(hasTestTag("home_mixes_row"))
+        composeTestRule.onNodeWithTag("home_mixes_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_mixes_row").performScrollToNode(hasTestTag("home_mix_random_mix"))
+        composeTestRule.onNodeWithText("Random Mix", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_mixes_row").performScrollToNode(hasTestTag("home_mix_favorites_mix"))
+        composeTestRule.onNodeWithText("Favorites Mix", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_mixes_row").performScrollToNode(hasTestTag("home_mix_unplayed_mix"))
+        composeTestRule.onNodeWithText("Unplayed Mix", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -4290,16 +4311,23 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `pruned player styles stay absent and legacy ZEN and FLOATING_PILL migrate cleanly`() = runBlocking {
-        assertFalse(dev.sagor.mika.model.FullPlayerStyle.entries.any { it.name == "ZEN" })
+    fun `pruned player styles stay absent and feature toggles persist cleanly`() = runBlocking {
         assertFalse(dev.sagor.mika.model.MiniPlayerStyle.entries.any { it.name == "FLOATING_PILL" })
         assertTrue(dev.sagor.mika.model.BottomNavStyle.entries.any { it.name == "FLOATING_PILL" })
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dataStore = SettingsDataStore(context)
-        dataStore.updateFullPlayerConfig(FullPlayerConfig())
+        val cfg = FullPlayerConfig(
+            vinylTurntableArtwork = true,
+            immersiveArtworkBackdrop = true,
+            centerMetadata = false
+        )
+        dataStore.updateFullPlayerConfig(cfg)
         dataStore.updateMiniPlayerConfig(MiniPlayerConfig())
-        assertEquals(4, dev.sagor.mika.model.FullPlayerStyle.entries.size)
+        val saved = dataStore.settingsFlow.first().fullPlayerConfig
+        assertTrue(saved.vinylTurntableArtwork)
+        assertTrue(saved.immersiveArtworkBackdrop)
+        assertFalse(saved.centerMetadata)
         assertEquals(4, dev.sagor.mika.model.MiniPlayerStyle.entries.size)
     }
 
@@ -4421,6 +4449,226 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("customizer_bnav_drag_playlists").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Playlist").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `embedded ID3v2 parser recovers USLT after non-syncsafe big-endian APIC in v2_4 and reads SYLT`() {
+        val lyricsText = "[00:08.00]Non-syncsafe v2.4 line\n[00:14.00]Second line"
+        val apicSize = 300 // > 127 so syncsafe and big-endian differ!
+        val usltPayload = ByteArrayOutputStream().apply {
+            write(1) // UTF-16 with BOM
+            write("eng".toByteArray(StandardCharsets.US_ASCII))
+            write(byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0x00, 0x00)) // empty UTF-16LE descriptor
+            write(byteArrayOf(0xFF.toByte(), 0xFE.toByte()))
+            write(lyricsText.toByteArray(Charsets.UTF_16LE))
+        }.toByteArray()
+
+        val tagBodySize = (10 + apicSize) + (10 + usltPayload.size)
+        val out = ByteArrayOutputStream()
+        out.write("ID3".toByteArray(StandardCharsets.US_ASCII))
+        out.write(4) // v2.4 header
+        out.write(0)
+        out.write(0)
+        out.write(encodeSyncSafe(tagBodySize))
+
+        // Deliberately write non-syncsafe big-endian frame sizes (real-world tagger quirk in v2.4)
+        out.write("APIC".toByteArray(StandardCharsets.US_ASCII))
+        out.write(encodeBigEndianInt(apicSize))
+        out.write(0)
+        out.write(0)
+        out.write(ByteArray(apicSize))
+
+        out.write("USLT".toByteArray(StandardCharsets.US_ASCII))
+        out.write(encodeBigEndianInt(usltPayload.size))
+        out.write(0)
+        out.write(0)
+        out.write(usltPayload)
+
+        val extracted = LyricsParser.extractEmbeddedLyricsFromStream(
+            BufferedInputStream(ByteArrayInputStream(out.toByteArray())),
+            "mp3"
+        )
+        assertEquals(lyricsText, extracted)
+
+        // Also test SYLT synced frame extraction
+        val syltPayload = ByteArrayOutputStream().apply {
+            write(0) // ISO-8859-1
+            write("eng".toByteArray(StandardCharsets.US_ASCII))
+            write(2) // milliseconds timestamp format
+            write(1) // content type: lyrics
+            write(0) // empty descriptor
+            write("Hello SYLT\n".toByteArray(StandardCharsets.ISO_8859_1))
+            write(0)
+            write(encodeBigEndianInt(2500))
+            write("Second SYLT\n".toByteArray(StandardCharsets.ISO_8859_1))
+            write(0)
+            write(encodeBigEndianInt(7250))
+        }.toByteArray()
+        val syltTagSize = 10 + syltPayload.size
+        val syltOut = ByteArrayOutputStream().apply {
+            write("ID3".toByteArray(StandardCharsets.US_ASCII))
+            write(3)
+            write(0)
+            write(0)
+            write(encodeSyncSafe(syltTagSize))
+            write("SYLT".toByteArray(StandardCharsets.US_ASCII))
+            write(encodeBigEndianInt(syltPayload.size))
+            write(0)
+            write(0)
+            write(syltPayload)
+        }.toByteArray()
+        val extractedSylt = LyricsParser.extractEmbeddedLyricsFromStream(
+            BufferedInputStream(ByteArrayInputStream(syltOut)),
+            "mp3"
+        )
+        assertNotNull(extractedSylt)
+        assertTrue(extractedSylt!!.contains("[00:02.50]"))
+        assertTrue(extractedSylt.contains("Hello SYLT"))
+    }
+
+    @Test
+    fun `embedded MP4 parser reads UTF16BE ©lyr inside headerless meta box`() {
+        val lyricsText = "M4A UTF-16BE line"
+        val dataPayload = ByteArrayOutputStream().apply {
+            write(byteArrayOf(0, 0, 0, 2, 0, 0, 0, 0)) // type 2 = UTF-16BE
+            write(lyricsText.toByteArray(Charsets.UTF_16BE))
+        }.toByteArray()
+        val lyrAtom = wrapAtom("\u00A9lyr", wrapAtom("data", dataPayload))
+        val ilstAtom = wrapAtom("ilst", lyrAtom)
+        // Headerless meta box (no 4-byte FullBox flags)
+        val metaAtom = wrapAtom("meta", ilstAtom)
+        val moovAtom = wrapAtom("moov", wrapAtom("udta", metaAtom))
+        val mp4 = wrapAtom("ftyp", "M4A \u0000\u0000\u0000\u0000".toByteArray(StandardCharsets.ISO_8859_1)) + moovAtom
+
+        val extracted = LyricsParser.extractEmbeddedLyricsFromStream(
+            BufferedInputStream(ByteArrayInputStream(mp4)),
+            "m4a"
+        )
+        assertEquals(lyricsText, extracted)
+    }
+
+    @Test
+    fun `queue current index tracks reordered items across all move directions`() {
+        assertEquals(3, dev.sagor.mika.playback.PlaybackController.computeMovedCurrentIndex(1, fromIndex = 1, toIndex = 3))
+        assertEquals(0, dev.sagor.mika.playback.PlaybackController.computeMovedCurrentIndex(3, fromIndex = 3, toIndex = 0))
+        assertEquals(0, dev.sagor.mika.playback.PlaybackController.computeMovedCurrentIndex(1, fromIndex = 0, toIndex = 3))
+        assertEquals(2, dev.sagor.mika.playback.PlaybackController.computeMovedCurrentIndex(1, fromIndex = 4, toIndex = 0))
+        assertEquals(1, dev.sagor.mika.playback.PlaybackController.computeMovedCurrentIndex(1, fromIndex = 2, toIndex = 4))
+    }
+
+    @Test
+    fun `full player shows sleep timer quick button and queue clear opens confirmation dialog`() {
+        val song = sampleHomeSong(
+            id = 301L,
+            title = "Night Drive",
+            artistId = 1L,
+            artist = "Artist",
+            albumId = 2L,
+            album = "Album",
+            playCount = 1,
+            lastPlayedAt = 0L,
+            dateAddedSec = 0L,
+            mood = "",
+            rating = 0
+        )
+        val progressFlow = MutableStateFlow(PlaybackProgressState(positionMs = 5_000L, durationMs = 180_000L))
+        var sleepClicked = false
+        var queueCleared = false
+
+        composeTestRule.setContent {
+            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                dev.sagor.mika.ui.screens.FullPlayerScreen(
+                    playbackState = PlaybackUiState(queue = listOf(song), currentIndex = 0, currentSong = song, isPlaying = false),
+                    isFavorite = false,
+                    progressFlow = progressFlow,
+                    lyrics = null,
+                    artworkAccentPair = null,
+                    sleepTimerState = SleepTimerState(isActive = true, remainingMs = 120_000L),
+                    skipIntervalSec = 10,
+                    onMinimize = {},
+                    onDragExpansionDelta = {},
+                    onDragExpansionEnd = {},
+                    onTogglePlayPause = {},
+                    onSkipNext = {},
+                    onSkipPrevious = {},
+                    onSeekTo = {},
+                    onSeekRelative = {},
+                    onToggleShuffle = {},
+                    onCycleRepeat = {},
+                    onToggleFavorite = {},
+                    onOpenSpeedPitch = {},
+                    onOpenEqualizer = {},
+                    onOpenQueue = {},
+                    onOpenSleepTimer = { sleepClicked = true },
+                    onOpenFullLyrics = {},
+                    onImportLyrics = {},
+                    onEditTags = {},
+                    onShowSongInfo = {},
+                    onMoreClick = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("full_player_quick_eq").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("full_player_quick_sleep_timer").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(450L)
+        composeTestRule.waitForIdle()
+        assertTrue(sleepClicked)
+    }
+
+    @Test
+    fun `queue clear confirmation dialog protects queue until user confirms`() {
+        val song = sampleHomeSong(
+            id = 401L,
+            title = "Track One",
+            artistId = 1L,
+            artist = "Artist",
+            albumId = 2L,
+            album = "Album",
+            playCount = 1,
+            lastPlayedAt = 0L,
+            dateAddedSec = 0L,
+            mood = "",
+            rating = 0
+        )
+        var cleared = false
+        composeTestRule.setContent {
+            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                dev.sagor.mika.ui.screens.QueueSheet(
+                    playbackState = PlaybackUiState(queue = listOf(song), currentIndex = 0, currentSong = song, isPlaying = false),
+                    allSongs = listOf(song),
+                    onSelectIndex = {},
+                    onMoveItem = { _, _ -> },
+                    onRemoveIndex = {},
+                    onClearQueue = { cleared = true },
+                    onTogglePlayPause = {},
+                    onToggleShuffle = {},
+                    onToggleFavorite = {},
+                    onAddSongsToQueue = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("queue_clear_button").performClick()
+        composeTestRule.waitForIdle()
+        assertFalse(cleared)
+        composeTestRule.onNodeWithTag("queue_clear_confirm_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("queue_clear_confirm_button").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(cleared)
+    }
+
+    @Test
+    fun `settings reorganization removes PLAYER_EFFECTS and moves seek bar to MINI_PLAYER`() {
+        assertFalse(dev.sagor.mika.ui.screens.SettingsCategory.entries.any { it.name == "PLAYER_EFFECTS" })
+        assertFalse(dev.sagor.mika.model.AppIconPreset.entries.any { it.name == "CUSTOM" })
+        val seekHits = dev.sagor.mika.ui.screens.fuzzySearchSettings(
+            "seek bar",
+            dev.sagor.mika.ui.screens.buildSettingsSearchCatalog()
+        )
+        assertTrue(seekHits.any { it.id == "seek_bar_style" && it.actionKey == "mini_player" })
+        assertNull(dev.sagor.mika.ui.screens.resolveSettingsCategory("PLAYER_EFFECTS"))
     }
 
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {

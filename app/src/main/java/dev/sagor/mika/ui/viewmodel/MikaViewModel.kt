@@ -841,6 +841,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun observeCurrentTrackArtAndLyrics() {
         viewModelScope.launch {
+            var artJob: kotlinx.coroutines.Job? = null
+            var lyricsJob: kotlinx.coroutines.Job? = null
             playbackState
                 .map { it.currentSong }
                 .distinctUntilChanged { old, new ->
@@ -849,18 +851,26 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                         old?.tagRevision == new?.tagRevision
                 }
                 .collect { song ->
+                    artJob?.cancel()
+                    lyricsJob?.cancel()
                     if (song == null) {
                         _currentArtworkColors.value = null
                         _currentBrightArtworkColors.value = null
                         _currentLyrics.value = null
                     } else {
-                        launch(Dispatchers.Default) {
+                        _currentLyrics.value = null
+                        artJob = launch(Dispatchers.Default) {
                             val bundle = ArtworkManager.extractArtworkColorBundle(app, song)
-                            _currentArtworkColors.value = bundle?.deepPair
-                            _currentBrightArtworkColors.value = bundle?.brightPair
+                            if (playbackState.value.currentSong?.id == song.id) {
+                                _currentArtworkColors.value = bundle?.deepPair
+                                _currentBrightArtworkColors.value = bundle?.brightPair
+                            }
                         }
-                        launch(Dispatchers.IO) {
-                            _currentLyrics.value = repository.loadLyrics(song)
+                        lyricsJob = launch(Dispatchers.IO) {
+                            val loaded = repository.loadLyrics(song)
+                            if (playbackState.value.currentSong?.id == song.id) {
+                                _currentLyrics.value = loaded
+                            }
                         }
                     }
                 }
@@ -2194,19 +2204,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun importCustomAppIcon(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
-            AppIconManager.saveAndPinCustomIcon(app, uri)
-                .onSuccess { path ->
-                    repository.settingsDataStore.updateAppIconPreset(AppIconPreset.CUSTOM, path)
-                    _statusMessage.value = "Custom app icon applied"
-                }
-                .onFailure {
-                    _statusMessage.value = "Could not apply custom icon"
-                }
-        }
-    }
-
     fun toggleTabEnabled(tab: MainTab) {
         val current = settings.value.enabledTabs
         val next = if (tab in current) {
@@ -3085,9 +3082,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 val summary = repository.restoreBackupPayload(pending.payload)
                 val restoredSettings = repository.settingsFlow.first()
                 val restoredEq = repository.equalizerFlow.first()
-                if (restoredSettings.appIconPreset != AppIconPreset.CUSTOM) {
-                    AppIconManager.applyLauncherPreset(app, restoredSettings.appIconPreset)
-                }
+                AppIconManager.applyLauncherPreset(app, restoredSettings.appIconPreset)
                 playbackController.syncRestoredSettingsAndEqualizer(restoredSettings, restoredEq)
                 summary
             }.onSuccess { summary ->

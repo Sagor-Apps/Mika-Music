@@ -57,6 +57,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -542,8 +543,15 @@ object BackupManager {
             runCatching { json.decodeFromString<MiniPlayerConfig>(migrated) }.getOrNull()
         }?.sanitized() ?: MiniPlayerConfig()
         val parsedFull = rootObj["fullPlayerConfig"]?.let { el ->
-            val migrated = el.toString().replace("\"ZEN\"", "\"CLASSIC\"")
-            runCatching { json.decodeFromString<FullPlayerConfig>(migrated) }.getOrNull()
+            val rawFull = el.toString()
+            val decoded = runCatching { json.decodeFromString<FullPlayerConfig>(rawFull) }.getOrNull()
+            val legacyStyle = runCatching { el.jsonObject["style"]?.jsonPrimitive?.content }.getOrNull()
+            when (legacyStyle) {
+                "VINYL" -> decoded?.copy(vinylTurntableArtwork = true)
+                "IMMERSIVE" -> decoded?.copy(immersiveArtworkBackdrop = true)
+                "EDITORIAL" -> decoded?.copy(centerMetadata = false)
+                else -> decoded
+            }
         }?.sanitized() ?: FullPlayerConfig()
         val parsedSound = rootObj["soundControl"]?.let { el ->
             runCatching { json.decodeFromJsonElement<SoundControlSettings>(el) }.getOrNull()
@@ -1237,7 +1245,7 @@ object BackupManager {
             appIconPreset = when (appIconPreset) {
                 "MIKA_GIRL" -> AppIconPreset.GIRL
                 "VIOLET_LINE" -> AppIconPreset.HEADPHONE_M
-                "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE" -> AppIconPreset.BOY
+                "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM" -> AppIconPreset.BOY
                 else -> runCatching { AppIconPreset.valueOf(appIconPreset) }.getOrDefault(AppIconPreset.BOY)
             },
             widgetConfig = widgetConfig.sanitized(),

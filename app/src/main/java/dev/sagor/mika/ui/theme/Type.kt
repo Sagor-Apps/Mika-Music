@@ -17,14 +17,6 @@ val LexendDecaFontFamily = FontFamily(
     Font(R.font.lexend_deca_bold, FontWeight.Bold)
 )
 
-val BrandDisplayFontFamily = FontFamily(
-    Font(R.font.journal_bold, FontWeight.Normal),
-    Font(R.font.journal_bold, FontWeight.Medium),
-    Font(R.font.journal_bold, FontWeight.SemiBold),
-    Font(R.font.journal_bold, FontWeight.Bold),
-    Font(R.font.journal_bold, FontWeight.ExtraBold)
-)
-
 val QuicksandFontFamily = FontFamily(
     Font(R.font.quicksand_bold, FontWeight.Light),
     Font(R.font.quicksand_bold, FontWeight.Normal),
@@ -50,22 +42,11 @@ val MeriendaFontFamily = FontFamily(
     Font(R.font.merienda_bold, FontWeight.Bold)
 )
 
-val SourGummyFontFamily = FontFamily(
-    Font(R.font.sour_gummy, FontWeight.Light),
-    Font(R.font.sour_gummy, FontWeight.Normal),
-    Font(R.font.sour_gummy, FontWeight.Medium),
-    Font(R.font.sour_gummy, FontWeight.SemiBold),
-    Font(R.font.sour_gummy, FontWeight.Bold),
-    Font(R.font.sour_gummy, FontWeight.ExtraBold)
-)
-
 fun resolveMikaFontFamily(option: MikaFontOption): FontFamily = when (option) {
     MikaFontOption.LEXEND_DECA -> LexendDecaFontFamily
-    MikaFontOption.JOURNAL -> BrandDisplayFontFamily
     MikaFontOption.QUICKSAND -> QuicksandFontFamily
     MikaFontOption.NUNITO -> NunitoFontFamily
     MikaFontOption.MERIENDA -> MeriendaFontFamily
-    MikaFontOption.SOUR_GUMMY -> SourGummyFontFamily
     MikaFontOption.SYSTEM_DEFAULT -> FontFamily.Default
 }
 
