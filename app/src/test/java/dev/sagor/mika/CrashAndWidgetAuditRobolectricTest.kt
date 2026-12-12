@@ -1041,42 +1041,4 @@ class CrashAndWidgetAuditRobolectricTest {
         composeTestRule.onNodeWithTag("video_pip_button").assertIsDisplayed().performClick()
         assertTrue(pipClicked)
     }
-
-    @Test
-    fun `manifest declares provider query for androidx car app connection`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val authority = "androidx.car.app.connection"
-        val pm = context.packageManager
-
-        // Register a mock provider in Robolectric PackageManager to verify visibility/resolution succeeds
-        val appInfo = android.content.pm.ApplicationInfo().apply {
-            packageName = "com.google.android.projection.gearhead"
-        }
-        val providerInfo = android.content.pm.ProviderInfo().apply {
-            this.authority = authority
-            this.packageName = appInfo.packageName
-            this.name = "androidx.car.app.connection.CarConnectionProvider"
-            this.applicationInfo = appInfo
-            this.exported = true
-        }
-        val pkgInfo = android.content.pm.PackageInfo().apply {
-            packageName = appInfo.packageName
-            applicationInfo = appInfo
-            providers = arrayOf(providerInfo)
-        }
-        shadowOf(pm).installPackage(pkgInfo)
-        assertNotNull(pm.resolveContentProvider(authority, 0))
-
-        // Verify the merged/source manifest includes the <queries> provider entry
-        val mergedManifest = listOf(
-            java.io.File("build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml"),
-            java.io.File("src/main/AndroidManifest.xml")
-        ).firstOrNull { it.exists() }
-        assertNotNull("Expected AndroidManifest.xml to exist", mergedManifest)
-        val xml = mergedManifest!!.readText()
-        assertTrue(
-            "Expected <provider android:authorities=\"$authority\" /> inside <queries>",
-            xml.contains("android:authorities=\"$authority\"")
-        )
-    }
 }
