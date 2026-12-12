@@ -377,7 +377,7 @@ object VideoLibrarySync {
                 continue
             }
             val prev = existingByUri[item.contentUri]
-            val thumbPath = item.thumbnailPath ?: prev?.thumbnailPath?.takeIf { File(it).exists() }
+            val thumbPath = item.thumbnailPath ?: VideoScanner.getValidCachedThumbnailFile(context, item.contentUri)?.absolutePath
             val entity = if (prev != null &&
                 prev.dateModifiedSec == rec.dateModifiedSec &&
                 prev.sizeBytes == item.sizeBytes &&
@@ -436,9 +436,8 @@ object VideoLibrarySync {
                             coroutineContext.ensureActive()
                             val uriStr = candidate.uri.toString()
                             val prev = existingByUri[uriStr]
-                            val cachedThumb = VideoScanner.expectedThumbFile(context, uriStr)
-                                .takeIf { it.exists() && it.length() > 0L }?.absolutePath
-                            val thumbPath = cachedThumb ?: prev?.thumbnailPath?.takeIf { File(it).exists() }
+                            val cachedThumb = VideoScanner.getValidCachedThumbnailFile(context, uriStr)?.absolutePath
+                            val thumbPath = cachedThumb
                             if (prev != null &&
                                 prev.sizeBytes == candidate.sizeBytes &&
                                 prev.dateModifiedSec == candidate.lastModSec &&
@@ -499,9 +498,8 @@ object VideoLibrarySync {
                                 (header.sizeBytes <= 0L || prev.sizeBytes == header.sizeBytes)
                             val modMatches = prev != null &&
                                 (header.lastModifiedSec == 0L || prev.dateModifiedSec == header.lastModifiedSec)
-                            val cachedThumb = VideoScanner.expectedThumbFile(context, uriStr)
-                                .takeIf { it.exists() && it.length() > 0L }?.absolutePath
-                            val thumbPath = cachedThumb ?: prev?.thumbnailPath?.takeIf { File(it).exists() }
+                            val cachedThumb = VideoScanner.getValidCachedThumbnailFile(context, uriStr)?.absolutePath
+                            val thumbPath = cachedThumb
                             if (prev != null && sizeMatches && modMatches && prev.durationMs > 0L) {
                                 if (prev.thumbnailPath == thumbPath) prev else prev.copy(thumbnailPath = thumbPath)
                             } else {
@@ -565,9 +563,8 @@ object VideoLibrarySync {
                         val size = file.length()
                         val modSec = (file.lastModified() / 1000L).coerceAtLeast(0L)
                         val prev = existingByUri[uriStr]
-                        val cachedThumb = VideoScanner.expectedThumbFile(context, uriStr)
-                            .takeIf { it.exists() && it.length() > 0L }?.absolutePath
-                        val thumbPath = cachedThumb ?: prev?.thumbnailPath?.takeIf { File(it).exists() }
+                        val cachedThumb = VideoScanner.getValidCachedThumbnailFile(context, uriStr)?.absolutePath
+                        val thumbPath = cachedThumb
                         if (prev != null && prev.sizeBytes == size && prev.dateModifiedSec == modSec && prev.durationMs > 0L) {
                             if (prev.thumbnailPath == thumbPath) prev else prev.copy(thumbnailPath = thumbPath)
                         } else {
@@ -612,9 +609,8 @@ object VideoLibrarySync {
                 if (!passesFilters(prev.title, prev.contentUri, prev.folderName, filePath = file.absolutePath)) continue
                 val size = file.length()
                 val modSec = (file.lastModified() / 1000L).coerceAtLeast(0L)
-                val cachedThumb = VideoScanner.expectedThumbFile(context, prev.contentUri)
-                    .takeIf { it.exists() && it.length() > 0L }?.absolutePath
-                val thumbPath = cachedThumb ?: prev.thumbnailPath?.takeIf { File(it).exists() }
+                val cachedThumb = VideoScanner.getValidCachedThumbnailFile(context, prev.contentUri)?.absolutePath
+                val thumbPath = cachedThumb
                 val entity = if (prev.sizeBytes == size && prev.dateModifiedSec == modSec && prev.durationMs > 0L) {
                     if (prev.thumbnailPath == thumbPath) prev else prev.copy(thumbnailPath = thumbPath)
                 } else {

@@ -334,6 +334,9 @@ class MusicRepository(
         if (deletedIds.isNotEmpty() || changedOrNew.isNotEmpty()) {
             deletedIds.forEach { delId ->
                 existingById[delId]?.let { rec ->
+                    if (rec.mimeType.startsWith("video/", ignoreCase = true)) {
+                        VideoScanner.invalidateThumbnail(context, rec.contentUri)
+                    }
                     PerTrackArtworkCache.deleteTrackArtwork(
                         context = context,
                         trackKey = rec.trackKey,
@@ -349,6 +352,11 @@ class MusicRepository(
             changedOrNew.forEach { entity ->
                 val old = existingById[entity.id]
                 if (old != null && (old.dateModifiedSec != entity.dateModifiedSec || old.sizeBytes != entity.sizeBytes)) {
+                    if (old.mimeType.startsWith("video/", ignoreCase = true) ||
+                        entity.mimeType.startsWith("video/", ignoreCase = true)
+                    ) {
+                        VideoScanner.invalidateThumbnail(context, old.contentUri)
+                    }
                     PerTrackArtworkCache.deleteTrackArtwork(
                         context = context,
                         trackKey = old.trackKey,
@@ -483,7 +491,9 @@ class MusicRepository(
                 val resolvedTrackKey = entity.trackKey.ifBlank {
                     computeTrackKey(entity.filePath, entity.contentUri, entity.id)
                 }
+                val isVideo = entity.mimeType.startsWith("video/", ignoreCase = true)
                 if (clearArtwork) {
+                    if (isVideo) VideoScanner.invalidateThumbnail(context, entity.contentUri)
                     PerTrackArtworkCache.deleteTrackArtwork(context, resolvedTrackKey)
                     dao.markTrackExtractionState(
                         songId = id,
@@ -493,11 +503,16 @@ class MusicRepository(
                         extractedAt = nowMs
                     )
                 } else if (savedArtworkPaths.containsKey(id) && sharedArtBytes != null && sharedArtBytes.isNotEmpty()) {
-                    val wroteCustom = PerTrackArtworkCache.writeCustomArtworkForTrack(
-                        context = context,
-                        trackKey = resolvedTrackKey,
-                        imageBytes = sharedArtBytes
-                    )
+                    val wroteCustom = if (isVideo) {
+                        PerTrackArtworkCache.deleteTrackArtwork(context, resolvedTrackKey)
+                        VideoScanner.overwriteCachedThumbnailBytes(context, entity.contentUri, sharedArtBytes) != null
+                    } else {
+                        PerTrackArtworkCache.writeCustomArtworkForTrack(
+                            context = context,
+                            trackKey = resolvedTrackKey,
+                            imageBytes = sharedArtBytes
+                        )
+                    }
                     dao.markTrackExtractionState(
                         songId = id,
                         trackKey = resolvedTrackKey,
@@ -1866,6 +1881,9 @@ class MusicRepository(
         dao.deleteTagOverrides(songs.map { it.id })
         ArtworkManager.clearCustomArtworkForSongs(context, songs.map { it.id })
         songs.forEach { song ->
+            if (song.mimeType.startsWith("video/", ignoreCase = true)) {
+                VideoScanner.invalidateThumbnail(context, song.contentUri)
+            }
             PerTrackArtworkCache.deleteTrackArtwork(
                 context = context,
                 trackKey = song.trackKey,

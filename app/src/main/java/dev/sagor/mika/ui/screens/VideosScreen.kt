@@ -1051,19 +1051,6 @@ private fun VideoGridCard(
                     )
                 }
                 if (!isSelectionMode) {
-                    IconButton(
-                        onClick = onToggleFavorite,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("video_like_${video.id}")
-                    ) {
-                        Icon(
-                            imageVector = if (video.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
-                            contentDescription = if (video.isFavorite) "Unlike video" else "Like video",
-                            tint = if (video.isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
                     Box {
                         IconButton(
                             onClick = { showMenu = true },
@@ -1300,19 +1287,6 @@ private fun VideoListCard(
             }
 
             if (!isSelectionMode) {
-                IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("video_like_${video.id}")
-                ) {
-                    Icon(
-                        imageVector = if (video.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
-                        contentDescription = if (video.isFavorite) "Unlike video" else "Like video",
-                        tint = if (video.isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
                 Box {
                     IconButton(
                         onClick = { showMenu = true },

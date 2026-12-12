@@ -106,6 +106,60 @@ object VideoScanner {
         return MikaPersistentCache.getValidDirectFile(context, CacheCategory.VIDEO_THUMBS, thumbFileName(uriStr))
     }
 
+    fun invalidateThumbnail(context: Context, uriStr: String) {
+        if (uriStr.isBlank()) return
+        thumbMemoryCache.remove(uriStr)
+        runCatching {
+            val file = expectedThumbFile(context, uriStr)
+            if (file.exists()) file.delete()
+        }
+    }
+
+    fun overwriteCachedThumbnailBytes(
+        context: Context,
+        uriStr: String,
+        imageBytes: ByteArray,
+        maxDim: Int = 480
+    ): File? {
+        if (uriStr.isBlank() || imageBytes.isEmpty()) return null
+        val decoded = decodeSampledBitmapBytes(imageBytes, maxDim.coerceIn(160, 720)) ?: return null
+        val prepared = scaleSoftwareThumbnail(decoded, maxDim.coerceIn(160, 720)) ?: run {
+            if (!decoded.isRecycled) decoded.recycle()
+            return null
+        }
+        val tName = thumbFileName(uriStr)
+        val written = MikaPersistentCache.writeDirectFileAtomic(context, CacheCategory.VIDEO_THUMBS, tName) { fos ->
+            prepared.compress(Bitmap.CompressFormat.JPEG, 85, fos)
+        }
+        thumbMemoryCache.remove(uriStr)
+        if (prepared !== decoded && !decoded.isRecycled) decoded.recycle()
+        if (!prepared.isRecycled) prepared.recycle()
+        return written
+    }
+
+    private fun decodeSampledBitmapBytes(bytes: ByteArray, maxDim: Int): Bitmap? {
+        if (bytes.isEmpty()) return null
+        val safeMaxDim = maxDim.coerceIn(64, 1080)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sampleSize = 1
+        while (bounds.outWidth / sampleSize > safeMaxDim || bounds.outHeight / sampleSize > safeMaxDim) {
+            sampleSize *= 2
+        }
+        return runCatching {
+            BitmapFactory.decodeByteArray(
+                bytes,
+                0,
+                bytes.size,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+            )
+        }.getOrNull()
+    }
+
     internal data class MediaStoreVideoRecord(
         val item: VideoItem,
         val dateModifiedSec: Long,
@@ -701,7 +755,7 @@ object VideoScanner {
                                 mimeType = mime,
                                 folderName = bucket,
                                 dateAddedSec = added,
-                                thumbnailPath = expectedThumbFile(context, uriStr).takeIf { it.exists() && it.length() > 0L }?.absolutePath
+                                thumbnailPath = getValidCachedThumbnailFile(context, uriStr)?.absolutePath
                             )
                             val sig = sigOf(video)
                             if (sz > 0L && sig in seenSignatures) continue
@@ -765,7 +819,7 @@ object VideoScanner {
                         mimeType = "video/*",
                         folderName = dir.name.ifBlank { ".Trash" },
                         dateAddedSec = child.lastModified() / 1000L,
-                        thumbnailPath = expectedThumbFile(context, fileUriStr).takeIf { it.exists() && it.length() > 0L }?.absolutePath
+                        thumbnailPath = getValidCachedThumbnailFile(context, fileUriStr)?.absolutePath
                     )
                     val sig = sigOf(video)
                     if (child.length() > 0L && sig in seenSignatures) return@forEach
@@ -833,10 +887,7 @@ object VideoScanner {
         }
         removePersistedVideoUri(context, video.contentUri)
         removeTrashedVideos(context, listOf(video.contentUri))
-        runCatching {
-            val thumb = expectedThumbFile(context, video.contentUri)
-            if (thumb.exists()) thumb.delete()
-        }
+        invalidateThumbnail(context, video.contentUri)
         return deleted
     }
 
@@ -1026,10 +1077,7 @@ object VideoScanner {
 
         if (deleted) {
             removePersistedVideoUri(context, video.contentUri)
-            runCatching {
-                val thumb = expectedThumbFile(context, video.contentUri)
-                if (thumb.exists()) thumb.delete()
-            }
+            invalidateThumbnail(context, video.contentUri)
         }
         return VideoDeleteOutcome(
             deleted = deleted,
@@ -1808,7 +1856,7 @@ object VideoScanner {
                             ?.takeIf { it.isNotBlank() }
                             ?: (if (dataPath.isNotBlank()) File(dataPath).parentFile?.name else null)?.takeIf { it.isNotBlank() }
                             ?: "Videos"
-                        val cachedThumb = expectedThumbFile(context, uriStr).takeIf { it.exists() && it.length() > 0L }
+                        val cachedThumb = getValidCachedThumbnailFile(context, uriStr)
 
                         result.add(
                             MediaStoreVideoRecord(
@@ -1947,7 +1995,7 @@ object VideoScanner {
                             ?: (if (dataPath.isNotBlank()) File(dataPath).parentFile?.name else null)?.takeIf { it.isNotBlank() }
                             ?: (if (relPath.isNotBlank()) relPath.trimEnd('/').substringAfterLast('/') else null)?.takeIf { it.isNotBlank() }
                             ?: "Videos"
-                        val cachedThumb = expectedThumbFile(context, uriStr).takeIf { it.exists() && it.length() > 0L }
+                        val cachedThumb = getValidCachedThumbnailFile(context, uriStr)
 
                         result.add(
                             MediaStoreVideoRecord(
@@ -2222,7 +2270,7 @@ object VideoScanner {
                             ?.takeIf { it.isNotBlank() }
                             ?: (if (dataPath.isNotBlank()) File(dataPath).parentFile?.name else null)?.takeIf { it.isNotBlank() }
                             ?: "Videos"
-                        val cachedThumb = expectedThumbFile(context, uriStr).takeIf { it.exists() && it.length() > 0L }
+                        val cachedThumb = getValidCachedThumbnailFile(context, uriStr)
 
                         result.add(
                             VideoItem(
@@ -2353,7 +2401,7 @@ object VideoScanner {
                             ?: (if (dataPath.isNotBlank()) File(dataPath).parentFile?.name else null)?.takeIf { it.isNotBlank() }
                             ?: (if (relPath.isNotBlank()) relPath.trimEnd('/').substringAfterLast('/') else null)?.takeIf { it.isNotBlank() }
                             ?: "Videos"
-                        val cachedThumb = expectedThumbFile(context, uriStr).takeIf { it.exists() && it.length() > 0L }
+                        val cachedThumb = getValidCachedThumbnailFile(context, uriStr)
 
                         result.add(
                             VideoItem(
@@ -2478,7 +2526,7 @@ object VideoScanner {
         val lastModSec = (file.lastModified() / 1000L).coerceAtLeast(0L)
         val folderName = file.parentFile?.name?.ifBlank { "Videos" } ?: "Videos"
         val fallbackTitle = file.nameWithoutExtension.ifBlank { file.name }
-        val cachedThumb = expectedThumbFile(context, uriStr).takeIf { it.exists() && it.length() > 0L }
+        val cachedThumb = getValidCachedThumbnailFile(context, uriStr)
 
         val cached = metaCache[uriStr]
         if (cached != null && cached.sizeBytes == sizeBytes && cached.lastModifiedSec == lastModSec) {
@@ -2554,7 +2602,7 @@ object VideoScanner {
     ): VideoItem {
         val uriStr = uri.toString()
         val fallbackTitle = displayName.substringBeforeLast('.').ifBlank { "Video" }
-        val cachedThumb = expectedThumbFile(context, uriStr).takeIf { it.exists() && it.length() > 0L }
+        val cachedThumb = getValidCachedThumbnailFile(context, uriStr)
 
         val cached = metaCache[uriStr]
         if (cached != null && (sizeBytes <= 0L || cached.sizeBytes == sizeBytes) && cached.lastModifiedSec == lastModSec) {
@@ -2674,7 +2722,7 @@ object VideoScanner {
         }
 
         val cached = metaCache?.get(uriStr)
-        val cachedThumb = expectedThumbFile(context, uriStr).takeIf { it.exists() && it.length() > 0L }
+        val cachedThumb = getValidCachedThumbnailFile(context, uriStr)
         if (cached != null && (resolvedSize <= 0L || cached.sizeBytes == resolvedSize)) {
             return@withContext VideoItem(
                 id = uriStr,
@@ -2763,61 +2811,44 @@ object VideoScanner {
         val localPath = filePath.takeIf { it.isNotBlank() && File(it).isFile && File(it).canRead() }
             ?: uri?.takeIf { it.scheme.equals("file", ignoreCase = true) }?.path?.takeIf { File(it).isFile && File(it).canRead() }
 
-        fun openRetriever(retriever: MediaMetadataRetriever): Boolean {
-            if (localPath != null && runCatching { retriever.setDataSource(localPath) }.isSuccess) {
-                return true
-            }
-            if (uri != null && runCatching { retriever.setDataSource(context, uri) }.isSuccess) {
-                return true
-            }
-            return false
+        // 1) Prefer original embedded cover art / attachment (retriever + MP4 covr + MKV Attachments)
+        val embeddedBytes = EmbeddedMediaArtworkExtractor.extractEmbeddedArtworkBytes(
+            context = context,
+            contentUri = contentUri,
+            filePath = localPath.orEmpty()
+        )
+        if (embeddedBytes != null && embeddedBytes.isNotEmpty()) {
+            decodeSampledBitmapBytes(embeddedBytes, safeMaxDim)?.let { return it }
         }
 
-        fun decodeSampled(bytes: ByteArray): Bitmap? {
-            if (bytes.isEmpty()) return null
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-            var sampleSize = 1
-            while (bounds.outWidth / sampleSize > safeMaxDim || bounds.outHeight / sampleSize > safeMaxDim) {
-                sampleSize *= 2
-            }
-            return runCatching {
-                BitmapFactory.decodeByteArray(
-                    bytes,
-                    0,
-                    bytes.size,
-                    BitmapFactory.Options().apply {
-                        inSampleSize = sampleSize
-                        inPreferredConfig = Bitmap.Config.ARGB_8888
-                    }
-                )
+        // 2) Fallback ONLY when no embedded thumbnail exists: Android Q+ thumbnail or extracted video frame
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri != null && uri.scheme == "content") {
+            val systemThumb = runCatching {
+                context.contentResolver.loadThumbnail(uri, Size(safeMaxDim, safeMaxDim), null)
             }.getOrNull()
+            if (systemThumb != null && !systemThumb.isRecycled && systemThumb.width > 0 && systemThumb.height > 0) {
+                return systemThumb
+            }
         }
 
         val retriever = MediaMetadataRetriever()
-        var opened = false
         try {
-            opened = openRetriever(retriever)
-            // 1) Try embedded cover art / attached picture first
-            if (opened) {
-                val embeddedBytes = runCatching { retriever.embeddedPicture }.getOrNull()
-                if (embeddedBytes != null && embeddedBytes.isNotEmpty()) {
-                    decodeSampled(embeddedBytes)?.let { return it }
+            var opened = false
+            if (localPath != null && runCatching { retriever.setDataSource(localPath) }.isSuccess) {
+                opened = true
+            }
+            if (!opened && uri != null && !uri.scheme.equals("file", ignoreCase = true)) {
+                runCatching {
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                        if (runCatching { retriever.setDataSource(pfd.fileDescriptor) }.isSuccess) {
+                            opened = true
+                        }
+                    }
                 }
             }
-
-            // 2) Try Android Q+ system content thumbnail if available
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri != null && uri.scheme == "content") {
-                val systemThumb = runCatching {
-                    context.contentResolver.loadThumbnail(uri, Size(safeMaxDim, safeMaxDim), null)
-                }.getOrNull()
-                if (systemThumb != null && !systemThumb.isRecycled && systemThumb.width > 0 && systemThumb.height > 0) {
-                    return systemThumb
-                }
+            if (!opened && uri != null && runCatching { retriever.setDataSource(context, uri) }.isSuccess) {
+                opened = true
             }
-
-            // 3) Fallback to extracting a video frame
             if (opened) {
                 val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                     runCatching {
@@ -2926,7 +2957,7 @@ object VideoScanner {
 
     /**
      * Lazy, bounded, LRU + disk cached video thumbnail loader.
-     * Prioritizes embedded album/cover picture first, then platform thumbnail, then video frame fallback,
+     * Prioritizes original embedded cover art/attachment first and falls back to a video frame only if none exists,
      * stored exclusively inside MikaPersistentCache (CacheCategory.VIDEO_THUMBS).
      */
     suspend fun getOrLoadThumbnail(context: Context, video: VideoItem): ImageBitmap? {
@@ -2939,9 +2970,7 @@ object VideoScanner {
                 thumbMemoryCache.get(video.contentUri)?.let { return@withKeyLock it }
 
                 val tName = thumbFileName(video.contentUri)
-                val diskFile = video.thumbnailPath?.let(::File)
-                    ?.takeIf { it.exists() && it.length() > 0L }
-                    ?: MikaPersistentCache.getValidDirectFile(context, CacheCategory.VIDEO_THUMBS, tName)
+                val diskFile = MikaPersistentCache.getValidDirectFile(context, CacheCategory.VIDEO_THUMBS, tName)
 
                 if (diskFile != null) {
                     val decoded = runCatching {

@@ -17,6 +17,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dev.sagor.mika.data.db.MikaDatabase
@@ -447,5 +449,248 @@ class MikaSection678RobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("video_more_floating_mini_player").performScrollTo().assertIsDisplayed().performClick()
         assertTrue(floatingPipEnabled)
+    }
+
+    @Test
+    fun embeddedMediaArtworkExtractorExtractsMp4CovrAndMkvAttachmentsAndCachesSingleThumbLocation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        dev.sagor.mika.cache.MikaPersistentCache.clearAll(context)
+        dev.sagor.mika.cache.PerTrackArtworkCache.clearAll(context)
+
+        // Generate a distinct solid crimson JPEG bitmap as embedded cover art
+        val sourceBmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).apply {
+            eraseColor(android.graphics.Color.rgb(210, 35, 75))
+        }
+        val jpegStream = java.io.ByteArrayOutputStream()
+        assertTrue(sourceBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, jpegStream))
+        sourceBmp.recycle()
+        val jpegBytes = jpegStream.toByteArray()
+
+        // 1) Synthetic MP4 with ftyp + moov -> udta -> meta -> ilst -> covr -> data
+        fun mp4Box(type: String, payload: ByteArray): ByteArray {
+            val size = 8 + payload.size
+            val buf = java.nio.ByteBuffer.allocate(size)
+            buf.putInt(size)
+            buf.put(type.toByteArray(Charsets.US_ASCII))
+            buf.put(payload)
+            return buf.array()
+        }
+        val dataPayload = java.io.ByteArrayOutputStream().apply {
+            write(byteArrayOf(0, 0, 0, 13)) // type 13 = JPEG
+            write(byteArrayOf(0, 0, 0, 0))  // locale
+            write(jpegBytes)
+        }.toByteArray()
+        val covrBox = mp4Box("covr", mp4Box("data", dataPayload))
+        val ilstBox = mp4Box("ilst", covrBox)
+        val metaPayload = ByteArray(4 + ilstBox.size).also {
+            System.arraycopy(ilstBox, 0, it, 4, ilstBox.size) // 4-byte FullBox version/flags = 0
+        }
+        val moovBox = mp4Box("moov", mp4Box("udta", mp4Box("meta", metaPayload)))
+        val ftypBox = mp4Box("ftyp", "isom\u0000\u0000\u0002\u0000isom".toByteArray(Charsets.US_ASCII))
+
+        val tempDir = java.io.File(context.cacheDir, "embedded_art_test").apply { mkdirs() }
+        val mp4File = java.io.File(tempDir, "sample_with_cover.mp4")
+        mp4File.writeBytes(ftypBox + moovBox)
+
+        val mp4Extracted = dev.sagor.mika.media.EmbeddedMediaArtworkExtractor.extractFromFile(mp4File)
+        assertTrue(mp4Extracted != null && mp4Extracted.contentEquals(jpegBytes))
+
+        // Verify VideoScanner prefers embedded art and writes ONLY to VIDEO_THUMBS
+        val uriStr = "file://${mp4File.absolutePath}"
+        val cachedFile = dev.sagor.mika.media.VideoScanner.ensureVideoThumbnailCached(
+            context = context,
+            contentUri = uriStr,
+            filePath = mp4File.absolutePath
+        )
+        assertTrue(cachedFile != null && cachedFile.exists())
+        val expectedVideoThumbsDir = dev.sagor.mika.cache.MikaPersistentCache.categoryDir(
+            context,
+            dev.sagor.mika.cache.MikaPersistentCache.CacheCategory.VIDEO_THUMBS
+        )
+        assertEquals(expectedVideoThumbsDir.absolutePath, cachedFile!!.parentFile?.absolutePath)
+        assertEquals(0, dev.sagor.mika.cache.PerTrackArtworkCache.fullDir(context).listFiles()?.count { !it.name.startsWith(".") } ?: 0)
+        assertEquals(0, dev.sagor.mika.cache.PerTrackArtworkCache.thumbDir(context).listFiles()?.count { !it.name.startsWith(".") } ?: 0)
+        assertEquals(0, dev.sagor.mika.cache.MikaPersistentCache.categoryDir(
+            context,
+            dev.sagor.mika.cache.MikaPersistentCache.CacheCategory.COIL_DISK
+        ).listFiles()?.count { !it.name.startsWith(".") } ?: 0)
+
+        val decoded = android.graphics.BitmapFactory.decodeFile(cachedFile.absolutePath)
+        assertTrue(decoded != null)
+        val centerPixel = decoded!!.getPixel(decoded.width / 2, decoded.height / 2)
+        assertTrue(android.graphics.Color.red(centerPixel) > 150)
+        assertTrue(android.graphics.Color.blue(centerPixel) < 120)
+        decoded.recycle()
+
+        // 2) Synthetic MKV (EBML) with Segment -> Attachments -> AttachedFile
+        fun vintSize(len: Int): ByteArray = when {
+            len < 0x7F -> byteArrayOf((0x80 or len).toByte())
+            len < 0x3FFF -> byteArrayOf((0x40 or (len shr 8)).toByte(), (len and 0xFF).toByte())
+            else -> byteArrayOf(
+                0x10.toByte(),
+                ((len shr 16) and 0xFF).toByte(),
+                ((len shr 8) and 0xFF).toByte(),
+                (len and 0xFF).toByte()
+            )
+        }
+        fun ebmlElem(id: ByteArray, payload: ByteArray): ByteArray = id + vintSize(payload.size) + payload
+
+        val fileNameEl = ebmlElem(byteArrayOf(0x46, 0x6E), "cover.jpg".toByteArray(Charsets.UTF_8))
+        val mimeEl = ebmlElem(byteArrayOf(0x46, 0x60), "image/jpeg".toByteArray(Charsets.UTF_8))
+        val fileDataEl = ebmlElem(byteArrayOf(0x46, 0x5C), jpegBytes)
+        val attachedFileEl = ebmlElem(byteArrayOf(0x61, 0xA7.toByte()), fileNameEl + mimeEl + fileDataEl)
+        val attachmentsEl = ebmlElem(byteArrayOf(0x19, 0x41, 0xA4.toByte(), 0x69), attachedFileEl)
+        val segmentEl = ebmlElem(byteArrayOf(0x18, 0x53, 0x80.toByte(), 0x67), attachmentsEl)
+        val ebmlHeader = ebmlElem(byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte()), ByteArray(0))
+
+        val mkvFile = java.io.File(tempDir, "sample_with_cover.mkv")
+        mkvFile.writeBytes(ebmlHeader + segmentEl)
+        val mkvExtracted = dev.sagor.mika.media.EmbeddedMediaArtworkExtractor.extractFromFile(mkvFile)
+        assertTrue(mkvExtracted != null && mkvExtracted.contentEquals(jpegBytes))
+
+        tempDir.deleteRecursively()
+        dev.sagor.mika.cache.MikaPersistentCache.clearAll(context)
+    }
+
+    @Test
+    fun redesignedRepeatPopupOmitsSubtitlesAndSupportsPresetSelection() {
+        val song = Song(
+            id = 55L,
+            title = "Night Drive",
+            artist = "Synth",
+            album = "Neon",
+            albumId = 5L,
+            artistId = 6L,
+            durationMs = 200_000L,
+            contentUri = "content://media/external/audio/media/55",
+            filePath = "",
+            folderPath = "/Music",
+            folderName = "Music",
+            mimeType = "audio/mpeg",
+            sizeBytes = 3_500_000L,
+            dateAddedSec = 1L,
+            dateModifiedSec = 1L
+        )
+        val progressFlow = kotlinx.coroutines.flow.MutableStateFlow(
+            dev.sagor.mika.model.PlaybackProgressState(positionMs = 10_000L, durationMs = 200_000L)
+        )
+        var pickedRepeatMore = 0
+
+        composeTestRule.setContent {
+            MikaTheme(settings = AppSettings()) {
+                dev.sagor.mika.ui.screens.FullPlayerScreen(
+                    playbackState = dev.sagor.mika.model.PlaybackUiState(
+                        currentSong = song,
+                        queue = listOf(song),
+                        currentIndex = 0,
+                        isPlaying = false
+                    ),
+                    isFavorite = false,
+                    progressFlow = progressFlow,
+                    lyrics = null,
+                    artworkAccentPair = null,
+                    sleepTimerState = dev.sagor.mika.model.SleepTimerState(),
+                    skipIntervalSec = 10,
+                    onMinimize = {},
+                    onDragExpansionDelta = {},
+                    onDragExpansionEnd = {},
+                    onTogglePlayPause = {},
+                    onSkipNext = {},
+                    onSkipPrevious = {},
+                    onSeekTo = {},
+                    onSeekRelative = {},
+                    onToggleShuffle = {},
+                    onCycleRepeat = {},
+                    onSetRepeatForMoreTimes = { pickedRepeatMore = it },
+                    onToggleFavorite = {},
+                    onOpenSpeedPitch = {},
+                    onOpenEqualizer = {},
+                    onOpenQueue = {},
+                    onOpenSleepTimer = {},
+                    onOpenFullLyrics = {},
+                    onImportLyrics = {},
+                    onEditTags = {},
+                    onShowSongInfo = {},
+                    onMoreClick = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("full_player_play_mode").performTouchInput {
+            longClick()
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("repeat_popup_menu").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Repeat Mode", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("OFF", useUnmergedTree = true).assertIsDisplayed()
+
+        // All old subtitles are removed
+        composeTestRule.onNodeWithText("Play queue once without looping", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Loop this song continuously", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Plays the current track a set number of times", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Loop entire queue in order", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Loop entire queue in shuffled order", useUnmergedTree = true).assertDoesNotExist()
+
+        // 1-tap preset chips trigger repeat count directly
+        composeTestRule.onNodeWithText("5×", useUnmergedTree = true).assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(5, pickedRepeatMore)
+    }
+
+    @Test
+    fun videosScreenRemovesLikeButtonInBothListAndGridViews() {
+        val sampleVideo = VideoItem(
+            id = "v_like_test",
+            contentUri = "content://media/external/video/media/9001",
+            title = "Demo Reel",
+            durationMs = 45_000L,
+            width = 1920,
+            height = 1080,
+            sizeBytes = 12_000_000L,
+            mimeType = "video/mp4",
+            folderName = "Movies",
+            dateAddedSec = 1_700_000_000L
+        )
+        var gridMode by mutableStateOf(false)
+
+        composeTestRule.setContent {
+            MikaTheme(settings = AppSettings()) {
+                dev.sagor.mika.ui.screens.VideosScreen(
+                    videos = listOf(sampleVideo),
+                    currentVideoId = null,
+                    isPlaying = false,
+                    isLoading = false,
+                    sortField = dev.sagor.mika.model.VideoSortField.DATE_ADDED,
+                    sortDirection = dev.sagor.mika.model.SortDirection.DESCENDING,
+                    bottomNavVisible = true,
+                    onPlayVideo = {},
+                    onRemoveVideo = {},
+                    onSetSort = { _, _ -> },
+                    onRefresh = {},
+                    onOpenDrawer = {},
+                    onOpenSettings = {},
+                    isGridView = gridMode,
+                    onToggleGridView = { gridMode = it }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // List view: no inline like button, more menu remains
+        composeTestRule.onNodeWithTag("video_like_v_like_test").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("video_more_v_like_test").assertIsDisplayed()
+
+        // Grid view: no inline like button, more menu remains
+        gridMode = true
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("video_like_v_like_test").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("video_more_v_like_test").assertIsDisplayed()
+
+        // Updated icons render safely as ImageVectors
+        assertTrue(dev.sagor.mika.ui.icons.MikaIcons.DrawerMenu.defaultWidth.value > 0f)
+        assertTrue(dev.sagor.mika.ui.icons.MikaIcons.Sort.defaultWidth.value > 0f)
+        assertTrue(dev.sagor.mika.ui.icons.MikaIcons.Playlist.defaultWidth.value > 0f)
+        assertTrue(dev.sagor.mika.ui.icons.MikaIcons.PlaylistBold.defaultWidth.value > 0f)
     }
 }

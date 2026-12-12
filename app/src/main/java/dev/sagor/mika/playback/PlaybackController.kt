@@ -2212,14 +2212,13 @@ class PlaybackController(
         val trackKey = resolvedTrackKey()
         val cachedFile = if (isVideoTrack()) {
             dev.sagor.mika.media.VideoScanner.getValidCachedThumbnailFile(context, contentUri)
-                ?: dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFile(context, trackKey)
         } else {
             dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFile(context, trackKey)
         }
         val hasCachedFile = if (cachedFileNames != null && !isVideoTrack()) {
-            cachedFile.name in cachedFileNames
+            cachedFile != null && cachedFile.name in cachedFileNames
         } else {
-            cachedFile.exists()
+            cachedFile?.exists() == true
         }
         val metadataBuilder = MediaMetadata.Builder()
             .setTitle(title)
@@ -2227,7 +2226,7 @@ class PlaybackController(
             .setAlbumTitle(album)
         if (artworkBytes != null && artworkBytes.isNotEmpty()) {
             metadataBuilder.setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
-        } else if (hasCachedFile) {
+        } else if (hasCachedFile && cachedFile != null) {
             metadataBuilder.setArtworkUri(Uri.fromFile(cachedFile))
         }
         return MediaItem.Builder()

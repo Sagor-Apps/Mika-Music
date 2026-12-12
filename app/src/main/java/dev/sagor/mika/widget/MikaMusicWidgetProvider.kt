@@ -32,6 +32,7 @@ import dev.sagor.mika.model.WidgetBackgroundStyle
 import dev.sagor.mika.model.WidgetConfig
 import dev.sagor.mika.model.WidgetTapAction
 import dev.sagor.mika.model.WidgetThemeMode
+import dev.sagor.mika.model.isVideoTrack
 import dev.sagor.mika.util.MikaLogManager
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -101,10 +102,14 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             val config = settings.widgetConfig
 
             val rawArt = song?.let {
-                val trackKey = it.resolvedTrackKey()
-                val cachedWebp = dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
-                    ?: dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, trackKey)
-                val fromCache = cachedWebp?.let { file ->
+                val cachedFile = if (it.isVideoTrack()) {
+                    dev.sagor.mika.media.VideoScanner.getValidCachedThumbnailFile(context, it.contentUri)
+                } else {
+                    val trackKey = it.resolvedTrackKey()
+                    dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
+                        ?: dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, trackKey)
+                }
+                val fromCache = cachedFile?.let { file ->
                     dev.sagor.mika.cache.PerTrackArtworkCache.decodeSampledBitmapFromFile(file, 192)
                 }
                 val resolved = fromCache ?: runCatching {

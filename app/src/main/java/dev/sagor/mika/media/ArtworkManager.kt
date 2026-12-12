@@ -347,25 +347,11 @@ object ArtworkManager {
         contentUri: String,
         filePath: String
     ): ByteArray? {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            var setOk = false
-            if (contentUri.isNotBlank()) {
-                setOk = runCatching {
-                    retriever.setDataSource(context, Uri.parse(contentUri))
-                }.isSuccess
-            }
-            if (!setOk && filePath.isNotBlank() && File(filePath).exists()) {
-                setOk = runCatching {
-                    retriever.setDataSource(filePath)
-                }.isSuccess
-            }
-            if (setOk) retriever.embeddedPicture else null
-        } catch (_: Throwable) {
-            null
-        } finally {
-            runCatching { retriever.release() }
-        }
+        return EmbeddedMediaArtworkExtractor.extractEmbeddedArtworkBytes(
+            context = context,
+            contentUri = contentUri,
+            filePath = filePath
+        )
     }
 
     private fun decodeFileSampled(path: String, maxDim: Int, preferRgb565: Boolean = true): Bitmap? {

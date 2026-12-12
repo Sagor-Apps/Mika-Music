@@ -52,7 +52,7 @@ object MikaPersistentCache {
         ),
         VIDEO_THUMBS(
             folderName = "video_thumbs",
-            schemaVersion = 1,
+            schemaVersion = 2,
             defaultMaxBytes = 48L * 1024L * 1024L,
             defaultTtlMs = 30L * 86_400_000L
         ),
