@@ -5,8 +5,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,6 +20,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,10 +34,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,12 +63,15 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import dev.sagor.mika.model.MicroMiniPlayerPosition
 import dev.sagor.mika.model.MicroMiniPlayerStyle
 import dev.sagor.mika.model.MiniPlayerConfig
@@ -77,6 +87,16 @@ import dev.sagor.mika.ui.theme.rememberIsAppForeground
 import dev.sagor.mika.util.Formatters
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
+
+internal fun shouldDismissMiniplayerOnRelease(
+    dismissible: Boolean,
+    dragOffsetPx: Float,
+    thresholdPx: Float,
+    velocityY: Float
+): Boolean {
+    if (!dismissible) return false
+    return dragOffsetPx >= thresholdPx || (dragOffsetPx > 12f && velocityY >= 300f)
+}
 
 @Composable
 fun MiniPlayer(
@@ -95,6 +115,8 @@ fun MiniPlayer(
     playbackIconStyle: PlaybackIconStyle = PlaybackIconStyle.NORMAL,
     applyNavigationBarsPadding: Boolean = true,
     forceTrackColors: Boolean = false,
+    dismissibleMiniplayer: Boolean = true,
+    onDismissMiniplayer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val song = playbackState.currentSong ?: return
@@ -113,6 +135,8 @@ fun MiniPlayer(
             artworkAccentPair = artworkAccentPair,
             applyNavigationBarsPadding = applyNavigationBarsPadding,
             forceTrackColors = forceTrackColors,
+            dismissibleMiniplayer = dismissibleMiniplayer,
+            onDismissMiniplayer = onDismissMiniplayer,
             onOpenFullPlayer = onOpenFullPlayer,
             onDragExpansionDelta = onDragExpansionDelta,
             onDragExpansionEnd = onDragExpansionEnd,
@@ -137,6 +161,7 @@ fun MiniPlayer(
     }
     val transportIcons = MikaIcons.transportIcons(playbackIconStyle)
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
 
     val latestDragDelta by rememberUpdatedState(onDragExpansionDelta)
     val latestDragEnd by rememberUpdatedState(onDragExpansionEnd)
@@ -144,8 +169,19 @@ fun MiniPlayer(
     val latestPrev by rememberUpdatedState(onSkipPrevious)
     val latestSeekTo by rememberUpdatedState(onSeekTo)
     val latestSwipeToSkip by rememberUpdatedState(miniPlayerConfig.swipeToChangeTrack)
+    val latestDismissible by rememberUpdatedState(dismissibleMiniplayer)
+    val latestDismissMiniplayer by rememberUpdatedState(onDismissMiniplayer)
     val latestProgressFlow by rememberUpdatedState(progressFlow)
     val latestFallbackDurationMs by rememberUpdatedState(song.durationMs)
+
+    val dismissThresholdPx = with(density) { 36.dp.toPx() }
+    var isDismissDragging by remember(song.id) { mutableStateOf(false) }
+    var dismissTargetPx by remember(song.id) { mutableFloatStateOf(0f) }
+    val dismissVisualOffsetY by animateFloatAsState(
+        targetValue = dismissTargetPx,
+        animationSpec = if (isDismissDragging) snap() else spring(),
+        label = "mini_dismiss_y"
+    )
 
     var isScrubbing by remember(song.id) { mutableStateOf(false) }
     var scrubFraction by remember(song.id) { mutableFloatStateOf(0f) }
@@ -250,6 +286,10 @@ fun MiniPlayer(
                     Modifier.padding(horizontal = outerHorizontalPadding, vertical = 4.dp)
                 } else Modifier
             )
+            .graphicsLayer {
+                translationY = dismissVisualOffsetY
+                alpha = (1f - dismissVisualOffsetY / 240f).coerceIn(0.25f, 1f)
+            }
     ) {
         Surface(
             modifier = Modifier
@@ -263,6 +303,7 @@ fun MiniPlayer(
                         var totalY = 0f
                         var axisLocked = 0 // 1 = horizontal, 2 = vertical
                         var scrubMode = false
+                        var dismissingDrag = false
                         val currentProgress = latestProgressFlow.value
                         val totalDurMs = currentProgress.durationMs.takeIf { it > 0L } ?: latestFallbackDurationMs
                         val startFraction = if (totalDurMs > 0L) {
@@ -288,6 +329,11 @@ fun MiniPlayer(
                                         totalX = d.x
                                         totalY = d.y
                                         axisLocked = if (abs(totalX) > abs(totalY) * 1.25f) 1 else 2
+                                        if (axisLocked == 2 && totalY > 0f && latestDismissible) {
+                                            dismissingDrag = true
+                                            isDismissDragging = true
+                                            dismissTargetPx = totalY.coerceAtLeast(0f)
+                                        }
                                         break
                                     }
                                 }
@@ -319,12 +365,28 @@ fun MiniPlayer(
                                         else if (totalX > 72f) latestPrev()
                                     } else if (axisLocked == 2) {
                                         val rawVy = velocityTracker.calculateVelocity().y
-                                        val effectiveVy = when {
-                                            totalY < -24f && rawVy > -320f -> -320f
-                                            totalY > 24f && rawVy < 320f -> 320f
-                                            else -> rawVy
+                                        if (dismissingDrag) {
+                                            val shouldDismiss = shouldDismissMiniplayerOnRelease(
+                                                dismissible = latestDismissible,
+                                                dragOffsetPx = dismissTargetPx,
+                                                thresholdPx = dismissThresholdPx,
+                                                velocityY = rawVy
+                                            )
+                                            dismissingDrag = false
+                                            isDismissDragging = false
+                                            dismissTargetPx = 0f
+                                            if (shouldDismiss) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                latestDismissMiniplayer()
+                                            }
+                                        } else {
+                                            val effectiveVy = when {
+                                                totalY < -24f && rawVy > -320f -> -320f
+                                                totalY > 24f && rawVy < 320f -> 320f
+                                                else -> rawVy
+                                            }
+                                            latestDragEnd(effectiveVy)
                                         }
-                                        latestDragEnd(effectiveVy)
                                     }
                                     break
                                 }
@@ -342,10 +404,27 @@ fun MiniPlayer(
                                 } else {
                                     if (axisLocked == 0 && (abs(totalX) > touchSlop || abs(totalY) > touchSlop)) {
                                         axisLocked = if (abs(totalX) > abs(totalY) * 1.3f) 1 else 2
+                                        if (axisLocked == 2 && totalY > 0f && latestDismissible) {
+                                            dismissingDrag = true
+                                            isDismissDragging = true
+                                            dismissTargetPx = totalY.coerceAtLeast(0f)
+                                        }
                                     }
                                     if (axisLocked == 2) {
                                         change.consume()
-                                        latestDragDelta(delta.y * 2.4f)
+                                        if (dismissingDrag) {
+                                            val nextY = (dismissTargetPx + delta.y).coerceAtLeast(0f)
+                                            dismissTargetPx = nextY
+                                            if (nextY <= 0f && delta.y < 0f) {
+                                                dismissingDrag = false
+                                                isDismissDragging = false
+                                                latestDragDelta(delta.y * 2.4f)
+                                            }
+                                        } else if (totalY < 0f || !latestDismissible) {
+                                            if (delta.y < 0f || totalY < 0f) {
+                                                latestDragDelta(delta.y * 2.4f)
+                                            }
+                                        }
                                     } else if (axisLocked == 1 && latestSwipeToSkip) {
                                         change.consume()
                                     }
@@ -353,6 +432,8 @@ fun MiniPlayer(
                             }
                         } finally {
                             isScrubbing = false
+                            isDismissDragging = false
+                            dismissTargetPx = 0f
                         }
                     }
                 }
@@ -704,6 +785,8 @@ fun MicroMiniPlayer(
     artworkAccentPair: Pair<Color, Color>?,
     applyNavigationBarsPadding: Boolean,
     forceTrackColors: Boolean,
+    dismissibleMiniplayer: Boolean = true,
+    onDismissMiniplayer: () -> Unit = {},
     onOpenFullPlayer: () -> Unit,
     onDragExpansionDelta: (Float) -> Unit,
     onDragExpansionEnd: (Float) -> Unit,
@@ -726,6 +809,7 @@ fun MicroMiniPlayer(
     }
     val transportIcons = MikaIcons.transportIcons(playbackIconStyle)
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
 
     val latestDragDelta by rememberUpdatedState(onDragExpansionDelta)
     val latestDragEnd by rememberUpdatedState(onDragExpansionEnd)
@@ -733,8 +817,19 @@ fun MicroMiniPlayer(
     val latestPrev by rememberUpdatedState(onSkipPrevious)
     val latestSeekTo by rememberUpdatedState(onSeekTo)
     val latestSwipeToSkip by rememberUpdatedState(swipeToChangeTrack)
+    val latestDismissible by rememberUpdatedState(dismissibleMiniplayer)
+    val latestDismissMiniplayer by rememberUpdatedState(onDismissMiniplayer)
     val latestProgressFlow by rememberUpdatedState(progressFlow)
     val latestFallbackDurationMs by rememberUpdatedState(song.durationMs)
+
+    val dismissThresholdPx = with(density) { 36.dp.toPx() }
+    var isDismissDragging by remember(song.id) { mutableStateOf(false) }
+    var dismissTargetPx by remember(song.id) { mutableFloatStateOf(0f) }
+    val dismissVisualOffsetY by animateFloatAsState(
+        targetValue = dismissTargetPx,
+        animationSpec = if (isDismissDragging) snap() else spring(),
+        label = "micro_dismiss_y"
+    )
 
     var isScrubbing by remember(song.id) { mutableStateOf(false) }
     var scrubFraction by remember(song.id) { mutableFloatStateOf(0f) }
@@ -763,6 +858,7 @@ fun MicroMiniPlayer(
             var totalY = 0f
             var axisLocked = 0
             var scrubMode = false
+            var dismissingDrag = false
             val currentProgress = latestProgressFlow.value
             val totalDurMs = currentProgress.durationMs.takeIf { it > 0L } ?: latestFallbackDurationMs
             val startFraction = if (totalDurMs > 0L) {
@@ -788,6 +884,11 @@ fun MicroMiniPlayer(
                             totalX = d.x
                             totalY = d.y
                             axisLocked = if (abs(totalX) > abs(totalY) * 1.25f) 1 else 2
+                            if (axisLocked == 2 && totalY > 0f && latestDismissible) {
+                                dismissingDrag = true
+                                isDismissDragging = true
+                                dismissTargetPx = totalY.coerceAtLeast(0f)
+                            }
                             break
                         }
                     }
@@ -819,12 +920,28 @@ fun MicroMiniPlayer(
                             else if (totalX > 72f) latestPrev()
                         } else if (axisLocked == 2) {
                             val rawVy = velocityTracker.calculateVelocity().y
-                            val effectiveVy = when {
-                                totalY < -24f && rawVy > -320f -> -320f
-                                totalY > 24f && rawVy < 320f -> 320f
-                                else -> rawVy
+                            if (dismissingDrag) {
+                                val shouldDismiss = shouldDismissMiniplayerOnRelease(
+                                    dismissible = latestDismissible,
+                                    dragOffsetPx = dismissTargetPx,
+                                    thresholdPx = dismissThresholdPx,
+                                    velocityY = rawVy
+                                )
+                                dismissingDrag = false
+                                isDismissDragging = false
+                                dismissTargetPx = 0f
+                                if (shouldDismiss) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    latestDismissMiniplayer()
+                                }
+                            } else {
+                                val effectiveVy = when {
+                                    totalY < -24f && rawVy > -320f -> -320f
+                                    totalY > 24f && rawVy < 320f -> 320f
+                                    else -> rawVy
+                                }
+                                latestDragEnd(effectiveVy)
                             }
-                            latestDragEnd(effectiveVy)
                         }
                         break
                     }
@@ -842,10 +959,27 @@ fun MicroMiniPlayer(
                     } else {
                         if (axisLocked == 0 && (abs(totalX) > touchSlop || abs(totalY) > touchSlop)) {
                             axisLocked = if (abs(totalX) > abs(totalY) * 1.3f) 1 else 2
+                            if (axisLocked == 2 && totalY > 0f && latestDismissible) {
+                                dismissingDrag = true
+                                isDismissDragging = true
+                                dismissTargetPx = totalY.coerceAtLeast(0f)
+                            }
                         }
                         if (axisLocked == 2) {
                             change.consume()
-                            latestDragDelta(delta.y * 2.4f)
+                            if (dismissingDrag) {
+                                val nextY = (dismissTargetPx + delta.y).coerceAtLeast(0f)
+                                dismissTargetPx = nextY
+                                if (nextY <= 0f && delta.y < 0f) {
+                                    dismissingDrag = false
+                                    isDismissDragging = false
+                                    latestDragDelta(delta.y * 2.4f)
+                                }
+                            } else if (totalY < 0f || !latestDismissible) {
+                                if (delta.y < 0f || totalY < 0f) {
+                                    latestDragDelta(delta.y * 2.4f)
+                                }
+                            }
                         } else if (axisLocked == 1 && latestSwipeToSkip) {
                             change.consume()
                         }
@@ -853,6 +987,8 @@ fun MicroMiniPlayer(
                 }
             } finally {
                 isScrubbing = false
+                isDismissDragging = false
+                dismissTargetPx = 0f
             }
         }
     }
@@ -898,7 +1034,11 @@ fun MicroMiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .then(if (applyNavigationBarsPadding) Modifier.navigationBarsPadding() else Modifier)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .graphicsLayer {
+                translationY = dismissVisualOffsetY
+                alpha = (1f - dismissVisualOffsetY / 240f).coerceIn(0.25f, 1f)
+            },
         contentAlignment = dockAlignment
     ) {
         Column(
@@ -1141,4 +1281,317 @@ private fun MicroMiniPlayerTagLinearProgress(
         color = accent,
         trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
     )
+}
+
+@Composable
+fun FloatingNotificationMiniPlayerOverlay(
+    playbackState: PlaybackUiState,
+    progressFlow: StateFlow<PlaybackProgressState>,
+    isFavorite: Boolean,
+    dismissibleMiniplayer: Boolean,
+    playbackIconStyle: PlaybackIconStyle = PlaybackIconStyle.NORMAL,
+    artworkAccentPair: Pair<Color, Color>? = null,
+    onCloseOverlay: () -> Unit,
+    onDismissMiniplayer: () -> Unit,
+    onExpandFullPlayer: () -> Unit,
+    onOpenQueue: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val song = playbackState.currentSong ?: return
+    val mikaColors = LocalMikaColors.current
+    val accent = artworkAccentPair?.first ?: MaterialTheme.colorScheme.primary
+    val secondaryAccent = artworkAccentPair?.second ?: MaterialTheme.colorScheme.secondary
+    val transportIcons = MikaIcons.transportIcons(playbackIconStyle)
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 48.dp.toPx() }
+    val latestDismissible by rememberUpdatedState(dismissibleMiniplayer)
+    val latestDismiss by rememberUpdatedState(onDismissMiniplayer)
+
+    var isDragging by remember(song.id) { mutableStateOf(false) }
+    var dragOffsetY by remember(song.id) { mutableFloatStateOf(0f) }
+    val visualOffsetY by animateFloatAsState(
+        targetValue = dragOffsetY,
+        animationSpec = if (isDragging) snap() else spring(),
+        label = "floating_mini_dismiss_y"
+    )
+    val progressState by progressFlow.collectAsStateWithLifecycle()
+    val totalDur = progressState.durationMs.takeIf { it > 0L } ?: song.durationMs
+    val progressFraction = if (totalDur > 0L) {
+        (progressState.positionMs.toFloat() / totalDur.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.56f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onCloseOverlay
+            )
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 20.dp)
+            .testTag("floating_notification_miniplayer"),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.2.dp, accent.copy(alpha = 0.45f)),
+            tonalElevation = 10.dp,
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .graphicsLayer {
+                    translationY = visualOffsetY
+                    alpha = (1f - visualOffsetY / 320f).coerceIn(0.35f, 1f)
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .pointerInput(song.id) {
+                    var totalDy = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = {
+                            totalDy = 0f
+                            if (latestDismissible) isDragging = true
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            dragOffsetY = 0f
+                        },
+                        onDragEnd = {
+                            val shouldDismiss = shouldDismissMiniplayerOnRelease(
+                                dismissible = latestDismissible,
+                                dragOffsetPx = dragOffsetY,
+                                thresholdPx = dismissThresholdPx,
+                                velocityY = 0f
+                            )
+                            isDragging = false
+                            dragOffsetY = 0f
+                            if (shouldDismiss) {
+                                latestDismiss()
+                            }
+                        }
+                    ) { _, dragAmount ->
+                        totalDy += dragAmount
+                        if (latestDismissible) {
+                            dragOffsetY = (dragOffsetY + dragAmount).coerceAtLeast(0f)
+                        }
+                    }
+                }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                lerp(mikaColors.surfaceElevated, accent, 0.16f),
+                                lerp(mikaColors.surfaceElevated, secondaryAccent, 0.12f)
+                            )
+                        )
+                    )
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.floating_miniplayer_now_playing),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = accent
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onOpenQueue,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("floating_miniplayer_queue")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Queue,
+                                contentDescription = stringResource(R.string.floating_miniplayer_queue_desc),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(mikaScaledIcon(20.dp))
+                            )
+                        }
+                        IconButton(
+                            onClick = onExpandFullPlayer,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("floating_miniplayer_expand")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.ArrowUp,
+                                contentDescription = stringResource(R.string.floating_miniplayer_expand_desc),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(mikaScaledIcon(20.dp))
+                            )
+                        }
+                        IconButton(
+                            onClick = onCloseOverlay,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("floating_miniplayer_close")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Close,
+                                contentDescription = stringResource(R.string.floating_miniplayer_close_desc),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(mikaScaledIcon(20.dp))
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onExpandFullPlayer),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    TrackArtwork(
+                        song = song,
+                        cornerRadius = 16.dp,
+                        bitmapSizePx = 220,
+                        modifier = Modifier.size(64.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = song.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = song.artist.ifBlank { "Unknown Artist" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LinearProgressIndicator(
+                        progress = { progressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape),
+                        color = accent,
+                        trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = Formatters.formatDuration(progressState.positionMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = Formatters.formatDuration(totalDur),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { onToggleFavorite(song.id) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("floating_miniplayer_favorite")
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                            contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
+                            tint = if (isFavorite) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(mikaScaledIcon(22.dp))
+                        )
+                    }
+                    IconButton(
+                        onClick = onSkipPrevious,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("floating_miniplayer_prev")
+                    ) {
+                        Icon(
+                            imageVector = transportIcons.previous,
+                            contentDescription = "Previous track",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(mikaScaledIcon(26.dp))
+                        )
+                    }
+                    Surface(
+                        onClick = onTogglePlayPause,
+                        shape = CircleShape,
+                        color = accent,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .testTag("floating_miniplayer_play_pause")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (playbackState.isPlaying) transportIcons.pause else transportIcons.play,
+                                contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(mikaScaledIcon(28.dp))
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onSkipNext,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("floating_miniplayer_next")
+                    ) {
+                        Icon(
+                            imageVector = transportIcons.next,
+                            contentDescription = "Next track",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(mikaScaledIcon(26.dp))
+                        )
+                    }
+                    IconButton(
+                        onClick = onExpandFullPlayer,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("floating_miniplayer_full")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.MusicPlay,
+                            contentDescription = stringResource(R.string.floating_miniplayer_expand_desc),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(mikaScaledIcon(22.dp))
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

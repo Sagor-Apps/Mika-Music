@@ -1,6 +1,7 @@
 package dev.sagor.mika
 
 import android.app.Application
+import android.os.SystemClock
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import dev.sagor.mika.data.db.MikaDatabase
@@ -13,6 +14,8 @@ import dev.sagor.mika.playback.VideoPlaybackController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -23,6 +26,17 @@ class MikaApplication : Application(), ImageLoaderFactory {
 
     @Volatile
     private var allowSimultaneousPlayback: Boolean = false
+
+    val lastUserInteractionElapsedMs = MutableStateFlow(SystemClock.elapsedRealtime())
+    val idleAutoKillEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    fun markUserInteraction() {
+        lastUserInteractionElapsedMs.value = SystemClock.elapsedRealtime()
+    }
+
+    fun requestIdleAutoKillApp() {
+        idleAutoKillEvents.tryEmit(Unit)
+    }
 
     lateinit var database: MikaDatabase
         private set

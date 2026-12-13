@@ -722,7 +722,7 @@ class VideoPlaybackController(
     fun skipNext() {
         val player = exoPlayer ?: return
         if (player.hasNextMediaItem()) {
-            val shouldAutoPlay = player.isPlaying || cachedAutoPlayOnNextPrevious
+            val shouldAutoPlay = cachedAutoPlayOnNextPrevious
             flushActiveVideoProgress(forceDb = true)
             _playbackError.value = null
             consecutiveErrorCount = 0
@@ -741,7 +741,7 @@ class VideoPlaybackController(
 
     fun skipPrevious() {
         val player = exoPlayer ?: return
-        val shouldAutoPlay = player.isPlaying || cachedAutoPlayOnNextPrevious
+        val shouldAutoPlay = cachedAutoPlayOnNextPrevious
         if (player.currentPosition > 3000L || !player.hasPreviousMediaItem()) {
             seekTo(0L)
             if (shouldAutoPlay && !player.isPlaying) {

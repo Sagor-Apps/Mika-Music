@@ -356,6 +356,51 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
 
     // Playback & Audio
     SettingsSearchItem(
+        id = "background_playback",
+        title = "Background & Playback",
+        subtitle = "Kill player on dismiss, notification tap, dismissible miniplayer & idle auto-kill",
+        keywords = "background playback kill player dismiss notification tap miniplayer idle battery saver timer",
+        icon = MikaIcons.Clock,
+        category = SettingsCategory.PLAYBACK,
+        sectionKey = "background_playback"
+    ),
+    SettingsSearchItem(
+        id = "kill_player_dismiss",
+        title = "Kill player after dismissing app",
+        subtitle = "Always, If not playing or Never when swiping from recents",
+        keywords = "kill player dismiss swipe recent apps stop service background",
+        icon = MikaIcons.Stop,
+        category = SettingsCategory.PLAYBACK,
+        sectionKey = "background_playback"
+    ),
+    SettingsSearchItem(
+        id = "notification_tap",
+        title = "On Notification Tap",
+        subtitle = "Open App, Open Miniplayer or Open Queue",
+        keywords = "notification tap action open app miniplayer queue",
+        icon = MikaIcons.NotificationCard,
+        category = SettingsCategory.PLAYBACK,
+        sectionKey = "background_playback"
+    ),
+    SettingsSearchItem(
+        id = "dismissible_miniplayer",
+        title = "Dismissible Miniplayer",
+        subtitle = "Swipe down on Miniplayer to dismiss UI and stop playback",
+        keywords = "dismissible miniplayer swipe down dismiss stop playback",
+        icon = MikaIcons.MiniplayerDismiss,
+        category = SettingsCategory.PLAYBACK,
+        sectionKey = "background_playback"
+    ),
+    SettingsSearchItem(
+        id = "auto_kill_idle",
+        title = "Auto-kill when idle",
+        subtitle = "Stop service and close app after inactivity when paused",
+        keywords = "auto kill idle battery saver timeout minutes timer stop service",
+        icon = MikaIcons.Clock,
+        category = SettingsCategory.PLAYBACK,
+        sectionKey = "background_playback"
+    ),
+    SettingsSearchItem(
         id = "playback_audio",
         title = "Gapless, Crossfade & Mixing",
         subtitle = "Skip silence, fade curve, auto play on next/previous & seek step",

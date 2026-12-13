@@ -2,8 +2,10 @@ package dev.sagor.mika.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
 import android.view.SurfaceView
 import androidx.core.content.ContextCompat
@@ -14,6 +16,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import dev.sagor.mika.data.repository.MusicRepository
 import dev.sagor.mika.media.ArtworkManager
@@ -425,6 +428,45 @@ class PlaybackController(
         player.pause()
         player.seekTo(0L)
         _playbackState.value = _playbackState.value.copy(isPlaying = false)
+        MikaMusicWidgetProvider.requestWidgetUpdate(context)
+    }
+
+    fun stopAndDismissFromMiniplayer() {
+        playPauseFadeJob?.cancel()
+        holdFastForwardTickerJob?.cancel()
+        isHoldFastForwarding = false
+        isHoldRewinding = false
+        stopPositionTicker()
+        AudioSpectrumAnalyzer.reset()
+        val player = mediaController
+        if (player != null) {
+            val pos = currentEffectivePositionMs(player)
+            saveOutgoingActiveTrackPosition(overridePosMs = pos)
+            persistCurrentSnapshot(pos)
+            suppressZeroSaveUntilElapsedMs = android.os.SystemClock.elapsedRealtime() + 1500L
+            player.playWhenReady = false
+            player.stop()
+            player.clearMediaItems()
+            runCatching {
+                player.sendCustomCommand(
+                    SessionCommand(MikaPlaybackService.ACTION_DISMISS_PLAYER, Bundle.EMPTY),
+                    Bundle.EMPTY
+                )
+            }
+            mediaController = null
+            controllerFuture = null
+            hasRestoredSession = false
+            runCatching { player.release() }
+        }
+        isIsolatedQueueMode = false
+        queueSongs.clear()
+        activeTrackedSong = null
+        activeTrackedPosMs = 0L
+        _playbackState.value = PlaybackUiState()
+        _playbackProgress.value = PlaybackProgressState()
+        runCatching {
+            context.stopService(Intent(context, MikaPlaybackService::class.java))
+        }
         MikaMusicWidgetProvider.requestWidgetUpdate(context)
     }
 
@@ -1328,7 +1370,7 @@ class PlaybackController(
             connect()
             return
         }
-        val shouldAutoPlay = player.isPlaying || cachedSettings.autoPlayOnNextPrevious
+        val shouldAutoPlay = cachedSettings.autoPlayOnNextPrevious
         val curPos = currentEffectivePositionMs(player)
         activeTrackedPosMs = curPos
         saveOutgoingActiveTrackPosition(overridePosMs = curPos)
@@ -1355,6 +1397,8 @@ class PlaybackController(
             if (shouldAutoPlay && !player.isPlaying) {
                 onBeforeAudioPlay?.invoke()
                 player.play()
+            } else if (!shouldAutoPlay) {
+                player.pause()
             }
         } else if (cachedSettings.jumpToFirstAfterQueue && queueSongs.isNotEmpty()) {
             val targetSong = queueSongs.first()
@@ -1376,6 +1420,8 @@ class PlaybackController(
             if (shouldAutoPlay && !player.isPlaying) {
                 onBeforeAudioPlay?.invoke()
                 player.play()
+            } else if (!shouldAutoPlay) {
+                player.pause()
             }
         }
     }
@@ -1386,7 +1432,7 @@ class PlaybackController(
             connect()
             return
         }
-        val shouldAutoPlay = player.isPlaying || cachedSettings.autoPlayOnNextPrevious
+        val shouldAutoPlay = cachedSettings.autoPlayOnNextPrevious
         val curPos = currentEffectivePositionMs(player)
         val replayThresholdMs = if (cachedSettings.previousButtonReplays) {
             cachedSettings.skipIntervalSec * 1000L
@@ -1398,6 +1444,8 @@ class PlaybackController(
             if (shouldAutoPlay && !player.isPlaying) {
                 onBeforeAudioPlay?.invoke()
                 player.play()
+            } else if (!shouldAutoPlay) {
+                player.pause()
             }
         } else if (player.hasPreviousMediaItem()) {
             activeTrackedPosMs = curPos
@@ -1424,12 +1472,16 @@ class PlaybackController(
             if (shouldAutoPlay && !player.isPlaying) {
                 onBeforeAudioPlay?.invoke()
                 player.play()
+            } else if (!shouldAutoPlay) {
+                player.pause()
             }
         } else {
             seekTo(0L)
             if (shouldAutoPlay && !player.isPlaying) {
                 onBeforeAudioPlay?.invoke()
                 player.play()
+            } else if (!shouldAutoPlay) {
+                player.pause()
             }
         }
     }

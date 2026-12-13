@@ -49,12 +49,14 @@ import dev.sagor.mika.model.GenreItem
 import dev.sagor.mika.model.GenreSortField
 import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.HomeSectionId
+import dev.sagor.mika.model.KillPlayerOnDismissMode
 import dev.sagor.mika.model.LibraryStats
 import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.ListeningAnalyticsData
 import dev.sagor.mika.model.LyricsData
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.MikaFontOption
+import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.PlaybackProgressState
 import dev.sagor.mika.model.PlaybackUiState
@@ -2251,6 +2253,26 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAllowSimultaneousPlayback(enabled: Boolean) {
         viewModelScope.launch { repository.settingsDataStore.updateAllowSimultaneousPlayback(enabled) }
+    }
+
+    fun setKillPlayerOnDismiss(mode: KillPlayerOnDismissMode) {
+        viewModelScope.launch { repository.settingsDataStore.updateKillPlayerOnDismiss(mode) }
+    }
+
+    fun setOnNotificationTap(action: NotificationTapAction) {
+        viewModelScope.launch { repository.settingsDataStore.updateOnNotificationTap(action) }
+    }
+
+    fun setDismissibleMiniplayer(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateDismissibleMiniplayer(enabled) }
+    }
+
+    fun setAutoKillIdleMinutes(minutes: Int) {
+        viewModelScope.launch { repository.settingsDataStore.updateAutoKillIdleMinutes(minutes) }
+    }
+
+    fun dismissMiniPlayer() {
+        playbackController.stopAndDismissFromMiniplayer()
     }
 
     fun setShowLyricsBadges(show: Boolean) {

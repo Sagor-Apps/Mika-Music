@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import dev.sagor.mika.data.repository.MusicRepository
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.CrossfadeStyle
+import dev.sagor.mika.model.KillPlayerOnDismissMode
+import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.CompactSlimSlider
@@ -66,8 +68,24 @@ internal fun LazyListScope.settingsPlaybackCategoryItems(
     onSetRestorePositionMinDurationMin: (Int) -> Unit,
     onSetRememberLastPosition: (Boolean) -> Unit,
     onSetAllowSimultaneousPlayback: (Boolean) -> Unit,
-    onSetAutoPlayOnNextPrevious: (Boolean) -> Unit = {}
+    onSetAutoPlayOnNextPrevious: (Boolean) -> Unit = {},
+    onSetKillPlayerOnDismiss: (KillPlayerOnDismissMode) -> Unit = {},
+    onSetOnNotificationTap: (NotificationTapAction) -> Unit = {},
+    onSetDismissibleMiniplayer: (Boolean) -> Unit = {},
+    onSetAutoKillIdleMinutes: (Int) -> Unit = {}
 ) {
+    item {
+        SettingsBackgroundPlaybackCard(
+            settings = settings,
+            highlighted = activeHighlightKey == "background_playback",
+            onSetKillPlayerOnDismiss = onSetKillPlayerOnDismiss,
+            onSetOnNotificationTap = onSetOnNotificationTap,
+            onSetDismissibleMiniplayer = onSetDismissibleMiniplayer,
+            onSetAutoPlayOnNextPrevious = onSetAutoPlayOnNextPrevious,
+            onSetAutoKillIdleMinutes = onSetAutoKillIdleMinutes
+        )
+    }
+
     item {
         HighlightableSectionWrapper(highlighted = activeHighlightKey == "playback_audio") {
             PlaybackAudioAndQueueExtras(

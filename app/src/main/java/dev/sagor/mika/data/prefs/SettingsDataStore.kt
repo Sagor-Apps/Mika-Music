@@ -23,17 +23,21 @@ import dev.sagor.mika.model.BottomNavDest
 import dev.sagor.mika.model.BottomNavMode
 import dev.sagor.mika.model.BottomNavStyle
 import dev.sagor.mika.model.CrossfadeStyle
+import dev.sagor.mika.model.DEFAULT_AUTO_KILL_IDLE_MINUTES
 import dev.sagor.mika.model.EqPreset
 import dev.sagor.mika.model.EqualizerState
 import dev.sagor.mika.model.FolderSortField
 import dev.sagor.mika.model.FullPlayerConfig
 import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.HomeSectionId
+import dev.sagor.mika.model.KillPlayerOnDismissMode
 import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.MikaFontOption
 import dev.sagor.mika.model.MiniPlayerConfig
+import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.PlaybackIconStyle
+import dev.sagor.mika.model.clampAutoKillIdleMinutes
 import dev.sagor.mika.model.PlayerBackgroundMode
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.PlaylistSortField
@@ -110,6 +114,10 @@ class SettingsDataStore(private val context: Context) {
         val PREVIOUS_BUTTON_REPLAYS = booleanPreferencesKey("previous_button_replays")
         val AUTO_PLAY_ON_NEXT_PREVIOUS = booleanPreferencesKey("auto_play_on_next_previous")
         val RESTORE_MIN_DURATION_MIN = intPreferencesKey("restore_min_duration_min")
+        val KILL_PLAYER_ON_DISMISS = stringPreferencesKey("kill_player_on_dismiss")
+        val ON_NOTIFICATION_TAP = stringPreferencesKey("on_notification_tap")
+        val DISMISSIBLE_MINIPLAYER = booleanPreferencesKey("dismissible_miniplayer")
+        val AUTO_KILL_IDLE_MINUTES = intPreferencesKey("auto_kill_idle_minutes")
 
         val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
         val PLAYBACK_PITCH = floatPreferencesKey("playback_pitch")
@@ -385,6 +393,16 @@ class SettingsDataStore(private val context: Context) {
             previousButtonReplays = prefs[Keys.PREVIOUS_BUTTON_REPLAYS] ?: false,
             autoPlayOnNextPrevious = prefs[Keys.AUTO_PLAY_ON_NEXT_PREVIOUS] ?: true,
             restorePositionMinDurationMin = (prefs[Keys.RESTORE_MIN_DURATION_MIN] ?: 10).coerceIn(0, 60),
+            killPlayerOnDismiss = prefs[Keys.KILL_PLAYER_ON_DISMISS]?.let {
+                runCatching { KillPlayerOnDismissMode.valueOf(it) }.getOrNull()
+            } ?: KillPlayerOnDismissMode.IF_NOT_PLAYING,
+            onNotificationTap = prefs[Keys.ON_NOTIFICATION_TAP]?.let {
+                runCatching { NotificationTapAction.valueOf(it) }.getOrNull()
+            } ?: NotificationTapAction.OPEN_MINIPLAYER,
+            dismissibleMiniplayer = prefs[Keys.DISMISSIBLE_MINIPLAYER] ?: true,
+            autoKillIdleMinutes = clampAutoKillIdleMinutes(
+                prefs[Keys.AUTO_KILL_IDLE_MINUTES] ?: DEFAULT_AUTO_KILL_IDLE_MINUTES
+            ),
             playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: 1.0f).finiteOr(1.0f).coerceIn(0.25f, 2.5f),
             playbackPitch = (prefs[Keys.PLAYBACK_PITCH] ?: 1.0f).finiteOr(1.0f).coerceIn(0.5f, 2.0f),
             skipIntervalSec = (prefs[Keys.SKIP_INTERVAL_SEC] ?: 10).coerceIn(3, 60),
@@ -1282,6 +1300,30 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateKillPlayerOnDismiss(mode: KillPlayerOnDismissMode) {
+        context.mikaDataStore.edit {
+            it[Keys.KILL_PLAYER_ON_DISMISS] = mode.name
+        }
+    }
+
+    suspend fun updateOnNotificationTap(action: NotificationTapAction) {
+        context.mikaDataStore.edit {
+            it[Keys.ON_NOTIFICATION_TAP] = action.name
+        }
+    }
+
+    suspend fun updateDismissibleMiniplayer(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.DISMISSIBLE_MINIPLAYER] = enabled
+        }
+    }
+
+    suspend fun updateAutoKillIdleMinutes(minutes: Int) {
+        context.mikaDataStore.edit {
+            it[Keys.AUTO_KILL_IDLE_MINUTES] = clampAutoKillIdleMinutes(minutes)
+        }
+    }
+
     suspend fun updateAutoBackupIntervalDays(days: Int) {
         context.mikaDataStore.edit {
             it[Keys.AUTO_BACKUP_INTERVAL_DAYS] = days.coerceIn(0, 90)
@@ -1373,6 +1415,10 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.PREVIOUS_BUTTON_REPLAYS] = restored.previousButtonReplays
             it[Keys.AUTO_PLAY_ON_NEXT_PREVIOUS] = restored.autoPlayOnNextPrevious
             it[Keys.RESTORE_MIN_DURATION_MIN] = restored.restorePositionMinDurationMin.coerceIn(0, 60)
+            it[Keys.KILL_PLAYER_ON_DISMISS] = restored.killPlayerOnDismiss.name
+            it[Keys.ON_NOTIFICATION_TAP] = restored.onNotificationTap.name
+            it[Keys.DISMISSIBLE_MINIPLAYER] = restored.dismissibleMiniplayer
+            it[Keys.AUTO_KILL_IDLE_MINUTES] = clampAutoKillIdleMinutes(restored.autoKillIdleMinutes)
             it[Keys.PLAYBACK_SPEED] = restored.playbackSpeed.finiteOr(1.0f).coerceIn(0.25f, 2.5f)
             it[Keys.PLAYBACK_PITCH] = restored.playbackPitch.finiteOr(1.0f).coerceIn(0.5f, 2.0f)
             it[Keys.SKIP_INTERVAL_SEC] = restored.skipIntervalSec.coerceIn(3, 60)

@@ -69,9 +69,11 @@ import dev.sagor.mika.model.CacheBreakdown
 import dev.sagor.mika.model.CrossfadeStyle
 import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.HomeSectionId
+import dev.sagor.mika.model.KillPlayerOnDismissMode
 import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.MikaFontOption
+import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.SeekBarStyle
@@ -245,6 +247,10 @@ fun SettingsScreen(
     onSetVideoLeftSwipeBrightness: (Boolean) -> Unit = {},
     onSetEnablePipOnMinimize: (Boolean) -> Unit = {},
     onSetVideoOrientationMode: (dev.sagor.mika.model.VideoOrientationMode) -> Unit = {},
+    onSetKillPlayerOnDismiss: (KillPlayerOnDismissMode) -> Unit = {},
+    onSetOnNotificationTap: (NotificationTapAction) -> Unit = {},
+    onSetDismissibleMiniplayer: (Boolean) -> Unit = {},
+    onSetAutoKillIdleMinutes: (Int) -> Unit = {},
     onOpenCacheViewer: () -> Unit = {},
     isDrawerOpen: Boolean = false,
     initialCategoryName: String? = null,
@@ -843,8 +849,9 @@ fun SettingsScreen(
                             "tab_actions" to 2
                         )
                         SettingsCategory.PLAYBACK -> mapOf(
-                            "playback_audio" to 0,
-                            "session_focus" to 1
+                            "background_playback" to 0,
+                            "playback_audio" to 1,
+                            "session_focus" to 2
                         )
                         SettingsCategory.LIBRARY -> mapOf(
                             "auto_scan_folders" to 0,
@@ -1000,7 +1007,11 @@ fun SettingsScreen(
                                 onSetRestorePositionMinDurationMin = onSetRestorePositionMinDurationMin,
                                 onSetRememberLastPosition = onSetRememberLastPosition,
                                 onSetAllowSimultaneousPlayback = onSetAllowSimultaneousPlayback,
-                                onSetAutoPlayOnNextPrevious = onSetAutoPlayOnNextPrevious
+                                onSetAutoPlayOnNextPrevious = onSetAutoPlayOnNextPrevious,
+                                onSetKillPlayerOnDismiss = onSetKillPlayerOnDismiss,
+                                onSetOnNotificationTap = onSetOnNotificationTap,
+                                onSetDismissibleMiniplayer = onSetDismissibleMiniplayer,
+                                onSetAutoKillIdleMinutes = onSetAutoKillIdleMinutes
                             )
                             SettingsCategory.LIBRARY -> settingsLibraryCategoryItems(
                                 settings = settings,

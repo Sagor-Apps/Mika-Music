@@ -127,6 +127,25 @@ enum class VideoOrientationMode(val label: String) {
     PORTRAIT("Portrait")
 }
 
+enum class KillPlayerOnDismissMode(val label: String) {
+    ALWAYS("Always"),
+    IF_NOT_PLAYING("If not playing"),
+    NEVER("Never")
+}
+
+enum class NotificationTapAction(val label: String) {
+    OPEN_APP("Open App"),
+    OPEN_MINIPLAYER("Open Miniplayer"),
+    OPEN_QUEUE("Open Queue")
+}
+
+const val MIN_AUTO_KILL_IDLE_MINUTES = 1
+const val MAX_AUTO_KILL_IDLE_MINUTES = 120
+const val DEFAULT_AUTO_KILL_IDLE_MINUTES = 30
+
+fun clampAutoKillIdleMinutes(minutes: Int): Int =
+    if (minutes <= 0) 0 else minutes.coerceIn(MIN_AUTO_KILL_IDLE_MINUTES, MAX_AUTO_KILL_IDLE_MINUTES)
+
 @Immutable
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -252,6 +271,11 @@ data class AppSettings(
     val previousButtonReplays: Boolean = false,
     val autoPlayOnNextPrevious: Boolean = true,
     val restorePositionMinDurationMin: Int = 10,
+    // Background & Notification Playback
+    val killPlayerOnDismiss: KillPlayerOnDismissMode = KillPlayerOnDismissMode.IF_NOT_PLAYING,
+    val onNotificationTap: NotificationTapAction = NotificationTapAction.OPEN_MINIPLAYER,
+    val dismissibleMiniplayer: Boolean = true,
+    val autoKillIdleMinutes: Int = DEFAULT_AUTO_KILL_IDLE_MINUTES,
     // Visual Effects & Player Background
     val enableBlurEffect: Boolean = false,
     val enableGlowEffect: Boolean = true,

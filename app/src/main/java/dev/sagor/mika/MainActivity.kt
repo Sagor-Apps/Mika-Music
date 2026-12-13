@@ -124,6 +124,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -161,6 +162,7 @@ import dev.sagor.mika.model.CollectionType
 import dev.sagor.mika.model.FolderSortField
 import dev.sagor.mika.model.GenreSortField
 import dev.sagor.mika.model.MainTab
+import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.PlayerBackgroundMode
 import dev.sagor.mika.model.PlaylistSortField
 import dev.sagor.mika.model.Song
@@ -169,6 +171,7 @@ import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.VideoPlaybackUiState
 import dev.sagor.mika.ui.components.AddToPlaylistSheet
 import dev.sagor.mika.ui.components.BottomNavCustomizationSheet
+import dev.sagor.mika.ui.components.FloatingNotificationMiniPlayerOverlay
 import dev.sagor.mika.ui.components.FloatingVideoPipOverlay
 import dev.sagor.mika.ui.components.FolderTransferDialog
 import dev.sagor.mika.ui.components.FullscreenArtworkViewer
@@ -301,6 +304,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MikaViewModel by viewModels()
     private val lastInteractionElapsedMs = mutableLongStateOf(SystemClock.elapsedRealtime())
+    private var notificationTapEvent by mutableStateOf<Pair<NotificationTapAction, Long>?>(null)
     private var isInPipState by mutableStateOf(false)
     private var wasFullScreenBeforePip: Boolean? = null
     private var isPipReceiverRegistered = false
@@ -319,10 +323,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun markActivityInteraction() {
+        lastInteractionElapsedMs.longValue = SystemClock.elapsedRealtime()
+        (application as? MikaApplication)?.markUserInteraction()
+    }
+
+    private fun handleNotificationTapIntent(intent: Intent?) {
+        MikaPlaybackService.parseNotificationTapAction(intent)?.let { action ->
+            notificationTapEvent = action to SystemClock.elapsedRealtimeNanos()
+        }
+    }
+
+    private fun performAutoKillShutdown() {
+        stopService(Intent(this, MikaPlaybackService::class.java))
+        finishAndRemoveTask()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        markActivityInteraction()
+        handleNotificationTapIntent(intent)
         handleIncomingMediaIntent(intent)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                (application as? MikaApplication)?.idleAutoKillEvents?.collect {
+                    performAutoKillShutdown()
+                }
+            }
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -363,16 +393,14 @@ class MainActivity : ComponentActivity() {
             MikaAppRoot(
                 viewModel = viewModel,
                 lastInteractionElapsedMs = lastInteractionElapsedMs.longValue,
+                notificationTapEvent = notificationTapEvent,
                 isInPipMode = isInPipState,
                 onEnterPip = ::enterVideoPipMode,
                 onFullScreenVideoBoundsChanged = { fullScreenVideoBounds.value = it },
                 onMiniVideoBoundsChanged = { miniVideoBounds.value = it },
                 onMiniVideoVisibleChanged = { miniVideoVisible.value = it },
-                onTouchActivity = { lastInteractionElapsedMs.longValue = SystemClock.elapsedRealtime() },
-                onAutoCloseInactiveApp = {
-                    stopService(Intent(this, MikaPlaybackService::class.java))
-                    finishAffinity()
-                }
+                onTouchActivity = ::markActivityInteraction,
+                onAutoCloseInactiveApp = ::performAutoKillShutdown
             )
         }
     }
@@ -549,17 +577,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        markActivityInteraction()
         registerPipActionReceiver()
     }
 
     override fun onUserInteraction() {
         super.onUserInteraction()
-        lastInteractionElapsedMs.longValue = SystemClock.elapsedRealtime()
+        markActivityInteraction()
     }
 
     override fun onResume() {
         super.onResume()
-        lastInteractionElapsedMs.longValue = SystemClock.elapsedRealtime()
+        markActivityInteraction()
         viewModel.syncAudioPermissionOnResume(MediaScanner.hasAudioPermission(this))
     }
 
@@ -584,6 +613,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        markActivityInteraction()
+        handleNotificationTapIntent(intent)
         handleIncomingMediaIntent(intent)
     }
 
@@ -606,6 +638,7 @@ class MainActivity : ComponentActivity() {
 fun MikaAppRoot(
     viewModel: MikaViewModel,
     lastInteractionElapsedMs: Long = SystemClock.elapsedRealtime(),
+    notificationTapEvent: Pair<NotificationTapAction, Long>? = null,
     isInPipMode: Boolean = false,
     onEnterPip: (() -> Unit)? = null,
     onFullScreenVideoBoundsChanged: (Rect?) -> Unit = {},
@@ -706,16 +739,18 @@ fun MikaAppRoot(
         }
     }
 
-    // Automatically close the app after 30 minutes of inactivity only when playback is stopped
+    // Automatically close the app after configured idle minutes of inactivity when playback is stopped
     var lastPlaybackActiveElapsedMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(playbackState.isPlaying, videoState.isPlaying) {
+    LaunchedEffect(playbackState.isPlaying, videoState.isPlaying, settings.autoKillIdleMinutes) {
         lastPlaybackActiveElapsedMs = SystemClock.elapsedRealtime()
+        val idleMinutes = settings.autoKillIdleMinutes
         if (playbackState.isPlaying || videoState.isPlaying) {
             onTouchActivity()
-        } else {
-            val idleTimeoutMs = 30L * 60L * 1000L
+        } else if (idleMinutes > 0) {
+            val idleTimeoutMs = idleMinutes.toLong() * 60_000L
+            val pollIntervalMs = minOf(30_000L, idleTimeoutMs).coerceAtLeast(1_000L)
             while (true) {
-                delay(30_000L)
+                delay(pollIntervalMs)
                 val latestActivityMs = maxOf(lastInteractionElapsedMs, lastPlaybackActiveElapsedMs)
                 if (SystemClock.elapsedRealtime() - latestActivityMs >= idleTimeoutMs &&
                     !playbackState.isPlaying &&
@@ -1017,12 +1052,41 @@ fun MikaAppRoot(
     var customTransferTreeLabel by remember { mutableStateOf<String?>(null) }
     var returnToFullPlayerAfterVideoExit by remember { mutableStateOf(false) }
     var isFloatingMiniPlayerManuallyEnabled by rememberSaveable { mutableStateOf(false) }
+    var showFloatingOverlayMiniPlayer by remember { mutableStateOf(false) }
     var listArtworkViewerSong by remember { mutableStateOf<Song?>(null) }
     var isVideoSelectionActive by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.openFullPlayerRequests.collect {
+            showFloatingOverlayMiniPlayer = false
             openFullPlayer()
+        }
+    }
+
+    LaunchedEffect(playbackState.currentSong) {
+        if (playbackState.currentSong == null) {
+            showFloatingOverlayMiniPlayer = false
+        }
+    }
+
+    LaunchedEffect(notificationTapEvent) {
+        val tapEvent = notificationTapEvent ?: return@LaunchedEffect
+        when (tapEvent.first) {
+            NotificationTapAction.OPEN_APP -> {
+                showFloatingOverlayMiniPlayer = false
+            }
+            NotificationTapAction.OPEN_MINIPLAYER -> {
+                if (playbackState.currentSong != null) {
+                    playerExpansion.snapTo(0f)
+                    showQueueSheet = false
+                    showFloatingOverlayMiniPlayer = true
+                }
+            }
+            NotificationTapAction.OPEN_QUEUE -> {
+                playerExpansion.snapTo(0f)
+                showFloatingOverlayMiniPlayer = false
+                showQueueSheet = true
+            }
         }
     }
 
@@ -1274,7 +1338,18 @@ fun MikaAppRoot(
             }
         }
         CompositionLocalProvider(LocalMikaOnListArtworkGesture provides onListArtworkGesture) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            onTouchActivity()
+                        }
+                    }
+                }
+        ) {
             val maxHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
 
             val onDragExpansionDelta: (Float) -> Unit = { dyPx ->
@@ -1950,6 +2025,10 @@ fun MikaAppRoot(
                                 onSetVideoLeftSwipeBrightness = viewModel::setVideoLeftSwipeBrightness,
                                 onSetEnablePipOnMinimize = viewModel::setEnablePipOnMinimize,
                                 onSetVideoOrientationMode = viewModel::setVideoOrientationMode,
+                                onSetKillPlayerOnDismiss = viewModel::setKillPlayerOnDismiss,
+                                onSetOnNotificationTap = viewModel::setOnNotificationTap,
+                                onSetDismissibleMiniplayer = viewModel::setDismissibleMiniplayer,
+                                onSetAutoKillIdleMinutes = viewModel::setAutoKillIdleMinutes,
                                 onOpenCacheViewer = { navController.navigate(MikaRoute.CacheViewer) }
                             )
                         }
@@ -2713,6 +2792,11 @@ fun MikaAppRoot(
                                     artworkAccentPair = artworkColors,
                                     applyNavigationBarsPadding = !showBottomNav,
                                     forceTrackColors = settings.forceMiniPlayerTrackColors,
+                                    dismissibleMiniplayer = settings.dismissibleMiniplayer,
+                                    onDismissMiniplayer = {
+                                        showFloatingOverlayMiniPlayer = false
+                                        viewModel.dismissMiniPlayer()
+                                    },
                                     onOpenFullPlayer = { openFullPlayer() },
                                     onDragExpansionDelta = onDragExpansionDelta,
                                     onDragExpansionEnd = onDragExpansionEnd,
@@ -3657,6 +3741,43 @@ fun MikaAppRoot(
                         }
                     },
                     confirmButton = {}
+                )
+            }
+
+            AnimatedVisibility(
+                visible = showFloatingOverlayMiniPlayer && playbackState.currentSong != null && !isInPipMode,
+                enter = slideInVertically { it / 3 } + fadeIn(),
+                exit = slideOutVertically { it / 3 } + fadeOut(),
+                modifier = Modifier.zIndex(23f)
+            ) {
+                BackHandler { showFloatingOverlayMiniPlayer = false }
+                val overlayFav = playbackState.currentSong?.let { s ->
+                    s.id in favoriteSongIds || s.isFavorite
+                } == true
+                FloatingNotificationMiniPlayerOverlay(
+                    playbackState = playbackState,
+                    progressFlow = viewModel.playbackProgress,
+                    isFavorite = overlayFav,
+                    dismissibleMiniplayer = settings.dismissibleMiniplayer,
+                    playbackIconStyle = settings.playbackIconStyle,
+                    artworkAccentPair = artworkColors,
+                    onCloseOverlay = { showFloatingOverlayMiniPlayer = false },
+                    onDismissMiniplayer = {
+                        showFloatingOverlayMiniPlayer = false
+                        viewModel.dismissMiniPlayer()
+                    },
+                    onExpandFullPlayer = {
+                        showFloatingOverlayMiniPlayer = false
+                        openFullPlayer()
+                    },
+                    onOpenQueue = {
+                        showFloatingOverlayMiniPlayer = false
+                        showQueueSheet = true
+                    },
+                    onTogglePlayPause = viewModel.playbackController::togglePlayPause,
+                    onSkipPrevious = viewModel.playbackController::skipPrevious,
+                    onSkipNext = viewModel.playbackController::skipNext,
+                    onToggleFavorite = viewModel::toggleFavorite
                 )
             }
 

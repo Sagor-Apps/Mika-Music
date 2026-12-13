@@ -26,4 +26,26 @@
     <string name="video_error_title">Playback failed</string>
     <string name="video_error_next">Next</string>
     <string name="video_error_close">Close</string>
+    <string name="settings_bg_playback_title">Background &amp; Playback</string>
+    <string name="settings_kill_player_dismiss_title">Kill player after dismissing app</string>
+    <string name="settings_kill_mode_always">Always</string>
+    <string name="settings_kill_mode_if_not_playing">If not playing</string>
+    <string name="settings_kill_mode_never">Never</string>
+    <string name="settings_notification_tap_title">On Notification Tap</string>
+    <string name="settings_notification_tap_open_app">Open App</string>
+    <string name="settings_notification_tap_open_miniplayer">Open Miniplayer</string>
+    <string name="settings_notification_tap_open_queue">Open Queue</string>
+    <string name="settings_dismissible_miniplayer_title">Dismissible Miniplayer</string>
+    <string name="settings_auto_play_next_prev_title">Auto Play on Next/Previous</string>
+    <string name="settings_auto_kill_idle_title">Auto-kill when idle</string>
+    <string name="settings_auto_kill_idle_off">Off</string>
+    <string name="settings_auto_kill_idle_minutes_fmt">%1$d min</string>
+    <string name="settings_auto_kill_idle_hint">Stops playback service and closes app when paused with no activity</string>
+    <string name="settings_auto_kill_idle_decrease_desc">Decrease idle timeout</string>
+    <string name="settings_auto_kill_idle_increase_desc">Increase idle timeout</string>
+    <string name="settings_auto_kill_idle_minutes_label">Minutes</string>
+    <string name="floating_miniplayer_now_playing">Miniplayer</string>
+    <string name="floating_miniplayer_expand_desc">Open full player</string>
+    <string name="floating_miniplayer_close_desc">Close miniplayer overlay</string>
+    <string name="floating_miniplayer_queue_desc">Open queue</string>
 </resources>

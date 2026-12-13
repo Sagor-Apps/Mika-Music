@@ -22,17 +22,21 @@ import dev.sagor.mika.model.BottomNavDest
 import dev.sagor.mika.model.BottomNavMode
 import dev.sagor.mika.model.BottomNavStyle
 import dev.sagor.mika.model.CrossfadeStyle
+import dev.sagor.mika.model.DEFAULT_AUTO_KILL_IDLE_MINUTES
 import dev.sagor.mika.model.EqPreset
 import dev.sagor.mika.model.EqualizerState
 import dev.sagor.mika.model.FolderSortField
 import dev.sagor.mika.model.FullPlayerConfig
 import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.HomeSectionId
+import dev.sagor.mika.model.KillPlayerOnDismissMode
 import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.MikaFontOption
 import dev.sagor.mika.model.MiniPlayerConfig
+import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.PlaybackIconStyle
+import dev.sagor.mika.model.clampAutoKillIdleMinutes
 import dev.sagor.mika.model.PlayerBackgroundMode
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.PlaylistSortField
@@ -179,6 +183,10 @@ data class BackupSettingsDto(
     val previousButtonReplays: Boolean = false,
     val autoPlayOnNextPrevious: Boolean = true,
     val restorePositionMinDurationMin: Int = 10,
+    val killPlayerOnDismiss: String = KillPlayerOnDismissMode.IF_NOT_PLAYING.name,
+    val onNotificationTap: String = NotificationTapAction.OPEN_MINIPLAYER.name,
+    val dismissibleMiniplayer: Boolean = true,
+    val autoKillIdleMinutes: Int = DEFAULT_AUTO_KILL_IDLE_MINUTES,
     val enableBlurEffect: Boolean = false,
     val enableGlowEffect: Boolean = true,
     val enableParallaxEffect: Boolean = false,
@@ -1053,6 +1061,10 @@ object BackupManager {
         previousButtonReplays = previousButtonReplays,
         autoPlayOnNextPrevious = autoPlayOnNextPrevious,
         restorePositionMinDurationMin = restorePositionMinDurationMin,
+        killPlayerOnDismiss = killPlayerOnDismiss.name,
+        onNotificationTap = onNotificationTap.name,
+        dismissibleMiniplayer = dismissibleMiniplayer,
+        autoKillIdleMinutes = autoKillIdleMinutes,
         enableBlurEffect = enableBlurEffect,
         enableGlowEffect = enableGlowEffect,
         enableParallaxEffect = enableParallaxEffect,
@@ -1238,6 +1250,12 @@ object BackupManager {
             previousButtonReplays = previousButtonReplays,
             autoPlayOnNextPrevious = autoPlayOnNextPrevious,
             restorePositionMinDurationMin = restorePositionMinDurationMin.coerceIn(0, 60),
+            killPlayerOnDismiss = runCatching { KillPlayerOnDismissMode.valueOf(killPlayerOnDismiss) }
+                .getOrDefault(KillPlayerOnDismissMode.IF_NOT_PLAYING),
+            onNotificationTap = runCatching { NotificationTapAction.valueOf(onNotificationTap) }
+                .getOrDefault(NotificationTapAction.OPEN_MINIPLAYER),
+            dismissibleMiniplayer = dismissibleMiniplayer,
+            autoKillIdleMinutes = clampAutoKillIdleMinutes(autoKillIdleMinutes),
             enableBlurEffect = enableBlurEffect,
             enableGlowEffect = enableGlowEffect,
             enableParallaxEffect = enableParallaxEffect,

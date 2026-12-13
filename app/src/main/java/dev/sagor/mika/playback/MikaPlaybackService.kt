@@ -4,9 +4,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -24,6 +26,10 @@ import dev.sagor.mika.MainActivity
 import dev.sagor.mika.MikaApplication
 import com.example.R
 import dev.sagor.mika.model.CrossfadeStyle
+import dev.sagor.mika.model.DEFAULT_AUTO_KILL_IDLE_MINUTES
+import dev.sagor.mika.model.KillPlayerOnDismissMode
+import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.model.clampAutoKillIdleMinutes
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.sagor.mika.util.MikaLogManager
@@ -35,6 +41,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -47,7 +55,70 @@ class MikaPlaybackService : MediaSessionService() {
     companion object {
         const val ACTION_DISMISS_PLAYER = "dev.sagor.mika.ACTION_DISMISS_PLAYER"
         const val ACTION_TOGGLE_FAVORITE = "dev.sagor.mika.ACTION_TOGGLE_FAVORITE"
-        private const val IDLE_DISMISS_MS = 30L * 60L * 1000L
+        const val EXTRA_NOTIFICATION_TAP_ACTION = "dev.sagor.mika.EXTRA_NOTIFICATION_TAP_ACTION"
+        const val ACTION_NOTIFICATION_OPEN_APP = "dev.sagor.mika.ACTION_NOTIF_OPEN_APP"
+        const val ACTION_NOTIFICATION_OPEN_MINIPLAYER = "dev.sagor.mika.ACTION_NOTIF_OPEN_MINIPLAYER"
+        const val ACTION_NOTIFICATION_OPEN_QUEUE = "dev.sagor.mika.ACTION_NOTIF_OPEN_QUEUE"
+        private const val REQ_CODE_NOTIF_OPEN_APP = 1001
+        private const val REQ_CODE_NOTIF_OPEN_MINIPLAYER = 1002
+        private const val REQ_CODE_NOTIF_OPEN_QUEUE = 1003
+
+        internal fun shouldKillServiceOnTaskRemoved(
+            mode: KillPlayerOnDismissMode,
+            isPlaying: Boolean,
+            hasMedia: Boolean
+        ): Boolean {
+            return when (mode) {
+                KillPlayerOnDismissMode.ALWAYS -> true
+                KillPlayerOnDismissMode.IF_NOT_PLAYING -> !isPlaying
+                KillPlayerOnDismissMode.NEVER -> false
+            }
+        }
+
+        internal fun computeIdleRemainingMs(
+            autoKillMinutes: Int,
+            isAudioPlaying: Boolean,
+            isVideoPlaying: Boolean,
+            lastActivityElapsedMs: Long,
+            nowElapsedMs: Long
+        ): Long? {
+            val safeMinutes = clampAutoKillIdleMinutes(autoKillMinutes)
+            if (safeMinutes <= 0 || isAudioPlaying || isVideoPlaying) return null
+            val timeoutMs = safeMinutes.toLong() * 60_000L
+            val elapsed = (nowElapsedMs - lastActivityElapsedMs).coerceAtLeast(0L)
+            return (timeoutMs - elapsed).coerceAtLeast(0L)
+        }
+
+        internal fun buildNotificationTapIntent(
+            context: Context,
+            tapAction: NotificationTapAction
+        ): Intent {
+            val intentAction = when (tapAction) {
+                NotificationTapAction.OPEN_APP -> ACTION_NOTIFICATION_OPEN_APP
+                NotificationTapAction.OPEN_MINIPLAYER -> ACTION_NOTIFICATION_OPEN_MINIPLAYER
+                NotificationTapAction.OPEN_QUEUE -> ACTION_NOTIFICATION_OPEN_QUEUE
+            }
+            return Intent(context, MainActivity::class.java).apply {
+                action = intentAction
+                putExtra(EXTRA_NOTIFICATION_TAP_ACTION, tapAction.name)
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+        }
+
+        internal fun parseNotificationTapAction(intent: Intent?): NotificationTapAction? {
+            if (intent == null) return null
+            val fromExtra = intent.getStringExtra(EXTRA_NOTIFICATION_TAP_ACTION)
+                ?.let { runCatching { NotificationTapAction.valueOf(it) }.getOrNull() }
+            if (fromExtra != null) return fromExtra
+            return when (intent.action) {
+                ACTION_NOTIFICATION_OPEN_APP -> NotificationTapAction.OPEN_APP
+                ACTION_NOTIFICATION_OPEN_MINIPLAYER -> NotificationTapAction.OPEN_MINIPLAYER
+                ACTION_NOTIFICATION_OPEN_QUEUE -> NotificationTapAction.OPEN_QUEUE
+                else -> null
+            }
+        }
     }
 
     private var mediaSession: MediaSession? = null
@@ -58,7 +129,7 @@ class MikaPlaybackService : MediaSessionService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main + serviceExceptionHandler)
     private var crossfadeJob: Job? = null
     private var tailWatcherJob: Job? = null
-    private var idleDismissJob: Job? = null
+    private var idleWatcherJob: Job? = null
     @Volatile
     private var crossfadeEnabled: Boolean = false
     @Volatile
@@ -70,8 +141,20 @@ class MikaPlaybackService : MediaSessionService() {
     @Volatile
     private var jumpToFirstAfterQueue: Boolean = true
     @Volatile
+    private var autoPlayOnNextPrevious: Boolean = true
+    @Volatile
+    private var previousButtonReplays: Boolean = false
+    @Volatile
+    private var skipIntervalSec: Int = 10
+    @Volatile
+    private var killPlayerOnDismiss: KillPlayerOnDismissMode = KillPlayerOnDismissMode.IF_NOT_PLAYING
+    @Volatile
+    private var autoKillIdleMinutes: Int = DEFAULT_AUTO_KILL_IDLE_MINUTES
+    @Volatile
     private var basePlayerVolume: Float = 1f
     private var lastHandleAudioFocus: Boolean? = null
+    private var lastNotificationTapAction: NotificationTapAction? = null
+    private var lastPlaybackActiveElapsedMs: Long = SystemClock.elapsedRealtime()
     private var currentFavoriteIds: Set<Long> = emptySet()
     private var lastActiveSongId: Long = -1L
     private var lastActivePositionMs: Long = 0L
@@ -251,9 +334,9 @@ class MikaPlaybackService : MediaSessionService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                lastPlaybackActiveElapsedMs = SystemClock.elapsedRealtime()
                 if (isPlaying) {
-                    idleDismissJob?.cancel()
-                    idleDismissJob = null
+                    app.markUserInteraction()
                     captureServicePlayerSnapshot(player)
                     ensureTailWatcherRunning()
                 } else {
@@ -262,12 +345,11 @@ class MikaPlaybackService : MediaSessionService() {
                     AudioSpectrumAnalyzer.reset()
                     captureServicePlayerSnapshot(player)
                     persistFromServicePlayer(app)
-                    scheduleIdleDismiss(app)
                 }
             }
         })
 
-        // Observe settings reactively for gapless, skipSilence, crossfade, queue end, audio focus & Sound Control DSP
+        // Observe settings reactively for gapless, skipSilence, crossfade, queue end, audio focus, background playback & Sound Control DSP
         serviceScope.launch {
             var lastSoundControl: dev.sagor.mika.model.SoundControlSettings? = null
             var lastSkipSilence: Boolean? = null
@@ -278,6 +360,17 @@ class MikaPlaybackService : MediaSessionService() {
                 crossfadeTriggerLastSec = settings.crossfadeTriggerLastSec
                 crossfadeStyle = settings.crossfadeStyle
                 jumpToFirstAfterQueue = settings.jumpToFirstAfterQueue
+                autoPlayOnNextPrevious = settings.autoPlayOnNextPrevious
+                previousButtonReplays = settings.previousButtonReplays
+                skipIntervalSec = settings.skipIntervalSec.coerceIn(3, 60)
+                killPlayerOnDismiss = settings.killPlayerOnDismiss
+                autoKillIdleMinutes = clampAutoKillIdleMinutes(settings.autoKillIdleMinutes)
+
+                if (lastNotificationTapAction != settings.onNotificationTap) {
+                    lastNotificationTapAction = settings.onNotificationTap
+                    mediaSession?.setSessionActivity(buildNotificationTapPendingIntent(settings.onNotificationTap))
+                }
+
                 val nextVolume = (settings.soundControl.playerVolumePct / 100f).coerceIn(0f, 1f)
                 basePlayerVolume = nextVolume
                 if (lastSoundControl != settings.soundControl) {
@@ -329,20 +422,71 @@ class MikaPlaybackService : MediaSessionService() {
             }
         }
 
-        val sessionActivityIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val initialTapAction = NotificationTapAction.OPEN_MINIPLAYER
+        lastNotificationTapAction = initialTapAction
+        val pendingIntent = buildNotificationTapPendingIntent(initialTapAction)
+
+        val sessionPlayer = object : ForwardingPlayer(player) {
+            override fun seekToNext() {
+                handleExternalNext(useMediaItemApi = false)
+            }
+
+            override fun seekToNextMediaItem() {
+                handleExternalNext(useMediaItemApi = true)
+            }
+
+            override fun seekToPrevious() {
+                handleExternalPrevious(useMediaItemApi = false)
+            }
+
+            override fun seekToPreviousMediaItem() {
+                handleExternalPrevious(useMediaItemApi = true)
+            }
+
+            private fun handleExternalNext(useMediaItemApi: Boolean) {
+                val shouldAutoPlay = autoPlayOnNextPrevious
+                if (super.hasNextMediaItem()) {
+                    if (useMediaItemApi) super.seekToNextMediaItem() else super.seekToNext()
+                } else if (jumpToFirstAfterQueue && super.getMediaItemCount() > 0) {
+                    super.seekTo(0, 0L)
+                } else {
+                    if (useMediaItemApi) super.seekToNextMediaItem() else super.seekToNext()
+                }
+                if (shouldAutoPlay) {
+                    if (!super.isPlaying()) {
+                        app.playbackController.onBeforeAudioPlay?.invoke()
+                        super.play()
+                    }
+                } else {
+                    super.pause()
+                }
+            }
+
+            private fun handleExternalPrevious(useMediaItemApi: Boolean) {
+                val shouldAutoPlay = autoPlayOnNextPrevious
+                val replayThresholdMs = skipIntervalSec * 1000L
+                if (previousButtonReplays && super.getCurrentPosition() > replayThresholdMs) {
+                    super.seekTo(0L)
+                } else if (super.hasPreviousMediaItem()) {
+                    if (useMediaItemApi) super.seekToPreviousMediaItem() else super.seekToPrevious()
+                } else {
+                    super.seekTo(0L)
+                }
+                if (shouldAutoPlay) {
+                    if (!super.isPlaying()) {
+                        app.playbackController.onBeforeAudioPlay?.invoke()
+                        super.play()
+                    }
+                } else {
+                    super.pause()
+                }
+            }
         }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            sessionActivityIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
 
         val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
         val dismissCommand = SessionCommand(ACTION_DISMISS_PLAYER, Bundle.EMPTY)
 
-        mediaSession = MediaSession.Builder(this, player)
+        mediaSession = MediaSession.Builder(this, sessionPlayer)
             .setSessionActivity(pendingIntent)
             .setCustomLayout(buildCustomLayout(player.currentMediaItem))
             .setCallback(object : MediaSession.Callback {
@@ -384,32 +528,88 @@ class MikaPlaybackService : MediaSessionService() {
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
                     if (customCommand.customAction == ACTION_DISMISS_PLAYER) {
-                        AudioSpectrumAnalyzer.reset()
-                        persistFromServicePlayer(app)
-                        player.pause()
-                        MikaMusicWidgetProvider.requestWidgetUpdate(applicationContext)
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
+                        shutdownPlaybackService(app, clearMedia = false)
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
                     return super.onCustomCommand(session, controller, customCommand, args)
                 }
             })
             .build()
-        scheduleIdleDismiss(app)
+
+        startIdleWatcher(app)
     }
 
-    private fun scheduleIdleDismiss(app: MikaApplication) {
-        idleDismissJob?.cancel()
-        idleDismissJob = serviceScope.launch {
-            delay(IDLE_DISMISS_MS)
-            if (!player.isPlaying) {
-                AudioSpectrumAnalyzer.reset()
-                persistFromServicePlayer(app)
-                player.pause()
-                MikaMusicWidgetProvider.requestWidgetUpdate(applicationContext)
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+    private fun buildNotificationTapPendingIntent(tapAction: NotificationTapAction): PendingIntent {
+        val intent = buildNotificationTapIntent(this, tapAction)
+        val requestCode = when (tapAction) {
+            NotificationTapAction.OPEN_APP -> REQ_CODE_NOTIF_OPEN_APP
+            NotificationTapAction.OPEN_MINIPLAYER -> REQ_CODE_NOTIF_OPEN_MINIPLAYER
+            NotificationTapAction.OPEN_QUEUE -> REQ_CODE_NOTIF_OPEN_QUEUE
+        }
+        return PendingIntent.getActivity(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun shutdownPlaybackService(app: MikaApplication, clearMedia: Boolean) {
+        AudioSpectrumAnalyzer.reset()
+        idleWatcherJob?.cancel()
+        idleWatcherJob = null
+        tailWatcherJob?.cancel()
+        tailWatcherJob = null
+        crossfadeJob?.cancel()
+        crossfadeJob = null
+        if (::player.isInitialized) {
+            persistFromServicePlayer(app)
+            player.playWhenReady = false
+            player.pause()
+            player.stop()
+            if (clearMedia) {
+                player.clearMediaItems()
+            }
+        }
+        MikaMusicWidgetProvider.requestWidgetUpdate(applicationContext)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun startIdleWatcher(app: MikaApplication) {
+        idleWatcherJob?.cancel()
+        idleWatcherJob = serviceScope.launch {
+            var lastVideoPlaying = app.videoPlaybackController.state.value.isPlaying
+            combine(
+                app.repository.settingsFlow.map { clampAutoKillIdleMinutes(it.autoKillIdleMinutes) }.distinctUntilChanged(),
+                app.videoPlaybackController.state.map { it.isPlaying }.distinctUntilChanged(),
+                app.lastUserInteractionElapsedMs
+            ) { minutes, videoPlaying, lastTouchMs ->
+                Triple(minutes, videoPlaying, lastTouchMs)
+            }.collect { (minutes, videoPlaying, lastTouchMs) ->
+                if (videoPlaying != lastVideoPlaying) {
+                    lastVideoPlaying = videoPlaying
+                    lastPlaybackActiveElapsedMs = SystemClock.elapsedRealtime()
+                }
+                while (isActive) {
+                    val now = SystemClock.elapsedRealtime()
+                    val latestActivity = maxOf(lastTouchMs, lastPlaybackActiveElapsedMs)
+                    val remaining = computeIdleRemainingMs(
+                        autoKillMinutes = minutes,
+                        isAudioPlaying = ::player.isInitialized && player.isPlaying,
+                        isVideoPlaying = videoPlaying || app.videoPlaybackController.state.value.isPlaying,
+                        lastActivityElapsedMs = latestActivity,
+                        nowElapsedMs = now
+                    ) ?: break
+
+                    if (remaining <= 0L) {
+                        MikaLogManager.log("PlaybackService", "Auto-kill idle timeout reached ($minutes min)")
+                        app.requestIdleAutoKillApp()
+                        shutdownPlaybackService(app, clearMedia = false)
+                        break
+                    }
+                    delay(minOf(remaining, 15_000L).coerceAtLeast(1_000L))
+                }
             }
         }
     }
@@ -468,12 +668,17 @@ class MikaPlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val app = application as? MikaApplication
-        if (app != null && ::player.isInitialized) {
+        val isPlayingNow = ::player.isInitialized && (player.isPlaying || player.playWhenReady)
+        val hasMedia = ::player.isInitialized && player.mediaItemCount > 0
+        if (shouldKillServiceOnTaskRemoved(killPlayerOnDismiss, isPlaying = isPlayingNow, hasMedia = hasMedia)) {
+            if (app != null) {
+                shutdownPlaybackService(app, clearMedia = false)
+            } else {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        } else if (app != null && ::player.isInitialized) {
             persistFromServicePlayer(app)
-        }
-        val p = mediaSession?.player
-        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
-            stopSelf()
         }
     }
 
@@ -484,14 +689,14 @@ class MikaPlaybackService : MediaSessionService() {
             persistFromServicePlayer(app)
         }
         app?.audioEffectsController?.releaseEffects()
-        idleDismissJob?.cancel()
+        idleWatcherJob?.cancel()
         tailWatcherJob?.cancel()
         crossfadeJob?.cancel()
         serviceScope.cancel()
-        mediaSession?.run {
+        mediaSession?.release()
+        mediaSession = null
+        if (::player.isInitialized) {
             player.release()
-            release()
-            mediaSession = null
         }
         super.onDestroy()
     }

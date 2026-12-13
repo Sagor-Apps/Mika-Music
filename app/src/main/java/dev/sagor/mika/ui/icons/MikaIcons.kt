@@ -537,6 +537,28 @@ object MikaIcons {
         )
     }
 
+    val NotificationCard: ImageVector by lazy {
+        brokenIcon(
+            "NotificationCard",
+            listOf(
+                "M2 12.98V15c0 4 1.5 5 5.5 5h9c4 0 5.5-1 5.5-5V9c0-4-1.5-5-5.5-5h-9C3.5 4 2 5 2 9",
+                "M2 9.5h20",
+                "M6 15.5h2.2m2.8 0h1.5"
+            )
+        )
+    }
+
+    val MiniplayerDismiss: ImageVector by lazy {
+        brokenIcon(
+            "MiniplayerDismiss",
+            listOf(
+                "M2 12.98V15c0 4.5 1.5 6 6 6h8c4.5 0 6-1.5 6-6V9c0-4.5-1.5-6-6-6H8C3.5 3 2 4.5 2 9",
+                "M8.5 10.5 12 14l3.5-3.5",
+                "M7.5 16.5h9"
+            )
+        )
+    }
+
     data class PlaybackTransportIcons(
         val previous: ImageVector,
         val play: ImageVector,
