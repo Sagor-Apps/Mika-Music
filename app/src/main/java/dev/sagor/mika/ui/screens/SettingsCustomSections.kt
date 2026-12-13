@@ -99,7 +99,7 @@ fun ColorAndThemeExtrasCard(
     val darkColor = if (settings.customDarkAccentArgb != 0L) Color(settings.customDarkAccentArgb.toInt()) else LocalMikaColors.current.accentSecondary
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface
     ) {
         Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -187,7 +187,7 @@ fun VisualAndBackgroundEffectsCard(
     var showEffectMenu by remember { mutableStateOf(false) }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface
     ) {
         Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -338,7 +338,7 @@ fun SettingsCollapsibleGroupCard(
     val accent = MaterialTheme.colorScheme.primary
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
         modifier = Modifier.fillMaxWidth()
@@ -501,7 +501,7 @@ private fun ContextArtworkGesturesCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.testTag(cardTestTag)
     ) {
@@ -696,7 +696,7 @@ fun PlaybackAudioAndQueueExtras(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Skip Silence + Gapless + Crossfade Card
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -851,7 +851,7 @@ fun PlaybackAudioAndQueueExtras(
 
         // Play/Pause Fade Card
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -955,7 +955,7 @@ fun PlaybackAudioAndQueueExtras(
 
         // Queue & Seek Behavior Card (SS7)
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -1187,9 +1187,9 @@ fun SimpleHueColorPickerDialog(
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(previewColor)
-                            .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                            .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                     )
                     OutlinedTextField(
                         value = hexInput,
@@ -1217,7 +1217,7 @@ fun SimpleHueColorPickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(140.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .pointerInput(Unit) {
                             detectTapGestures { offset ->
                                 sat = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -1235,11 +1235,11 @@ fun SimpleHueColorPickerDialog(
                     val pureHue = Color.hsv(hue, 1f, 1f)
                     drawRoundRect(
                         brush = Brush.horizontalGradient(listOf(Color.White, pureHue)),
-                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                        cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
                     )
                     drawRoundRect(
                         brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black)),
-                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                        cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
                     )
                     val cx = sat * size.width
                     val cy = (1f - value) * size.height

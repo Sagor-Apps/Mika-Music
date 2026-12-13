@@ -267,7 +267,7 @@ class MusicRepository(
 
     suspend fun scanLibrary(): Int {
         val settings = settingsFlow.first()
-        ArtworkManager.groupByAlbumEnabled = settings.groupArtworkByAlbum
+        ArtworkManager.groupByAlbumEnabled = settings.groupArtworkByAlbum && !settings.showActualArtworkInLists
         val hasPerm = MediaScanner.hasAudioPermission(context)
         if (!hasPerm && settings.includedFolderUris.isEmpty()) return 0
 
@@ -1290,7 +1290,13 @@ class MusicRepository(
             val rawRel = targetDir.absolutePath.removePrefix(extRoot).trim('/')
             val isVideo = mime.startsWith("video/", ignoreCase = true)
             val fallbackRel = if (isVideo) "${Environment.DIRECTORY_MOVIES}/Mika" else "${Environment.DIRECTORY_MUSIC}/Mika"
-            val relativePath = (if (rawRel.isNotBlank() && !rawRel.startsWith("/")) rawRel else fallbackRel).trimEnd('/') + "/"
+            val allowedRoots = if (isVideo) {
+                setOf("movies", "dcim", "pictures", "download", "downloads")
+            } else {
+                setOf("music", "download", "downloads", "alarms", "audiobooks", "notifications", "podcasts", "ringtones", "recordings")
+            }
+            val topSeg = rawRel.substringBefore('/').lowercase()
+            val relativePath = (if (rawRel.isNotBlank() && !rawRel.startsWith("/") && topSeg in allowedRoots) rawRel else fallbackRel).trimEnd('/') + "/"
             val resolver = context.contentResolver
 
             val existingMediaUri = resolveExistingMediaStoreRow(relativePath, requestedName, isVideo)
@@ -1328,6 +1334,12 @@ class MusicRepository(
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val insertedUri = runCatching { resolver.insert(collectionUri, values) }.getOrNull()
+                ?: if (relativePath != "$fallbackRel/") {
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, "$fallbackRel/")
+                    runCatching { resolver.insert(collectionUri, values) }.getOrNull()
+                } else {
+                    null
+                }
             if (insertedUri != null) {
                 var copiedBytes = -1L
                 val writtenOk = runCatching {

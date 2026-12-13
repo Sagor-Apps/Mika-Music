@@ -83,6 +83,7 @@ fun CollectionScreen(
         CollectionType.RECENTLY_PLAYED -> MikaIcons.Clock
         CollectionType.MOST_PLAYED -> MikaIcons.Chart
         CollectionType.RECENTLY_ADDED -> MikaIcons.MusicNote
+        CollectionType.HISTORY -> MikaIcons.Changelog
     }
 
     Scaffold(

@@ -8,12 +8,7 @@ enum class MainTab(val label: String) {
     PLAYLISTS("Playlists"),
     ALBUMS("Albums"),
     ARTISTS("Artists"),
-    GENRES("Genres"),
-    FAVORITES("Favorites"),
-    MOST_PLAYED("Most Played"),
-    RECENTLY_PLAYED("Recent"),
-    RECENTLY_ADDED("New Added"),
-    HISTORY("History")
+    GENRES("Genres")
 }
 
 enum class SortField(val label: String) {
@@ -83,7 +78,8 @@ enum class CollectionType(val title: String, val subtitle: String) {
     LYRICS("Lyrics Tracks", "Songs with synced or embedded lyrics"),
     RECENTLY_PLAYED("Recently Played", "Your recent listening history"),
     MOST_PLAYED("Most Played", "Your top repeats"),
-    RECENTLY_ADDED("Recently Added", "Newest tracks in your library")
+    RECENTLY_ADDED("Recently Added", "Newest tracks in your library"),
+    HISTORY("Play History", "Your full chronological listening log")
 }
 
 @Immutable
@@ -308,6 +304,7 @@ data class ListeningAnalyticsData(
     val codecEfficiency: List<CodecEfficiencyStat> = emptyList(),
     val topArtistsTable: List<AnalyticsLeaderRow> = emptyList(),
     val topAlbumsTable: List<AnalyticsLeaderRow> = emptyList(),
+    val topGenresTable: List<AnalyticsLeaderRow> = emptyList(),
     val topTracksTable: List<AnalyticsLeaderRow> = emptyList()
 )
 

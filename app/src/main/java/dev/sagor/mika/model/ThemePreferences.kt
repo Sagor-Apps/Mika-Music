@@ -152,7 +152,7 @@ data class AppSettings(
     val generalFont: MikaFontOption = MikaFontOption.LEXEND_DECA,
     val headingFont: MikaFontOption = MikaFontOption.LEXEND_DECA,
     val appIconScale: Float = 0.95f,
-    val cornerRadiusDp: Int = 16,
+    val cornerRadiusDp: Int = 12,
     val seekBarStyle: SeekBarStyle = SeekBarStyle.SLEEK_CAPSULE,
     val showActualWaveformSeekbar: Boolean = false,
     val showLiveWaveformSeekbar: Boolean = false,
@@ -161,7 +161,8 @@ data class AppSettings(
         MainTab.SONGS,
         MainTab.PLAYLISTS,
         MainTab.ALBUMS,
-        MainTab.ARTISTS
+        MainTab.ARTISTS,
+        MainTab.GENRES
     ),
     val defaultTab: MainTab = MainTab.SONGS,
     val tabTapAction: TabTapAction = TabTapAction.SCROLL_TOP,

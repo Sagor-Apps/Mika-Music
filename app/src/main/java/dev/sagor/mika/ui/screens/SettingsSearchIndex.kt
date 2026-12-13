@@ -203,10 +203,10 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "seek_bar_style",
         title = "Seek Bar Styles",
-        subtitle = "Capsule, waveform, live flow, wavy or minimal glow in Mini Player settings",
-        keywords = "seek bar slider progress style waveform live flow wavy pulse minimal glow mini player",
+        subtitle = "Capsule, waveform, live flow, wavy or minimal glow in Player settings",
+        keywords = "seek bar slider progress style waveform live flow wavy pulse minimal glow player",
         icon = MikaIcons.SliderHorizontal,
-        actionKey = "mini_player"
+        actionKey = "full_player"
     ),
     SettingsSearchItem(
         id = "list_display_options",
@@ -611,38 +611,22 @@ private fun scoreSearchEntry(
     entry: SettingsSearchItem
 ): Int {
     val title = entry.title.lowercase()
-    val subtitle = entry.subtitle.lowercase()
-    val keywords = entry.keywords.lowercase()
-    val categoryTitle = entry.category?.title?.lowercase().orEmpty()
 
     var score = 0
     when {
         title == cleanQuery -> score += 1200
         title.startsWith(cleanQuery) -> score += 850
         title.contains(cleanQuery) -> score += 620
-        subtitle.contains(cleanQuery) -> score += 320
-        keywords.contains(cleanQuery) -> score += 260
-        categoryTitle.contains(cleanQuery) -> score += 200
     }
 
     val titleWords = title.split(Regex("[^a-z0-9.]+")).filter { it.isNotEmpty() }
-    val allWords = (
-        titleWords +
-            subtitle.split(Regex("[^a-z0-9.]+")) +
-            keywords.split(Regex("[^a-z0-9.]+")) +
-            categoryTitle.split(Regex("[^a-z0-9.]+"))
-        ).filter { it.isNotEmpty() }.distinct()
 
     var matchedTokens = 0
     for (token in tokens) {
         val tokenScore = bestTokenScore(
             token = token,
             title = title,
-            subtitle = subtitle,
-            keywords = keywords,
-            categoryTitle = categoryTitle,
-            titleWords = titleWords,
-            allWords = allWords
+            titleWords = titleWords
         )
         if (tokenScore > 0) {
             matchedTokens++
@@ -665,24 +649,17 @@ private fun scoreSearchEntry(
 private fun bestTokenScore(
     token: String,
     title: String,
-    subtitle: String,
-    keywords: String,
-    categoryTitle: String,
-    titleWords: List<String>,
-    allWords: List<String>
+    titleWords: List<String>
 ): Int {
     var best = 0
     if (titleWords.any { it == token }) best = maxOf(best, 160)
     if (titleWords.any { it.startsWith(token) }) best = maxOf(best, 120)
     if (title.contains(token)) best = maxOf(best, 95)
-    if (subtitle.contains(token)) best = maxOf(best, 70)
-    if (keywords.contains(token)) best = maxOf(best, 60)
-    if (categoryTitle.contains(token)) best = maxOf(best, 45)
 
     if (best == 0 && token.length >= 3) {
         val maxEdits = if (token.length >= 6) 2 else 1
         var minDist = Int.MAX_VALUE
-        for (word in allWords) {
+        for (word in titleWords) {
             if (kotlin.math.abs(word.length - token.length) > maxEdits) continue
             val dist = boundedLevenshtein(token, word, maxEdits)
             if (dist < minDist) minDist = dist

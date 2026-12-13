@@ -377,7 +377,7 @@ fun FullscreenArtworkViewer(
 
                     AnimatedVisibility(visible = showArtworkDetails) {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = Color.Black.copy(alpha = 0.76f),
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
                             modifier = Modifier

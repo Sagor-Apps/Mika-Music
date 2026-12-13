@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.sagor.mika.media.VideoScanner
 import dev.sagor.mika.model.FolderItem
 import dev.sagor.mika.model.FolderSortField
@@ -76,6 +77,8 @@ import dev.sagor.mika.ui.components.SortBottomSheet
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaColors
+import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
+import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.FolderBrowserState
 import dev.sagor.mika.util.Formatters
 
@@ -150,8 +153,12 @@ fun FoldersScreen(
     onRefreshLibrary: () -> Unit = {},
     bottomNavVisible: Boolean = true,
     onOpenDrawer: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onOpenStatistics: () -> Unit = {},
+    showStatisticsFeature: Boolean = true,
     onOpenSort: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    scrollToTopTrigger: Int = 0,
     showLikeButton: Boolean = false,
     swipeLeftAction: TrackSwipeAction = TrackSwipeAction.NONE,
     swipeRightAction: TrackSwipeAction = TrackSwipeAction.NONE,
@@ -177,7 +184,7 @@ fun FoldersScreen(
     var showInnerSortSheet by remember { mutableStateOf(false) }
     var showFolderSortMenu by remember { mutableStateOf(false) }
     var showFilterMenu by remember { mutableStateOf(false) }
-    var flatViewMode by remember { mutableStateOf(true) }
+    var flatViewMode by remember { mutableStateOf(!enableFoldersHierarchy) }
     var mediaFilter by remember { mutableStateOf(FolderMediaFilter.ALL) }
     var selectedVideoFolder by remember { mutableStateOf<String?>(null) }
     var searchExpanded by remember { mutableStateOf(false) }
@@ -187,10 +194,8 @@ fun FoldersScreen(
     val accent = MaterialTheme.colorScheme.primary
     val secondary = mikaColors.accentSecondary
 
-    LaunchedEffect(browserState.currentPath) {
-        if (browserState.currentPath == null) {
-            flatViewMode = true
-        }
+    LaunchedEffect(enableFoldersHierarchy, browserState.currentPath) {
+        flatViewMode = !enableFoldersHierarchy
     }
 
     BackHandler(
@@ -222,8 +227,8 @@ fun FoldersScreen(
         )
     }
 
-    val rawAudioFolders = if (flatViewMode && browserState.currentPath == null) {
-        allFolders
+    val rawAudioFolders = if (!enableFoldersHierarchy) {
+        if (browserState.currentPath == null) allFolders else emptyList()
     } else {
         browserState.subfolders
     }
@@ -303,6 +308,11 @@ fun FoldersScreen(
 
     val totalFolderCount = unifiedRootFolders.size
     val listState = rememberLazyListState()
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -335,7 +345,85 @@ fun FoldersScreen(
                 applyStatusBarsPadding = false
             )
         } else {
-            // Minimal, modern top control bar matching Folder.png reference (no heading section)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MikaTooltipIconButton(
+                    description = "Open navigation menu",
+                    onClick = onOpenDrawer,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("folders_drawer_button")
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.DrawerMenu,
+                        contentDescription = "Open navigation menu",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(mikaScaledIcon(24.dp))
+                    )
+                }
+                Text(
+                    text = "Folders",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = LocalMikaHeadingFontFamily.current,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 22.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 6.dp)
+                )
+                MikaTooltipIconButton(
+                    description = "Search music",
+                    onClick = onOpenSearch,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("folders_top_search_button")
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.Search,
+                        contentDescription = "Search music",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(mikaScaledIcon(24.dp))
+                    )
+                }
+                if (showStatisticsFeature) {
+                    MikaTooltipIconButton(
+                        description = "Library statistics",
+                        onClick = onOpenStatistics,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("folders_top_stats_button")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Chart,
+                            contentDescription = "Library statistics",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(mikaScaledIcon(24.dp))
+                        )
+                    }
+                }
+                MikaTooltipIconButton(
+                    description = "Settings",
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("folders_top_settings_button")
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.Settings,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(mikaScaledIcon(24.dp))
+                    )
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -353,7 +441,7 @@ fun FoldersScreen(
                             else -> searchExpanded = !searchExpanded
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
                     modifier = Modifier.testTag("folders_count_pill")
                 ) {
@@ -426,7 +514,9 @@ fun FoldersScreen(
                         expanded = showFolderSortMenu,
                         onDismissRequest = { showFolderSortMenu = false }
                     ) {
-                        FolderSortField.entries.forEach { field ->
+                        FolderSortField.entries
+                            .filter { enableFoldersHierarchy || it != FolderSortField.SUBFOLDER_COUNT }
+                            .forEach { field ->
                             val active = folderSortField == field
                             DropdownMenuItem(
                                 text = {
@@ -553,7 +643,7 @@ fun FoldersScreen(
 
         AnimatedVisibility(visible = searchExpanded) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
                 modifier = Modifier
@@ -635,8 +725,8 @@ fun FoldersScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Breadcrumbs inside audio folder
-                if (isInsideAudioFolder && selectedVideoFolder == null) {
+                // Breadcrumbs inside audio folder (only when Folder Hierarchy is enabled)
+                if (enableFoldersHierarchy && isInsideAudioFolder && selectedVideoFolder == null) {
                     item(key = "folders_breadcrumbs") {
                         LazyRow(
                             modifier = Modifier
@@ -694,7 +784,7 @@ fun FoldersScreen(
                     items(activeVideos, key = { "v_${it.id}_${it.contentUri}" }, contentType = { "video_item" }) { video ->
                         var showVideoMenu by remember(video.contentUri) { mutableStateOf(false) }
                         MikaGlassSurface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(12.dp),
                             tintColor = secondary,
                             tintStrength = 0.04f,
                             modifier = Modifier.fillMaxWidth()
@@ -800,10 +890,12 @@ fun FoldersScreen(
                                 var showFolderMenu by remember(folder.path) { mutableStateOf(false) }
                                 Surface(
                                     onClick = {
-                                        flatViewMode = false
+                                        if (enableFoldersHierarchy) {
+                                            flatViewMode = false
+                                        }
                                         onNavigateFolder(folder.path)
                                     },
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     color = if (isPinned) {
                                         accent.copy(alpha = 0.08f)
                                     } else {
@@ -887,7 +979,7 @@ fun FoldersScreen(
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(13.dp)
                                                 )
-                                                val subSuffix = if (folder.subfolderCount > 0) " · ${folder.subfolderCount} sub" else ""
+                                                val subSuffix = if (enableFoldersHierarchy && folder.subfolderCount > 0) " · ${folder.subfolderCount} sub" else ""
                                                 Text(
                                                     text = "${folder.songCount}$subSuffix",
                                                     style = MaterialTheme.typography.bodySmall,
@@ -960,7 +1052,7 @@ fun FoldersScreen(
                                 var showVidMenu by remember(rowItem.folderName) { mutableStateOf(false) }
                                 Surface(
                                     onClick = { selectedVideoFolder = rowItem.folderName },
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     color = if (isPinned) {
                                         secondary.copy(alpha = 0.08f)
                                     } else {

@@ -146,7 +146,7 @@ fun MiniPlayerSettingsScreen(
         ) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 ) {
@@ -185,7 +185,7 @@ fun MiniPlayerSettingsScreen(
             item {
                 StudioSectionHeader("MICRO MINI PLAYER", accent)
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = if (draftMini.enableMicroMiniPlayer) {
                         BorderStroke(1.5.dp, accent.copy(alpha = 0.55f))
@@ -242,7 +242,7 @@ fun MiniPlayerSettingsScreen(
                                                 )
                                                 onUpdateMiniPlayerConfig(draftMini)
                                             },
-                                            shape = RoundedCornerShape(14.dp),
+                                            shape = RoundedCornerShape(12.dp),
                                             color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
                                             border = BorderStroke(
                                                 width = if (selected) 1.5.dp else 1.dp,
@@ -327,7 +327,7 @@ fun MiniPlayerSettingsScreen(
                                 )
                                 onUpdateMiniPlayerConfig(draftMini)
                             },
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 width = if (selected) 1.5.dp else 1.dp,
@@ -426,11 +426,68 @@ fun MiniPlayerSettingsScreen(
                     )
                 )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerSettingsScreen(
+    settings: AppSettings,
+    currentSong: Song?,
+    artworkAccentPair: Pair<Color, Color>?,
+    onBack: () -> Unit,
+    onUpdateFullPlayerConfig: (FullPlayerConfig) -> Unit,
+    onResetFullPlayerConfig: () -> Unit,
+    onSetSeekBarStyle: (SeekBarStyle) -> Unit = {},
+    onOpenPlayerBackground: () -> Unit = {},
+    onOpenWidgetSettings: () -> Unit = {},
+    onSetVisualEffects: (Boolean?, Boolean?, Boolean?, BackgroundEffect?) -> Unit = { _, _, _, _ -> },
+    onSetHideStatusBar: (Boolean) -> Unit = {}
+) {
+    var draftFull by remember(settings.fullPlayerConfig) { mutableStateOf(settings.fullPlayerConfig) }
+    val accent = MaterialTheme.colorScheme.primary
+    val previewSong = rememberPreviewPlayerSong(currentSong)
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            MikaScreenHeader(
+                title = "Player",
+                onNavigationClick = onBack,
+                actions = {
+                    TextButton(
+                        onClick = {
+                            draftFull = FullPlayerConfig()
+                            onResetFullPlayerConfig()
+                        }
+                    ) {
+                        Text("Reset", fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .testTag("player_settings_screen"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                FullPlayerStylePreviewCard(
+                    config = draftFull,
+                    song = previewSong,
+                    artworkAccentPair = artworkAccentPair
+                )
+            }
 
             item {
                 StudioSectionHeader("SEEK BAR STYLES", accent)
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.testTag("seek_bar_style_section")
                 ) {
@@ -459,12 +516,13 @@ fun MiniPlayerSettingsScreen(
                             val selected = settings.seekBarStyle == style
                             Surface(
                                 onClick = { onSetSeekBarStyle(style) },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = if (selected) {
                                     accent.copy(alpha = 0.14f)
                                 } else {
                                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-                                },
+                                }
+                                ,
                                 border = BorderStroke(
                                     width = if (selected) 1.5.dp else 1.dp,
                                     color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
@@ -526,67 +584,11 @@ fun MiniPlayerSettingsScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PlayerSettingsScreen(
-    settings: AppSettings,
-    currentSong: Song?,
-    artworkAccentPair: Pair<Color, Color>?,
-    onBack: () -> Unit,
-    onUpdateFullPlayerConfig: (FullPlayerConfig) -> Unit,
-    onResetFullPlayerConfig: () -> Unit,
-    onOpenPlayerBackground: () -> Unit = {},
-    onOpenWidgetSettings: () -> Unit = {},
-    onSetVisualEffects: (Boolean?, Boolean?, Boolean?, BackgroundEffect?) -> Unit = { _, _, _, _ -> },
-    onSetHideStatusBar: (Boolean) -> Unit = {}
-) {
-    var draftFull by remember(settings.fullPlayerConfig) { mutableStateOf(settings.fullPlayerConfig) }
-    val accent = MaterialTheme.colorScheme.primary
-    val previewSong = rememberPreviewPlayerSong(currentSong)
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            MikaScreenHeader(
-                title = "Player",
-                onNavigationClick = onBack,
-                actions = {
-                    TextButton(
-                        onClick = {
-                            draftFull = FullPlayerConfig()
-                            onResetFullPlayerConfig()
-                        }
-                    ) {
-                        Text("Reset", fontWeight = FontWeight.Bold)
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .testTag("player_settings_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                FullPlayerStylePreviewCard(
-                    config = draftFull,
-                    song = previewSong,
-                    artworkAccentPair = artworkAccentPair
-                )
-            }
 
             item {
                 StudioSectionHeader("AUDIO VISUALIZER STYLE", accent)
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface
                 ) {
                     Column(
@@ -745,7 +747,7 @@ fun PlayerSettingsScreen(
             item {
                 StudioSectionHeader("STUDIOS & VISUAL POLISH", accent)
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface
                 ) {
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -836,7 +838,7 @@ private fun FullPlayerStylePreviewCard(
     val cornerDp = if (config.vinylTurntableArtwork) 100.dp else config.artworkCornerDp.dp
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
     ) {
@@ -1048,7 +1050,7 @@ private fun StudioSliderCard(
     onValueChange: (Float) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface
     ) {
         Column(
@@ -1073,7 +1075,7 @@ private fun StudioSwitchGroup(
     rows: List<Triple<String, Boolean, (Boolean) -> Unit>>
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface
     ) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {

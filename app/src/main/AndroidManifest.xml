@@ -161,63 +161,6 @@
                 android:resource="@xml/mika_widget_info" />
         </receiver>
 
-        <receiver
-            android:name="dev.sagor.mika.widget.MikaCompactWidgetProvider"
-            android:exported="true"
-            android:label="Mika Compact (2x1)">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="dev.sagor.mika.WIDGET_PLAY_PAUSE" />
-                <action android:name="dev.sagor.mika.WIDGET_NEXT" />
-                <action android:name="dev.sagor.mika.WIDGET_PREV" />
-                <action android:name="dev.sagor.mika.WIDGET_STOP" />
-                <action android:name="dev.sagor.mika.WIDGET_FAVORITE" />
-                <action android:name="dev.sagor.mika.WIDGET_REPEAT" />
-                <action android:name="dev.sagor.mika.WIDGET_SHUFFLE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/mika_compact_widget_info" />
-        </receiver>
-
-        <receiver
-            android:name="dev.sagor.mika.widget.MikaExpandedWidgetProvider"
-            android:exported="true"
-            android:label="Mika Album Card (4x2)">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="dev.sagor.mika.WIDGET_PLAY_PAUSE" />
-                <action android:name="dev.sagor.mika.WIDGET_NEXT" />
-                <action android:name="dev.sagor.mika.WIDGET_PREV" />
-                <action android:name="dev.sagor.mika.WIDGET_STOP" />
-                <action android:name="dev.sagor.mika.WIDGET_FAVORITE" />
-                <action android:name="dev.sagor.mika.WIDGET_REPEAT" />
-                <action android:name="dev.sagor.mika.WIDGET_SHUFFLE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/mika_expanded_widget_info" />
-        </receiver>
-
-        <receiver
-            android:name="dev.sagor.mika.widget.MikaSquareWidgetProvider"
-            android:exported="true"
-            android:label="Mika Square (2x2)">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="dev.sagor.mika.WIDGET_PLAY_PAUSE" />
-                <action android:name="dev.sagor.mika.WIDGET_NEXT" />
-                <action android:name="dev.sagor.mika.WIDGET_PREV" />
-                <action android:name="dev.sagor.mika.WIDGET_STOP" />
-                <action android:name="dev.sagor.mika.WIDGET_FAVORITE" />
-                <action android:name="dev.sagor.mika.WIDGET_REPEAT" />
-                <action android:name="dev.sagor.mika.WIDGET_SHUFFLE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/mika_2x2_widget_info" />
-        </receiver>
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

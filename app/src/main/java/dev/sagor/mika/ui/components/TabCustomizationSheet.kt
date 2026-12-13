@@ -176,7 +176,7 @@ fun LibraryTabsCustomizationSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
         modifier = Modifier.testTag("library_tab_customizer_sheet")
     ) {
         Column(
@@ -300,7 +300,7 @@ fun LibraryTabsCustomizationSheet(
                     val isDragging = draggingTab == tab
 
                     MikaGlassSurface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         tintColor = if (isDragging || enabled) accent else MaterialTheme.colorScheme.outline,
                         tintStrength = if (isDragging) 0.22f else if (isDefault) 0.14f else 0.05f,
                         frostedAlpha = if (enabled) 0.96f else 0.72f,
@@ -642,7 +642,7 @@ fun BottomNavCustomizationSheet(
             }
 
             MikaGlassSurface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 tintStrength = 0.08f
             ) {
                 Row(
@@ -675,7 +675,7 @@ fun BottomNavCustomizationSheet(
             }
 
             MikaGlassSurface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 tintStrength = 0.06f
             ) {
                 Column(
@@ -758,7 +758,7 @@ fun BottomNavCustomizationSheet(
                         }
 
                         MikaGlassSurface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(12.dp),
                             tintColor = if (isDragging || isVisible) accent else MaterialTheme.colorScheme.outline,
                             tintStrength = if (isDragging) 0.22f else if (isVisible) 0.08f else 0.03f,
                             frostedAlpha = if (isVisible) 0.96f else 0.72f,

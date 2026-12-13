@@ -40,6 +40,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Size
 import dev.sagor.mika.cache.PerTrackArtworkCache
+import dev.sagor.mika.media.ArtworkManager
 import dev.sagor.mika.media.VideoScanner
 import dev.sagor.mika.media.toArtworkRequest
 import dev.sagor.mika.model.Song
@@ -76,7 +77,7 @@ private fun TrackArtworkPlaceholder(modifier: Modifier = Modifier) {
 fun TrackArtwork(
     song: Song?,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 10.dp,
+    cornerRadius: Dp = 12.dp,
     isCurrentTrack: Boolean = false,
     isPlaying: Boolean = false,
     crossfade: Boolean = false,
@@ -88,16 +89,22 @@ fun TrackArtwork(
     val resolvedTrackKey = remember(song?.id, song?.filePath, song?.contentUri, song?.trackKey) {
         song?.resolvedTrackKey().orEmpty()
     }
-    val effectiveAlbumId = remember(song?.albumId, actualArtworkInLists) {
-        if (actualArtworkInLists) -1L else (song?.albumId ?: -1L)
-    }
-    val isExtractedEmpty = song != null && song.artworkExtracted && !song.hasArtwork
+    val safeDim = bitmapSizePx.coerceIn(64, 720)
+    val useThumb = safeDim <= 240
+    val shouldGroupByAlbum = song != null &&
+        useThumb &&
+        !song.isVideoTrack() &&
+        song.albumId > 0L &&
+        !actualArtworkInLists
+    val effectiveAlbumId = if (shouldGroupByAlbum) (song?.albumId ?: -1L) else -1L
+    val isExtractedEmpty = song != null && song.artworkExtracted && !song.hasArtwork && !shouldGroupByAlbum
     var isImageLoaded by remember(
         song?.id,
         resolvedTrackKey,
         song?.tagRevision,
         preserveAspectRatio,
-        actualArtworkInLists
+        actualArtworkInLists,
+        shouldGroupByAlbum
     ) {
         mutableStateOf(false)
     }
@@ -118,13 +125,12 @@ fun TrackArtwork(
             TrackArtworkPlaceholder()
         }
         if (song != null && !isExtractedEmpty) {
-            val safeDim = bitmapSizePx.coerceIn(64, 720)
-            val useThumb = safeDim <= 240
             val targetDim = safeDim
             val imageRequest = remember(
                 song.id,
                 resolvedTrackKey,
                 effectiveAlbumId,
+                shouldGroupByAlbum,
                 song.dateModifiedSec,
                 song.tagRevision,
                 song.artworkExtracted,
@@ -134,24 +140,31 @@ fun TrackArtwork(
                 targetDim,
                 useThumb
             ) {
-                val cachedFile = if (song.isVideoTrack()) {
-                    VideoScanner.getValidCachedThumbnailFile(context, song.contentUri)
-                } else if (song.artworkExtracted && song.hasArtwork && resolvedTrackKey.isNotBlank()) {
-                    if (useThumb) {
-                        PerTrackArtworkCache.thumbArtworkFileIfExists(context, resolvedTrackKey)
-                            ?: PerTrackArtworkCache.fullArtworkFileIfExists(context, resolvedTrackKey)
-                    } else {
-                        PerTrackArtworkCache.fullArtworkFileIfExists(context, resolvedTrackKey)
-                            ?: PerTrackArtworkCache.thumbArtworkFileIfExists(context, resolvedTrackKey)
+                val cachedFile = when {
+                    song.isVideoTrack() -> VideoScanner.getValidCachedThumbnailFile(context, song.contentUri)
+                    shouldGroupByAlbum -> ArtworkManager.getCachedFileForAlbum(context, song.albumId)
+                        .takeIf { it.exists() && it.length() > 0L }
+                    song.artworkExtracted && song.hasArtwork && resolvedTrackKey.isNotBlank() -> {
+                        if (useThumb) {
+                            PerTrackArtworkCache.thumbArtworkFileIfExists(context, resolvedTrackKey)
+                                ?: PerTrackArtworkCache.fullArtworkFileIfExists(context, resolvedTrackKey)
+                        } else {
+                            PerTrackArtworkCache.fullArtworkFileIfExists(context, resolvedTrackKey)
+                                ?: PerTrackArtworkCache.thumbArtworkFileIfExists(context, resolvedTrackKey)
+                        }
                     }
-                } else {
-                    null
+                    else -> null
                 }
                 if (cachedFile != null) {
+                    val cacheKey = if (shouldGroupByAlbum) {
+                        "alb_${song.albumId}_${song.tagRevision}_$targetDim"
+                    } else {
+                        "webp_${resolvedTrackKey}_${song.dateModifiedSec}_${song.tagRevision}_$targetDim"
+                    }
                     ImageRequest.Builder(context)
                         .data(cachedFile)
                         .allowHardware(false)
-                        .memoryCacheKey("webp_${resolvedTrackKey}_${song.dateModifiedSec}_${song.tagRevision}_$targetDim")
+                        .memoryCacheKey(cacheKey)
                         .memoryCachePolicy(CachePolicy.ENABLED)
                         .diskCachePolicy(CachePolicy.DISABLED)
                         .size(Size(targetDim, targetDim))
@@ -159,7 +172,7 @@ fun TrackArtwork(
                         .build()
                 } else {
                     ImageRequest.Builder(context)
-                        .data(song.toArtworkRequest())
+                        .data(song.toArtworkRequest(groupByAlbum = shouldGroupByAlbum))
                         .allowHardware(false)
                         .diskCachePolicy(if (song.isVideoTrack()) CachePolicy.DISABLED else CachePolicy.ENABLED)
                         .size(Size(targetDim, targetDim))
@@ -261,7 +274,7 @@ fun EqualizerWaveOverlay(
 fun PlaylistCollageArtwork(
     songs: List<Song>,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 14.dp
+    cornerRadius: Dp = 12.dp
 ) {
     Box(
         modifier = modifier

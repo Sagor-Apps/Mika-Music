@@ -70,7 +70,7 @@ fun StatsGlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     MikaGlassSurface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         tintColor = accent,
         tintStrength = 0.06f,
         modifier = modifier.fillMaxWidth()
@@ -146,7 +146,7 @@ fun StatsSummaryTile(
     Surface(
         onClick = onClick ?: {},
         enabled = onClick != null,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = container,
         border = BorderStroke(1.dp, tint.copy(alpha = 0.22f)),
         modifier = modifier
@@ -205,7 +205,7 @@ fun StatsCuteMetricCard(
     Surface(
         onClick = onClick ?: {},
         enabled = onClick != null,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = container,
         border = BorderStroke(1.dp, tint.copy(alpha = 0.22f)),
         modifier = modifier

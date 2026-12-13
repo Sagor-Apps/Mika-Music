@@ -657,7 +657,28 @@ object VideoScanner {
     suspend fun loadAllDeviceTrashedVideos(context: Context): List<TrashedVideoRecord> = withContext(Dispatchers.IO) {
         val localRecords = loadTrashedVideos(context)
         val merged = LinkedHashMap<String, TrashedVideoRecord>()
+        val seenMediaIds = HashSet<String>()
+        val seenCanonicalPaths = HashSet<String>()
         val seenSignatures = HashSet<String>()
+
+        fun canonicalMediaId(uriStr: String): String {
+            if (!uriStr.startsWith("content://media/")) return ""
+            val seg = uriStr.substringAfterLast('/').substringBefore('?')
+            return if (seg.all { it.isDigit() } && seg.isNotEmpty()) seg else ""
+        }
+
+        fun canonicalPathKey(path: String?): String {
+            if (path.isNullOrBlank()) return ""
+            val norm = path.replace('\\', '/')
+                .replace(Regex("/+"), "/")
+                .replace(Regex("^/sdcard(/|$)", RegexOption.IGNORE_CASE), "/storage/emulated/0$1")
+                .trimEnd('/')
+            val parent = norm.substringBeforeLast('/', "")
+            val fileName = norm.substringAfterLast('/')
+            val cleanName = stripTrashedPrefix(fileName)
+            val cleanParent = parent.replace(Regex("/\\.trash(?:ed)?$", RegexOption.IGNORE_CASE), "")
+            return "$cleanParent/$cleanName".lowercase()
+        }
 
         fun sigOf(v: VideoItem): String {
             val clean = stripTrashedPrefix(v.title).substringBeforeLast('.').lowercase().trim()
@@ -672,6 +693,10 @@ object VideoScanner {
                 ?: (uri?.scheme.equals("file", ignoreCase = true) && uri?.path?.let { File(it).exists() } == true)
             val isMediaUri = rec.video.contentUri.startsWith("content://media/")
             if (isMediaUri || uri?.scheme == "content" || fileExists) {
+                val mId = canonicalMediaId(rec.video.contentUri)
+                if (mId.isNotEmpty() && !seenMediaIds.add(mId)) return@forEach
+                val cPath = canonicalPathKey(rec.trashedFilePath ?: rec.originalFilePath)
+                if (cPath.isNotBlank() && !seenCanonicalPaths.add(cPath)) return@forEach
                 merged[rec.video.contentUri] = rec
                 if (rec.video.sizeBytes > 0L) {
                     seenSignatures.add(sigOf(rec.video))
@@ -726,6 +751,7 @@ object VideoScanner {
 
                         while (cursor.moveToNext()) {
                             val id = cursor.getLong(idCol)
+                            if (id > 0L && !seenMediaIds.add(id.toString())) continue
                             val uriStr = ContentUris.withAppendedId(collection, id).toString()
                             if (uriStr in merged) continue
                             val displayName = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
@@ -741,6 +767,8 @@ object VideoScanner {
                             val added = if (addedCol >= 0) cursor.getLong(addedCol) else 0L
                             val modMs = if (modCol >= 0) cursor.getLong(modCol) * 1000L else System.currentTimeMillis()
                             val dataPath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                            val cPath = canonicalPathKey(dataPath)
+                            if (cPath.isNotBlank() && cPath in seenCanonicalPaths) continue
                             val bucket = (if (bucketCol >= 0) cursor.getString(bucketCol) else null)
                                 ?.takeIf { it.isNotBlank() && !it.startsWith(".") }
                                 ?: "Device Trash"
@@ -758,8 +786,13 @@ object VideoScanner {
                                 thumbnailPath = getValidCachedThumbnailFile(context, uriStr)?.absolutePath
                             )
                             val sig = sigOf(video)
-                            if (sz > 0L && sig in seenSignatures) continue
-                            if (sz > 0L) seenSignatures.add(sig)
+                            val dispSig = "${stripTrashedPrefix(displayName).substringBeforeLast('.').lowercase().trim()}|$sz"
+                            if (sz > 0L && (sig in seenSignatures || (displayName.isNotBlank() && dispSig in seenSignatures))) continue
+                            if (sz > 0L) {
+                                seenSignatures.add(sig)
+                                if (displayName.isNotBlank()) seenSignatures.add(dispSig)
+                            }
+                            if (cPath.isNotBlank()) seenCanonicalPaths.add(cPath)
                             merged[uriStr] = TrashedVideoRecord(
                                 video = video,
                                 trashedAtMs = modMs.takeIf { it > 0L } ?: System.currentTimeMillis(),
@@ -803,6 +836,8 @@ object VideoScanner {
                     val isTrashedName = name.startsWith(".trashed", true) || name.startsWith(".trash", true)
                     if (!nowTrashDir && !isTrashedName) return@forEach
                     if (child.absolutePath in existingTrashedPaths) return@forEach
+                    val cPath = canonicalPathKey(child.absolutePath)
+                    if (cPath.isNotBlank() && cPath in seenCanonicalPaths) return@forEach
                     val ext = name.substringAfterLast('.', "").lowercase()
                     if (ext !in videoExtensions) return@forEach
                     val fileUriStr = Uri.fromFile(child).toString()
@@ -824,6 +859,7 @@ object VideoScanner {
                     val sig = sigOf(video)
                     if (child.length() > 0L && sig in seenSignatures) return@forEach
                     seenSignatures.add(sig)
+                    if (cPath.isNotBlank()) seenCanonicalPaths.add(cPath)
                     merged[fileUriStr] = TrashedVideoRecord(
                         video = video,
                         trashedAtMs = child.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis(),

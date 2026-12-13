@@ -235,7 +235,7 @@ private fun FastScrollerContainer(
                         .offset { IntOffset(badgeXOffsetPx, computeThumbY()) }
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.primary,
                         shadowElevation = 6.dp
                     ) {

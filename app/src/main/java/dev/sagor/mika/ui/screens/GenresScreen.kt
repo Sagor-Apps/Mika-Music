@@ -142,7 +142,7 @@ fun GenresScreen(
                 items(genres, key = { it.name }, contentType = { "genre_row" }) { genre ->
                     Surface(
                         onClick = { onGenreClick(genre.name) },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Row(
@@ -153,7 +153,7 @@ fun GenresScreen(
                         ) {
                             TrackArtwork(
                                 song = genre.representativeSong,
-                                cornerRadius = 14.dp,
+                                cornerRadius = 12.dp,
                                 bitmapSizePx = 150,
                                 modifier = Modifier.size(56.dp)
                             )

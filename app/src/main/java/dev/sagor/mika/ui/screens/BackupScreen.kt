@@ -195,7 +195,7 @@ fun BackupScreen(
             // SS3 Backup & Restore Grouped Card
             item {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier.testTag("backup_restore_main_card")
                 ) {
@@ -352,7 +352,7 @@ fun BackupScreen(
             // Scheduled Auto-Backup Section
             item {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface
                 ) {
                     Column(
@@ -428,7 +428,7 @@ fun BackupScreen(
             if (localBackups.isEmpty()) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Column(
@@ -451,7 +451,7 @@ fun BackupScreen(
             } else {
                 items(localBackups, key = { it.name }) { info ->
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Row(

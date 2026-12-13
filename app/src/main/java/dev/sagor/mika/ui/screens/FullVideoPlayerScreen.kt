@@ -933,7 +933,7 @@ fun FullVideoPlayerScreen(
                 .padding(horizontal = 24.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = Color.Black.copy(alpha = 0.72f)
             ) {
                 Column(
@@ -1036,7 +1036,7 @@ fun FullVideoPlayerScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = Color(0xFF1A1B20),
                     tonalElevation = 6.dp,
                     modifier = Modifier.widthIn(max = 380.dp)
@@ -1548,7 +1548,76 @@ fun FullVideoPlayerScreen(
                     }
                 }
 
-                // Bottom Dock: Playback Transport Controls (Previous, Play/Pause, Next) ABOVE Progress Seekbar
+                // Center Playback Transport Controls (Previous, Play/Pause, Next)
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .testTag("video_transport_row"),
+                    horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MikaTooltipIconButton(
+                        description = "Previous",
+                        onClick = {
+                            interactionTick++
+                            onSkipPrevious()
+                        },
+                        modifier = Modifier
+                            .size(52.dp)
+                            .testTag("video_full_prev")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.PrevLinear,
+                            contentDescription = "Previous",
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+
+                    MikaIconTooltip(description = if (videoState.isPlaying) "Pause" else "Play") {
+                        Surface(
+                            onClick = {
+                                interactionTick++
+                                onTogglePlayPause()
+                            },
+                            shape = CircleShape,
+                            color = accent,
+                            modifier = Modifier
+                                .size(64.dp)
+                                .testTag("video_full_play_pause")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (videoState.isPlaying) MikaIcons.PauseLinear else MikaIcons.PlayLinear,
+                                    contentDescription = if (videoState.isPlaying) "Pause" else "Play",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    MikaTooltipIconButton(
+                        description = "Next",
+                        onClick = {
+                            interactionTick++
+                            onSkipNext()
+                        },
+                        modifier = Modifier
+                            .size(52.dp)
+                            .testTag("video_full_next")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.NextLinear,
+                            contentDescription = "Next",
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+
+                // Bottom Dock: Progress Seekbar
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1562,73 +1631,6 @@ fun FullVideoPlayerScreen(
                         .testTag("video_bottom_controls_dock"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("video_transport_row"),
-                        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        MikaTooltipIconButton(
-                            description = "Previous",
-                            onClick = {
-                                interactionTick++
-                                onSkipPrevious()
-                            },
-                            modifier = Modifier
-                                .size(52.dp)
-                                .testTag("video_full_prev")
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.PrevLinear,
-                                contentDescription = "Previous",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-
-                        MikaIconTooltip(description = if (videoState.isPlaying) "Pause" else "Play") {
-                            Surface(
-                                onClick = {
-                                    interactionTick++
-                                    onTogglePlayPause()
-                                },
-                                shape = CircleShape,
-                                color = accent,
-                                modifier = Modifier
-                                    .size(62.dp)
-                                    .testTag("video_full_play_pause")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (videoState.isPlaying) MikaIcons.PauseLinear else MikaIcons.PlayLinear,
-                                        contentDescription = if (videoState.isPlaying) "Pause" else "Play",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(30.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        MikaTooltipIconButton(
-                            description = "Next",
-                            onClick = {
-                                interactionTick++
-                                onSkipNext()
-                            },
-                            modifier = Modifier
-                                .size(52.dp)
-                                .testTag("video_full_next")
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.NextLinear,
-                                contentDescription = "Next",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-
                     VideoFullBottomSeekbar(
                         positionStateFlow = positionStateFlow,
                         fallbackDurationMs = video.durationMs,

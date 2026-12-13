@@ -103,13 +103,13 @@ fun AlbumsScreen(
                 items(albums, key = { "${it.id}_${it.name}" }, contentType = { "album_grid_card" }) { album ->
                     Surface(
                         onClick = { onAlbumClick(album.id) },
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             TrackArtwork(
                                 song = album.representativeSong,
-                                cornerRadius = 14.dp,
+                                cornerRadius = 12.dp,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(1f)

@@ -96,7 +96,7 @@ data class BackupSettingsDto(
     val generalFont: String = MikaFontOption.LEXEND_DECA.name,
     val headingFont: String = MikaFontOption.LEXEND_DECA.name,
     val appIconScale: Float = 0.95f,
-    val cornerRadiusDp: Int = 16,
+    val cornerRadiusDp: Int = 12,
     val seekBarStyle: String = SeekBarStyle.SLEEK_CAPSULE.name,
     val showActualWaveformSeekbar: Boolean = false,
     val showLiveWaveformSeekbar: Boolean = false,
@@ -105,7 +105,8 @@ data class BackupSettingsDto(
         MainTab.SONGS.name,
         MainTab.PLAYLISTS.name,
         MainTab.ALBUMS.name,
-        MainTab.ARTISTS.name
+        MainTab.ARTISTS.name,
+        MainTab.GENRES.name
     ),
     val defaultTab: String = MainTab.SONGS.name,
     val tabTapAction: String = TabTapAction.SCROLL_TOP.name,
@@ -1100,7 +1101,8 @@ object BackupManager {
             MainTab.SONGS,
             MainTab.PLAYLISTS,
             MainTab.ALBUMS,
-            MainTab.ARTISTS
+            MainTab.ARTISTS,
+            MainTab.GENRES
         )
         val tabs = enabledTabs.mapNotNull { runCatching { MainTab.valueOf(it) }.getOrNull() }
             .distinct()

@@ -96,7 +96,7 @@ fun ArtistsScreen(
             items(artists, key = { "${it.id}_${it.name}" }, contentType = { "artist_row" }) { artist ->
                 Surface(
                     onClick = { onArtistClick(artist.id) },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface
                 ) {
                     Row(
@@ -269,7 +269,7 @@ fun ArtistDetailScreen(
                                 items(artistAlbums, key = { "${it.id}_${it.name}" }, contentType = { "artist_album_card" }) { album ->
                                     Surface(
                                         onClick = { onAlbumClick(album.id) },
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         color = MaterialTheme.colorScheme.surface,
                                         modifier = Modifier.width(128.dp)
                                     ) {

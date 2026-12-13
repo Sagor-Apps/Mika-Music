@@ -152,7 +152,7 @@ fun LyricsScreen(
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 8.dp,
                 modifier = Modifier
@@ -249,7 +249,7 @@ fun LyricsScreen(
                         )
                     } else {
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -466,7 +466,7 @@ fun LyricsScreen(
         ) {
             // Enhanced Frosted Glass Top Track Header
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = LocalMikaColors.current.glassSurface,
                 border = androidx.compose.foundation.BorderStroke(1.dp, LocalMikaColors.current.glassBorder),
                 modifier = Modifier
@@ -706,7 +706,7 @@ fun LyricsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(72.dp)
-                                    .clip(RoundedCornerShape(22.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(accent.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -758,7 +758,7 @@ fun LyricsScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(
                                             if (isActive) accent.copy(alpha = 0.14f) else Color.Transparent
                                         )
@@ -797,7 +797,7 @@ fun LyricsScreen(
             // Docked Frosted Glass Player Transport (never covered by MiniPlayer)
             if (song != null) {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = LocalMikaColors.current.surfaceElevated.copy(alpha = 0.94f),
                     border = androidx.compose.foundation.BorderStroke(1.dp, LocalMikaColors.current.glassBorder),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)

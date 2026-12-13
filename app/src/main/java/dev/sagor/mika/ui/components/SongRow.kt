@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,17 +31,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -99,7 +104,7 @@ fun SongRow(
     val mikaColors = LocalMikaColors.current
     val secondaryAccent = mikaColors.accentSecondary
     val shape = remember(mikaColors.cornerRadiusDp) {
-        RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(10, 20).dp)
+        RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(10, 14).dp)
     }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -113,8 +118,8 @@ fun SongRow(
     val tileStyle = LocalMikaSongTileStyle.current
     val tileShape = remember(mikaColors.cornerRadiusDp, tileStyle) {
         when (tileStyle) {
-            SongTileStyle.COMPACT_DENSE -> RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(8, 14).dp)
-            SongTileStyle.GLASS_TILE -> RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(12, 22).dp)
+            SongTileStyle.COMPACT_DENSE -> RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(8, 12).dp)
+            SongTileStyle.GLASS_TILE -> RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(12, 14).dp)
             else -> shape
         }
     }
@@ -585,10 +590,11 @@ fun SongRow(
                                 .clickable { onToggleFavorite(song) }
                                 .testTag("song_like_${song.id}")
                         ) {
-                            Icon(
-                                imageVector = if (song.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                            MikaFavoriteHeartIcon(
+                                isFavorite = song.isFavorite,
+                                activeColor = accent,
+                                inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 contentDescription = if (song.isFavorite) "Unlike ${song.title}" else "Like ${song.title}",
-                                tint = if (song.isFavorite) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
                                     .padding(end = 2.dp)
                                     .size(mikaScaledIcon(19.dp))
@@ -738,6 +744,74 @@ internal fun TrackSwipeAction.swipeIcon(isFavorite: Boolean): ImageVector = when
     TrackSwipeAction.SLEEP_TIMER -> MikaIcons.SleepTimer
     TrackSwipeAction.SPEED_PITCH -> MikaIcons.Speedometer
     TrackSwipeAction.NONE -> MikaIcons.Check
+}
+
+@Composable
+fun MikaFavoriteHeartIcon(
+    isFavorite: Boolean,
+    activeColor: Color,
+    inactiveColor: Color,
+    contentDescription: String?,
+    modifier: Modifier = Modifier
+) {
+    val bounceScale = remember { Animatable(1f) }
+    var previousFavorite by remember { mutableStateOf(isFavorite) }
+    LaunchedEffect(isFavorite) {
+        if (isFavorite && !previousFavorite) {
+            bounceScale.snapTo(0.86f)
+            bounceScale.animateTo(
+                targetValue = 1.28f,
+                animationSpec = tween(durationMillis = 120)
+            )
+            bounceScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            )
+        } else if (!isFavorite && previousFavorite) {
+            bounceScale.animateTo(1f, tween(durationMillis = 120))
+        }
+        previousFavorite = isFavorite
+    }
+
+    val fillProgress by animateFloatAsState(
+        targetValue = if (isFavorite) 1f else 0f,
+        animationSpec = tween(durationMillis = if (isFavorite) 240 else 170),
+        label = "heart_fill_progress"
+    )
+    val outlineTint = lerp(inactiveColor, activeColor, fillProgress)
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.graphicsLayer {
+            val s = bounceScale.value
+            scaleX = s
+            scaleY = s
+        }
+    ) {
+        Icon(
+            imageVector = MikaIcons.HeartLinear,
+            contentDescription = contentDescription,
+            tint = outlineTint,
+            modifier = Modifier.fillMaxSize()
+        )
+        if (fillProgress > 0.01f) {
+            Icon(
+                imageVector = MikaIcons.HeartBold,
+                contentDescription = null,
+                tint = activeColor,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = fillProgress
+                        scaleY = fillProgress
+                        alpha = fillProgress
+                    }
+            )
+        }
+    }
 }
 
 internal fun TrackSwipeAction.swipeTint(accent: Color, errorColor: Color): Color = when (this) {

@@ -100,7 +100,7 @@ fun mikaGlassBorderBrush(
 
 @Composable
 fun Modifier.mikaGlass(
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(12.dp),
     tintColor: Color = MaterialTheme.colorScheme.primary,
     tintStrength: Float = 0.09f,
     borderWidth: Dp = 1.dp,
@@ -121,7 +121,7 @@ fun Modifier.mikaGlass(
 @Composable
 fun MikaGlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(12.dp),
     tintColor: Color = MaterialTheme.colorScheme.primary,
     tintStrength: Float = 0.09f,
     borderWidth: Dp = 1.dp,

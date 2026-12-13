@@ -285,7 +285,7 @@ fun PlaylistsScreen(
         if (playlists.isEmpty()) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
@@ -332,7 +332,7 @@ fun PlaylistsScreen(
 
             Surface(
                 onClick = { onOpenPlaylist(pl.id) },
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
             ) {
@@ -344,7 +344,7 @@ fun PlaylistsScreen(
                 ) {
                     PlaylistCollageArtwork(
                         songs = pl.songs,
-                        cornerRadius = 14.dp,
+                        cornerRadius = 12.dp,
                         modifier = Modifier.size(56.dp)
                     )
                     Spacer(Modifier.width(12.dp))
@@ -426,7 +426,8 @@ fun PlaylistDetailScreen(
     onBulkAddToPlaylist: () -> Unit = {},
     onBulkCopyOrMove: () -> Unit = {},
     onBulkHide: () -> Unit = {},
-    onBulkMoveToTrash: () -> Unit = {}
+    onBulkMoveToTrash: () -> Unit = {},
+    onSongMoreClick: ((Song) -> Unit)? = null
 ) {
     androidx.compose.runtime.LaunchedEffect(playlist == null) {
         if (playlist == null) onBack()
@@ -571,7 +572,7 @@ fun PlaylistDetailScreen(
                 ) {
                     PlaylistCollageArtwork(
                         songs = playlist.songs,
-                        cornerRadius = 22.dp,
+                        cornerRadius = 12.dp,
                         modifier = Modifier.size(164.dp)
                     )
                     Spacer(Modifier.height(14.dp))
@@ -634,7 +635,7 @@ fun PlaylistDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(
                                 if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                                 else Color.Transparent
@@ -644,7 +645,7 @@ fun PlaylistDetailScreen(
                                     Modifier.border(
                                         width = 1.dp,
                                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                                        shape = RoundedCornerShape(14.dp)
+                                        shape = RoundedCornerShape(12.dp)
                                     )
                                 } else Modifier
                             )
@@ -727,6 +728,21 @@ fun PlaylistDetailScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
+                            onSongMoreClick?.let { moreClick ->
+                                IconButton(
+                                    onClick = { moreClick(song) },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("playlist_song_more_${song.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.MoreVert,
+                                        contentDescription = "Track options",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -750,7 +766,7 @@ private fun SmartPlaylistGridCard(
 ) {
     Surface(
         onClick = onCardClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         color = Color.Transparent,
         border = BorderStroke(1.1.dp, mikaGlassBorderBrush(accentTint = tint)),
         modifier = modifier

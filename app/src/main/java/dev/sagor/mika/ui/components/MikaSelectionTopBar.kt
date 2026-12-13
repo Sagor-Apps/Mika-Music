@@ -293,7 +293,7 @@ fun MikaSelectionBottomBar(
         modifier = modifier
     ) {
         Surface(
-            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
             shadowElevation = 10.dp,
@@ -318,7 +318,7 @@ fun MikaSelectionBottomBar(
                         else -> MaterialTheme.colorScheme.onSurface
                     }
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (action.isDestructive) {
                             danger.copy(alpha = 0.10f)
                         } else {
@@ -326,7 +326,7 @@ fun MikaSelectionBottomBar(
                         },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 60.dp, minHeight = 48.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable(enabled = action.enabled, onClick = action.onClick)
                             .testTag("selection_bottom_${action.id}")
                     ) {

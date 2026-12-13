@@ -224,7 +224,7 @@ fun CacheViewerScreen(
                 ) {
                     Button(
                         onClick = { showClearConfirmDialog = true },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
@@ -255,7 +255,7 @@ fun CacheViewerScreen(
         ) {
             item(key = "total_cache_card") {
                 MikaGlassSurface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(12.dp),
                     tintStrength = 0.12f,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -277,7 +277,7 @@ fun CacheViewerScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(46.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(accent.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -348,7 +348,7 @@ fun CacheViewerScreen(
                     0f
                 }
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                     modifier = Modifier

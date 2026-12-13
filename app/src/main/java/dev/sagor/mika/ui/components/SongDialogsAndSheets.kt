@@ -91,7 +91,7 @@ fun SongActionsSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
             modifier = Modifier
@@ -354,7 +354,7 @@ fun SongInfoDialog(
                 .padding(horizontal = 18.dp)
                 .widthIn(max = 460.dp)
                 .testTag("song_info_dialog"),
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 8.dp
         ) {
@@ -409,7 +409,7 @@ fun SongInfoDialog(
 
                 // Artwork + Track Headline Card
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Row(
@@ -470,7 +470,7 @@ fun SongInfoDialog(
 
                 // Grouped Details Card
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Column(
@@ -626,7 +626,7 @@ fun <T> TypedSortBottomSheet(
 
             // Compact segmented direction pill switcher
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -697,7 +697,7 @@ fun <T> TypedSortBottomSheet(
                                     onSelect(field, currentDirection)
                                     onDismiss()
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = androidx.compose.foundation.BorderStroke(
                                     width = if (selected) 1.5.dp else 1.dp,
@@ -829,7 +829,7 @@ fun RenameTrackDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
             modifier = Modifier
@@ -905,7 +905,7 @@ fun RenameTrackDialog(
                             style = MaterialTheme.typography.labelSmall
                         )
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("rename_track_input")
@@ -957,7 +957,7 @@ fun CreateOrRenamePlaylistDialog(
                 onValueChange = { name = it },
                 label = { Text("Playlist name") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("playlist_name_input")
@@ -1108,7 +1108,7 @@ fun RateAndMoodDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
             modifier = Modifier
@@ -1172,7 +1172,7 @@ fun RateAndMoodDialog(
 
                 // Compact Interactive 5-Star Pill
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -1253,7 +1253,7 @@ fun RateAndMoodDialog(
                             }
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("mood_custom_input")
@@ -1323,7 +1323,7 @@ fun FolderTransferDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
             modifier = Modifier
@@ -1397,7 +1397,7 @@ fun FolderTransferDialog(
 
                 // Destination Folders List
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1480,7 +1480,7 @@ fun FolderTransferDialog(
                     label = { Text("New subfolder (optional)") },
                     placeholder = { Text("e.g. Favorites Mix") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("transfer_subfolder_input")
@@ -1576,7 +1576,7 @@ fun VideoFolderTransferDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 8.dp,
             modifier = Modifier
@@ -1648,7 +1648,7 @@ fun VideoFolderTransferDialog(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1730,7 +1730,7 @@ fun VideoFolderTransferDialog(
                     label = { Text("New subfolder (optional)") },
                     placeholder = { Text("e.g. Clips") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("video_transfer_subfolder_input")

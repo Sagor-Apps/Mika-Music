@@ -139,6 +139,7 @@ import dev.sagor.mika.model.VisualizerStyle
 import dev.sagor.mika.model.isVideoTrack
 import dev.sagor.mika.playback.AudioSpectrumAnalyzer
 import dev.sagor.mika.ui.components.FullscreenArtworkViewer
+import dev.sagor.mika.ui.components.MikaFavoriteHeartIcon
 import dev.sagor.mika.ui.components.MikaIconTooltip
 import dev.sagor.mika.ui.components.MikaSeekBar
 import dev.sagor.mika.ui.components.MikaSleekSlider
@@ -744,8 +745,6 @@ fun FullPlayerScreen(
                 } else null
 
                 if (showLyricsMode) {
-                    val lyricsWidth = (maxWidth * 0.88f).coerceAtMost(maxSquareSize.coerceAtLeast(240.dp))
-                    val lyricsHeight = (maxHeight * 0.78f).coerceIn(200.dp, maxSquareSize.coerceAtLeast(236.dp))
                     LyricsPanelContainer(
                         lyrics = lyrics,
                         progressFlow = progressFlow,
@@ -756,7 +755,9 @@ fun FullPlayerScreen(
                         onImportLyrics = onImportLyrics,
                         onOpenFullLyrics = onOpenFullLyrics,
                         onCloseLyrics = { showLyricsMode = false },
-                        modifier = Modifier.size(width = lyricsWidth, height = lyricsHeight)
+                        modifier = Modifier
+                            .size(maxSquareSize)
+                            .aspectRatio(1f)
                     )
                 } else {
                     var horizontalDrag by remember { mutableFloatStateOf(0f) }
@@ -1519,7 +1520,7 @@ fun FullPlayerScreen(
                                 ) {
                                     Surface(
                                         onClick = onClick,
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         color = if (selected) activeContainer else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f),
                                         border = BorderStroke(
                                             1.dp,
@@ -1664,7 +1665,7 @@ fun FullPlayerScreen(
                                     }
 
                                     Surface(
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         color = if (isMoreTimesActive) activeContainer else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f),
                                         border = BorderStroke(
                                             1.dp,
@@ -1885,10 +1886,11 @@ fun FullPlayerScreen(
                             .size(48.dp)
                             .testTag("full_player_favorite")
                     ) {
-                        Icon(
-                            imageVector = if (isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                        MikaFavoriteHeartIcon(
+                            isFavorite = isFavorite,
+                            activeColor = accent,
+                            inactiveColor = fgSecondary,
                             contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
-                            tint = if (isFavorite) accent else fgSecondary,
                             modifier = Modifier.size(mikaScaledIcon(26.dp))
                         )
                     }
@@ -2074,12 +2076,12 @@ fun FullPlayerScreen(
 
             // Bottom Utility Bar with balanced spacing from transport controls
             if (fpConfig.showBottomUtilityBar) {
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(30.dp))
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 22.dp, end = 22.dp, bottom = 3.dp),
+                        .padding(start = 22.dp, end = 22.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -2197,7 +2199,7 @@ fun FullPlayerScreen(
                     }
                 }
             } else {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(28.dp))
             }
         }
     }
@@ -2752,7 +2754,7 @@ private fun LyricsPanel(
 
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(12.dp))
             .combinedClickable(
                 onClick = {},
                 onLongClick = {
@@ -2760,7 +2762,7 @@ private fun LyricsPanel(
                     onOpenFullLyrics()
                 }
             ),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
         color = Color.Black.copy(alpha = 0.34f)
     ) {
@@ -2811,7 +2813,7 @@ private fun LyricsPanel(
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 42.dp, bottom = 20.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -2846,71 +2848,6 @@ private fun LyricsPanel(
                                     }
                                 )
                                 .padding(vertical = 3.dp)
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (lyrics.isSynced) {
-                        Surface(
-                            onClick = { autoScrollEnabled = !autoScrollEnabled },
-                            shape = RoundedCornerShape(50),
-                            color = Color.Black.copy(alpha = 0.45f)
-                        ) {
-                            Text(
-                                text = if (autoScrollEnabled) "Auto-sync ON" else "Manual",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (autoScrollEnabled) accentColor else Color.White,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-                    Surface(
-                        onClick = {
-                            val joined = lyrics.lines.joinToString("\n") { it.text }
-                            clipboardManager.setText(AnnotatedString(joined))
-                        },
-                        shape = RoundedCornerShape(50),
-                        color = Color.Black.copy(alpha = 0.45f)
-                    ) {
-                        Icon(
-                            MikaIcons.Copy,
-                            contentDescription = "Copy all lyrics",
-                            tint = Color.White,
-                            modifier = Modifier
-                                .padding(horizontal = 9.dp, vertical = 5.dp)
-                                .size(16.dp)
-                        )
-                    }
-                    Surface(
-                        onClick = onOpenFullLyrics,
-                        shape = RoundedCornerShape(50),
-                        color = Color.Black.copy(alpha = 0.45f)
-                    ) {
-                        Text(
-                            text = "Full View",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accentColor,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                    Surface(
-                        onClick = onCloseLyrics,
-                        shape = RoundedCornerShape(50),
-                        color = Color.Black.copy(alpha = 0.45f)
-                    ) {
-                        Text(
-                            text = "Artwork",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }

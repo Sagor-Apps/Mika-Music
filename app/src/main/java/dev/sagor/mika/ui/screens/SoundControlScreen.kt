@@ -214,7 +214,7 @@ fun SoundControlScreen(
                 skipSilence ||
                 soundControl.monoAudio
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = Color.Transparent,
                 border = BorderStroke(
                     width = 1.2.dp,
@@ -342,7 +342,7 @@ fun SoundControlScreen(
 
             // Segmented Tab Strip
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 border = BorderStroke(1.dp, chipBorderColor),
                 modifier = Modifier
@@ -532,7 +532,7 @@ private fun SpeedAndPitchTab(
                                             preset.speed
                                         )
                                     },
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     color = if (isSelected) {
                                         accent.copy(alpha = if (mikaColors.isDark) 0.24f else 0.16f)
                                     } else {
@@ -972,7 +972,7 @@ private fun EqualizerTab(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(188.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .testTag("sound_control_eq_preview")
                 )
 
@@ -1403,7 +1403,7 @@ private fun EffectsAndMixTab(
                                         SoundEffectType.CHORUS -> onUpdateSoundControl(soundControl.copy(chorusEnabled = !isActive), null)
                                     }
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = if (isActive) {
                                     accent.copy(alpha = 0.20f)
                                 } else {
@@ -1482,7 +1482,7 @@ private fun TelemetryStatPill(
 ) {
     val mikaColors = LocalMikaColors.current
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = if (highlighted) {
             accent.copy(alpha = if (mikaColors.isDark) 0.18f else 0.12f)
         } else {
@@ -1522,7 +1522,7 @@ private fun SoundPanelCard(content: @Composable () -> Unit) {
     val mikaColors = LocalMikaColors.current
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (mikaColors.isDark) 0.42f else 0.55f)
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         color = if (mikaColors.isDark) {
             MaterialTheme.colorScheme.surfaceContainer
         } else {

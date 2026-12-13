@@ -289,7 +289,7 @@ fun FloatingVideoPipOverlay(
         val doubleTapSlopPx = with(density) { 48.dp.toPx() }
         val isCompactWidth = pipWidthDp < 152.dp
 
-        val shape = RoundedCornerShape(16.dp)
+        val shape = RoundedCornerShape(12.dp)
         Surface(
             shape = shape,
             shadowElevation = 20.dp,

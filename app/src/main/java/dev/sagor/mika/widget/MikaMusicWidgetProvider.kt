@@ -43,10 +43,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 enum class WidgetLayoutPreset(@param:LayoutRes val layoutRes: Int) {
-    CLASSIC(R.layout.widget_mika_player),
-    COMPACT(R.layout.widget_mika_compact),
-    SQUARE(R.layout.widget_mika_2x2),
-    EXPANDED(R.layout.widget_mika_expanded)
+    CLASSIC(R.layout.widget_mika_player)
 }
 
 open class MikaMusicWidgetProvider : AppWidgetProvider() {
@@ -83,16 +80,7 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             val classicIds = runCatching {
                 manager.getAppWidgetIds(ComponentName(context, MikaMusicWidgetProvider::class.java))
             }.getOrDefault(intArrayOf())
-            val compactIds = runCatching {
-                manager.getAppWidgetIds(ComponentName(context, MikaCompactWidgetProvider::class.java))
-            }.getOrDefault(intArrayOf())
-            val squareIds = runCatching {
-                manager.getAppWidgetIds(ComponentName(context, MikaSquareWidgetProvider::class.java))
-            }.getOrDefault(intArrayOf())
-            val expandedIds = runCatching {
-                manager.getAppWidgetIds(ComponentName(context, MikaExpandedWidgetProvider::class.java))
-            }.getOrDefault(intArrayOf())
-            if (classicIds.isEmpty() && compactIds.isEmpty() && squareIds.isEmpty() && expandedIds.isEmpty()) return
+            if (classicIds.isEmpty()) return
 
             val app = context.applicationContext as? MikaApplication ?: return
             val settings = runCatching { app.settingsDataStore.settingsFlow.first() }
@@ -121,40 +109,33 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 runCatching { ArtworkManager.extractArtworkColorBundle(context, it) }.getOrNull()
             }
 
-            fun updateGroup(ids: IntArray, preset: WidgetLayoutPreset, defaultW: Int, defaultH: Int) {
-                ids.forEach { appWidgetId ->
-                    runCatching {
-                        val options = manager.getAppWidgetOptions(appWidgetId)
-                        val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, defaultW)
-                            .coerceAtLeast(if (preset == WidgetLayoutPreset.SQUARE) 72 else 110)
-                        val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, defaultH)
-                            .coerceAtLeast(if (preset == WidgetLayoutPreset.SQUARE) 72 else 52)
-                        val views = buildRemoteViews(
-                            context = context,
-                            preset = preset,
-                            config = config,
-                            song = song,
-                            isPlaying = playback.isPlaying,
-                            shuffleEnabled = playback.shuffleEnabled,
-                            repeatMode = playback.repeatMode,
-                            rawArt = rawArt,
-                            artStartArgb = colorBundle?.deepPair?.first?.toArgb(),
-                            artEndArgb = colorBundle?.deepPair?.second?.toArgb(),
-                            accentArgb = colorBundle?.brightPair?.first?.toArgb(),
-                            minWidthDp = minWidthDp,
-                            minHeightDp = minHeightDp
-                        )
-                        manager.updateAppWidget(appWidgetId, views)
-                    }.onFailure { throwable ->
-                        MikaLogManager.log("Widget", "Failed updating widget $appWidgetId ($preset)", throwable)
-                    }
+            classicIds.forEach { appWidgetId ->
+                runCatching {
+                    val options = manager.getAppWidgetOptions(appWidgetId)
+                    val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+                        .coerceAtLeast(110)
+                    val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 90)
+                        .coerceAtLeast(52)
+                    val views = buildRemoteViews(
+                        context = context,
+                        preset = WidgetLayoutPreset.CLASSIC,
+                        config = config,
+                        song = song,
+                        isPlaying = playback.isPlaying,
+                        shuffleEnabled = playback.shuffleEnabled,
+                        repeatMode = playback.repeatMode,
+                        rawArt = rawArt,
+                        artStartArgb = colorBundle?.deepPair?.first?.toArgb(),
+                        artEndArgb = colorBundle?.deepPair?.second?.toArgb(),
+                        accentArgb = colorBundle?.brightPair?.first?.toArgb(),
+                        minWidthDp = minWidthDp,
+                        minHeightDp = minHeightDp
+                    )
+                    manager.updateAppWidget(appWidgetId, views)
+                }.onFailure { throwable ->
+                    MikaLogManager.log("Widget", "Failed updating widget $appWidgetId", throwable)
                 }
             }
-
-            updateGroup(classicIds, WidgetLayoutPreset.CLASSIC, 250, 90)
-            updateGroup(compactIds, WidgetLayoutPreset.COMPACT, 160, 58)
-            updateGroup(squareIds, WidgetLayoutPreset.SQUARE, 84, 84)
-            updateGroup(expandedIds, WidgetLayoutPreset.EXPANDED, 280, 150)
         }
 
         internal fun buildRemoteViews(
@@ -172,12 +153,12 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             minWidthDp: Int = 250,
             minHeightDp: Int = 90
         ): RemoteViews {
-            val isCompactWidget = preset == WidgetLayoutPreset.COMPACT
-            val isSquareWidget = preset == WidgetLayoutPreset.SQUARE
-            val isExpandedWidget = preset == WidgetLayoutPreset.EXPANDED
-            val isCompactWidth = isCompactWidget || isSquareWidget || minWidthDp < 210
-            val isUltraCompact = !isCompactWidget && !isSquareWidget && minWidthDp < 165
-            val isShortHeight = isCompactWidget || (!isSquareWidget && minHeightDp < 78)
+            val isCompactWidget = false
+            val isSquareWidget = false
+            val isExpandedWidget = false
+            val isCompactWidth = minWidthDp < 210
+            val isUltraCompact = minWidthDp < 165
+            val isShortHeight = minHeightDp < 78
             val views = RemoteViews(context.packageName, preset.layoutRes)
             val isSystemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
@@ -619,16 +600,4 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             MikaLogManager.log("Widget", "onReceive failed for ${intent.action}", throwable)
         }
     }
-}
-
-class MikaCompactWidgetProvider : MikaMusicWidgetProvider() {
-    override val preset: WidgetLayoutPreset = WidgetLayoutPreset.COMPACT
-}
-
-class MikaSquareWidgetProvider : MikaMusicWidgetProvider() {
-    override val preset: WidgetLayoutPreset = WidgetLayoutPreset.SQUARE
-}
-
-class MikaExpandedWidgetProvider : MikaMusicWidgetProvider() {
-    override val preset: WidgetLayoutPreset = WidgetLayoutPreset.EXPANDED
 }

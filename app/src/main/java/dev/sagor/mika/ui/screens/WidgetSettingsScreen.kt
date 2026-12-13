@@ -100,7 +100,7 @@ fun WidgetSettingsScreen(
                     backgroundStyle = WidgetBackgroundStyle.GRADIENT,
                     colorsFromArtwork = true,
                     backgroundOpacity = 0.88f,
-                    cornerRadiusDp = 24,
+                    cornerRadiusDp = 12,
                     artworkEffect = WidgetArtworkEffect.GLOW,
                     showBorder = false,
                     pillButtons = true
@@ -116,7 +116,7 @@ fun WidgetSettingsScreen(
                     backgroundStyle = WidgetBackgroundStyle.SOLID,
                     colorsFromArtwork = false,
                     backgroundOpacity = 0.96f,
-                    cornerRadiusDp = 20,
+                    cornerRadiusDp = 12,
                     artworkEffect = WidgetArtworkEffect.SHADOW,
                     showBorder = true,
                     pillButtons = true
@@ -132,7 +132,7 @@ fun WidgetSettingsScreen(
                     backgroundStyle = WidgetBackgroundStyle.GRADIENT,
                     colorsFromArtwork = false,
                     backgroundOpacity = 0.94f,
-                    cornerRadiusDp = 24,
+                    cornerRadiusDp = 12,
                     artworkEffect = WidgetArtworkEffect.SHADOW,
                     showBorder = true,
                     pillButtons = true
@@ -148,7 +148,7 @@ fun WidgetSettingsScreen(
                     backgroundStyle = WidgetBackgroundStyle.BLURRED_ART,
                     colorsFromArtwork = true,
                     backgroundOpacity = 0.86f,
-                    cornerRadiusDp = 26,
+                    cornerRadiusDp = 12,
                     artworkEffect = WidgetArtworkEffect.GLOW,
                     showBorder = false,
                     pillButtons = true
@@ -232,7 +232,7 @@ fun WidgetSettingsScreen(
                     )
 
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                     ) {
@@ -278,7 +278,7 @@ fun WidgetSettingsScreen(
                         items(quickPresets, key = { it.name }) { preset ->
                             Surface(
                                 onClick = { draft = preset.apply(draft) },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                                 modifier = Modifier.width(136.dp)
@@ -826,7 +826,7 @@ private fun WidgetSwitchCard(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier.clickable { onCheckedChange(!checked) }
@@ -848,7 +848,7 @@ private fun WidgetSwitchGroupCard(
     items: List<Triple<String, Boolean, (Boolean) -> Unit>>
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
@@ -878,7 +878,7 @@ private fun WidgetSliderCard(
     onValueChange: (Float) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
@@ -908,7 +908,7 @@ private fun <T> WidgetEnumSelectorCard(
     onSelect: (T) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {

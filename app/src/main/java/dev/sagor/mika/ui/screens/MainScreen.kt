@@ -164,6 +164,7 @@ fun MikaNavigationDrawerContent(
     lyricsCount: Int,
     mostPlayedCount: Int,
     recentlyPlayedCount: Int,
+    historyCount: Int = 0,
     recentlyAddedCount: Int,
     trashedCount: Int,
     sleepTimerState: SleepTimerState,
@@ -215,7 +216,7 @@ fun MikaNavigationDrawerContent(
                         onCloseDrawer()
                         onOpenAbout()
                     },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = Color.Transparent,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -380,7 +381,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Favorites",
                     icon = MikaIcons.HeartBold,
-                    selected = selectedTab == MainTab.FAVORITES && MainTab.FAVORITES in tabs,
+                    selected = false,
                     badgeText = favoritesCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -409,6 +410,17 @@ fun MikaNavigationDrawerContent(
                         onOpenCollection(CollectionType.RECENTLY_PLAYED)
                     },
                     testTag = "drawer_recent_played_item"
+                )
+                DrawerMenuRow(
+                    label = "Play History",
+                    icon = MikaIcons.Changelog,
+                    selected = false,
+                    badgeText = historyCount.takeIf { it > 0 }?.toString(),
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenCollection(CollectionType.HISTORY)
+                    },
+                    testTag = "drawer_history_item"
                 )
                 DrawerMenuRow(
                     label = "Most Played",
@@ -572,7 +584,7 @@ fun MikaNavigationDrawerContent(
                         onCloseDrawer()
                         onOpenSleepTimer()
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = if (sleepTimerState.isActive) {
                         accent.copy(alpha = 0.14f)
                     } else {
@@ -613,7 +625,7 @@ fun MikaNavigationDrawerContent(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -891,34 +903,16 @@ fun MainLibraryScreen(
 
     LaunchedEffect(externalTabRetapTrigger) {
         if (externalTabRetapTrigger > 0) {
-            when (settings.tabTapAction) {
-                TabTapAction.SHUFFLE_PLAY -> {
-                    val listForTab = when (selectedTab) {
-                        MainTab.SONGS -> librarySongs
-                        MainTab.FAVORITES -> favorites
-                        MainTab.MOST_PLAYED -> mostPlayed
-                        MainTab.RECENTLY_PLAYED -> recentlyPlayed
-                        MainTab.RECENTLY_ADDED -> recentlyAdded
-                        MainTab.HISTORY -> playHistorySongs
-                        MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
-                        else -> allSongs
-                    }
-                    if (listForTab.isNotEmpty()) onPlayAll(listForTab, true)
+            scrollToTopCounts = scrollToTopCounts + (selectedTab to ((scrollToTopCounts[selectedTab] ?: 0) + 1))
+            headerSnapJob?.cancel()
+            headerSnapJob = coroutineScope.launch {
+                animate(
+                    initialValue = headerOffsetPx,
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                ) { value, _ ->
+                    headerOffsetPx = value
                 }
-                TabTapAction.SCROLL_TOP -> {
-                    scrollToTopCounts = scrollToTopCounts + (selectedTab to ((scrollToTopCounts[selectedTab] ?: 0) + 1))
-                    headerSnapJob?.cancel()
-                    headerSnapJob = coroutineScope.launch {
-                        animate(
-                            initialValue = headerOffsetPx,
-                            targetValue = 0f,
-                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                        ) { value, _ ->
-                            headerOffsetPx = value
-                        }
-                    }
-                }
-                TabTapAction.OPEN_TAB -> Unit
             }
         }
     }
@@ -1124,7 +1118,7 @@ fun MainLibraryScreen(
                             val itemShape = when (tabStyle) {
                                 LibraryTabStyle.PILLS,
                                 LibraryTabStyle.OUTLINE_CHIPS -> RoundedCornerShape(50)
-                                LibraryTabStyle.GLASS_CHIPS -> RoundedCornerShape(14.dp)
+                                LibraryTabStyle.GLASS_CHIPS -> RoundedCornerShape(12.dp)
                                 LibraryTabStyle.SEGMENTED -> RoundedCornerShape(12.dp)
                                 LibraryTabStyle.UNDERLINE -> RoundedCornerShape(10.dp)
                             }
@@ -1157,11 +1151,6 @@ fun MainLibraryScreen(
                                                     TabTapAction.SHUFFLE_PLAY -> {
                                                         val listForTab = when (tab) {
                                                             MainTab.SONGS -> librarySongs
-                                                            MainTab.FAVORITES -> favorites
-                                                            MainTab.MOST_PLAYED -> mostPlayed
-                                                            MainTab.RECENTLY_PLAYED -> recentlyPlayed
-                                                            MainTab.RECENTLY_ADDED -> recentlyAdded
-                                                            MainTab.HISTORY -> playHistorySongs
                                                             MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
                                                             else -> allSongs
                                                         }
@@ -1196,16 +1185,10 @@ fun MainLibraryScreen(
                                                         MainTab.ALBUMS -> onOpenAlbumSort()
                                                         MainTab.ARTISTS -> onOpenArtistSort()
                                                         MainTab.GENRES -> onOpenGenreSort()
-                                                        else -> showLibraryTabCustomizer = true
                                                     }
                                                 }
                                                 TabLongPressAction.SHUFFLE_PLAY -> {
                                                     val listForTab = when (tab) {
-                                                        MainTab.FAVORITES -> favorites
-                                                        MainTab.MOST_PLAYED -> mostPlayed
-                                                        MainTab.RECENTLY_PLAYED -> recentlyPlayed
-                                                        MainTab.RECENTLY_ADDED -> recentlyAdded
-                                                        MainTab.HISTORY -> playHistorySongs
                                                         MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
                                                         else -> allSongs
                                                     }
@@ -1262,11 +1245,6 @@ fun MainLibraryScreen(
                 if (hasAudioPermission || allSongs.isNotEmpty() || librarySongs.isNotEmpty()) {
                     val activeTracksForBar = when (selectedTab) {
                         MainTab.SONGS -> librarySongs
-                        MainTab.FAVORITES -> favorites
-                        MainTab.MOST_PLAYED -> mostPlayed
-                        MainTab.RECENTLY_PLAYED -> recentlyPlayed
-                        MainTab.RECENTLY_ADDED -> recentlyAdded
-                        MainTab.HISTORY -> playHistorySongs
                         MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
                         else -> allSongs
                     }
@@ -1401,141 +1379,6 @@ fun MainLibraryScreen(
                                 onOpenGenre = onOpenGenre,
                                 scrollToTopTrigger = scrollToTopCounts[MainTab.GENRES] ?: 0
                             )
-
-                            MainTab.FAVORITES -> EmbeddedCollectionTab(
-                                title = "Favorites",
-                                emptyHint = "Tap the heart button on any track to collect your favorites.",
-                                emptyIcon = MikaIcons.HeartLinear,
-                                songs = favorites,
-                                currentSongId = playbackState.currentSong?.id,
-                                isPlaying = playbackState.isPlaying,
-                                selectedSongIds = selectedSongIds,
-                                showLyricsBadges = settings.showLyricsBadges,
-                                showLikeButton = settings.showLikeButtonInList,
-                                swipeLeftAction = settings.swipeLeftAction,
-                                swipeRightAction = settings.swipeRightAction,
-                                onSongClick = { song ->
-                                    if (selectedSongIds.isNotEmpty()) onToggleSongSelection(song.id)
-                                    else onPlaySong(song, favorites)
-                                },
-                                onSongLongClick = { onToggleSongSelection(it.id) },
-                                onSongMoreClick = onSongMoreClick,
-                                onLyricsBadgeLongClick = onOpenFullLyricsForSong,
-                                onToggleFavorite = onToggleFavorite,
-                                onExecuteSwipeAction = onExecuteSwipeAction,
-                                onRateAndMood = onRateAndMood,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.FAVORITES] ?: 0,
-                                onUpdateSelection = onUpdateSongSelection,
-                                dragSelectActive = dragSelectActive
-                            )
-
-                            MainTab.MOST_PLAYED -> EmbeddedCollectionTab(
-                                title = "Most Played",
-                                emptyHint = "Play tracks to build your Most Played chart.",
-                                emptyIcon = MikaIcons.Star,
-                                songs = mostPlayed,
-                                currentSongId = playbackState.currentSong?.id,
-                                isPlaying = playbackState.isPlaying,
-                                selectedSongIds = selectedSongIds,
-                                showLyricsBadges = settings.showLyricsBadges,
-                                showLikeButton = settings.showLikeButtonInList,
-                                swipeLeftAction = settings.swipeLeftAction,
-                                swipeRightAction = settings.swipeRightAction,
-                                onSongClick = { song ->
-                                    if (selectedSongIds.isNotEmpty()) onToggleSongSelection(song.id)
-                                    else onPlaySong(song, mostPlayed)
-                                },
-                                onSongLongClick = { onToggleSongSelection(it.id) },
-                                onSongMoreClick = onSongMoreClick,
-                                onLyricsBadgeLongClick = onOpenFullLyricsForSong,
-                                onToggleFavorite = onToggleFavorite,
-                                onExecuteSwipeAction = onExecuteSwipeAction,
-                                onRateAndMood = onRateAndMood,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.MOST_PLAYED] ?: 0,
-                                onUpdateSelection = onUpdateSongSelection,
-                                dragSelectActive = dragSelectActive
-                            )
-
-                            MainTab.RECENTLY_PLAYED -> EmbeddedCollectionTab(
-                                title = "Recently Played",
-                                emptyHint = "Tracks you play appear here in chronological order.",
-                                emptyIcon = MikaIcons.Clock,
-                                songs = recentlyPlayed,
-                                currentSongId = playbackState.currentSong?.id,
-                                isPlaying = playbackState.isPlaying,
-                                selectedSongIds = selectedSongIds,
-                                showLyricsBadges = settings.showLyricsBadges,
-                                showLikeButton = settings.showLikeButtonInList,
-                                swipeLeftAction = settings.swipeLeftAction,
-                                swipeRightAction = settings.swipeRightAction,
-                                onSongClick = { song ->
-                                    if (selectedSongIds.isNotEmpty()) onToggleSongSelection(song.id)
-                                    else onPlaySong(song, recentlyPlayed)
-                                },
-                                onSongLongClick = { onToggleSongSelection(it.id) },
-                                onSongMoreClick = onSongMoreClick,
-                                onLyricsBadgeLongClick = onOpenFullLyricsForSong,
-                                onToggleFavorite = onToggleFavorite,
-                                onExecuteSwipeAction = onExecuteSwipeAction,
-                                onRateAndMood = onRateAndMood,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.RECENTLY_PLAYED] ?: 0,
-                                onUpdateSelection = onUpdateSongSelection,
-                                dragSelectActive = dragSelectActive
-                            )
-
-                            MainTab.RECENTLY_ADDED -> EmbeddedCollectionTab(
-                                title = "Recently Added",
-                                emptyHint = "Newly scanned or imported audio tracks appear here.",
-                                emptyIcon = MikaIcons.AudioFile,
-                                songs = recentlyAdded,
-                                currentSongId = playbackState.currentSong?.id,
-                                isPlaying = playbackState.isPlaying,
-                                selectedSongIds = selectedSongIds,
-                                showLyricsBadges = settings.showLyricsBadges,
-                                showLikeButton = settings.showLikeButtonInList,
-                                swipeLeftAction = settings.swipeLeftAction,
-                                swipeRightAction = settings.swipeRightAction,
-                                onSongClick = { song ->
-                                    if (selectedSongIds.isNotEmpty()) onToggleSongSelection(song.id)
-                                    else onPlaySong(song, recentlyAdded)
-                                },
-                                onSongLongClick = { onToggleSongSelection(it.id) },
-                                onSongMoreClick = onSongMoreClick,
-                                onLyricsBadgeLongClick = onOpenFullLyricsForSong,
-                                onToggleFavorite = onToggleFavorite,
-                                onExecuteSwipeAction = onExecuteSwipeAction,
-                                onRateAndMood = onRateAndMood,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.RECENTLY_ADDED] ?: 0,
-                                onUpdateSelection = onUpdateSongSelection,
-                                dragSelectActive = dragSelectActive
-                            )
-
-                            MainTab.HISTORY -> EmbeddedCollectionTab(
-                                title = "History",
-                                emptyHint = "Your listening log builds automatically as you play tracks.",
-                                emptyIcon = MikaIcons.Changelog,
-                                songs = playHistorySongs,
-                                currentSongId = playbackState.currentSong?.id,
-                                isPlaying = playbackState.isPlaying,
-                                selectedSongIds = selectedSongIds,
-                                showLyricsBadges = settings.showLyricsBadges,
-                                showLikeButton = settings.showLikeButtonInList,
-                                swipeLeftAction = settings.swipeLeftAction,
-                                swipeRightAction = settings.swipeRightAction,
-                                onSongClick = { song ->
-                                    if (selectedSongIds.isNotEmpty()) onToggleSongSelection(song.id)
-                                    else onPlaySong(song, playHistorySongs)
-                                },
-                                onSongLongClick = { onToggleSongSelection(it.id) },
-                                onSongMoreClick = onSongMoreClick,
-                                onLyricsBadgeLongClick = onOpenFullLyricsForSong,
-                                onToggleFavorite = onToggleFavorite,
-                                onExecuteSwipeAction = onExecuteSwipeAction,
-                                onRateAndMood = onRateAndMood,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.HISTORY] ?: 0,
-                                onUpdateSelection = onUpdateSongSelection,
-                                dragSelectActive = dragSelectActive
-                            )
                         }
                     }
                 }
@@ -1561,11 +1404,6 @@ private fun tabIcon(tab: MainTab): ImageVector = when (tab) {
     MainTab.ALBUMS -> MikaIcons.Disc
     MainTab.ARTISTS -> MikaIcons.User
     MainTab.GENRES -> MikaIcons.Category
-    MainTab.FAVORITES -> MikaIcons.HeartBold
-    MainTab.MOST_PLAYED -> MikaIcons.Star
-    MainTab.RECENTLY_PLAYED -> MikaIcons.Clock
-    MainTab.RECENTLY_ADDED -> MikaIcons.AudioFile
-    MainTab.HISTORY -> MikaIcons.Changelog
 }
 
 private fun tabBadge(
@@ -1587,11 +1425,6 @@ private fun tabBadge(
     MainTab.ALBUMS -> albumsCount.takeIf { it > 0 }?.toString()
     MainTab.ARTISTS -> artistsCount.takeIf { it > 0 }?.toString()
     MainTab.GENRES -> genresCount.takeIf { it > 0 }?.toString()
-    MainTab.FAVORITES -> favoritesCount.takeIf { it > 0 }?.toString()
-    MainTab.MOST_PLAYED -> mostPlayedCount.takeIf { it > 0 }?.toString()
-    MainTab.RECENTLY_PLAYED -> recentCount.takeIf { it > 0 }?.toString()
-    MainTab.RECENTLY_ADDED -> addedCount.takeIf { it > 0 }?.toString()
-    MainTab.HISTORY -> historyCount.takeIf { it > 0 }?.toString()
 }
 
 @Composable
@@ -1621,11 +1454,6 @@ private fun UnifiedSubTabActionBar(
         MainTab.ALBUMS -> "$albumsCount Albums"
         MainTab.ARTISTS -> "$artistsCount Artists"
         MainTab.GENRES -> "$genresCount Genres"
-        MainTab.FAVORITES -> "$favoritesCount Tracks"
-        MainTab.MOST_PLAYED -> "$mostPlayedCount Tracks"
-        MainTab.RECENTLY_PLAYED -> "$recentlyPlayedCount Tracks"
-        MainTab.RECENTLY_ADDED -> "$recentlyAddedCount Tracks"
-        MainTab.HISTORY -> "$historyCount Plays"
     }
 
     val sortMeta: Pair<String, SortDirection>? = when (selectedTab) {
@@ -1634,7 +1462,6 @@ private fun UnifiedSubTabActionBar(
         MainTab.ALBUMS -> settings.albumSortField.label to settings.albumSortDirection
         MainTab.ARTISTS -> settings.artistSortField.label to settings.artistSortDirection
         MainTab.GENRES -> genreSortField.label to genreSortDirection
-        else -> null
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -1783,7 +1610,7 @@ private fun EmbeddedGenresTab(
                 items(genres, key = { it.name }) { genre ->
                     Surface(
                         onClick = { onOpenGenre(genre.name) },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Row(
@@ -1794,7 +1621,7 @@ private fun EmbeddedGenresTab(
                         ) {
                             TrackArtwork(
                                 song = genre.representativeSong,
-                                cornerRadius = 14.dp,
+                                cornerRadius = 12.dp,
                                 bitmapSizePx = 140,
                                 modifier = Modifier.size(54.dp)
                             )
@@ -1999,7 +1826,7 @@ private fun DrawerMenuRow(
         },
         selected = selected,
         onClick = onClick,
-        shape = RoundedCornerShape(13.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = NavigationDrawerItemDefaults.colors(
             selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
             selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -2030,7 +1857,7 @@ private fun PermissionBanner(
         Box(
             modifier = Modifier
                 .size(76.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
@@ -2127,6 +1954,8 @@ fun HiddenSongsScreen(
     onRateAndMoodVideo: ((VideoItem) -> Unit)? = null,
     onCopyVideos: (List<VideoItem>) -> Unit = {},
     onMoveVideos: (List<VideoItem>) -> Unit = {},
+    onCopySongs: (List<Song>) -> Unit = {},
+    onMoveSongs: (List<Song>) -> Unit = {},
     onShareVideos: (List<VideoItem>) -> Unit = {},
     onShowSongInfo: (Song) -> Unit = {}
 ) {
@@ -2308,7 +2137,7 @@ fun HiddenSongsScreen(
                         Box(
                             modifier = Modifier
                                 .size(76.dp)
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(accent.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -2370,7 +2199,7 @@ fun HiddenSongsScreen(
                                         var menuExpanded by remember { mutableStateOf(false) }
 
                                         MikaGlassSurface(
-                                            shape = RoundedCornerShape(18.dp),
+                                            shape = RoundedCornerShape(12.dp),
                                             tintColor = if (selected || active) accent else Color.Transparent,
                                             tintStrength = when {
                                                 selected -> 0.16f
@@ -2487,6 +2316,22 @@ fun HiddenSongsScreen(
                                                                 }
                                                             )
                                                             DropdownMenuItem(
+                                                                leadingIcon = { Icon(MikaIcons.Copy, null, modifier = Modifier.size(18.dp)) },
+                                                                text = { Text("Copy", fontWeight = FontWeight.Bold) },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    onCopySongs(listOf(song))
+                                                                }
+                                                            )
+                                                            DropdownMenuItem(
+                                                                leadingIcon = { Icon(MikaIcons.FolderMove, null, modifier = Modifier.size(18.dp)) },
+                                                                text = { Text("Move", fontWeight = FontWeight.Bold) },
+                                                                onClick = {
+                                                                    menuExpanded = false
+                                                                    onMoveSongs(listOf(song))
+                                                                }
+                                                            )
+                                                            DropdownMenuItem(
                                                                 leadingIcon = { Icon(MikaIcons.InfoCircle, null, modifier = Modifier.size(18.dp)) },
                                                                 text = { Text("Track Info", fontWeight = FontWeight.Bold) },
                                                                 onClick = {
@@ -2537,7 +2382,7 @@ fun HiddenSongsScreen(
                                         }
 
                                         MikaGlassSurface(
-                                            shape = RoundedCornerShape(18.dp),
+                                            shape = RoundedCornerShape(12.dp),
                                             tintColor = if (selected || active) accent else Color.Transparent,
                                             tintStrength = when {
                                                 selected -> 0.16f
@@ -2604,20 +2449,6 @@ fun HiddenSongsScreen(
                                                             tint = accent,
                                                             modifier = Modifier.size(24.dp)
                                                         )
-                                                    }
-                                                    Surface(
-                                                        shape = CircleShape,
-                                                        color = Color.Black.copy(alpha = 0.55f),
-                                                        modifier = Modifier.size(24.dp)
-                                                    ) {
-                                                        Box(contentAlignment = Alignment.Center) {
-                                                            Icon(
-                                                                imageVector = if (active && isPlayingVideo) MikaIcons.PauseBold else MikaIcons.PlayBold,
-                                                                contentDescription = null,
-                                                                tint = Color.White,
-                                                                modifier = Modifier.size(12.dp)
-                                                            )
-                                                        }
                                                     }
                                                 }
                                                 Spacer(Modifier.width(11.dp))
@@ -2714,6 +2545,32 @@ fun HiddenSongsScreen(
                         onClick = {
                             val visibleKeys = visibleEntries.map { it.selectionKey }
                             selectedKeys = visibleKeys.filterTo(LinkedHashSet()) { it !in selectedKeys }
+                        }
+                    ),
+                    MikaSelectionAction(
+                        id = "copy",
+                        label = "Copy",
+                        icon = MikaIcons.Copy,
+                        onClick = {
+                            val aud = selectedAudioTargets
+                            val vid = selectedVideoTargets
+                            selectedKeys = emptySet()
+                            dragSelectActive = false
+                            if (aud.isNotEmpty()) onCopySongs(aud)
+                            else if (vid.isNotEmpty()) onCopyVideos(vid)
+                        }
+                    ),
+                    MikaSelectionAction(
+                        id = "move",
+                        label = "Move",
+                        icon = MikaIcons.FolderMove,
+                        onClick = {
+                            val aud = selectedAudioTargets
+                            val vid = selectedVideoTargets
+                            selectedKeys = emptySet()
+                            dragSelectActive = false
+                            if (aud.isNotEmpty()) onMoveSongs(aud)
+                            else if (vid.isNotEmpty()) onMoveVideos(vid)
                         }
                     ),
                     MikaSelectionAction(

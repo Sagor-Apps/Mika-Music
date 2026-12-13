@@ -158,6 +158,7 @@ fun HomeScreen(
     onBulkHide: () -> Unit = {},
     onBulkMoveToTrash: () -> Unit = {},
     settings: AppSettings = AppSettings(),
+    scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val mikaColors = LocalMikaColors.current
@@ -165,6 +166,12 @@ fun HomeScreen(
     val secondary = mikaColors.accentSecondary
     val listState = rememberLazyListState()
     val nowMs = remember(allSongs.size, playHistory.size, recentlyPlayed.size) { System.currentTimeMillis() }
+
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
 
     val isSelectionMode = selectedSongIds.isNotEmpty()
     BackHandler(enabled = !isDrawerOpen && isSelectionMode) { onClearSelection() }
@@ -449,7 +456,7 @@ fun HomeScreen(
                     item(key = "home_permission_card") {
                         val permissionContext = LocalContext.current
                         MikaGlassSurface(
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(12.dp),
                             tintColor = accent,
                             tintStrength = 0.12f,
                             modifier = Modifier.padding(horizontal = 16.dp)
@@ -535,7 +542,7 @@ fun HomeScreen(
                             else -> Triple("Good Night", MikaIcons.Moon, Color(0xFF6366F1))
                         }
                         MikaGlassSurface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(12.dp),
                             tintColor = greetingTint,
                             tintStrength = 0.09f,
                             modifier = Modifier
@@ -674,7 +681,7 @@ fun HomeScreen(
                                     Column(
                                         modifier = Modifier
                                             .width(184.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .clip(RoundedCornerShape(12.dp))
                                             .clickable {
                                                 leadSong?.let { onPlaySong(it, mix.songs) }
                                             }
@@ -684,13 +691,13 @@ fun HomeScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(98.dp)
-                                                .clip(RoundedCornerShape(14.dp))
+                                                .clip(RoundedCornerShape(12.dp))
                                                 .background(mix.accent.copy(alpha = 0.22f))
                                         ) {
                                             if (leadSong != null) {
                                                 TrackArtwork(
                                                     song = leadSong,
-                                                    cornerRadius = 14.dp,
+                                                    cornerRadius = 12.dp,
                                                     bitmapSizePx = 280,
                                                     modifier = Modifier.fillMaxSize()
                                                 )
@@ -1232,12 +1239,12 @@ private fun HomeQuickActionCard(
     modifier: Modifier = Modifier
 ) {
     MikaGlassSurface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         tintColor = tint,
         tintStrength = 0.11f,
         modifier = modifier
             .heightIn(min = 54.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
     ) {
         Row(

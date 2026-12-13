@@ -366,7 +366,7 @@ fun TrashScreen(
                     }
                     val selected = activeTab == tab
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(
                             1.dp,
@@ -466,7 +466,7 @@ fun TrashScreen(
                         item(key = "trash_header_banner") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 MikaGlassSurface(
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     tintColor = accent,
                                     tintStrength = 0.08f,
                                     modifier = Modifier.fillMaxWidth()
@@ -623,12 +623,12 @@ private fun TrashedSongRowCard(
     onDeleteForever: () -> Unit
 ) {
     MikaGlassSurface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         tintColor = if (isSelected || isCurrent) accent else Color.Transparent,
         tintStrength = if (isSelected) 0.14f else if (isCurrent) 0.09f else 0.04f,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Row(
@@ -742,12 +742,12 @@ private fun TrashedVideoRowCard(
     }
 
     MikaGlassSurface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         tintColor = if (isSelected || isCurrent) accent else Color.Transparent,
         tintStrength = if (isSelected) 0.14f else if (isCurrent) 0.09f else 0.04f,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Row(
@@ -766,7 +766,7 @@ private fun TrashedVideoRowCard(
             Box(
                 modifier = Modifier
                     .size(width = 68.dp, height = 48.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(accent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -785,20 +785,6 @@ private fun TrashedVideoRowCard(
                         tint = accent,
                         modifier = Modifier.size(22.dp)
                     )
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.45f),
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -878,7 +864,7 @@ private fun EmptyTrashPlaceholder(
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(accent.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {

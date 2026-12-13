@@ -351,13 +351,17 @@ class VideoFeaturesAndGesturesRobolectricTest {
         composeTestRule.waitForIdle()
 
         val surface = composeTestRule.onNodeWithTag("video_gesture_surface")
-        // Double-tap left (seek), center (pause), right (seek)
+        // Wait for overlay controls to auto-hide so the surface is unobstructed
+        composeTestRule.mainClock.advanceTimeBy(3_600L)
+        composeTestRule.waitForIdle()
+
+        // Double-tap left (seek), center horizontal zone (pause), right (seek)
         surface.performTouchInput {
             doubleClick(Offset(width * 0.2f, height * 0.5f))
-            doubleClick(Offset(width * 0.5f, height * 0.5f))
+            doubleClick(Offset(width * 0.5f, height * 0.25f))
             doubleClick(Offset(width * 0.8f, height * 0.5f))
             swipeLeft()
-            longClick(Offset(width * 0.5f, height * 0.5f))
+            longClick(Offset(width * 0.5f, height * 0.25f))
         }
         composeTestRule.mainClock.advanceTimeBy(1_000L)
         composeTestRule.waitForIdle()
@@ -371,10 +375,12 @@ class VideoFeaturesAndGesturesRobolectricTest {
     @Test
     fun settingsSearchIndexMatchesNewVideoAndPlaybackSettings() {
         val entries = buildSettingsSearchCatalog()
-        assertTrue(fuzzySearchSettings("double tap", entries).any { it.id == "video_touch_gestures" })
-        assertTrue(fuzzySearchSettings("brightness", entries).any { it.id == "video_swipe_gestures" })
-        assertTrue(fuzzySearchSettings("pip", entries).any { it.id == "video_other" })
-        assertTrue(fuzzySearchSettings("orientation", entries).any { it.id == "video_other" })
-        assertTrue(fuzzySearchSettings("auto play next", entries).any { it.id == "video_playback" || it.id == "playback_audio" })
+        assertTrue(fuzzySearchSettings("Touch Gestures", entries).any { it.id == "video_touch_gestures" })
+        assertTrue(fuzzySearchSettings("Swipe Gestures", entries).any { it.id == "video_swipe_gestures" })
+        assertTrue(fuzzySearchSettings("Picture-in-Picture", entries).any { it.id == "video_other" })
+        assertTrue(fuzzySearchSettings("Orientation", entries).any { it.id == "video_other" })
+        assertTrue(fuzzySearchSettings("Auto-Play Next", entries).any { it.id == "video_playback" })
+        // Subtitle-only terms should not match entries whose title lacks them
+        assertFalse(fuzzySearchSettings("brightness", entries).any { it.id == "video_swipe_gestures" })
     }
 }

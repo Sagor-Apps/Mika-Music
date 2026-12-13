@@ -85,6 +85,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -350,7 +352,7 @@ fun QueueSheet(
                         onValueChange = { savePlaylistName = it },
                         singleLine = true,
                         label = { Text("Playlist name") },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("queue_save_playlist_input")
@@ -464,7 +466,7 @@ fun QueueSheet(
             playbackState.currentSong?.let { currentSong ->
                 Surface(
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = mikaColors.glassSurface,
                     border = BorderStroke(1.dp, mikaColors.glassBorder),
                     modifier = Modifier
@@ -709,7 +711,7 @@ fun QueueSheet(
                                 onValueChange = { filterQuery = it },
                                 placeholder = { Text("Filter queue tracks...") },
                                 singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -752,7 +754,7 @@ fun QueueSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth(),
-                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 96.dp),
+                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 itemsIndexed(
@@ -767,7 +769,7 @@ fun QueueSheet(
                                     val isCurrent = itemKey == currentEntryKey
                                     val isDragging = itemKey == draggingKey
                                     val latestCurrentPos by rememberUpdatedState(liveIndex)
-                                    val rowShape = RoundedCornerShape(14.dp)
+                                    val rowShape = RoundedCornerShape(12.dp)
 
                                     val queueHighlightStyle = LocalMikaPlayingHighlightStyle.current
                                     val mikaColors = LocalMikaColors.current
@@ -998,11 +1000,13 @@ fun QueueSheet(
                                             }
                                             val latestIsFiltered by rememberUpdatedState(isFiltered)
                                             if (!isFiltered) {
+                                                var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                                                 Box(
                                                     contentAlignment = Alignment.Center,
                                                     modifier = Modifier
                                                         .size(48.dp)
                                                         .clip(RoundedCornerShape(10.dp))
+                                                        .onGloballyPositioned { handleCoords = it }
                                                         .pointerInput(itemKey) {
                                                             awaitEachGesture {
                                                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -1015,18 +1019,19 @@ fun QueueSheet(
                                                                 dragStartIndex = startIdx
                                                                 dragCurrentIndex = startIdx
                                                                 dragOffsetY = 0f
-                                                                var lastY = down.position.y
+                                                                var lastRootY = handleCoords?.localToRoot(down.position)?.y ?: down.position.y
                                                                 try {
                                                                     while (true) {
                                                                         val event = awaitPointerEvent()
                                                                         val change = event.changes.firstOrNull { it.id == down.id } ?: continue
                                                                         if (!change.pressed) break
-                                                                        val dy = change.position.y - lastY
-                                                                        lastY = change.position.y
+                                                                        val curRootY = handleCoords?.localToRoot(change.position)?.y ?: change.position.y
+                                                                        val dy = curRootY - lastRootY
+                                                                        lastRootY = curRootY
                                                                         change.consume()
                                                                         dragOffsetY += dy
                                                                         val fullStepPx = (itemHeightPx + itemSpacingPx).coerceAtLeast(48f)
-                                                                        val thresholdPx = (fullStepPx * 0.52f).coerceAtLeast(28f)
+                                                                        val thresholdPx = (fullStepPx * 0.50f).coerceAtLeast(24f)
                                                                         while (dragOffsetY > thresholdPx && dragCurrentIndex < draftEntries.lastIndex) {
                                                                             val next = dragCurrentIndex + 1
                                                                             val moved = draftEntries.removeAt(dragCurrentIndex)
@@ -1096,164 +1101,8 @@ fun QueueSheet(
                     }
                 }
             }
-
-            // Bottom Floating Action Bar with opaque high-contrast dark dock so list text never bleeds through
-            val dockBg = Color(0xFF131722)
-            val dockButtonBg = Color(0xFF21283B)
-            val dockButtonBorder = Color.White.copy(alpha = 0.14f)
-            val shuffleActiveBg = lerp(dockButtonBg, accent, 0.34f)
-            val dockFadeBase = MaterialTheme.colorScheme.surface
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.35f to dockFadeBase.copy(alpha = 0.78f),
-                            1.0f to dockFadeBase.copy(alpha = 0.96f)
-                        )
-                    )
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = dockBg,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                    shadowElevation = 10.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 520.dp)
-                        .testTag("queue_bottom_dock")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            MikaIconTooltip(description = "Clear queue") {
-                                Surface(
-                                    enabled = playbackState.queue.isNotEmpty(),
-                                    onClick = {
-                                        if (playbackState.queue.isNotEmpty()) {
-                                            showClearQueueConfirm = true
-                                        }
-                                    },
-                                    shape = CircleShape,
-                                    color = dockButtonBg,
-                                    border = BorderStroke(1.dp, dockButtonBorder),
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("queue_clear_button")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            MikaIcons.Cleaning,
-                                            contentDescription = "Clear queue",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(mikaScaledIcon(20.dp))
-                                        )
-                                    }
-                                }
-                            }
-
-                            MikaIconTooltip(description = "Add track to queue") {
-                                Surface(
-                                    onClick = { showAddTracksDialog = true },
-                                    shape = CircleShape,
-                                    color = dockButtonBg,
-                                    border = BorderStroke(1.dp, dockButtonBorder),
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("queue_add_button")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            MikaIcons.AddCircle,
-                                            contentDescription = "Add track to queue",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(mikaScaledIcon(20.dp))
-                                        )
-                                    }
-                                }
-                            }
-
-                            MikaIconTooltip(description = "Locate current track") {
-                                Surface(
-                                    onClick = {
-                                        if (playbackState.queue.isNotEmpty() && playbackState.currentIndex >= 0) {
-                                            coroutineScope.launch {
-                                                listState.animateScrollToItem(playbackState.currentIndex.coerceIn(0, playbackState.queue.lastIndex))
-                                            }
-                                        }
-                                    },
-                                    shape = CircleShape,
-                                    color = dockButtonBg,
-                                    border = BorderStroke(1.dp, dockButtonBorder),
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("queue_scroll_current_button")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            MikaIcons.LocateCurrent,
-                                            contentDescription = "Locate current track",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(mikaScaledIcon(20.dp))
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        MikaIconTooltip(
-                            description = if (playbackState.shuffleEnabled) "Shuffle queue (On)" else "Shuffle queue"
-                        ) {
-                            Surface(
-                                onClick = onToggleShuffle,
-                                shape = RoundedCornerShape(50),
-                                color = if (playbackState.shuffleEnabled) shuffleActiveBg else dockButtonBg,
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = if (playbackState.shuffleEnabled) accent else dockButtonBorder
-                                ),
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("queue_shuffle_button")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        MikaIcons.Shuffle,
-                                        contentDescription = "Shuffle",
-                                        tint = if (playbackState.shuffleEnabled) Color.White else Color.White.copy(alpha = 0.92f),
-                                        modifier = Modifier.size(mikaScaledIcon(18.dp))
-                                    )
-                                    Text(
-                                        text = "Shuffle",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
         }
     }
-}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -1355,7 +1204,7 @@ fun EqualizerSheet(
 
             // Compact Vertical Band Faders Side-by-Side
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
             ) {
                 Row(
@@ -1387,7 +1236,7 @@ fun EqualizerSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -1423,7 +1272,7 @@ fun EqualizerSheet(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     modifier = Modifier.weight(1f)
                 ) {
@@ -1639,7 +1488,7 @@ fun SleepTimerSheet(
 
             if (sleepTimerState.isActive) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = accent.copy(alpha = 0.14f)
                 ) {
                     Column(
@@ -1724,7 +1573,7 @@ fun SleepTimerSheet(
             }
 
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             ) {
                 Column(
@@ -1893,7 +1742,7 @@ fun SpeedAndPitchSheet(
 
             // Compact Speed Card
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             ) {
                 Column(
@@ -1977,7 +1826,7 @@ fun SpeedAndPitchSheet(
 
             // Compact Pitch Card
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             ) {
                 Column(

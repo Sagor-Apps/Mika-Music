@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,7 +65,8 @@ import java.util.Locale
 private enum class AnalyticsLeaderboardTab(val label: String) {
     ARTISTS("Artists"),
     ALBUMS("Albums"),
-    TRACKS("Tracks")
+    TRACKS("Tracks"),
+    GENRES("Genres")
 }
 
 @Composable
@@ -85,6 +87,7 @@ fun AnalyticsStatisticsScreen(
             AnalyticsLeaderboardTab.ARTISTS -> analytics.topArtistsTable
             AnalyticsLeaderboardTab.ALBUMS -> analytics.topAlbumsTable
             AnalyticsLeaderboardTab.TRACKS -> analytics.topTracksTable
+            AnalyticsLeaderboardTab.GENRES -> analytics.topGenresTable
         }
     }
 
@@ -131,7 +134,7 @@ fun AnalyticsStatisticsScreen(
                 // 1. 7-Day Momentum & Streak KPIs
                 item(key = "analytics_momentum") {
                     MikaGlassSurface(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(12.dp),
                         tintColor = accent,
                         tintStrength = 0.10f,
                         modifier = Modifier.fillMaxWidth()
@@ -193,7 +196,7 @@ fun AnalyticsStatisticsScreen(
                 // 2. Discovery & Completion Depth
                 item(key = "analytics_discovery") {
                     MikaGlassSurface(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(12.dp),
                         tintColor = secondaryAccent,
                         tintStrength = 0.08f,
                         modifier = Modifier.fillMaxWidth()
@@ -268,7 +271,7 @@ fun AnalyticsStatisticsScreen(
                 // 3. Codec & Storage Efficiency
                 item(key = "analytics_codecs") {
                     MikaGlassSurface(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(12.dp),
                         tintColor = accent,
                         tintStrength = 0.06f,
                         modifier = Modifier.fillMaxWidth()
@@ -303,10 +306,10 @@ fun AnalyticsStatisticsScreen(
                     }
                 }
 
-                // 4. Top Artists / Albums / Tracks Leaderboard Table
+                // 4. Top Artists / Albums / Tracks / Genres Leaderboard Table
                 item(key = "analytics_leaderboard") {
                     MikaGlassSurface(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(12.dp),
                         tintColor = accent,
                         tintStrength = 0.07f,
                         modifier = Modifier.fillMaxWidth()
@@ -323,11 +326,12 @@ fun AnalyticsStatisticsScreen(
                                 badge = "Top ${activeLeaderboardRows.size}"
                             )
 
-                            Row(
+                            LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                AnalyticsLeaderboardTab.entries.forEach { tab ->
+                                items(AnalyticsLeaderboardTab.entries.size) { index ->
+                                    val tab = AnalyticsLeaderboardTab.entries[index]
                                     val selected = selectedTab == tab
                                     FilterChip(
                                         selected = selected,
@@ -433,7 +437,7 @@ private fun AnalyticsKpiTile(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.18f)),
         modifier = modifier

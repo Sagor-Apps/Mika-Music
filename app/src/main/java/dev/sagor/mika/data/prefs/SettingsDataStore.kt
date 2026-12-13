@@ -252,7 +252,8 @@ class SettingsDataStore(private val context: Context) {
         MainTab.SONGS,
         MainTab.PLAYLISTS,
         MainTab.ALBUMS,
-        MainTab.ARTISTS
+        MainTab.ARTISTS,
+        MainTab.GENRES
     )
 
     val settingsFlow: Flow<AppSettings> = context.mikaDataStore.data.map { prefs ->
@@ -395,7 +396,7 @@ class SettingsDataStore(private val context: Context) {
             headingFont = prefs[Keys.HEADING_FONT]?.let { runCatching { MikaFontOption.valueOf(it) }.getOrNull() }
                 ?: MikaFontOption.LEXEND_DECA,
             appIconScale = (prefs[Keys.APP_ICON_SCALE] ?: 0.95f).finiteOr(0.95f).coerceIn(0.80f, 1.30f),
-            cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 16).coerceIn(4, 28),
+            cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 12).coerceIn(4, 28),
             seekBarStyle = prefs[Keys.SEEK_BAR_STYLE]
                 ?.let { raw ->
                     if (raw == "TICK_RULER") SeekBarStyle.SLEEK_CAPSULE

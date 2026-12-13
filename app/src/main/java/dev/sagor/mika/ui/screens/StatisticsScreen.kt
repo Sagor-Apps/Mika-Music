@@ -254,7 +254,7 @@ fun StatisticsScreen(
                         val index = fullSectionOrder.indexOf(sectionId)
                         val isHidden = sectionId in settings.hiddenStatsSections
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = if (isHidden) {
                                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                             } else {

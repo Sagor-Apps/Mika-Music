@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -125,21 +126,19 @@ class ExampleRobolectricTest {
 
     @Test
     fun `exact navigation tab order is preserved`() {
-        assertEquals(10, MainTab.entries.size)
+        assertEquals(5, MainTab.entries.size)
         assertFalse(MainTab.entries.any { it.name == "HOME" })
         assertFalse(MainTab.entries.any { it.name == "FOLDERS" })
+        assertFalse(MainTab.entries.any { it.name == "FAVORITES" })
+        assertFalse(MainTab.entries.any { it.name == "MOST_PLAYED" })
+        assertFalse(MainTab.entries.any { it.name == "HISTORY" })
         assertEquals(
             listOf(
                 "Songs",
                 "Playlists",
                 "Albums",
                 "Artists",
-                "Genres",
-                "Favorites",
-                "Most Played",
-                "Recent",
-                "New Added",
-                "History"
+                "Genres"
             ),
             MainTab.entries.map { it.label }
         )
@@ -428,7 +427,7 @@ class ExampleRobolectricTest {
     fun `app settings defaults include core 4 library tabs, fade out sleep timer, mika backup path, and auto backup Off`() {
         val settings = AppSettings()
         assertEquals(
-            listOf(MainTab.SONGS, MainTab.PLAYLISTS, MainTab.ALBUMS, MainTab.ARTISTS),
+            listOf(MainTab.SONGS, MainTab.PLAYLISTS, MainTab.ALBUMS, MainTab.ARTISTS, MainTab.GENRES),
             settings.enabledTabs
         )
         assertEquals(MainTab.SONGS, settings.defaultTab)
@@ -436,7 +435,7 @@ class ExampleRobolectricTest {
         assertEquals(dev.sagor.mika.model.GradientStyle.AURORA_DUAL, settings.gradientStyle)
         assertEquals(0.95f, settings.fontScale, 0.001f)
         assertEquals(0.95f, settings.appIconScale, 0.001f)
-        assertEquals(16, settings.cornerRadiusDp)
+        assertEquals(12, settings.cornerRadiusDp)
         assertEquals(dev.sagor.mika.model.SeekBarStyle.SLEEK_CAPSULE, settings.seekBarStyle)
         assertEquals(dev.sagor.mika.model.PlaybackIconStyle.BROKEN, settings.playbackIconStyle)
         assertEquals(dev.sagor.mika.model.TabTapAction.SCROLL_TOP, settings.tabTapAction)
@@ -490,7 +489,7 @@ class ExampleRobolectricTest {
         assertEquals(5, GenreSortField.entries.size)
         assertEquals(6, VideoSortField.entries.size)
         assertEquals(
-            setOf("FAVORITES", "LYRICS", "RECENTLY_PLAYED", "MOST_PLAYED", "RECENTLY_ADDED"),
+            setOf("FAVORITES", "LYRICS", "RECENTLY_PLAYED", "MOST_PLAYED", "RECENTLY_ADDED", "HISTORY"),
             CollectionType.entries.map { it.name }.toSet()
         )
     }
@@ -538,12 +537,12 @@ class ExampleRobolectricTest {
                 customAccentArgb = 0xFFFF4081L,
                 autoColoring = true,
                 enabledTabs = listOf(
-                    MainTab.FAVORITES.name,
+                    MainTab.ALBUMS.name,
                     MainTab.SONGS.name,
                     MainTab.GENRES.name,
                     MainTab.PLAYLISTS.name
                 ),
-                defaultTab = MainTab.FAVORITES.name,
+                defaultTab = MainTab.ALBUMS.name,
                 appIconScale = 1.15f,
                 seekBarStyle = dev.sagor.mika.model.SeekBarStyle.WAVEFORM_BARS.name,
                 autoBackupIntervalDays = 7,
@@ -585,10 +584,10 @@ class ExampleRobolectricTest {
         assertEquals(0xFFFF4081L, restoredSettings.customAccentArgb)
         assertTrue(restoredSettings.autoColoring)
         assertEquals(
-            listOf(MainTab.FAVORITES, MainTab.SONGS, MainTab.GENRES, MainTab.PLAYLISTS),
+            listOf(MainTab.ALBUMS, MainTab.SONGS, MainTab.GENRES, MainTab.PLAYLISTS),
             restoredSettings.enabledTabs
         )
-        assertEquals(MainTab.FAVORITES, restoredSettings.defaultTab)
+        assertEquals(MainTab.ALBUMS, restoredSettings.defaultTab)
         assertEquals(1.15f, restoredSettings.appIconScale, 0.001f)
         assertEquals(dev.sagor.mika.model.SeekBarStyle.WAVEFORM_BARS, restoredSettings.seekBarStyle)
         assertEquals(7, restoredSettings.autoBackupIntervalDays)
@@ -616,7 +615,7 @@ class ExampleRobolectricTest {
     fun `settings datastore persists custom tab ordering, custom color, and auto coloring`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dataStore = SettingsDataStore(context)
-        val orderedTabs = listOf(MainTab.GENRES, MainTab.SONGS, MainTab.MOST_PLAYED, MainTab.PLAYLISTS)
+        val orderedTabs = listOf(MainTab.GENRES, MainTab.SONGS, MainTab.ARTISTS, MainTab.PLAYLISTS)
 
         dataStore.updateEnabledTabs(orderedTabs)
         dataStore.updateDefaultTab(MainTab.GENRES)
@@ -1664,10 +1663,10 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("1/2 • 6m").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("queue_clear_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("queue_add_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("queue_scroll_current_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("queue_shuffle_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("queue_bottom_dock").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("queue_locate_current_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Filter queue").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Queue options").assertIsDisplayed()
     }
 
     @Test
@@ -4332,27 +4331,23 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `square 2x2 widget info enforces compact dimensions`() {
+    fun `single classic widget info is configured cleanly`() {
+        assertEquals(1, dev.sagor.mika.widget.WidgetLayoutPreset.entries.size)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val parser = context.resources.getXml(R.xml.mika_2x2_widget_info)
+        val parser = context.resources.getXml(R.xml.mika_widget_info)
         var minWidth = ""
-        var minResizeWidth = ""
         var event = parser.eventType
         while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
             if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "appwidget-provider") {
                 for (i in 0 until parser.attributeCount) {
-                    when (parser.getAttributeName(i)) {
-                        "minWidth" -> minWidth = parser.getAttributeValue(i)
-                        "minResizeWidth" -> minResizeWidth = parser.getAttributeValue(i)
+                    if (parser.getAttributeName(i) == "minWidth") {
+                        minWidth = parser.getAttributeValue(i)
                     }
                 }
             }
             event = parser.next()
         }
-        val minWVal = minWidth.removeSuffix("dp").removeSuffix("dip").toFloat()
-        val minResizeWVal = minResizeWidth.removeSuffix("dp").removeSuffix("dip").toFloat()
-        assertTrue("Expected compact minWidth <= 80dp, got $minWidth", minWVal <= 80f)
-        assertTrue("Expected compact minResizeWidth <= 72dp, got $minResizeWidth", minResizeWVal <= 72f)
+        assertTrue("Expected valid widget minWidth, got $minWidth", minWidth.isNotBlank())
     }
 
     @Test
@@ -4650,7 +4645,12 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("queue_clear_button").performClick()
+        composeTestRule.onNodeWithTag("queue_bottom_dock").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("queue_locate_current_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Queue options").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Queue options").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("queue_menu_clear_button").performClick()
         composeTestRule.waitForIdle()
         assertFalse(cleared)
         composeTestRule.onNodeWithTag("queue_clear_confirm_dialog").assertIsDisplayed()
@@ -4660,15 +4660,94 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `settings reorganization removes PLAYER_EFFECTS and moves seek bar to MINI_PLAYER`() {
+    fun `settings reorganization removes PLAYER_EFFECTS and moves seek bar to Player Settings`() {
         assertFalse(dev.sagor.mika.ui.screens.SettingsCategory.entries.any { it.name == "PLAYER_EFFECTS" })
         assertFalse(dev.sagor.mika.model.AppIconPreset.entries.any { it.name == "CUSTOM" })
         val seekHits = dev.sagor.mika.ui.screens.fuzzySearchSettings(
             "seek bar",
             dev.sagor.mika.ui.screens.buildSettingsSearchCatalog()
         )
-        assertTrue(seekHits.any { it.id == "seek_bar_style" && it.actionKey == "mini_player" })
+        assertTrue(seekHits.any { it.id == "seek_bar_style" && it.actionKey == "full_player" })
         assertNull(dev.sagor.mika.ui.screens.resolveSettingsCategory("PLAYER_EFFECTS"))
+    }
+
+    @Test
+    fun `settings search matches title only and excludes subtitle-only matches`() {
+        val items = listOf(
+            dev.sagor.mika.ui.screens.SettingsSearchItem(
+                id = "t1",
+                title = "Gapless Playback",
+                subtitle = "Eliminate silence between albums",
+                keywords = "smooth",
+                icon = dev.sagor.mika.ui.icons.MikaIcons.MusicNote,
+                category = dev.sagor.mika.ui.screens.SettingsCategory.PLAYBACK
+            ),
+            dev.sagor.mika.ui.screens.SettingsSearchItem(
+                id = "t2",
+                title = "Album Artwork",
+                subtitle = "High resolution cover cache",
+                keywords = "cover",
+                icon = dev.sagor.mika.ui.icons.MikaIcons.Palette,
+                category = dev.sagor.mika.ui.screens.SettingsCategory.APPEARANCE
+            )
+        )
+        val hits = dev.sagor.mika.ui.screens.fuzzySearchSettings("album", items)
+        assertEquals(listOf("t2"), hits.map { it.id })
+        assertTrue(dev.sagor.mika.ui.screens.fuzzySearchSettings("smooth", items).isEmpty())
+    }
+
+    @Test
+    fun `app-wide corner radius defaults to 12dp`() {
+        assertEquals(12, AppSettings().cornerRadiusDp)
+        assertEquals(12, dev.sagor.mika.model.WidgetConfig().cornerRadiusDp)
+        assertEquals(
+            androidx.compose.foundation.shape.RoundedCornerShape(androidx.compose.ui.unit.Dp(12f)),
+            dev.sagor.mika.ui.theme.MikaShapes.medium
+        )
+    }
+
+    @Test
+    fun `listening leaderboard includes and switches to Genre filter tab`() {
+        val sampleSong = sampleHomeSong(
+            id = 88L,
+            title = "Midnight Synth",
+            artistId = 1L,
+            artist = "Neon Pulse",
+            albumId = 2L,
+            album = "Horizon",
+            playCount = 9,
+            lastPlayedAt = 100L,
+            dateAddedSec = 100L,
+            mood = "",
+            rating = 0
+        )
+        val analytics = dev.sagor.mika.model.ListeningAnalyticsData(
+            topArtistsTable = listOf(
+                dev.sagor.mika.model.AnalyticsLeaderRow("Neon Pulse", "1 track", 9, 180_000L, sampleSong)
+            ),
+            topGenresTable = listOf(
+                dev.sagor.mika.model.AnalyticsLeaderRow("Synthwave", "4 tracks", 14, 420_000L, sampleSong)
+            )
+        )
+        composeTestRule.setContent {
+            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                dev.sagor.mika.ui.screens.AnalyticsStatisticsScreen(
+                    analytics = analytics,
+                    onBack = {},
+                    onOpenClassicStatistics = {},
+                    onPlaySong = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("listening_analytics_screen")
+            .performScrollToNode(hasText("Listening Leaderboard"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("analytics_tab_genres").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("listening_analytics_screen")
+            .performScrollToNode(hasText("Synthwave"))
+        composeTestRule.onNodeWithText("Synthwave").assertIsDisplayed()
     }
 
     private fun wrapAtom(type: String, payload: ByteArray): ByteArray {

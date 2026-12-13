@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -115,11 +116,13 @@ fun VideosScreen(
     onBulkFavoriteVideos: (List<VideoItem>, Boolean) -> Unit = { _, _ -> },
     onRateAndMoodVideo: ((VideoItem) -> Unit)? = null,
     onSelectionModeChange: (Boolean) -> Unit = {},
+    scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val mikaColors = LocalMikaColors.current
     val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     var showSortMenu by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var pullRefreshing by remember { mutableStateOf(false) }
@@ -129,6 +132,16 @@ fun VideosScreen(
     var selectedVideoUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var dragSelectActive by remember { mutableStateOf(false) }
     var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
+
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) {
+            if (isGridView) {
+                gridState.animateScrollToItem(0)
+            } else {
+                listState.animateScrollToItem(0)
+            }
+        }
+    }
 
     LaunchedEffect(isLoading) {
         if (!isLoading) {
@@ -406,7 +419,7 @@ fun VideosScreen(
 
             AnimatedVisibility(visible = searchExpanded && !isSelectionMode) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
                     modifier = Modifier
@@ -556,7 +569,7 @@ fun VideosScreen(
                         Box(
                             modifier = Modifier
                                 .size(76.dp)
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(accent.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -591,7 +604,7 @@ fun VideosScreen(
                         Box(
                             modifier = Modifier
                                 .size(76.dp)
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(accent.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -664,6 +677,7 @@ fun VideosScreen(
                     }
                 } else if (isGridView) {
                     LazyVerticalGrid(
+                        state = gridState,
                         columns = GridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
@@ -896,7 +910,7 @@ private fun VideoGridCard(
     }
 
     MikaGlassSurface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         tintColor = if (isSelected || isActive) accent else Color.Transparent,
         tintStrength = when {
             isSelected -> 0.18f
@@ -906,7 +920,7 @@ private fun VideoGridCard(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (isSelected) Modifier.border(1.5.dp, accent, RoundedCornerShape(18.dp)) else Modifier
+                if (isSelected) Modifier.border(1.5.dp, accent, RoundedCornerShape(12.dp)) else Modifier
             )
     ) {
         Column(
@@ -942,20 +956,6 @@ private fun VideoGridCard(
                             .fillMaxSize()
                             .background(accent.copy(alpha = 0.22f))
                     )
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.45f),
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = MikaIcons.PlayBold,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
                 }
                 if (video.durationMs > 0L) {
                     Surface(
@@ -1114,7 +1114,7 @@ private fun VideoListCard(
     }
 
     MikaGlassSurface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         tintColor = if (isSelected || isActive) accent else Color.Transparent,
         tintStrength = when {
             isSelected -> 0.16f
@@ -1124,7 +1124,7 @@ private fun VideoListCard(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (isSelected) Modifier.border(1.5.dp, accent, RoundedCornerShape(18.dp)) else Modifier
+                if (isSelected) Modifier.border(1.5.dp, accent, RoundedCornerShape(12.dp)) else Modifier
             )
     ) {
         Row(
@@ -1180,21 +1180,6 @@ private fun VideoListCard(
                         tint = accent,
                         modifier = Modifier.size(28.dp)
                     )
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.45f),
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = MikaIcons.PlayBold,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
                 }
 
                 if (video.durationMs > 0L) {

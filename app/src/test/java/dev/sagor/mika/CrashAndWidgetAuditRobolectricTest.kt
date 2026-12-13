@@ -82,7 +82,6 @@ import dev.sagor.mika.ui.theme.mikaTypography
 import dev.sagor.mika.ui.viewmodel.FolderBrowserState
 import dev.sagor.mika.ui.viewmodel.SearchResultsState
 import dev.sagor.mika.widget.MikaMusicWidgetProvider
-import dev.sagor.mika.widget.MikaSquareWidgetProvider
 import dev.sagor.mika.widget.WidgetLayoutPreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -229,7 +228,8 @@ class CrashAndWidgetAuditRobolectricTest {
     }
 
     @Test
-    fun `square 2x2 widget has only 3 buttons and all stay strictly inside widget bounds`() {
+    fun `single classic widget renders controls cleanly within bounds`() {
+        assertEquals(1, WidgetLayoutPreset.entries.size)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val song = sampleSongs().first()
         val config = WidgetConfig(
@@ -243,15 +243,15 @@ class CrashAndWidgetAuditRobolectricTest {
             showPrevious = true,
             showPlayPause = true,
             showNext = true,
-            artworkSizePct = 120,
-            contentSizePct = 115
+            artworkSizePct = 100,
+            contentSizePct = 100
         )
         val density = context.resources.displayMetrics.density
 
-        listOf(110 to 110, 130 to 130, 172 to 172).forEach { (wDp, hDp) ->
+        listOf(300 to 145, 360 to 172).forEach { (wDp, hDp) ->
             val views = MikaMusicWidgetProvider.buildRemoteViews(
                 context = context,
-                preset = WidgetLayoutPreset.SQUARE,
+                preset = WidgetLayoutPreset.CLASSIC,
                 config = config,
                 song = song,
                 isPlaying = true,
@@ -278,20 +278,6 @@ class CrashAndWidgetAuditRobolectricTest {
             assertEquals(View.VISIBLE, playBtn.visibility)
             assertEquals(View.VISIBLE, nextBtn.visibility)
 
-            // Ensure no extra buttons are visible inside square widget
-            listOf(
-                R.id.widget_btn_favorite,
-                R.id.widget_btn_shuffle,
-                R.id.widget_btn_repeat,
-                R.id.widget_btn_stop
-            ).forEach { extraId ->
-                val extra = applied.findViewById<View?>(extraId)
-                if (extra != null) {
-                    assertEquals(View.GONE, extra.visibility)
-                }
-            }
-
-            // Collect root-relative bounds of the 3 visible buttons directly from laid-out hierarchy
             val bounds = listOf(prevBtn, playBtn, nextBtn).map { btn ->
                 val rect = relativeBoundsInRoot(applied, btn)
                 assertTrue("Button width must be > 0 at ${wDp}x$hDp", btn.width > 0)
@@ -534,7 +520,7 @@ class CrashAndWidgetAuditRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val app = context.applicationContext as Application
         shadowOf(app).declareActionUnbindable("androidx.media3.session.MediaSessionService")
-        val provider = MikaSquareWidgetProvider()
+        val provider = MikaMusicWidgetProvider()
         listOf(
             MikaMusicWidgetProvider.ACTION_PLAY_PAUSE,
             MikaMusicWidgetProvider.ACTION_NEXT,

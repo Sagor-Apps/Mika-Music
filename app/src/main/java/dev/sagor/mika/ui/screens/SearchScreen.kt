@@ -577,7 +577,7 @@ fun SearchScreen(
                                 onCommitQuery(query)
                                 onOpenArtist(artist.id)
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Row(
@@ -607,7 +607,7 @@ fun SearchScreen(
                                 onCommitQuery(query)
                                 onOpenArtist(albumArtist.id)
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Row(
@@ -641,7 +641,7 @@ fun SearchScreen(
                                 onCommitQuery(query)
                                 onOpenAlbum(album.id)
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Row(
@@ -671,7 +671,7 @@ fun SearchScreen(
                                 onCommitQuery(query)
                                 onOpenGenre(genre.name)
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Row(
@@ -701,7 +701,7 @@ fun SearchScreen(
                                 onCommitQuery(query)
                                 onOpenPlaylist(pl.id)
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Row(
@@ -727,7 +727,7 @@ fun SearchScreen(
                                 onCommitQuery(query)
                                 onOpenFolder(folder.path)
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Row(
@@ -754,7 +754,7 @@ fun SearchScreen(
                                 onCommitQuery(query)
                                 onPlayVideo(video)
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Row(

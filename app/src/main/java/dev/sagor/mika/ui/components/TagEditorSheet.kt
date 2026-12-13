@@ -200,7 +200,7 @@ fun TagEditorSheet(
 
             // Artwork Preview & Picker Card
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -214,8 +214,8 @@ fun TagEditorSheet(
                     Box(
                         modifier = Modifier
                             .size(84.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(1.5.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.5.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
@@ -249,7 +249,7 @@ fun TagEditorSheet(
                             else -> {
                                 TrackArtwork(
                                     song = singleSong,
-                                    cornerRadius = 16.dp,
+                                    cornerRadius = 12.dp,
                                     bitmapSizePx = 240,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -306,7 +306,7 @@ fun TagEditorSheet(
                     else singleSong.title
                 }
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
@@ -375,7 +375,7 @@ fun TagEditorSheet(
                     onValueChange = { title = it },
                     label = { Text("Track Title") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("tag_title_input")
@@ -390,7 +390,7 @@ fun TagEditorSheet(
                     { Text("Leave blank to keep per-song artist") }
                 } else null,
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("tag_artist_input")
@@ -404,7 +404,7 @@ fun TagEditorSheet(
                     { Text("Leave blank to keep per-song album") }
                 } else null,
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("tag_album_input")
@@ -432,7 +432,7 @@ fun TagEditorSheet(
                             }
                         }
                     } else null,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1.4f)
                         .testTag("tag_genre_input")
@@ -456,7 +456,7 @@ fun TagEditorSheet(
                             }
                         }
                     } else null,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("tag_year_input")
@@ -471,7 +471,7 @@ fun TagEditorSheet(
                         label = { Text("Track #") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(0.9f)
                             .testTag("tag_track_input")

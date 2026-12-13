@@ -688,7 +688,7 @@ fun PlayerBackgroundDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         MikaGlassSurface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(12.dp),
             tintColor = accent,
             tintStrength = 0.11f,
             frostedAlpha = 1f,
@@ -757,8 +757,8 @@ fun PlayerBackgroundDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(82.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                 ) {
                     PlayerBackgroundLayer(
                         song = fallbackPreviewSong,

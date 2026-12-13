@@ -367,16 +367,55 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         repository.trashedSongsFlow,
         _externalTrashedSongs
     ) { roomTrashed, externalTrashed ->
-        if (externalTrashed.isEmpty()) {
-            roomTrashed
-        } else {
-            val seenUris = roomTrashed.map { it.contentUri }.toHashSet()
-            val seenPaths = roomTrashed.mapNotNull { it.filePath.takeIf { p -> p.isNotBlank() } }.toHashSet()
-            val extra = externalTrashed.filter { s ->
-                s.contentUri !in seenUris && (s.filePath.isBlank() || s.filePath !in seenPaths)
-            }
-            (roomTrashed + extra).sortedByDescending { it.trashedAt }
+        fun canonicalMediaKey(uri: String): String {
+            if (!uri.startsWith("content://media/")) return ""
+            val seg = uri.substringAfterLast('/').substringBefore('?')
+            return if (seg.all { it.isDigit() } && seg.isNotEmpty()) "audio:$seg" else ""
         }
+
+        fun canonicalPathKey(path: String): String {
+            if (path.isBlank()) return ""
+            val norm = path.replace('\\', '/')
+                .replace(Regex("/+"), "/")
+                .replace(Regex("^/sdcard(/|$)", RegexOption.IGNORE_CASE), "/storage/emulated/0$1")
+                .trimEnd('/')
+            val parent = norm.substringBeforeLast('/', "")
+            val fileName = norm.substringAfterLast('/')
+            val cleanName = MediaScanner.stripTrashedAudioPrefix(fileName)
+            val cleanParent = parent.replace(Regex("/\\.trash(?:ed)?$", RegexOption.IGNORE_CASE), "")
+            return "$cleanParent/$cleanName".lowercase()
+        }
+
+        fun sigKey(song: Song): String {
+            val baseName = song.title.ifBlank { song.filePath.substringAfterLast('/') }
+            val clean = MediaScanner.stripTrashedAudioPrefix(baseName).substringBeforeLast('.').lowercase().trim()
+            return "$clean|${song.sizeBytes}"
+        }
+
+        val combined = LinkedHashMap<Long, Song>()
+        val seenUris = HashSet<String>()
+        val seenMediaKeys = HashSet<String>()
+        val seenPaths = HashSet<String>()
+        val seenSigs = HashSet<String>()
+
+        (roomTrashed + externalTrashed).forEach { song ->
+            if (song.id > 0L && song.id in combined) return@forEach
+            val uri = song.contentUri
+            if (uri.isNotBlank() && uri in seenUris) return@forEach
+            val mKey = canonicalMediaKey(uri)
+            if (mKey.isNotEmpty() && mKey in seenMediaKeys) return@forEach
+            val cPath = canonicalPathKey(song.filePath)
+            if (cPath.isNotBlank() && cPath in seenPaths) return@forEach
+            val sig = if (song.sizeBytes > 0L) sigKey(song) else ""
+            if (sig.isNotEmpty() && sig in seenSigs) return@forEach
+
+            if (song.id > 0L) combined[song.id] = song else combined[song.id - seenUris.size.toLong() - 10_000_000L] = song
+            if (uri.isNotBlank()) seenUris.add(uri)
+            if (mKey.isNotEmpty()) seenMediaKeys.add(mKey)
+            if (cPath.isNotBlank()) seenPaths.add(cPath)
+            if (sig.isNotEmpty()) seenSigs.add(sig)
+        }
+        combined.values.sortedByDescending { it.trashedAt }
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -770,6 +809,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 (_hasAudioPermission.value || initial.includedFolderUris.isNotEmpty())
             ) {
                 rescanLibrary()
+            }
+            if (_hasAudioPermission.value || initial.includedFolderUris.isNotEmpty()) {
                 refreshDeviceFolders()
             }
             if (runVideoStartupScan) {
@@ -1403,7 +1444,23 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshDeviceFolders() {
         viewModelScope.launch {
-            _availableDeviceFolders.value = repository.getDeviceAudioFolders()
+            val scanned = runCatching { repository.getDeviceAudioFolders() }.getOrDefault(emptyList())
+            _availableDeviceFolders.value = if (scanned.isNotEmpty()) {
+                scanned
+            } else {
+                rawSongs.value
+                    .filter { it.folderPath.isNotBlank() && !it.isVideoTrack() }
+                    .groupBy { it.folderPath }
+                    .map { (path, tracks) ->
+                        MediaScanner.DeviceFolderSummary(
+                            path = path,
+                            name = tracks.firstOrNull()?.folderName?.ifBlank { null }
+                                ?: path.trimEnd('/').substringAfterLast('/').ifBlank { "Music" },
+                            trackCount = tracks.size
+                        )
+                    }
+                    .sortedBy { it.name.lowercase() }
+            }
         }
     }
 
@@ -1945,6 +2002,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun navigateFolderUp(): Boolean {
         val cur = _currentFolderPath.value ?: return false
+        if (!settings.value.enableFoldersHierarchy) {
+            _currentFolderPath.value = null
+            return true
+        }
         val parent = File(cur).parent
         val hasParentAudio = parent != null && rawSongs.value.any {
             it.folderPath == parent || it.folderPath.startsWith("$parent/")
@@ -2599,6 +2660,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             clearSelection()
         }
         if (audioTracks.isEmpty()) return
+        clearSelection()
         viewModelScope.launch {
             val result = try {
                 repository.copyOrMoveSongsToFolder(
@@ -3777,6 +3839,21 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
+        val topGenresTable = songs.groupBy { it.genre.trim().ifBlank { "Other / Untagged" } }
+            .map { (genre, list) ->
+                val plays = list.sumOf { it.playCount }
+                val dur = list.sumOf { it.playCount.toLong().coerceAtLeast(0L) * it.durationMs }
+                AnalyticsLeaderRow(
+                    title = genre,
+                    subtitle = "${list.size} tracks",
+                    playCount = plays,
+                    durationMs = dur,
+                    representativeSong = list.maxByOrNull { it.playCount } ?: list.firstOrNull()
+                )
+            }
+            .sortedWith(compareByDescending<AnalyticsLeaderRow> { it.playCount }.thenByDescending { it.durationMs })
+            .take(8)
+
         return ListeningAnalyticsData(
             totalEventsLast7Days = totalEvents7d,
             activeDaysLast7 = activeDays7,
@@ -3791,7 +3868,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             codecEfficiency = codecStats,
             topArtistsTable = topArtistsTable,
             topAlbumsTable = topAlbumsTable,
-            topTracksTable = topTracksTable
+            topTracksTable = topTracksTable,
+            topGenresTable = topGenresTable
         )
     }
 }

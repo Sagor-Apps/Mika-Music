@@ -340,7 +340,22 @@ object MediaScanner {
 
     suspend fun scanAllDeviceTrashedAudio(context: Context): List<Song> = withContext(Dispatchers.IO) {
         val merged = LinkedHashMap<String, Song>()
+        val seenMediaIds = HashSet<Long>()
+        val seenCanonicalPaths = HashSet<String>()
         val seenSignatures = HashSet<String>()
+
+        fun canonicalPathKey(path: String): String {
+            if (path.isBlank()) return ""
+            val norm = path.replace('\\', '/')
+                .replace(Regex("/+"), "/")
+                .replace(Regex("^/sdcard(/|$)", RegexOption.IGNORE_CASE), "/storage/emulated/0$1")
+                .trimEnd('/')
+            val parent = norm.substringBeforeLast('/', "")
+            val fileName = norm.substringAfterLast('/')
+            val cleanName = stripTrashedAudioPrefix(fileName)
+            val cleanParent = parent.replace(Regex("/\\.trash(?:ed)?$", RegexOption.IGNORE_CASE), "")
+            return "$cleanParent/$cleanName".lowercase()
+        }
 
         fun sigOf(title: String, sizeBytes: Long): String {
             val clean = stripTrashedAudioPrefix(title).substringBeforeLast('.').lowercase().trim()
@@ -395,9 +410,13 @@ object MediaScanner {
 
                         while (cursor.moveToNext()) {
                             val id = cursor.getLong(idCol)
+                            if (id > 0L && !seenMediaIds.add(id)) continue
                             val uriStr = ContentUris.withAppendedId(collection, id).toString()
+                            if (uriStr in merged) continue
                             val displayName = if (nameCol >= 0) cursor.getString(nameCol) ?: "" else ""
                             val filePath = if (dataCol >= 0) cursor.getString(dataCol) ?: "" else ""
+                            val cPath = canonicalPathKey(filePath)
+                            if (cPath.isNotBlank() && cPath in seenCanonicalPaths) continue
                             val rawTitle = if (titleCol >= 0) cursor.getString(titleCol) ?: "" else ""
                             val cleanTitle = stripTrashedAudioPrefix(rawTitle.ifBlank { displayName })
                                 .substringBeforeLast('.').ifBlank { "Trashed Track" }
@@ -412,6 +431,15 @@ object MediaScanner {
                             val mime = if (mimeCol >= 0) cursor.getString(mimeCol) ?: "audio/*" else "audio/*"
                             val albumId = if (albumIdCol >= 0) cursor.getLong(albumIdCol) else -1L
                             val artistId = if (artistIdCol >= 0) cursor.getLong(artistIdCol) else -1L
+
+                            val sig = sigOf(cleanTitle, sz)
+                            val nameSig = sigOf(displayName, sz)
+                            if (sz > 0L && (sig in seenSignatures || (displayName.isNotBlank() && nameSig in seenSignatures))) continue
+                            if (sz > 0L) {
+                                seenSignatures.add(sig)
+                                if (displayName.isNotBlank()) seenSignatures.add(nameSig)
+                            }
+                            if (cPath.isNotBlank()) seenCanonicalPaths.add(cPath)
 
                             val song = Song(
                                 id = id,
@@ -433,9 +461,6 @@ object MediaScanner {
                                 trashedAt = modSec * 1000L,
                                 trackKey = computeTrackKey(filePath, uriStr, id)
                             )
-                            val sig = sigOf(cleanTitle, sz)
-                            if (sz > 0L && sig in seenSignatures) continue
-                            if (sz > 0L) seenSignatures.add(sig)
                             merged[uriStr] = song
                         }
                     }
@@ -475,6 +500,8 @@ object MediaScanner {
                     val isTrashedName = name.startsWith(".trashed", true) || name.startsWith(".trash", true)
                     if (!nowTrash && !isTrashedName) return@forEach
                     if (child.absolutePath in existingPaths) return@forEach
+                    val cPath = canonicalPathKey(child.absolutePath)
+                    if (cPath.isNotBlank() && cPath in seenCanonicalPaths) return@forEach
                     val ext = name.substringAfterLast('.', "").lowercase()
                     if (ext !in supportedExtensions || ext == "mp4" || ext == "webm") return@forEach
                     val fileUri = Uri.fromFile(child).toString()
@@ -484,6 +511,7 @@ object MediaScanner {
                     val sig = sigOf(cleanTitle, sz)
                     if (sz > 0L && sig in seenSignatures) return@forEach
                     seenSignatures.add(sig)
+                    if (cPath.isNotBlank()) seenCanonicalPaths.add(cPath)
                     val stableId = -kotlin.math.abs(fileUri.hashCode().toLong()).coerceAtLeast(10_000L)
                     var durMs = 0L
                     var artist = "Unknown Artist"

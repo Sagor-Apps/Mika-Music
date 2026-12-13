@@ -276,7 +276,7 @@ fun AboutScreen(
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 8.dp,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
@@ -305,7 +305,7 @@ fun AboutScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
                                 border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
                                 modifier = Modifier.size(56.dp)
@@ -438,7 +438,7 @@ fun AboutScreen(
     if (showDeveloperDialog) {
         Dialog(onDismissRequest = { showDeveloperDialog = false }) {
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 8.dp,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
@@ -589,7 +589,7 @@ fun AboutScreen(
                         contentAlignment = Alignment.TopCenter
                     ) {
                         MikaGlassSurface(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(12.dp),
                             tintColor = accent,
                             tintStrength = 0.12f,
                             modifier = Modifier
@@ -636,7 +636,7 @@ fun AboutScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .clickable { showDeveloperDialog = true }
                                         .padding(horizontal = 6.dp, vertical = 6.dp)
                                         .testTag("about_developer_row"),
@@ -705,7 +705,7 @@ fun AboutScreen(
                 // Socials Card
                 item {
                     MikaGlassSurface(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(12.dp),
                         tintColor = accent,
                         tintStrength = 0.08f,
                         modifier = Modifier
@@ -999,7 +999,7 @@ private fun AboutGroupedCard(
     content: @Composable () -> Unit
 ) {
     MikaGlassSurface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(12.dp),
         tintStrength = 0.07f,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1045,7 +1045,7 @@ private fun AboutActionRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1084,7 +1084,7 @@ private fun AboutMetricBox(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         modifier = modifier
     ) {
@@ -1133,7 +1133,7 @@ private fun AppInfoSection(
     content: @Composable () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1205,7 +1205,7 @@ private fun DeveloperSocialChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         color = tint.copy(alpha = 0.12f),
         border = BorderStroke(1.dp, tint.copy(alpha = 0.30f)),
         modifier = modifier.defaultMinSize(minHeight = 52.dp)
