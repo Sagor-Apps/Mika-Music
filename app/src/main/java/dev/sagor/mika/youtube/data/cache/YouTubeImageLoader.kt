@@ -7,6 +7,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.net.Uri
 import androidx.core.graphics.drawable.toDrawable
 import coil.ImageLoader
 import coil.decode.DataSource
@@ -22,6 +23,7 @@ import dev.sagor.mika.youtube.data.storage.YouTubeStoragePaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import kotlin.math.abs
 
 /**
@@ -84,7 +86,8 @@ private class FakeYouTubeArtFetcher(
         val wifiOnly = settingsStore.state.value.cacheImagesOnlyOnWifi
         val isWifi = connectivityObserver.isWifiConnected.value
         if (!isOnline || (wifiOnly && !isWifi)) {
-            return@withContext null
+            // Never return null here: Coil would fall through to HttpUriFetcher and hit the network.
+            throw IOException("YouTube image unavailable offline: $url")
         }
 
         val bitmap = renderArtworkBitmap(url)
@@ -170,10 +173,16 @@ private class FakeYouTubeArtFetcher(
         private val fileStore: YouTubeFileStore,
         private val settingsStore: YouTubeSettingsStore,
         private val connectivityObserver: ConnectivityObserver
-    ) : Fetcher.Factory<String> {
-        override fun create(data: String, options: Options, imageLoader: ImageLoader): Fetcher? {
-            if (!data.startsWith("https://fake.mika.yt/")) return null
-            return FakeYouTubeArtFetcher(context, data, fileStore, settingsStore, connectivityObserver)
+    ) : Fetcher.Factory<Uri> {
+        // Coil maps every String to android.net.Uri before choosing a fetcher,
+        // so this factory must be registered for Uri (not String) to ever match.
+        override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
+            if (data.host != FAKE_HOST) return null
+            return FakeYouTubeArtFetcher(context, data.toString(), fileStore, settingsStore, connectivityObserver)
         }
+    }
+
+    private companion object {
+        const val FAKE_HOST = "fake.mika.yt"
     }
 }
