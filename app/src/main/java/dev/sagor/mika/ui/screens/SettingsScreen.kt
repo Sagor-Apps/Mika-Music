@@ -29,6 +29,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -252,6 +254,7 @@ fun SettingsScreen(
     onSetDismissibleMiniplayer: (Boolean) -> Unit = {},
     onSetAutoKillIdleMinutes: (Int) -> Unit = {},
     onOpenCacheViewer: () -> Unit = {},
+    onOpenYouTubeSettings: () -> Unit = {},
     isDrawerOpen: Boolean = false,
     initialCategoryName: String? = null,
     initialHighlightKey: String? = null,
@@ -636,6 +639,7 @@ fun SettingsScreen(
                                                 entry.actionKey == "listening_analytics" -> onOpenListeningAnalytics()
                                                 entry.actionKey == "cache_viewer" -> onOpenCacheViewer()
                                                 entry.actionKey == "about" -> onOpenAbout()
+                                                entry.actionKey == "youtube" -> onOpenYouTubeSettings()
                                             }
                                         },
                                         testTag = entry.testTag
@@ -800,6 +804,15 @@ fun SettingsScreen(
                                     subtitle = "7-day pulse, codec efficiency & leaderboards",
                                     onClick = onOpenListeningAnalytics,
                                     testTag = "settings_hub_listening_analytics"
+                                )
+                            }
+                            item {
+                                SettingsHubRow(
+                                    icon = Icons.Rounded.SmartDisplay,
+                                    title = "YouTube",
+                                    subtitle = "Playback quality, privacy & cache storage",
+                                    onClick = onOpenYouTubeSettings,
+                                    testTag = "settings_hub_youtube"
                                 )
                             }
                             item {

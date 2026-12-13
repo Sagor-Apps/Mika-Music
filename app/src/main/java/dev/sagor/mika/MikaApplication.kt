@@ -56,6 +56,9 @@ class MikaApplication : Application(), ImageLoaderFactory {
     lateinit var videoPlaybackController: VideoPlaybackController
         private set
 
+    lateinit var youTubeModule: dev.sagor.mika.youtube.data.YouTubeModule
+        private set
+
     override fun onCreate() {
         super.onCreate()
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
@@ -69,6 +72,7 @@ class MikaApplication : Application(), ImageLoaderFactory {
         audioEffectsController = AudioEffectsController()
         playbackController = PlaybackController(this, repository, audioEffectsController)
         videoPlaybackController = VideoPlaybackController(this, repository)
+        youTubeModule = dev.sagor.mika.youtube.data.YouTubeModule(this)
         dev.sagor.mika.util.MikaLogManager.log("App", "Mika Player initialized")
 
         appScope.launch {

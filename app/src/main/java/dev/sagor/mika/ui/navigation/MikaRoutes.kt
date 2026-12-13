@@ -6,7 +6,13 @@ sealed interface MikaRoute {
     @Serializable data object Home : MikaRoute
     @Serializable data object Folders : MikaRoute
     @Serializable data object Library : MikaRoute
-    @Serializable data object Search : MikaRoute
+    @Serializable data class Search(val initialTab: String? = null) : MikaRoute
+    @Serializable data object YouTube : MikaRoute
+    @Serializable data class YouTubeChannel(val channelId: String) : MikaRoute
+    @Serializable data class YouTubePlaylistDetail(val playlistId: String) : MikaRoute
+    @Serializable data class YouTubeWatch(val videoId: String) : MikaRoute
+    @Serializable data object YouTubeSettings : MikaRoute
+    @Serializable data object YouTubeCacheStorage : MikaRoute
     @Serializable data class Settings(val category: String? = null, val highlightKey: String? = null) : MikaRoute
     @Serializable data object Statistics : MikaRoute
     @Serializable data object ListeningAnalytics : MikaRoute

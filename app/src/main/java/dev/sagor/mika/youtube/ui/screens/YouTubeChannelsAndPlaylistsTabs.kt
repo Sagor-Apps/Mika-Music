@@ -1,0 +1,329 @@
+package dev.sagor.mika.youtube.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.youtube.model.Channel
+import dev.sagor.mika.youtube.model.Playlist
+import dev.sagor.mika.youtube.model.PlaylistPrivacy
+import dev.sagor.mika.youtube.model.PlaylistsTabSortOrder
+import dev.sagor.mika.youtube.ui.components.YouTubeImage
+import dev.sagor.mika.youtube.ui.components.YouTubeStateMessageCard
+
+@Composable
+fun YouTubeChannelsTab(
+    listState: LazyListState,
+    channels: List<Channel>,
+    onChannelClick: (String) -> Unit,
+    bottomPadding: Dp,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("youtube_channels_tab")
+    ) {
+        if (channels.isEmpty()) {
+            item(key = "empty_channels") {
+                YouTubeStateMessageCard(
+                    title = "No subscribed channels",
+                    message = "Subscribe to channels from videos or search to keep track of new uploads."
+                )
+            }
+        } else {
+            items(channels, key = { it.id }) { channel ->
+                Surface(
+                    onClick = { onChannelClick(channel.id) },
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("yt_channel_row_${channel.id}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        YouTubeImage(
+                            url = channel.avatarUrl,
+                            contentDescription = channel.name,
+                            fallbackTitle = channel.name,
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = channel.name,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (channel.hasNewVideo) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                            .testTag("yt_channel_new_dot_${channel.id}")
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "${channel.handle} · ${channel.subscriberCountText}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = MikaIcons.ArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun YouTubePlaylistsTab(
+    listState: LazyListState,
+    playlists: List<Playlist>,
+    sortOrder: PlaylistsTabSortOrder,
+    onChangeSortOrder: (PlaylistsTabSortOrder) -> Unit,
+    onOpenPlaylist: (String) -> Unit,
+    onDuplicatePlaylist: (String) -> Unit,
+    onDeletePlaylist: (String) -> Unit,
+    bottomPadding: Dp,
+    modifier: Modifier = Modifier
+) {
+    var sortMenuOpen by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("youtube_playlists_tab")
+    ) {
+        item(key = "playlists_sort_header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${playlists.size} playlists",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Box {
+                    Surface(
+                        onClick = { sortMenuOpen = true },
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.testTag("yt_playlists_sort_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(MikaIcons.Sort, contentDescription = "Sort", modifier = Modifier.size(16.dp))
+                            Text(sortOrder.label, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                        PlaylistsTabSortOrder.entries.forEach { order ->
+                            DropdownMenuItem(
+                                text = { Text(order.label) },
+                                onClick = {
+                                    sortMenuOpen = false
+                                    onChangeSortOrder(order)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (playlists.isEmpty()) {
+            item(key = "empty_playlists") {
+                YouTubeStateMessageCard(
+                    title = "No playlists yet",
+                    message = "Tap New playlist to organize your favorite videos."
+                )
+            }
+        } else {
+            items(playlists, key = { it.id }) { pl ->
+                YouTubePlaylistRowCard(
+                    playlist = pl,
+                    onClick = { onOpenPlaylist(pl.id) },
+                    onDuplicate = { onDuplicatePlaylist(pl.id) },
+                    onDelete = { onDeletePlaylist(pl.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun YouTubePlaylistRowCard(
+    playlist: Playlist,
+    onClick: () -> Unit,
+    onDuplicate: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("yt_playlist_card_${playlist.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            YouTubeImage(
+                url = playlist.coverUrl,
+                contentDescription = playlist.title,
+                fallbackTitle = playlist.title,
+                modifier = Modifier
+                    .width(120.dp)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = playlist.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = when (playlist.privacy) {
+                            PlaylistPrivacy.PUBLIC -> Icons.Rounded.Public
+                            PlaylistPrivacy.UNLISTED -> MikaIcons.Link
+                            PlaylistPrivacy.PRIVATE -> Icons.Rounded.Lock
+                        },
+                        contentDescription = playlist.privacy.label,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "${playlist.videoCount} videos · ${playlist.totalDurationText}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (onDuplicate != null || onDelete != null) {
+                Box {
+                    IconButton(
+                        onClick = { menuOpen = true },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(MikaIcons.MoreVert, contentDescription = "Playlist options", modifier = Modifier.size(18.dp))
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (onDuplicate != null) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(MikaIcons.Copy, null, modifier = Modifier.size(18.dp)) },
+                                text = { Text("Duplicate") },
+                                onClick = {
+                                    menuOpen = false
+                                    onDuplicate()
+                                }
+                            )
+                        }
+                        if (onDelete != null) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(MikaIcons.Trash, null, modifier = Modifier.size(18.dp)) },
+                                text = { Text("Delete") },
+                                onClick = {
+                                    menuOpen = false
+                                    onDelete()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

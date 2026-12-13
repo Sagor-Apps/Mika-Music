@@ -81,6 +81,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SmartDisplay
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -142,6 +145,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -233,6 +237,20 @@ import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.MikaViewModel
 import dev.sagor.mika.util.AppIconManager
 import dev.sagor.mika.util.MikaLogManager
+import dev.sagor.mika.youtube.data.YouTubeModule
+import dev.sagor.mika.youtube.ui.components.LocalYouTubeImageLoader
+import dev.sagor.mika.youtube.ui.screens.YouTubeCacheSettingsScreen
+import dev.sagor.mika.youtube.ui.screens.YouTubeChannelScreen
+import dev.sagor.mika.youtube.ui.screens.YouTubeMainScreen
+import dev.sagor.mika.youtube.ui.screens.YouTubePlaylistDetailScreen
+import dev.sagor.mika.youtube.ui.screens.YouTubeSettingsScreen
+import dev.sagor.mika.youtube.ui.screens.YouTubeWatchScreen
+import dev.sagor.mika.youtube.viewmodel.YouTubeChannelViewModel
+import dev.sagor.mika.youtube.viewmodel.YouTubeMainViewModel
+import dev.sagor.mika.youtube.viewmodel.YouTubePlaylistDetailViewModel
+import dev.sagor.mika.youtube.viewmodel.YouTubeSearchViewModel
+import dev.sagor.mika.youtube.viewmodel.YouTubeSettingsViewModel
+import dev.sagor.mika.youtube.viewmodel.YouTubeWatchViewModel
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import java.io.File
@@ -650,6 +668,20 @@ fun MikaAppRoot(
     val context = LocalContext.current
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
+
+    val youTubeModule = remember(context) {
+        (context.applicationContext as? MikaApplication)?.youTubeModule
+            ?: YouTubeModule(context.applicationContext)
+    }
+    val youTubeMainViewModel: YouTubeMainViewModel = viewModel(
+        factory = YouTubeMainViewModel.Factory(youTubeModule.repository)
+    )
+    val youTubeSearchViewModel: YouTubeSearchViewModel = viewModel(
+        factory = YouTubeSearchViewModel.Factory(youTubeModule.repository)
+    )
+    val youTubeSettingsViewModel: YouTubeSettingsViewModel = viewModel(
+        factory = YouTubeSettingsViewModel.Factory(youTubeModule.repository)
+    )
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val artworkColors by viewModel.currentArtworkColors.collectAsStateWithLifecycle()
@@ -1232,6 +1264,8 @@ fun MikaAppRoot(
     val isOnFoldersRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Folders>() == true
     val isOnPlaylistsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Playlists>() == true
     val isOnVideosRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Videos>() == true
+    val isOnYouTubeRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.YouTube>() == true
+    val isOnYouTubeWatchRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.YouTubeWatch>() == true
     val isOnLyricsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Lyrics>() == true
     val isOnSoundControlRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.SoundControl>() == true
     val isOnWidgetSettingsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.WidgetSettings>() == true
@@ -1242,7 +1276,7 @@ fun MikaAppRoot(
         navBackStackEntry?.destination == null
     val showBottomNav = !isInPipMode &&
         settings.showBottomNavBar &&
-        (isOnHomeRoute || isOnFoldersRoute || isOnLibraryRoute || isOnPlaylistsRoute || isOnVideosRoute) &&
+        (isOnHomeRoute || isOnFoldersRoute || isOnLibraryRoute || isOnPlaylistsRoute || isOnVideosRoute || isOnYouTubeRoute) &&
         selectedSongIds.isEmpty() &&
         !isVideoSelectionActive
 
@@ -1337,7 +1371,10 @@ fun MikaAppRoot(
                 }
             }
         }
-        CompositionLocalProvider(LocalMikaOnListArtworkGesture provides onListArtworkGesture) {
+        CompositionLocalProvider(
+            LocalMikaOnListArtworkGesture provides onListArtworkGesture,
+            LocalYouTubeImageLoader provides youTubeModule.imageLoader
+        ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -1431,6 +1468,12 @@ fun MikaAppRoot(
                                 launchSingleTop = true
                             }
                         },
+                        onOpenYouTube = {
+                            navController.navigate(MikaRoute.YouTube) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        },
                         onOpenGenres = { navController.navigate(MikaRoute.Genres) },
                         onOpenCollection = { type -> navController.navigate(MikaRoute.Collection(type.name)) },
                         onOpenStatistics = { navController.navigate(MikaRoute.Statistics) },
@@ -1520,7 +1563,7 @@ fun MikaAppRoot(
                                     bottomNavVisible = showBottomNav,
                                     onRequestPermission = requestAudioPermissions,
                                     onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
-                                    onOpenSearch = { navController.navigate(MikaRoute.Search) },
+                                    onOpenSearch = { navController.navigate(MikaRoute.Search()) },
                                     onOpenSettings = {
                                         navController.navigate(MikaRoute.Settings()) { launchSingleTop = true }
                                     },
@@ -1649,7 +1692,7 @@ fun MikaAppRoot(
                                     onRefreshLibrary = viewModel::rescanLibrary,
                                     bottomNavVisible = showBottomNav,
                                     onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
-                                    onOpenSearch = { navController.navigate(MikaRoute.Search) },
+                                    onOpenSearch = { navController.navigate(MikaRoute.Search()) },
                                     onOpenStatistics = { navController.navigate(MikaRoute.Statistics) },
                                     showStatisticsFeature = settings.showStatisticsFeature,
                                     onOpenSort = { activeSortSheet = ActiveSortSheet.FOLDERS },
@@ -1712,7 +1755,7 @@ fun MikaAppRoot(
                                     onSelectTab = viewModel::selectTab,
                                     onRequestPermission = requestAudioPermissions,
                                     onImportAudio = { importAudioLauncher.launch(arrayOf("audio/*")) },
-                                    onOpenSearch = { navController.navigate(MikaRoute.Search) },
+                                    onOpenSearch = { navController.navigate(MikaRoute.Search()) },
                                     onOpenSort = { activeSortSheet = ActiveSortSheet.SONGS },
                                     onOpenPlaylistSort = { activeSortSheet = ActiveSortSheet.PLAYLISTS },
                                     onOpenFolderListSort = { activeSortSheet = ActiveSortSheet.FOLDERS },
@@ -1812,7 +1855,8 @@ fun MikaAppRoot(
                                 )
                             }
 
-                        composable<MikaRoute.Search> {
+                        composable<MikaRoute.Search> { backStackEntry ->
+                            val searchRoute = backStackEntry.toRoute<MikaRoute.Search>()
                             SearchScreen(
                                 query = searchQuery,
                                 results = searchResults,
@@ -1875,7 +1919,12 @@ fun MikaAppRoot(
                                 onBulkAddToPlaylist = onBulkAddSelectedToPlaylist,
                                 onBulkHide = onBulkHideSelected,
                                 onBulkMoveToTrash = viewModel::bulkMoveToTrash,
-                                onBulkCopyOrMove = onBulkCopyOrMoveSelected
+                                onBulkCopyOrMove = onBulkCopyOrMoveSelected,
+                                initialSearchTab = searchRoute.initialTab,
+                                youTubeViewModel = youTubeSearchViewModel,
+                                onOpenYouTubeWatch = { videoId -> navController.navigate(MikaRoute.YouTubeWatch(videoId)) },
+                                onOpenYouTubeChannel = { channelId -> navController.navigate(MikaRoute.YouTubeChannel(channelId)) },
+                                onOpenYouTubePlaylist = { playlistId -> navController.navigate(MikaRoute.YouTubePlaylistDetail(playlistId)) }
                             )
                         }
 
@@ -2029,7 +2078,8 @@ fun MikaAppRoot(
                                 onSetOnNotificationTap = viewModel::setOnNotificationTap,
                                 onSetDismissibleMiniplayer = viewModel::setDismissibleMiniplayer,
                                 onSetAutoKillIdleMinutes = viewModel::setAutoKillIdleMinutes,
-                                onOpenCacheViewer = { navController.navigate(MikaRoute.CacheViewer) }
+                                onOpenCacheViewer = { navController.navigate(MikaRoute.CacheViewer) },
+                                onOpenYouTubeSettings = { navController.navigate(MikaRoute.YouTubeSettings) }
                             )
                         }
 
@@ -2605,7 +2655,7 @@ fun MikaAppRoot(
                                         }
                                         MikaTooltipIconButton(
                                             description = "Search music",
-                                            onClick = { navController.navigate(MikaRoute.Search) },
+                                            onClick = { navController.navigate(MikaRoute.Search()) },
                                             modifier = Modifier
                                                 .size(48.dp)
                                                 .testTag("playlists_route_search_button")
@@ -2698,6 +2748,76 @@ fun MikaAppRoot(
                                 onBack = { navController.popBackStack() }
                             )
                         }
+
+                        composable<MikaRoute.YouTube> {
+                            YouTubeMainScreen(
+                                viewModel = youTubeMainViewModel,
+                                bottomNavVisible = showBottomNav,
+                                onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
+                                onOpenSearch = {
+                                    navController.navigate(MikaRoute.Search(initialTab = "YOUTUBE"))
+                                },
+                                onOpenWatch = { videoId -> navController.navigate(MikaRoute.YouTubeWatch(videoId)) },
+                                onOpenChannel = { channelId -> navController.navigate(MikaRoute.YouTubeChannel(channelId)) },
+                                onOpenPlaylist = { playlistId -> navController.navigate(MikaRoute.YouTubePlaylistDetail(playlistId)) },
+                                onOpenYouTubeSettings = { navController.navigate(MikaRoute.YouTubeSettings) }
+                            )
+                        }
+
+                        composable<MikaRoute.YouTubeChannel> { backStackEntry ->
+                            val route = backStackEntry.toRoute<MikaRoute.YouTubeChannel>()
+                            val channelVm: YouTubeChannelViewModel = viewModel(
+                                key = "yt_channel_${route.channelId}",
+                                factory = YouTubeChannelViewModel.Factory(route.channelId, youTubeModule.repository)
+                            )
+                            YouTubeChannelScreen(
+                                viewModel = channelVm,
+                                onBack = { navController.popBackStack() },
+                                onOpenWatch = { videoId -> navController.navigate(MikaRoute.YouTubeWatch(videoId)) },
+                                onOpenPlaylist = { playlistId -> navController.navigate(MikaRoute.YouTubePlaylistDetail(playlistId)) }
+                            )
+                        }
+
+                        composable<MikaRoute.YouTubePlaylistDetail> { backStackEntry ->
+                            val route = backStackEntry.toRoute<MikaRoute.YouTubePlaylistDetail>()
+                            val plVm: YouTubePlaylistDetailViewModel = viewModel(
+                                key = "yt_pl_${route.playlistId}",
+                                factory = YouTubePlaylistDetailViewModel.Factory(route.playlistId, youTubeModule.repository)
+                            )
+                            YouTubePlaylistDetailScreen(
+                                viewModel = plVm,
+                                onBack = { navController.popBackStack() },
+                                onOpenWatch = { videoId -> navController.navigate(MikaRoute.YouTubeWatch(videoId)) }
+                            )
+                        }
+
+                        composable<MikaRoute.YouTubeWatch> { backStackEntry ->
+                            val route = backStackEntry.toRoute<MikaRoute.YouTubeWatch>()
+                            val watchVm: YouTubeWatchViewModel = viewModel(
+                                key = "yt_watch_${route.videoId}",
+                                factory = YouTubeWatchViewModel.Factory(route.videoId, youTubeModule.repository)
+                            )
+                            YouTubeWatchScreen(
+                                viewModel = watchVm,
+                                onBack = { navController.popBackStack() },
+                                onOpenChannel = { channelId -> navController.navigate(MikaRoute.YouTubeChannel(channelId)) }
+                            )
+                        }
+
+                        composable<MikaRoute.YouTubeSettings> {
+                            YouTubeSettingsScreen(
+                                viewModel = youTubeSettingsViewModel,
+                                onBack = { navController.popBackStack() },
+                                onOpenCacheStorage = { navController.navigate(MikaRoute.YouTubeCacheStorage) }
+                            )
+                        }
+
+                        composable<MikaRoute.YouTubeCacheStorage> {
+                            YouTubeCacheSettingsScreen(
+                                viewModel = youTubeSettingsViewModel,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
                     }
 
                     // Bottom dock: Audio Mini-Player / Selection Bar / Bottom Navigation Bar
@@ -2716,6 +2836,7 @@ fun MikaAppRoot(
                         !isOnWidgetSettingsRoute &&
                         !isOnPlayerStyleRoute &&
                         !isOnBackupRoute &&
+                        !isOnYouTubeWatchRoute &&
                         playbackState.currentSong != null &&
                         showMiniPlayer
 
@@ -3012,6 +3133,7 @@ fun MikaAppRoot(
                                                         BottomNavDest.LIBRARY -> isOnLibraryRoute
                                                         BottomNavDest.PLAYLISTS -> isOnPlaylistsRoute
                                                         BottomNavDest.VIDEOS -> isOnVideosRoute
+                                                        BottomNavDest.YOUTUBE -> isOnYouTubeRoute
                                                     }
                                                     val iconVector = when (dest) {
                                                         BottomNavDest.HOME -> if (isSelected) MikaIcons.HomeBold else MikaIcons.HomeLinear
@@ -3019,6 +3141,7 @@ fun MikaAppRoot(
                                                         BottomNavDest.LIBRARY -> if (isSelected) MikaIcons.MusicNoteBold else MikaIcons.MusicNote
                                                         BottomNavDest.PLAYLISTS -> if (isSelected) MikaIcons.PlaylistBold else MikaIcons.Playlist
                                                         BottomNavDest.VIDEOS -> if (isSelected) MikaIcons.VideoBold else MikaIcons.VideoLinear
+                                                        BottomNavDest.YOUTUBE -> if (isSelected) Icons.Rounded.SmartDisplay else Icons.Outlined.SmartDisplay
                                                     }
                                                     val itemTint = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
                                                     val itemBg = when (navStyle) {
@@ -3086,6 +3209,14 @@ fun MikaAppRoot(
                                                                                 }
                                                                             } else {
                                                                                 videosScrollToTopTrigger++
+                                                                            }
+                                                                        }
+                                                                        BottomNavDest.YOUTUBE -> {
+                                                                            if (!isOnYouTubeRoute) {
+                                                                                navController.navigate(MikaRoute.YouTube) {
+                                                                                    popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                                                                    launchSingleTop = true
+                                                                                }
                                                                             }
                                                                         }
                                                                     }

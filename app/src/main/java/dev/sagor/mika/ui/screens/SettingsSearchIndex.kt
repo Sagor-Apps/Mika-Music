@@ -1,5 +1,7 @@
 package dev.sagor.mika.ui.screens
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.sagor.mika.ui.icons.MikaIcons
 import kotlin.math.min
@@ -623,6 +625,14 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         keywords = "about developer sagor support email github share logs app info",
         icon = MikaIcons.InfoCircle,
         actionKey = "about"
+    ),
+    SettingsSearchItem(
+        id = "youtube_settings",
+        title = "YouTube",
+        subtitle = "Playback quality, privacy & YouTube cache storage",
+        keywords = "youtube video quality autoplay pip privacy watch history cache storage offline",
+        icon = Icons.Rounded.SmartDisplay,
+        actionKey = "youtube"
     )
 )
 

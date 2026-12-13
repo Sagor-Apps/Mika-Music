@@ -890,9 +890,9 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `bottom navigation destinations cover Home Folders Library Playlists and Videos`() {
+    fun `bottom navigation destinations cover Home Folders Library Playlists Videos and YouTube`() {
         assertEquals(
-            listOf("HOME", "FOLDERS", "LIBRARY", "PLAYLISTS", "VIDEOS"),
+            listOf("HOME", "FOLDERS", "LIBRARY", "PLAYLISTS", "VIDEOS", "YOUTUBE"),
             dev.sagor.mika.model.BottomNavDest.entries.map { it.name }
         )
         assertFalse(AppSettings().showBottomNavBar)
@@ -3883,7 +3883,7 @@ class ExampleRobolectricTest {
                   "accentColorId": "rose_coral",
                   "enabledTabs": [],
                   "defaultTab": "GENRES",
-                  "hiddenBottomNavItems": ["HOME", "FOLDERS", "LIBRARY", "PLAYLISTS", "VIDEOS"],
+                  "hiddenBottomNavItems": ["HOME", "FOLDERS", "LIBRARY", "PLAYLISTS", "VIDEOS", "YOUTUBE"],
                   "homeSectionOrder": [],
                   "hiddenHomeSections": ["QUICK_ACCESS", "MIXES", "RECENT_LISTENS", "RECENTLY_ADDED", "RANDOM_SONGS", "UNPLAYED_SONGS", "MOST_PLAYED", "TOP_ARTISTS", "TOP_ALBUMS", "MOOD_MIXES", "RATED_TRACKS", "PLAYLISTS", "FAVORITES", "VIDEOS"],
                   "fontScale": 99.0,

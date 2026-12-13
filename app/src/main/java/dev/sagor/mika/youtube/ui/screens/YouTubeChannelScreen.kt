@@ -1,0 +1,338 @@
+package dev.sagor.mika.youtube.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sagor.mika.ui.components.MikaScreenHeader
+import dev.sagor.mika.youtube.model.ChannelTab
+import dev.sagor.mika.youtube.model.Video
+import dev.sagor.mika.youtube.model.YouTubeUiState
+import dev.sagor.mika.youtube.ui.components.AddToYouTubePlaylistSheet
+import dev.sagor.mika.youtube.ui.components.YouTubeImage
+import dev.sagor.mika.youtube.ui.components.YouTubeLoadingSkeletonList
+import dev.sagor.mika.youtube.ui.components.YouTubeOfflineBanner
+import dev.sagor.mika.youtube.ui.components.YouTubePlaylistCreateDialog
+import dev.sagor.mika.youtube.ui.components.YouTubeStateMessageCard
+import dev.sagor.mika.youtube.ui.components.YouTubeVideoCard
+import dev.sagor.mika.youtube.ui.components.shareYouTubeVideoLink
+import dev.sagor.mika.youtube.viewmodel.YouTubeChannelViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun YouTubeChannelScreen(
+    viewModel: YouTubeChannelViewModel,
+    onBack: () -> Unit,
+    onOpenWatch: (String) -> Unit,
+    onOpenPlaylist: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
+    val userPlaylists by viewModel.userPlaylists.collectAsStateWithLifecycle()
+
+    var playlistTargetVideo by remember { mutableStateOf<Video?>(null) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var pendingNewPlVideo by remember { mutableStateOf<Video?>(null) }
+
+    playlistTargetVideo?.let { target ->
+        AddToYouTubePlaylistSheet(
+            video = target,
+            playlists = userPlaylists,
+            onToggleAddToPlaylist = { pl -> viewModel.addVideoToPlaylist(pl.id, target) },
+            onRequestNewPlaylist = {
+                pendingNewPlVideo = target
+                showCreatePlaylistDialog = true
+            },
+            onDismiss = { playlistTargetVideo = null }
+        )
+    }
+
+    if (showCreatePlaylistDialog) {
+        YouTubePlaylistCreateDialog(
+            onConfirm = { title, _, privacy ->
+                val v = pendingNewPlVideo
+                if (v != null) {
+                    viewModel.createPlaylistAndAdd(title, privacy, v)
+                }
+                pendingNewPlVideo = null
+            },
+            onDismiss = {
+                showCreatePlaylistDialog = false
+                pendingNewPlVideo = null
+            }
+        )
+    }
+
+    val channelTitle = (state as? YouTubeUiState.Success)?.data?.channel?.name ?: "Channel"
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            Column {
+                MikaScreenHeader(
+                    title = channelTitle,
+                    onNavigationClick = onBack
+                )
+                YouTubeOfflineBanner(visible = !isOnline)
+            }
+        },
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("youtube_channel_screen")
+    ) { padding ->
+        when (val s = state) {
+            is YouTubeUiState.Loading -> {
+                YouTubeLoadingSkeletonList(
+                    count = 3,
+                    modifier = Modifier
+                        .padding(padding)
+                        .padding(16.dp)
+                )
+            }
+
+            is YouTubeUiState.Empty -> {
+                Box(modifier = Modifier.padding(padding).padding(16.dp)) {
+                    YouTubeStateMessageCard(title = "Channel unavailable", message = s.message)
+                }
+            }
+
+            is YouTubeUiState.Error -> {
+                Box(modifier = Modifier.padding(padding).padding(16.dp)) {
+                    YouTubeStateMessageCard(
+                        title = "Error loading channel",
+                        message = s.message,
+                        actionLabel = "Retry",
+                        onAction = viewModel::retry
+                    )
+                }
+            }
+
+            is YouTubeUiState.OfflineNoCache -> {
+                Box(modifier = Modifier.padding(padding).padding(16.dp)) {
+                    YouTubeStateMessageCard(
+                        title = "Offline",
+                        message = s.message,
+                        actionLabel = "Retry",
+                        onAction = viewModel::retry
+                    )
+                }
+            }
+
+            is YouTubeUiState.Success -> {
+                val data = s.data
+                val ch = data.channel
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 110.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                ) {
+                    item(key = "channel_banner") {
+                        YouTubeImage(
+                            url = ch.bannerUrl,
+                            contentDescription = "${ch.name} banner",
+                            fallbackTitle = ch.name,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 5f)
+                                .padding(horizontal = 16.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                    }
+
+                    item(key = "channel_profile") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            YouTubeImage(
+                                url = ch.avatarUrl,
+                                contentDescription = ch.name,
+                                fallbackTitle = ch.name,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = ch.name,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${ch.handle} · ${ch.subscriberCountText} · ${ch.videoCountText}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (ch.isSubscribed) {
+                                OutlinedButton(
+                                    onClick = viewModel::toggleSubscribe,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.testTag("yt_channel_subscribe_btn")
+                                ) {
+                                    Text("Subscribed", fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                Button(
+                                    onClick = viewModel::toggleSubscribe,
+                                    shape = RoundedCornerShape(50),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    modifier = Modifier.testTag("yt_channel_subscribe_btn")
+                                ) {
+                                    Text("Subscribe", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "channel_tabs") {
+                        val tabs = ChannelTab.entries
+                        SecondaryTabRow(
+                            selectedTabIndex = tabs.indexOf(selectedTab),
+                            containerColor = MaterialTheme.colorScheme.background,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            tabs.forEach { tab ->
+                                Tab(
+                                    selected = selectedTab == tab,
+                                    onClick = { viewModel.selectTab(tab) },
+                                    text = { Text(tab.label, fontWeight = FontWeight.SemiBold) },
+                                    modifier = Modifier.testTag("yt_channel_tab_${tab.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+
+                    when (selectedTab) {
+                        ChannelTab.VIDEOS -> {
+                            if (data.videos.isEmpty()) {
+                                item(key = "ch_no_videos") {
+                                    YouTubeStateMessageCard(
+                                        title = "No videos yet",
+                                        message = "This channel hasn't uploaded videos yet.",
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                }
+                            } else {
+                                items(data.videos, key = { "ch_v_${it.id}" }) { vid ->
+                                    YouTubeVideoCard(
+                                        video = vid,
+                                        onClick = { onOpenWatch(vid.id) },
+                                        onChannelClick = {},
+                                        onWatchLaterClick = { viewModel.toggleWatchLater(vid) },
+                                        onAddToPlaylistClick = { playlistTargetVideo = vid },
+                                        onShareClick = { shareYouTubeVideoLink(context, vid) },
+                                        showSavedBadge = !isOnline || data.isStale,
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        ChannelTab.PLAYLISTS -> {
+                            if (data.playlists.isEmpty()) {
+                                item(key = "ch_no_playlists") {
+                                    YouTubeStateMessageCard(
+                                        title = "No playlists",
+                                        message = "This channel has no public playlists.",
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                }
+                            } else {
+                                items(data.playlists, key = { "ch_pl_${it.id}" }) { pl ->
+                                    YouTubePlaylistRowCard(
+                                        playlist = pl,
+                                        onClick = { onOpenPlaylist(pl.id) },
+                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        ChannelTab.ABOUT -> {
+                            item(key = "ch_about_card") {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp)
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(16.dp)
+                                    ) {
+                                        Text(
+                                            text = "About ${ch.name}",
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                        Text(
+                                            text = ch.description.ifBlank { "No channel description." },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "${ch.joinedText} · ${ch.totalViewsText}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

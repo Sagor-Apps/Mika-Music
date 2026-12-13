@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,7 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoItem
@@ -66,6 +71,13 @@ import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.SearchResultsState
 import dev.sagor.mika.util.Formatters
+import dev.sagor.mika.youtube.ui.screens.YouTubeSearchTabContent
+import dev.sagor.mika.youtube.viewmodel.YouTubeSearchViewModel
+
+private enum class SearchSourceTab(val label: String) {
+    LOCAL("Local"),
+    YOUTUBE("YouTube")
+}
 
 private enum class SearchScopeFilter(val label: String) {
     ALL("All"),
@@ -79,7 +91,7 @@ private enum class SearchScopeFilter(val label: String) {
     VIDEOS("Videos")
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     query: String,
@@ -127,9 +139,26 @@ fun SearchScreen(
     onBulkHide: () -> Unit = {},
     onBulkMoveToTrash: () -> Unit = {},
     onShuffleSongs: ((List<Song>) -> Unit)? = null,
-    onAddAllToQueue: ((List<Song>) -> Unit)? = null
+    onAddAllToQueue: ((List<Song>) -> Unit)? = null,
+    initialSearchTab: String? = null,
+    youTubeViewModel: YouTubeSearchViewModel? = null,
+    onOpenYouTubeWatch: (String) -> Unit = {},
+    onOpenYouTubeChannel: (String) -> Unit = {},
+    onOpenYouTubePlaylist: (String) -> Unit = {}
 ) {
-    val isSelectionMode = selectedSongIds.isNotEmpty()
+    var selectedSourceTab by rememberSaveable(initialSearchTab) {
+        mutableStateOf(
+            if (initialSearchTab.equals("YOUTUBE", ignoreCase = true)) {
+                SearchSourceTab.YOUTUBE
+            } else {
+                SearchSourceTab.LOCAL
+            }
+        )
+    }
+    val ytQueryState = youTubeViewModel?.query?.collectAsStateWithLifecycle()
+    val ytQuery = ytQueryState?.value.orEmpty()
+
+    val isSelectionMode = selectedSongIds.isNotEmpty() && selectedSourceTab == SearchSourceTab.LOCAL
     BackHandler(enabled = isSelectionMode) { onClearSelection() }
 
     var confirmClearHistory by remember { mutableStateOf(false) }
@@ -215,21 +244,51 @@ fun SearchScreen(
                             Icon(MikaIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(mikaScaledIcon(24.dp)))
                         }
 
+                        val activeQueryText = if (selectedSourceTab == SearchSourceTab.YOUTUBE) ytQuery else query
                         OutlinedTextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            placeholder = { Text("Search Anything", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            value = activeQueryText,
+                            onValueChange = { text ->
+                                if (selectedSourceTab == SearchSourceTab.YOUTUBE) {
+                                    youTubeViewModel?.onQueryChanged(text)
+                                } else {
+                                    onQueryChange(text)
+                                }
+                            },
+                            placeholder = {
+                                Text(
+                                    text = if (selectedSourceTab == SearchSourceTab.YOUTUBE) "Search YouTube" else "Search Anything",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             singleLine = true,
                             leadingIcon = { Icon(MikaIcons.Search, contentDescription = null, modifier = Modifier.size(22.dp)) },
                             trailingIcon = {
-                                if (query.isNotEmpty()) {
-                                    MikaTooltipIconButton(description = "Clear search", onClick = { onQueryChange("") }) {
+                                if (activeQueryText.isNotEmpty()) {
+                                    MikaTooltipIconButton(
+                                        description = "Clear search",
+                                        onClick = {
+                                            if (selectedSourceTab == SearchSourceTab.YOUTUBE) {
+                                                youTubeViewModel?.onQueryChanged("")
+                                            } else {
+                                                onQueryChange("")
+                                            }
+                                        }
+                                    ) {
                                         Icon(MikaIcons.Close, contentDescription = "Clear search", modifier = Modifier.size(20.dp))
                                     }
                                 }
                             },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { onCommitQuery(query) }),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    if (selectedSourceTab == SearchSourceTab.YOUTUBE) {
+                                        youTubeViewModel?.submitQuery()
+                                    } else {
+                                        onCommitQuery(query)
+                                    }
+                                }
+                            ),
                             shape = RoundedCornerShape(50),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -244,7 +303,21 @@ fun SearchScreen(
                         )
                     }
 
-                if (query.isNotBlank() && !results.isEmpty) {
+                    SecondaryTabRow(
+                        selectedTabIndex = selectedSourceTab.ordinal,
+                        containerColor = Color.Transparent
+                    ) {
+                        SearchSourceTab.entries.forEach { tab ->
+                            Tab(
+                                selected = selectedSourceTab == tab,
+                                onClick = { selectedSourceTab = tab },
+                                text = { Text(tab.label, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.testTag("search_source_tab_${tab.name.lowercase()}")
+                            )
+                        }
+                    }
+
+                if (selectedSourceTab == SearchSourceTab.LOCAL && query.isNotBlank() && !results.isEmpty) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -444,7 +517,32 @@ fun SearchScreen(
         }
     }
     ) { padding ->
-        if (query.isBlank()) {
+        if (selectedSourceTab == SearchSourceTab.YOUTUBE) {
+            if (youTubeViewModel != null) {
+                YouTubeSearchTabContent(
+                    viewModel = youTubeViewModel,
+                    onOpenWatch = onOpenYouTubeWatch,
+                    onOpenChannel = onOpenYouTubeChannel,
+                    onOpenPlaylist = onOpenYouTubePlaylist,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "YouTube search is unavailable.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else if (query.isBlank()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
