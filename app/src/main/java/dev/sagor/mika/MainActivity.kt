@@ -40,13 +40,16 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -67,6 +70,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -102,6 +106,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -175,15 +182,20 @@ import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.VideoPlaybackUiState
 import dev.sagor.mika.ui.components.AddToPlaylistSheet
 import dev.sagor.mika.ui.components.BottomNavCustomizationSheet
+import dev.sagor.mika.ui.components.DESKTOP_RIGHT_PANE_WEIGHT
+import dev.sagor.mika.ui.components.DesktopNowPlayingPane
 import dev.sagor.mika.ui.components.FloatingNotificationMiniPlayerOverlay
 import dev.sagor.mika.ui.components.FloatingVideoPipOverlay
 import dev.sagor.mika.ui.components.FolderTransferDialog
 import dev.sagor.mika.ui.components.FullscreenArtworkViewer
 import dev.sagor.mika.ui.components.MINI_PIP_SCALE_MEDIUM
 import dev.sagor.mika.ui.components.MiniPipCorner
+import dev.sagor.mika.ui.components.MikaDesktopNavigationRail
 import dev.sagor.mika.ui.components.MikaSelectionAction
 import dev.sagor.mika.ui.components.MikaSelectionBottomBar
 import dev.sagor.mika.ui.components.MiniPlayer
+import dev.sagor.mika.ui.components.isDesktopModeActive
+import dev.sagor.mika.ui.components.resolveEffectiveWidthSizeClass
 import dev.sagor.mika.ui.components.PlayerBackgroundDialog
 import dev.sagor.mika.ui.components.RateAndMoodDialog
 import dev.sagor.mika.ui.components.RenameTrackDialog
@@ -407,12 +419,15 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
         setContent {
+            val windowSizeClass = calculateWindowSizeClass(this)
             MikaAppRoot(
                 viewModel = viewModel,
                 lastInteractionElapsedMs = lastInteractionElapsedMs.longValue,
                 notificationTapEvent = notificationTapEvent,
                 isInPipMode = isInPipState,
+                windowWidthSizeClass = windowSizeClass.widthSizeClass,
                 onEnterPip = ::enterVideoPipMode,
                 onFullScreenVideoBoundsChanged = { fullScreenVideoBounds.value = it },
                 onMiniVideoBoundsChanged = { miniVideoBounds.value = it },
@@ -658,6 +673,7 @@ fun MikaAppRoot(
     lastInteractionElapsedMs: Long = SystemClock.elapsedRealtime(),
     notificationTapEvent: Pair<NotificationTapAction, Long>? = null,
     isInPipMode: Boolean = false,
+    windowWidthSizeClass: WindowWidthSizeClass? = null,
     onEnterPip: (() -> Unit)? = null,
     onFullScreenVideoBoundsChanged: (Rect?) -> Unit = {},
     onMiniVideoBoundsChanged: (Rect?) -> Unit = {},
@@ -1388,6 +1404,96 @@ fun MikaAppRoot(
                 }
         ) {
             val maxHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+            val effectiveWidthSizeClass = resolveEffectiveWidthSizeClass(windowWidthSizeClass, maxWidth)
+            val isDesktopMode = isDesktopModeActive(effectiveWidthSizeClass, isInPipMode)
+            val showCompactBottomNav = showBottomNav && !isDesktopMode
+            val showDesktopRail = isDesktopMode &&
+                !isOnLyricsRoute &&
+                !isOnSoundControlRoute &&
+                !isOnYouTubeWatchRoute
+
+            LaunchedEffect(isDesktopMode) {
+                if (isDesktopMode) {
+                    showFloatingOverlayMiniPlayer = false
+                }
+            }
+
+            val onNavigateBottomDest: (BottomNavDest) -> Unit = { dest ->
+                when (dest) {
+                    BottomNavDest.HOME -> {
+                        if (!isOnHomeRoute) {
+                            navController.navigate(MikaRoute.Home) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        } else {
+                            homeScrollToTopTrigger++
+                        }
+                    }
+                    BottomNavDest.FOLDERS -> {
+                        if (!isOnFoldersRoute) {
+                            navController.navigate(MikaRoute.Folders) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        } else {
+                            foldersScrollToTopTrigger++
+                        }
+                    }
+                    BottomNavDest.LIBRARY -> {
+                        if (!isOnLibraryRoute) {
+                            navController.navigate(MikaRoute.Library) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        } else {
+                            externalTabRetapTrigger++
+                        }
+                    }
+                    BottomNavDest.PLAYLISTS -> {
+                        if (!isOnPlaylistsRoute) {
+                            navController.navigate(MikaRoute.Playlists) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        } else {
+                            playlistsScrollToTopTrigger++
+                        }
+                    }
+                    BottomNavDest.VIDEOS -> {
+                        if (!isOnVideosRoute) {
+                            navController.navigate(MikaRoute.Videos) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        } else {
+                            videosScrollToTopTrigger++
+                        }
+                    }
+                    BottomNavDest.YOUTUBE -> {
+                        if (!isOnYouTubeRoute) {
+                            navController.navigate(MikaRoute.YouTube) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                }
+            }
+
+            val onSelectBottomLibraryTab: (MainTab) -> Unit = { tab ->
+                if (isOnLibraryRoute && selectedTab == tab) {
+                    externalTabRetapTrigger++
+                } else {
+                    viewModel.selectTab(tab)
+                    if (!isOnLibraryRoute) {
+                        navController.navigate(MikaRoute.Library) {
+                            popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            }
 
             val onDragExpansionDelta: (Float) -> Unit = { dyPx ->
                 val next = (playerExpansion.value - (dyPx / maxHeightPx)).coerceIn(0f, 1f)
@@ -1527,24 +1633,58 @@ fun MikaAppRoot(
                         viewModel.hideSongs(selectedSongIds.toList())
                     }
 
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        NavHost(
-                            navController = navController,
-                            startDestination = MikaRoute.Library,
-                            enterTransition = {
-                                fadeIn(tween(150)) + slideInHorizontally(tween(170)) { it / 10 }
-                            },
-                            exitTransition = {
-                                fadeOut(tween(120))
-                            },
-                            popEnterTransition = {
-                                fadeIn(tween(140))
-                            },
-                            popExitTransition = {
-                                fadeOut(tween(140)) + slideOutHorizontally(tween(160)) { it / 10 }
-                            },
-                            modifier = Modifier.fillMaxSize()
+                    val rightPaneFraction by animateFloatAsState(
+                        targetValue = if (isDesktopMode) DESKTOP_RIGHT_PANE_WEIGHT else 0f,
+                        animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+                        label = "desktop_right_pane_weight"
+                    )
+                    val leftPaneWeight = (1f - rightPaneFraction).coerceAtLeast(0.55f)
+
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        AnimatedVisibility(
+                            visible = showDesktopRail,
+                            enter = expandHorizontally(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
+                            exit = shrinkHorizontally(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(160))
                         ) {
+                            MikaDesktopNavigationRail(
+                                settings = settings,
+                                widthSizeClass = effectiveWidthSizeClass,
+                                selectedTab = selectedTab,
+                                isOnHomeRoute = isOnHomeRoute,
+                                isOnFoldersRoute = isOnFoldersRoute,
+                                isOnLibraryRoute = isOnLibraryRoute,
+                                isOnPlaylistsRoute = isOnPlaylistsRoute,
+                                isOnVideosRoute = isOnVideosRoute,
+                                isOnYouTubeRoute = isOnYouTubeRoute,
+                                onSelectDest = onNavigateBottomDest,
+                                onSelectLibraryTab = onSelectBottomLibraryTab,
+                                onOpenCustomizer = { showBottomNavCustomizer = true }
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(leftPaneWeight)
+                                .fillMaxHeight()
+                                .testTag(if (isDesktopMode) "desktop_content_pane" else "compact_content_pane")
+                        ) {
+                            NavHost(
+                                navController = navController,
+                                startDestination = MikaRoute.Library,
+                                enterTransition = {
+                                    fadeIn(tween(150)) + slideInHorizontally(tween(170)) { it / 10 }
+                                },
+                                exitTransition = {
+                                    fadeOut(tween(120))
+                                },
+                                popEnterTransition = {
+                                    fadeIn(tween(140))
+                                },
+                                popExitTransition = {
+                                    fadeOut(tween(140)) + slideOutHorizontally(tween(160)) { it / 10 }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            ) {
                             composable<MikaRoute.Home> {
                                 HomeScreen(
                                     allSongs = allSongs,
@@ -1560,7 +1700,7 @@ fun MikaAppRoot(
                                     currentVideo = videoState.currentVideo,
                                     isPlayingVideo = videoState.isPlaying,
                                     hasAudioPermission = hasAudioPermission,
-                                    bottomNavVisible = showBottomNav,
+                                    bottomNavVisible = showCompactBottomNav,
                                     onRequestPermission = requestAudioPermissions,
                                     onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
                                     onOpenSearch = { navController.navigate(MikaRoute.Search()) },
@@ -1690,7 +1830,7 @@ fun MikaAppRoot(
                                     pinnedFolders = settings.pinnedFolders,
                                     onTogglePinFolder = viewModel::togglePinnedFolder,
                                     onRefreshLibrary = viewModel::rescanLibrary,
-                                    bottomNavVisible = showBottomNav,
+                                    bottomNavVisible = showCompactBottomNav,
                                     onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
                                     onOpenSearch = { navController.navigate(MikaRoute.Search()) },
                                     onOpenStatistics = { navController.navigate(MikaRoute.Statistics) },
@@ -2563,7 +2703,7 @@ fun MikaAppRoot(
                                 isLoading = isLoadingVideos,
                                 sortField = videoSortField,
                                 sortDirection = videoSortDirection,
-                                bottomNavVisible = showBottomNav,
+                                bottomNavVisible = showCompactBottomNav,
                                 onPlayVideo = viewModel::playVideo,
                                 onRemoveVideo = { video -> viewModel.requestMoveVideosToTrash(listOf(video)) },
                                 onSetSort = viewModel::setVideoSort,
@@ -2752,7 +2892,7 @@ fun MikaAppRoot(
                         composable<MikaRoute.YouTube> {
                             YouTubeMainScreen(
                                 viewModel = youTubeMainViewModel,
-                                bottomNavVisible = showBottomNav,
+                                bottomNavVisible = showCompactBottomNav,
                                 onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
                                 onOpenSearch = {
                                     navController.navigate(MikaRoute.Search(initialTab = "YOUTUBE"))
@@ -2828,7 +2968,8 @@ fun MikaAppRoot(
                         !isOnWidgetSettingsRoute &&
                         !isOnPlayerStyleRoute &&
                         !isOnBackupRoute
-                    val showAudioMini = !isInPipMode &&
+                    val showAudioMini = !isDesktopMode &&
+                        !isInPipMode &&
                         selectedSongIds.isEmpty() &&
                         !isVideoSelectionActive &&
                         !isOnLyricsRoute &&
@@ -2840,7 +2981,7 @@ fun MikaAppRoot(
                         playbackState.currentSong != null &&
                         showMiniPlayer
 
-                    if (showAudioMini || showBottomNav || showSongSelectionDock) {
+                    if (showAudioMini || showCompactBottomNav || showSongSelectionDock) {
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -2911,7 +3052,7 @@ fun MikaAppRoot(
                                     playbackState = playbackState,
                                     progressFlow = viewModel.playbackProgress,
                                     artworkAccentPair = artworkColors,
-                                    applyNavigationBarsPadding = !showBottomNav,
+                                    applyNavigationBarsPadding = !showCompactBottomNav,
                                     forceTrackColors = settings.forceMiniPlayerTrackColors,
                                     dismissibleMiniplayer = settings.dismissibleMiniplayer,
                                     onDismissMiniplayer = {
@@ -2931,7 +3072,7 @@ fun MikaAppRoot(
                                 )
                             }
 
-                            if (showBottomNav) {
+                            if (showCompactBottomNav) {
                                 val visibleBottomDests = remember(settings.bottomNavOrder, settings.hiddenBottomNavItems) {
                                     (settings.bottomNavOrder + BottomNavDest.entries)
                                         .distinct()
@@ -3035,19 +3176,7 @@ fun MikaAppRoot(
                                                         .clip(itemShape)
                                                         .background(itemBg)
                                                         .combinedClickable(
-                                                            onClick = {
-                                                                if (isOnLibraryRoute && selectedTab == tab) {
-                                                                    externalTabRetapTrigger++
-                                                                } else {
-                                                                    viewModel.selectTab(tab)
-                                                                    if (!isOnLibraryRoute) {
-                                                                        navController.navigate(MikaRoute.Library) {
-                                                                            popUpTo(navController.graph.startDestinationId) { inclusive = false }
-                                                                            launchSingleTop = true
-                                                                        }
-                                                                    }
-                                                                }
-                                                            },
+                                                            onClick = { onSelectBottomLibraryTab(tab) },
                                                             onLongClick = { showBottomNavCustomizer = true }
                                                         )
                                                         .testTag("bottom_nav_tab_${tab.name.lowercase()}")
@@ -3159,68 +3288,7 @@ fun MikaAppRoot(
                                                             .clip(itemShape)
                                                             .background(itemBg)
                                                             .combinedClickable(
-                                                                onClick = {
-                                                                    when (dest) {
-                                                                        BottomNavDest.HOME -> {
-                                                                            if (!isOnHomeRoute) {
-                                                                                navController.navigate(MikaRoute.Home) {
-                                                                                    popUpTo(navController.graph.startDestinationId) { inclusive = false }
-                                                                                    launchSingleTop = true
-                                                                                }
-                                                                            } else {
-                                                                                homeScrollToTopTrigger++
-                                                                            }
-                                                                        }
-                                                                        BottomNavDest.FOLDERS -> {
-                                                                            if (!isOnFoldersRoute) {
-                                                                                navController.navigate(MikaRoute.Folders) {
-                                                                                    popUpTo(navController.graph.startDestinationId) { inclusive = false }
-                                                                                    launchSingleTop = true
-                                                                                }
-                                                                            } else {
-                                                                                foldersScrollToTopTrigger++
-                                                                            }
-                                                                        }
-                                                                        BottomNavDest.LIBRARY -> {
-                                                                            if (!isOnLibraryRoute) {
-                                                                                navController.navigate(MikaRoute.Library) {
-                                                                                    popUpTo(navController.graph.startDestinationId) { inclusive = false }
-                                                                                    launchSingleTop = true
-                                                                                }
-                                                                            } else {
-                                                                                externalTabRetapTrigger++
-                                                                            }
-                                                                        }
-                                                                        BottomNavDest.PLAYLISTS -> {
-                                                                            if (!isOnPlaylistsRoute) {
-                                                                                navController.navigate(MikaRoute.Playlists) {
-                                                                                    popUpTo(navController.graph.startDestinationId) { inclusive = false }
-                                                                                    launchSingleTop = true
-                                                                                }
-                                                                            } else {
-                                                                                playlistsScrollToTopTrigger++
-                                                                            }
-                                                                        }
-                                                                        BottomNavDest.VIDEOS -> {
-                                                                            if (!isOnVideosRoute) {
-                                                                                navController.navigate(MikaRoute.Videos) {
-                                                                                    popUpTo(navController.graph.startDestinationId) { inclusive = false }
-                                                                                    launchSingleTop = true
-                                                                                }
-                                                                            } else {
-                                                                                videosScrollToTopTrigger++
-                                                                            }
-                                                                        }
-                                                                        BottomNavDest.YOUTUBE -> {
-                                                                            if (!isOnYouTubeRoute) {
-                                                                                navController.navigate(MikaRoute.YouTube) {
-                                                                                    popUpTo(navController.graph.startDestinationId) { inclusive = false }
-                                                                                    launchSingleTop = true
-                                                                                }
-                                                                            }
-                                                                        }
-                                                                    }
-                                                                },
+                                                                onClick = { onNavigateBottomDest(dest) },
                                                                 onLongClick = { showBottomNavCustomizer = true }
                                                             )
                                                             .testTag("bottom_nav_${dest.name.lowercase()}")
@@ -3285,7 +3353,7 @@ fun MikaAppRoot(
                         FloatingVideoPipOverlay(
                             videoState = videoState,
                             videoAspectRatio = videoAspectRatio,
-                            bottomNavVisible = showBottomNav,
+                            bottomNavVisible = showCompactBottomNav,
                             onAttachTextureView = viewModel.videoPlaybackController::attachTextureView,
                             onDetachTextureView = viewModel.videoPlaybackController::detachTextureView,
                             onExpand = { viewModel.videoPlaybackController.setFullScreen(true) },
@@ -3306,8 +3374,100 @@ fun MikaAppRoot(
                             modifier = Modifier.zIndex(15f)
                         )
                     }
+                        } // End center/left content pane Box
+
+                        if (rightPaneFraction > 0.001f) {
+                            val currentFavorite = playbackState.currentSong?.let { song ->
+                                song.id in favoriteSongIds || song.isFavorite
+                            } == true
+                            DesktopNowPlayingPane(
+                                playbackState = playbackState,
+                                isFavorite = currentFavorite,
+                                isEqualizerEnabled = equalizerState.enabled,
+                                progressFlow = viewModel.playbackProgress,
+                                lyrics = currentLyrics,
+                                artworkAccentPair = artworkColors,
+                                sleepTimerState = sleepTimerState,
+                                skipIntervalSec = settings.skipIntervalSec,
+                                trackWaveform = trackWaveform,
+                                liveWaveformHistoryFlow = viewModel.liveWaveformHistory,
+                                settings = settings,
+                                hasLibrarySongs = allSongs.isNotEmpty(),
+                                attachVideoSurface = !showFullPlayer,
+                                onShuffleAll = { viewModel.playAll(allSongs, true) },
+                                onExpandToFullScreen = { openFullPlayer() },
+                                onTogglePlayPause = viewModel.playbackController::togglePlayPause,
+                                onSkipNext = viewModel.playbackController::skipNext,
+                                onSkipPrevious = viewModel.playbackController::skipPrevious,
+                                onSeekTo = viewModel.playbackController::seekTo,
+                                onSeekRelative = viewModel.playbackController::seekRelative,
+                                onSeekRelativeHoldTick = { delta ->
+                                    viewModel.playbackController.seekRelative(delta, persistToDisk = false)
+                                },
+                                onFlushSeekPosition = viewModel.playbackController::flushSeekPosition,
+                                onCyclePlayMode = viewModel.playbackController::cyclePlayMode,
+                                onSetRepeatStopOnLastTrack = viewModel.playbackController::setRepeatStopOnLastTrack,
+                                onSetRepeatCurrentTrack = viewModel.playbackController::setRepeatCurrentTrack,
+                                onSetRepeatForMoreTimes = viewModel.playbackController::setRepeatForMoreTimes,
+                                onSetRepeatAllQueue = viewModel.playbackController::setRepeatAllQueue,
+                                onBeginHoldFastForward = viewModel.playbackController::beginHoldFastForward,
+                                onEndHoldFastForward = viewModel.playbackController::endHoldFastForward,
+                                onBeginHoldRewind = viewModel.playbackController::beginHoldRewind,
+                                onStepHoldRewind = viewModel.playbackController::stepHoldRewind,
+                                onEndHoldRewind = viewModel.playbackController::endHoldRewind,
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onRateAndMood = { rateMoodSong = it },
+                                onSaveArtwork = viewModel::saveArtworkToMikaFolder,
+                                onInspectArtworkDetails = viewModel::inspectArtworkDetails,
+                                onOpenSpeedPitch = { showSpeedPitchSheet = true },
+                                onResetSpeedPitch = {
+                                    viewModel.setSoundControl(
+                                        settings.soundControl.copy(pitchSemitones = 0f, linkPitchToSpeed = false),
+                                        speedOverride = 1.0f
+                                    )
+                                },
+                                onOpenEqualizer = { showEqualizerSheet = true },
+                                onResetEqualizer = viewModel::resetEqualizer,
+                                onOpenQueue = { showQueueSheet = true },
+                                onOpenSleepTimer = { showSleepTimerSheet = true },
+                                onCancelSleepTimer = viewModel.playbackController::cancelSleepTimer,
+                                onOpenFullLyrics = {
+                                    if (!isOnLyricsRoute) {
+                                        navController.navigate(MikaRoute.Lyrics) { launchSingleTop = true }
+                                    }
+                                },
+                                onImportLyrics = { importLyricsLauncher.launch(arrayOf("*/*")) },
+                                onEditTags = { tagEditorSongs = listOf(it) },
+                                onShowSongInfo = { infoSong = it },
+                                onMoreClick = { actionSong = it },
+                                onOpenPlayerBackground = { showPlayerBackgroundDialog = true },
+                                onShareSong = { viewModel.shareSong(context, it) },
+                                onOpenSoundControl = {
+                                    if (!isOnSoundControlRoute) {
+                                        navController.navigate(MikaRoute.SoundControl) { launchSingleTop = true }
+                                    }
+                                },
+                                onUpdateFullPlayerConfig = viewModel::saveFullPlayerConfig,
+                                playbackVideoAspectRatio = playbackVideoAspectRatio,
+                                onAttachVideoSurface = viewModel.playbackController::attachVideoSurfaceView,
+                                onDetachVideoSurface = viewModel.playbackController::detachVideoSurfaceView,
+                                onExpandVideoPlayer = { s ->
+                                    isFloatingMiniPlayerManuallyEnabled = false
+                                    returnToFullPlayerAfterVideoExit = true
+                                    viewModel.expandLibraryVideoToFullVideo(s)
+                                },
+                                onCopyOrMoveTrack = { s ->
+                                    viewModel.refreshDeviceFolders()
+                                    folderTransferInitialMove = false
+                                    folderTransferSongs = listOf(s)
+                                },
+                                modifier = Modifier
+                                    .weight(rightPaneFraction)
+                                    .fillMaxHeight()
+                            )
+                        }
+                    } // End adaptive Row
                 }
-            }
             }
 
             // Full-Screen Player Overlay with continuous 1:1 finger-drag expansion/minimize morph
