@@ -14,9 +14,12 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
 import coil.imageLoader
+import dev.sagor.mika.cache.CacheStorage
 import dev.sagor.mika.cache.MikaPersistentCache
 import dev.sagor.mika.cache.PerTrackArtworkCache
 import dev.sagor.mika.cache.TrackCacheExtractionManager
+import dev.sagor.mika.youtube.data.storage.YouTubeFileStore
+import dev.sagor.mika.youtube.data.storage.YouTubeStoragePaths
 import dev.sagor.mika.data.db.MikaDao
 import dev.sagor.mika.data.db.PlayHistoryEntity
 import dev.sagor.mika.data.db.PlaylistEntity
@@ -71,6 +74,9 @@ class MusicRepository(
     private val dao: MikaDao,
     val settingsDataStore: SettingsDataStore
 ) {
+
+    private val youTubeStoragePaths by lazy { YouTubeStoragePaths(context) }
+    private val youTubeFileStore by lazy { YouTubeFileStore(youTubeStoragePaths) }
 
     private val overridesByIdFlow: Flow<Map<Long, TrackTagOverrideEntity>> =
         dao.observeAllTagOverrides().map { list -> list.associateBy { it.songId } }
@@ -1996,6 +2002,53 @@ class MusicRepository(
 
     fun getArtworkCacheSizeBytes(): Long = ArtworkManager.getCacheSizeBytes(context)
 
+    suspend fun clearVideoThumbCache(): Long = withContext(Dispatchers.IO) {
+        VideoScanner.clearCache(context)
+    }
+
+    suspend fun clearWaveformCache(): Long = withContext(Dispatchers.IO) {
+        WaveformExtractor.clearCache(context)
+    }
+
+    suspend fun clearLyricsCache(): Long = withContext(Dispatchers.IO) {
+        MikaPersistentCache.clearCategory(context, MikaPersistentCache.CacheCategory.LYRICS)
+    }
+
+    suspend fun clearMetadataCache(): Long = withContext(Dispatchers.IO) {
+        MikaPersistentCache.clearCategory(context, MikaPersistentCache.CacheCategory.METADATA)
+    }
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    suspend fun clearCoilDiskCache(): Long = withContext(Dispatchers.IO) {
+        var freed = 0L
+        val coilDiskCache = runCatching { context.applicationContext.imageLoader.diskCache }.getOrNull()
+        if (coilDiskCache != null) {
+            val diskSizeBefore = runCatching { coilDiskCache.size }.getOrDefault(0L)
+            runCatching { coilDiskCache.clear() }
+            freed += diskSizeBefore
+        }
+        freed += MikaPersistentCache.clearCategory(context, MikaPersistentCache.CacheCategory.COIL_DISK)
+        val legacyCoil = File(context.cacheDir, "coil_image_cache")
+        if (legacyCoil.exists()) {
+            freed += legacyCoil.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            legacyCoil.deleteRecursively()
+        }
+        freed
+    }
+
+    suspend fun clearYouTubeCache(): Long = withContext(Dispatchers.IO) {
+        val ytRoot = File(CacheStorage.baseDir(context), "youtube")
+        if (!ytRoot.exists()) return@withContext 0L
+        val before = youTubeFileStore.computeStorageBreakdown()
+        youTubeFileStore.clearImages()
+        youTubeFileStore.clearMetadataCache()
+        val idxFile = youTubeStoragePaths.cacheIndexFile()
+        if (idxFile.exists()) {
+            runCatching { idxFile.delete() }
+        }
+        before.imagesBytes + before.metadataBytes
+    }
+
     @OptIn(coil.annotation.ExperimentalCoilApi::class)
     suspend fun clearAllAppCaches(): Long {
         var freed = ArtworkManager.clearCache(context)
@@ -2003,12 +2056,8 @@ class MusicRepository(
         freed += WaveformExtractor.clearCache(context)
         freed += VideoScanner.clearCache(context)
         freed += MikaPersistentCache.clearAll(context)
-        val coilDiskCache = runCatching { context.applicationContext.imageLoader.diskCache }.getOrNull()
-        if (coilDiskCache != null) {
-            val diskSizeBefore = runCatching { coilDiskCache.size }.getOrDefault(0L)
-            runCatching { coilDiskCache.clear() }
-            freed += diskSizeBefore
-        }
+        freed += clearCoilDiskCache()
+        freed += clearYouTubeCache()
         listOf("coil_image_cache", "track_artwork_cache", "waveform_cache", "video_thumbs").forEach { name ->
             val legacyDir = File(context.cacheDir, name)
             if (legacyDir.exists()) {
@@ -2019,11 +2068,11 @@ class MusicRepository(
         return freed
     }
 
-    fun getTotalCacheSizeBytes(): Long {
+    suspend fun getTotalCacheSizeBytes(): Long {
         return getCacheBreakdown().totalBytes
     }
 
-    fun getCacheBreakdown(): CacheBreakdown {
+    suspend fun getCacheBreakdown(): CacheBreakdown = withContext(Dispatchers.IO) {
         val artworkBytes = PerTrackArtworkCache.getCacheSizeBytes(context) +
             MikaPersistentCache.calculateCategorySizeBytes(context, MikaPersistentCache.CacheCategory.ARTWORK)
         val videoThumbBytes = MikaPersistentCache.calculateCategorySizeBytes(
@@ -2038,6 +2087,8 @@ class MusicRepository(
             context,
             MikaPersistentCache.CacheCategory.LYRICS
         )
+        val ytRoot = File(CacheStorage.baseDir(context), "youtube")
+        val ytBreakdown = if (ytRoot.exists()) youTubeFileStore.computeStorageBreakdown() else null
         val metadataBytes = MikaPersistentCache.calculateCategorySizeBytes(
             context,
             MikaPersistentCache.CacheCategory.METADATA
@@ -2046,11 +2097,13 @@ class MusicRepository(
             context,
             MikaPersistentCache.CacheCategory.COIL_DISK
         )
-        return CacheBreakdown(
+        CacheBreakdown(
             artworkBytes = artworkBytes,
             videoThumbBytes = videoThumbBytes,
             waveformBytes = waveformBytes,
             lyricsBytes = lyricsBytes,
+            youtubeImagesBytes = ytBreakdown?.imagesBytes ?: 0L,
+            youtubeMetadataBytes = ytBreakdown?.metadataBytes ?: 0L,
             metadataBytes = metadataBytes,
             coilDiskBytes = coilDiskBytes
         )
@@ -2063,6 +2116,10 @@ class MusicRepository(
 
     suspend fun resetAllSettings() {
         settingsDataStore.resetAllSettings()
+    }
+
+    suspend fun resetAppearanceSettings() {
+        settingsDataStore.resetAppearanceSettings()
     }
 
     suspend fun clearAllAppData() {

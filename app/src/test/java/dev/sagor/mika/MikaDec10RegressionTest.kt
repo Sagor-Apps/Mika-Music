@@ -28,7 +28,7 @@ import dev.sagor.mika.model.Song
 import dev.sagor.mika.ui.components.SongActionsSheet
 import dev.sagor.mika.ui.screens.PlaylistsScreen
 import dev.sagor.mika.ui.screens.QueueSheet
-import dev.sagor.mika.ui.screens.SettingsScreen
+import dev.sagor.mika.ui.screens.settings.SettingsScreen
 import dev.sagor.mika.ui.theme.MikaTheme
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json

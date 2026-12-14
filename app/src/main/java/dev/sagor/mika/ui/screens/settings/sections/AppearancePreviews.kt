@@ -1,4 +1,4 @@
-package dev.sagor.mika.ui.screens.settings
+package dev.sagor.mika.ui.screens.settings.sections
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,10 +52,24 @@ internal fun LibraryTabStyleMiniPreview(
             }
             LibraryTabStyle.UNDERLINE -> {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Abc", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), color = accent)
-                    Box(modifier = Modifier.width(18.dp).height(2.5.dp).clip(RoundedCornerShape(50)).background(accent))
+                    Text(
+                        "Abc",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                        color = accent
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(accent)
+                    )
                 }
-                Text("Def", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Def",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             LibraryTabStyle.GLASS_CHIPS -> {
                 Box(

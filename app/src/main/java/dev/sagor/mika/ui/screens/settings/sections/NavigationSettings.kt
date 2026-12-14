@@ -1,4 +1,4 @@
-package dev.sagor.mika.ui.screens.settings
+package dev.sagor.mika.ui.screens.settings.sections
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -38,7 +38,9 @@ import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.TabLongPressAction
 import dev.sagor.mika.model.TabTapAction
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.screens.SettingsCollapsibleGroupCard
+import dev.sagor.mika.ui.screens.settings.SettingsCollapsibleGroupCard
+import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
+import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 
 internal fun LazyListScope.settingsNavigationCategoryItems(
     settings: AppSettings,
@@ -73,11 +75,7 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
             AnimatedVisibility(visible = settings.showBottomNavBar) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    Text(
-                        text = "Bottom Bar Items",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text("Bottom Bar Items", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -104,15 +102,8 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
                     )
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    Text(
-                        text = "Navigation Bar Style",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    Text("Navigation Bar Style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         items(BottomNavStyle.entries, key = { it.name }) { style ->
                             FilterChip(
                                 selected = settings.bottomNavStyle == style,
@@ -152,7 +143,7 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
                                 val isVisible = dest !in settings.hiddenBottomNavItems
                                 val isLastVisible = isVisible && visibleBottomCount <= 1
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(
                                         alpha = if (isVisible) 0.55f else 0.25f
                                     ),
@@ -215,7 +206,7 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
 
     item {
         val orderedTabs = remember(settings.enabledTabs) {
-            settings.enabledTabs + MainTab.entries.filter { it !in settings.enabledTabs }
+            (settings.enabledTabs + MainTab.entries).distinct()
         }
         SettingsSectionCard(
             title = "Visible Tabs & Order",
@@ -232,7 +223,7 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
             SettingsCollapsibleGroupCard(
                 title = "Visible Library Tabs",
                 subtitle = "Show, hide, or reorder Library tabs",
-                badgeText = "${settings.enabledTabs.size} / ${orderedTabs.size}",
+                badgeText = "${settings.enabledTabs.size} / ${MainTab.entries.size}",
                 groupKey = "visible_tabs_list",
                 pendingExpandGroupKey = pendingExpandGroupKey,
                 onConsumedExpandKey = onConsumedExpandKey,
@@ -246,7 +237,7 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
                     val enabledIdx = settings.enabledTabs.indexOf(tab)
 
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (isEnabled) {
                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                         } else {
@@ -326,10 +317,7 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
 
             Spacer(Modifier.height(4.dp))
             Text("Default Startup Tab", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 items(settings.enabledTabs, key = { it.name }) { tab ->
                     val isDefault = settings.defaultTab == tab
                     FilterChip(

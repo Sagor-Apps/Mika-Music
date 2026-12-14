@@ -30,12 +30,12 @@ import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.VideoPlaybackUiState
 import dev.sagor.mika.ui.components.SongRow
-import dev.sagor.mika.ui.screens.CacheViewerScreen
 import dev.sagor.mika.ui.screens.FullVideoPlayerScreen
 import dev.sagor.mika.ui.screens.SettingsCategory
+import dev.sagor.mika.ui.screens.settings.SettingsScreen
 import dev.sagor.mika.ui.screens.VIDEO_2X_INDICATOR_HIDE_DELAY_MS
 import dev.sagor.mika.ui.screens.computeCentroidZoomPan
-import dev.sagor.mika.ui.screens.settings.settingsVideoCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsVideoCategoryItems
 import dev.sagor.mika.ui.theme.MikaTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -154,60 +154,107 @@ class MikaSection678RobolectricTest {
     }
 
     @Test
-    fun cacheViewerScreenShowsAllSixCachesAndClearsAndRefreshes() {
+    fun storageSettingsShowsAllSevenCachesPerRowClearAndClearAllAndRefreshes() {
         var breakdown by mutableStateOf(
             CacheBreakdown(
                 artworkBytes = 1_048_576L,
                 videoThumbBytes = 2_097_152L,
                 waveformBytes = 524_288L,
                 lyricsBytes = 262_144L,
+                youtubeImagesBytes = 1_500_000L,
                 metadataBytes = 786_432L,
                 coilDiskBytes = 1_572_864L
             )
         )
         var refreshCalls = 0
         var clearCalls = 0
+        var youtubeRowClears = 0
 
         composeTestRule.setContent {
             MikaTheme(settings = AppSettings()) {
-                CacheViewerScreen(
+                SettingsScreen(
+                    settings = AppSettings(),
                     cacheSizeBytes = breakdown.totalBytes,
                     cacheBreakdown = breakdown,
+                    isScanning = false,
+                    songCount = 5,
+                    trashedCount = 0,
+                    availableFolders = emptyList(),
+                    initialCategoryName = SettingsCategory.STORAGE.name,
                     onBack = {},
                     onRefreshCacheBreakdown = { refreshCalls++ },
+                    onSetThemeMode = {},
+                    onSetAccentColor = {},
+                    onSetCustomAccentColor = {},
+                    onSetAutoColoring = {},
+                    onSetFontScale = {},
+                    onSetGradientStyle = {},
+                    onSetGradientTargets = { _, _, _ -> },
+                    onToggleTabEnabled = {},
+                    onMoveTab = { _, _ -> },
+                    onSetDefaultTab = {},
+                    onRefreshFolders = {},
+                    onToggleExcludedFolder = {},
+                    onClearExcludedFolders = {},
+                    onSetMinDurationSec = {},
+                    onSetMinFileSizeKb = {},
+                    onRescanLibrary = {},
+                    onSetShowLyricsBadges = {},
+                    onSetGapless = {},
+                    onSetCrossfade = {},
+                    onSetSkipInterval = {},
+                    onSetRememberLastPosition = {},
+                    onSetAllowSimultaneousPlayback = {},
+                    onClearArtworkCache = {},
+                    onClearYouTubeCache = {
+                        youtubeRowClears++
+                        breakdown = breakdown.copy(youtubeImagesBytes = 0L, youtubeMetadataBytes = 0L)
+                    },
                     onClearAllAppCaches = {
                         clearCalls++
                         breakdown = CacheBreakdown()
-                    }
+                    },
+                    onClearPlaybackHistory = {},
+                    onClearSearchHistory = {},
+                    onOpenStatistics = {},
+                    onOpenTrash = {},
+                    onOpenBackup = {},
+                    onOpenAbout = {}
                 )
             }
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("cache_viewer_screen_total").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cache_viewer_total").assertIsDisplayed()
         listOf(
-            "cache_viewer_item_artwork",
-            "cache_viewer_item_video_thumbs",
-            "cache_viewer_item_waveforms",
-            "cache_viewer_item_lyrics",
-            "cache_viewer_item_metadata",
-            "cache_viewer_item_coil_disk"
+            "cache_row_artwork",
+            "cache_row_video_thumbs",
+            "cache_row_waveforms",
+            "cache_row_lyrics",
+            "cache_row_youtube",
+            "cache_row_metadata",
+            "cache_row_coil_disk"
         ).forEach { tag ->
-            composeTestRule.onNodeWithTag("cache_viewer_screen").performScrollToNode(hasTestTag(tag))
-            composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
+            composeTestRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
         }
 
-        val initialRefreshes = refreshCalls
-        composeTestRule.onNodeWithTag("cache_viewer_screen_clear_button").assertIsDisplayed().performClick()
+        // Per-row Clear for YouTube works immediately without clearing other caches
+        composeTestRule.onNodeWithTag("clear_cache_row_youtube").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("cache_viewer_confirm_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("confirm_clear_cache_button").assertIsDisplayed().performClick()
+        assertEquals(1, youtubeRowClears)
+
+        val initialRefreshes = refreshCalls
+        composeTestRule.onNodeWithTag("cache_viewer_clear_button").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_confirm_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("confirm_clear_action_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(1, clearCalls)
+        composeTestRule.onNodeWithTag("cache_viewer_refresh").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
         assertTrue(refreshCalls > initialRefreshes)
-        composeTestRule.onNodeWithTag("cache_viewer_screen").performScrollToNode(hasTestTag("cache_viewer_screen_total"))
-        composeTestRule.onNodeWithTag("cache_viewer_screen_total").assertTextContains("0 B")
+        composeTestRule.onNodeWithTag("cache_viewer_total").performScrollTo().assertTextContains("0 B")
     }
 
     @Test

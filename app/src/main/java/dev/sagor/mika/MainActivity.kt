@@ -229,7 +229,7 @@ import dev.sagor.mika.ui.screens.PlaylistDetailScreen
 import dev.sagor.mika.ui.screens.PlaylistsScreen
 import dev.sagor.mika.ui.screens.QueueSheet
 import dev.sagor.mika.ui.screens.SearchScreen
-import dev.sagor.mika.ui.screens.SettingsScreen
+import dev.sagor.mika.ui.screens.settings.SettingsScreen
 import dev.sagor.mika.ui.screens.SleepTimerSheet
 import dev.sagor.mika.ui.screens.SmartPlaylistBuilderDialog
 import dev.sagor.mika.ui.screens.SmartPlaylistDetailScreen
@@ -896,6 +896,7 @@ fun MikaAppRoot(
     val currentLyrics by viewModel.currentLyrics.collectAsStateWithLifecycle()
     val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
     val cacheBreakdown by viewModel.cacheBreakdown.collectAsStateWithLifecycle()
+    val isCacheLoading by viewModel.isCacheLoading.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val availableFolders by viewModel.availableDeviceFolders.collectAsStateWithLifecycle()
     val availableVideoFolders by viewModel.availableVideoFolders.collectAsStateWithLifecycle()
@@ -1771,7 +1772,14 @@ fun MikaAppRoot(
                         onOpenHidden = { navController.navigate(MikaRoute.Hidden) },
                         onOpenMiniPlayerSettings = { navController.navigate(MikaRoute.MiniPlayerSettings) },
                         onOpenPlayerSettings = { navController.navigate(MikaRoute.PlayerSettings) },
-                        onOpenListeningAnalytics = { navController.navigate(MikaRoute.ListeningAnalytics) }
+                        onOpenListeningAnalytics = { navController.navigate(MikaRoute.ListeningAnalytics) },
+                        onOpenPlaylists = {
+                            navController.navigate(MikaRoute.Playlists) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        },
+                        isPlaylistsSelected = isOnPlaylistsRoute
                     )
                 }
             ) {
@@ -1888,8 +1896,7 @@ fun MikaAppRoot(
                                         navController.navigate(MikaRoute.Library) { launchSingleTop = true }
                                     },
                                     onNavigateToLibraryPlaylists = {
-                                        viewModel.selectTab(MainTab.PLAYLISTS)
-                                        navController.navigate(MikaRoute.Library) { launchSingleTop = true }
+                                        navController.navigate(MikaRoute.Playlists) { launchSingleTop = true }
                                     },
                                     onNavigateToLibraryFolders = {
                                         navController.navigate(MikaRoute.Folders) {
@@ -2264,6 +2271,7 @@ fun MikaAppRoot(
                                 settings = settings,
                                 cacheSizeBytes = cacheSizeBytes,
                                 cacheBreakdown = cacheBreakdown,
+                                isCacheLoading = isCacheLoading,
                                 onRefreshCacheBreakdown = viewModel::refreshCacheBreakdown,
                                 isScanning = isScanning,
                                 songCount = rawSongs.size,
@@ -2322,6 +2330,12 @@ fun MikaAppRoot(
                                 onSetBottomNavStyle = viewModel::setBottomNavStyle,
                                 onSetShowActualArtworkInLists = viewModel::setShowActualArtworkInLists,
                                 onClearArtworkCache = viewModel::clearArtworkCache,
+                                onClearVideoThumbCache = viewModel::clearVideoThumbCache,
+                                onClearWaveformCache = viewModel::clearWaveformCache,
+                                onClearLyricsCache = viewModel::clearLyricsCache,
+                                onClearYouTubeCache = viewModel::clearYouTubeCache,
+                                onClearMetadataCache = viewModel::clearMetadataCache,
+                                onClearCoilDiskCache = viewModel::clearCoilDiskCache,
                                 onClearAllAppCaches = viewModel::clearAllAppCaches,
                                 onClearPlaybackHistory = viewModel::clearPlaybackHistory,
                                 onClearSearchHistory = viewModel::clearSearchHistory,
@@ -2385,6 +2399,7 @@ fun MikaAppRoot(
                                 onSetQueueSwipeEnabled = viewModel::setQueueSwipeEnabled,
                                 onSetQueueSwipeActions = viewModel::setQueueSwipeActions,
                                 onSetHideStatusBar = viewModel::setHideStatusBar,
+                                onResetAppearanceSettings = viewModel::resetAppearanceSettings,
                                 onResetAllSettings = viewModel::resetAllSettings,
                                 onClearAllAppData = viewModel::clearAllAppData,
                                 videoCount = videos.size,
@@ -2408,7 +2423,10 @@ fun MikaAppRoot(
                                 onSetOnNotificationTap = viewModel::setOnNotificationTap,
                                 onSetDismissibleMiniplayer = viewModel::setDismissibleMiniplayer,
                                 onSetAutoKillIdleMinutes = viewModel::setAutoKillIdleMinutes,
-                                onOpenCacheViewer = { navController.navigate(MikaRoute.CacheViewer) },
+                                onSetNotificationStyle = viewModel::setNotificationStyle,
+                                onSetNotificationLockScreenControls = viewModel::setNotificationLockScreenControls,
+                                onSetNotificationShowArtwork = viewModel::setNotificationShowArtwork,
+                                onSetNotificationButtons = viewModel::setNotificationButtons,
                                 onOpenYouTubeSettings = { navController.navigate(MikaRoute.YouTubeSettings) }
                             )
                         }
@@ -2607,16 +2625,6 @@ fun MikaAppRoot(
                                 onSetVisualEffects = viewModel::setVisualEffects,
                                 onSetHideStatusBar = viewModel::setHideStatusBar,
                                 onSetSeekBarStyle = viewModel::setSeekBarStyle
-                            )
-                        }
-
-                        composable<MikaRoute.CacheViewer> {
-                            dev.sagor.mika.ui.screens.CacheViewerScreen(
-                                cacheSizeBytes = cacheSizeBytes,
-                                cacheBreakdown = cacheBreakdown,
-                                onBack = { navController.popBackStack() },
-                                onRefreshCacheBreakdown = viewModel::refreshCacheBreakdown,
-                                onClearAllAppCaches = viewModel::clearAllAppCaches
                             )
                         }
 
@@ -3536,7 +3544,6 @@ fun MikaAppRoot(
                                                 val isSelected = isOnLibraryRoute && selectedTab == tab
                                                 val iconVector = when (tab) {
                                                     MainTab.SONGS -> if (isSelected) MikaIcons.MusicNoteBold else MikaIcons.MusicNote
-                                                    MainTab.PLAYLISTS -> MikaIcons.Playlist
                                                     MainTab.ALBUMS -> MikaIcons.Disc
                                                     MainTab.ARTISTS -> MikaIcons.User
                                                     MainTab.GENRES -> MikaIcons.Category

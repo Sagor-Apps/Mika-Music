@@ -1,6 +1,5 @@
-package dev.sagor.mika.ui.screens.settings
+package dev.sagor.mika.ui.screens.settings.sections
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,15 +41,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sagor.mika.model.AccentPalette
 import dev.sagor.mika.model.AppSettings
-import dev.sagor.mika.model.ArtworkGestureAction
 import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.ThemeMode
-import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.screens.ColorAndThemeExtrasCard
-import dev.sagor.mika.ui.screens.ListArtworkGesturesCollapsibleCard
-import dev.sagor.mika.ui.screens.PlayerArtworkGesturesCollapsibleCard
-import dev.sagor.mika.ui.screens.SwipeActionChipSelector
+import dev.sagor.mika.ui.screens.settings.AccentColorPickerCard
+import dev.sagor.mika.ui.screens.settings.ColorSwatchSettingRow
+import dev.sagor.mika.ui.screens.settings.ExtrasSwitchRow
+import dev.sagor.mika.ui.screens.settings.HighlightableSectionWrapper
+import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
+import dev.sagor.mika.ui.screens.settings.SettingsSwitchRow
+import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 
 internal fun LazyListScope.settingsThemeCategoryItems(
@@ -95,7 +96,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                         .replace(" Default", "")
                     Surface(
                         onClick = { onSetThemeMode(mode) },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (selected) {
                             accent.copy(alpha = 0.16f)
                         } else {
@@ -118,9 +119,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        if (selected) accent else MaterialTheme.colorScheme.surface
-                                    ),
+                                    .background(if (selected) accent else MaterialTheme.colorScheme.surface),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -184,7 +183,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .width(66.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { onSetAccentColor(option.id) }
                             .padding(vertical = 4.dp)
                             .testTag("accent_${option.id}")
@@ -205,7 +204,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                                 Icon(
                                     imageVector = MikaIcons.Check,
                                     contentDescription = option.name,
-                                    tint = if (option.color.luminance() > 0.56f) Color(0xFF0A0F1A) else Color.White,
+                                    tint = if (option.color.luminance() > 0.56f) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(mikaScaledIcon(22.dp))
                                 )
                             }
@@ -233,7 +232,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .width(66.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable {
                                 onShowCustomColorPicker()
                                 if (settings.customAccentArgb != 0L) {
@@ -273,7 +272,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                             Icon(
                                 imageVector = if (isCustomSelected) MikaIcons.Check else MikaIcons.Palette,
                                 contentDescription = "Custom Color Picker",
-                                tint = Color.White,
+                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(21.dp)
                             )
                         }
@@ -297,9 +296,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                 }
                 AccentColorPickerCard(
                     initialColorInt = initialColorInt,
-                    onApplyColor = { argbLong ->
-                        onSetCustomAccentColor(argbLong)
-                    }
+                    onApplyColor = { argbLong -> onSetCustomAccentColor(argbLong) }
                 )
             }
         }
@@ -383,131 +380,91 @@ internal fun LazyListScope.settingsThemeCategoryItems(
     }
 }
 
-internal fun LazyListScope.settingsGesturesCategoryItems(
+@Composable
+internal fun ColorAndThemeExtrasCard(
     settings: AppSettings,
-    activeHighlightKey: String?,
-    pendingExpandGroupKey: String?,
-    onConsumedExpandKey: () -> Unit,
-    onSetPlayerArtworkGestures: (
-        ArtworkGestureAction?,
-        ArtworkGestureAction?,
-        ArtworkGestureAction?,
-        ArtworkGestureAction?
-    ) -> Unit,
-    onResetPlayerArtworkGestures: () -> Unit,
-    onSetListArtworkGestures: (
-        ArtworkGestureAction?,
-        ArtworkGestureAction?,
-        ArtworkGestureAction?,
-        ArtworkGestureAction?
-    ) -> Unit,
-    onResetListArtworkGestures: () -> Unit,
-    onSetSwipeToOpenDrawer: (Boolean) -> Unit,
-    onSetTrackSwipeEnabled: (Boolean) -> Unit,
-    onSetTrackSwipeActions: (TrackSwipeAction?, TrackSwipeAction?) -> Unit,
-    onSetQueueSwipeEnabled: (Boolean) -> Unit,
-    onSetQueueSwipeActions: (TrackSwipeAction?, TrackSwipeAction?) -> Unit
+    onToggleAutoColoring: (Boolean) -> Unit,
+    onTogglePickColorsFromWallpaper: (Boolean) -> Unit,
+    onToggleForceMiniPlayerTrackColors: (Boolean) -> Unit,
+    onToggleUsePitchBlack: (Boolean) -> Unit,
+    onOpenLightColorPicker: () -> Unit,
+    onOpenDarkColorPicker: () -> Unit,
+    onToggleApplyColorOnApp: (Boolean) -> Unit = {},
+    onToggleApplyColorOnPlayer: (Boolean) -> Unit = {}
 ) {
-    item {
-        HighlightableSectionWrapper(highlighted = activeHighlightKey == "player_artwork_gestures") {
-            PlayerArtworkGesturesCollapsibleCard(
-                settings = settings,
-                pendingExpandGroupKey = pendingExpandGroupKey,
-                onConsumedExpandKey = onConsumedExpandKey,
-                onSelectTapAction = { onSetPlayerArtworkGestures(it, null, null, null) },
-                onSelectDoubleTapAction = { onSetPlayerArtworkGestures(null, it, null, null) },
-                onSelectLongPressAction = { onSetPlayerArtworkGestures(null, null, it, null) },
-                onSelectSwipeAction = { onSetPlayerArtworkGestures(null, null, null, it) },
-                onReset = onResetPlayerArtworkGestures
-            )
-        }
-    }
+    val lightColor = if (settings.customAccentArgb != 0L) Color(settings.customAccentArgb.toInt()) else MaterialTheme.colorScheme.primary
+    val darkColor = if (settings.customDarkAccentArgb != 0L) Color(settings.customDarkAccentArgb.toInt()) else LocalMikaColors.current.accentSecondary
 
-    item {
-        HighlightableSectionWrapper(highlighted = activeHighlightKey == "list_artwork_gestures") {
-            ListArtworkGesturesCollapsibleCard(
-                settings = settings,
-                pendingExpandGroupKey = pendingExpandGroupKey,
-                onConsumedExpandKey = onConsumedExpandKey,
-                onSelectTapAction = { onSetListArtworkGestures(it, null, null, null) },
-                onSelectDoubleTapAction = { onSetListArtworkGestures(null, it, null, null) },
-                onSelectLongPressAction = { onSetListArtworkGestures(null, null, it, null) },
-                onSelectSwipeAction = { onSetListArtworkGestures(null, null, null, it) },
-                onReset = onResetListArtworkGestures
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            ExtrasSwitchRow(
+                icon = MikaIcons.Palette,
+                title = "Auto Coloring",
+                subtitle = "Derive harmonic player shades from track artwork",
+                checked = settings.autoColoring,
+                onCheckedChange = onToggleAutoColoring,
+                testTag = "auto_coloring_switch"
             )
-        }
-    }
-
-    item {
-        SettingsSectionCard(
-            title = "Track & Drawer Swipe Gestures",
-            highlighted = activeHighlightKey == "track_swipe"
-        ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Swipe Screen Edge to Open Drawer",
-                subtitle = "Disable if edge swipes conflict with song row swipe gestures",
-                checked = settings.swipeToOpenDrawer,
-                onCheckedChange = onSetSwipeToOpenDrawer,
-                modifier = Modifier.testTag("swipe_open_drawer_switch")
+            ExtrasSwitchRow(
+                icon = MikaIcons.Brush,
+                title = "Apply Theme Color to App",
+                subtitle = "Tint navigation bars, buttons, and cards across screens",
+                checked = settings.applyColorOnApp,
+                onCheckedChange = onToggleApplyColorOnApp,
+                testTag = "apply_color_app_switch"
             )
-            SettingsSwitchRowWithSubtitle(
-                title = "Enable Track Swipe Gestures",
-                subtitle = "Swipe song rows left or right to queue, favorite, tag, or share",
-                checked = settings.trackSwipeEnabled,
-                onCheckedChange = onSetTrackSwipeEnabled,
-                modifier = Modifier.testTag("track_swipe_enabled_switch")
+            ExtrasSwitchRow(
+                icon = MikaIcons.Disc,
+                title = "Apply Theme Color to Player",
+                subtitle = "Tint Full Player, Mini-Player, and artwork glow",
+                checked = settings.applyColorOnPlayer,
+                onCheckedChange = onToggleApplyColorOnPlayer,
+                testTag = "apply_color_player_switch"
             )
-            AnimatedVisibility(visible = settings.trackSwipeEnabled) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SwipeActionChipSelector(
-                        title = "Swipe Track Right Action",
-                        selectedAction = settings.swipeRightAction,
-                        onSelectAction = { onSetTrackSwipeActions(null, it) },
-                        isQueueContext = false,
-                        tagPrefix = "track_swipe_right"
-                    )
-                    SwipeActionChipSelector(
-                        title = "Swipe Track Left Action",
-                        selectedAction = settings.swipeLeftAction,
-                        onSelectAction = { onSetTrackSwipeActions(it, null) },
-                        isQueueContext = false,
-                        tagPrefix = "track_swipe_left"
-                    )
-                }
-            }
-        }
-    }
-
-    item {
-        SettingsSectionCard(
-            title = "Queue Swipe Gestures",
-            highlighted = activeHighlightKey == "queue_swipe"
-        ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Queue Swipe Gestures",
-                subtitle = "Configure separate left and right swipe actions for tracks in the Play Queue",
-                checked = settings.queueSwipeEnabled,
-                onCheckedChange = onSetQueueSwipeEnabled,
-                modifier = Modifier.testTag("queue_swipe_enabled_switch")
+            ExtrasSwitchRow(
+                icon = MikaIcons.SystemTheme,
+                title = "Pick Colors from Device Wallpaper",
+                subtitle = null,
+                checked = settings.pickColorsFromWallpaper,
+                onCheckedChange = onTogglePickColorsFromWallpaper,
+                testTag = "wallpaper_colors_switch"
             )
-            AnimatedVisibility(visible = settings.queueSwipeEnabled) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SwipeActionChipSelector(
-                        title = "Swipe Queue Right Action",
-                        selectedAction = settings.queueSwipeRightAction,
-                        onSelectAction = { onSetQueueSwipeActions(null, it) },
-                        isQueueContext = true,
-                        tagPrefix = "queue_swipe_right"
-                    )
-                    SwipeActionChipSelector(
-                        title = "Swipe Queue Left Action",
-                        selectedAction = settings.queueSwipeLeftAction,
-                        onSelectAction = { onSetQueueSwipeActions(it, null) },
-                        isQueueContext = true,
-                        tagPrefix = "queue_swipe_left"
-                    )
-                }
-            }
+            ExtrasSwitchRow(
+                icon = MikaIcons.Disc,
+                title = "Force miniplayer to follow track colors",
+                subtitle = "Overrides Auto Coloring, Wallpaper & Default Color",
+                checked = settings.forceMiniPlayerTrackColors,
+                onCheckedChange = onToggleForceMiniPlayerTrackColors,
+                testTag = "force_miniplayer_colors_switch"
+            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            ExtrasSwitchRow(
+                icon = MikaIcons.Moon,
+                title = "Use Pitch Black",
+                subtitle = "Pure AMOLED black background in Dark Mode",
+                checked = settings.usePitchBlack,
+                onCheckedChange = onToggleUsePitchBlack,
+                testTag = "pitch_black_switch"
+            )
+            ColorSwatchSettingRow(
+                icon = MikaIcons.Sun,
+                title = "Default Color",
+                subtitle = "Base color used in Light Mode",
+                swatchColor = lightColor,
+                onClick = onOpenLightColorPicker,
+                testTag = "default_light_color_row"
+            )
+            ColorSwatchSettingRow(
+                icon = MikaIcons.Moon,
+                title = "Default Color (Dark)",
+                subtitle = "Base color used in Dark Mode",
+                swatchColor = darkColor,
+                onClick = onOpenDarkColorPicker,
+                testTag = "default_dark_color_row"
+            )
         }
     }
 }

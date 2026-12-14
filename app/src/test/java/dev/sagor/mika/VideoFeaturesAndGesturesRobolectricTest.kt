@@ -30,11 +30,11 @@ import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.VideoOrientationMode
 import dev.sagor.mika.model.VideoPlaybackUiState
 import dev.sagor.mika.ui.screens.FullVideoPlayerScreen
-import dev.sagor.mika.ui.screens.PlaybackAudioAndQueueExtras
+import dev.sagor.mika.ui.screens.settings.sections.PlaybackAudioAndQueueExtras
 import dev.sagor.mika.ui.screens.buildSettingsSearchCatalog
 import dev.sagor.mika.ui.screens.fuzzySearchSettings
 import dev.sagor.mika.ui.screens.resolveTargetVideoOrientation
-import dev.sagor.mika.ui.screens.settings.settingsVideoCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsVideoCategoryItems
 import dev.sagor.mika.ui.theme.MikaTheme
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json

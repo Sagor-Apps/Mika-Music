@@ -35,6 +35,7 @@ import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.MikaFontOption
 import dev.sagor.mika.model.MiniPlayerConfig
+import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.clampAutoKillIdleMinutes
@@ -118,6 +119,14 @@ class SettingsDataStore(private val context: Context) {
         val ON_NOTIFICATION_TAP = stringPreferencesKey("on_notification_tap")
         val DISMISSIBLE_MINIPLAYER = booleanPreferencesKey("dismissible_miniplayer")
         val AUTO_KILL_IDLE_MINUTES = intPreferencesKey("auto_kill_idle_minutes")
+        val NOTIFICATION_STYLE = stringPreferencesKey("notification_style")
+        val NOTIFICATION_LOCK_SCREEN_CONTROLS = booleanPreferencesKey("notification_lock_screen_controls")
+        val NOTIFICATION_SHOW_ARTWORK = booleanPreferencesKey("notification_show_artwork")
+        val NOTIFICATION_SHOW_PREVIOUS = booleanPreferencesKey("notification_show_previous")
+        val NOTIFICATION_SHOW_PLAY_PAUSE = booleanPreferencesKey("notification_show_play_pause")
+        val NOTIFICATION_SHOW_NEXT = booleanPreferencesKey("notification_show_next")
+        val NOTIFICATION_SHOW_FAVORITE = booleanPreferencesKey("notification_show_favorite")
+        val NOTIFICATION_SHOW_CLOSE = booleanPreferencesKey("notification_show_close")
 
         val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
         val PLAYBACK_PITCH = floatPreferencesKey("playback_pitch")
@@ -258,7 +267,6 @@ class SettingsDataStore(private val context: Context) {
 
     private val defaultLibraryTabs = listOf(
         MainTab.SONGS,
-        MainTab.PLAYLISTS,
         MainTab.ALBUMS,
         MainTab.ARTISTS,
         MainTab.GENRES
@@ -267,6 +275,7 @@ class SettingsDataStore(private val context: Context) {
     val settingsFlow: Flow<AppSettings> = context.mikaDataStore.data.map { prefs ->
         val rawTabs = prefs[Keys.ENABLED_TABS]
             ?.split(",")
+            ?.filter { it.isNotBlank() && it != "PLAYLISTS" }
             ?.mapNotNull { name -> runCatching { MainTab.valueOf(name) }.getOrNull() }
             ?.distinct()
         val enabledTabs = if (rawTabs.isNullOrEmpty()) {
@@ -275,9 +284,10 @@ class SettingsDataStore(private val context: Context) {
             rawTabs.ifEmpty { defaultLibraryTabs }
         }
         val parsedDefaultTab = prefs[Keys.DEFAULT_TAB]
+            ?.takeIf { it != "PLAYLISTS" }
             ?.let { runCatching { MainTab.valueOf(it) }.getOrNull() }
             ?.takeIf { it in enabledTabs }
-            ?: enabledTabs.first()
+            ?: (MainTab.SONGS.takeIf { it in enabledTabs } ?: enabledTabs.first())
 
         val rawNavOrder = prefs[Keys.BOTTOM_NAV_ORDER]
             ?.split(",")
@@ -403,6 +413,16 @@ class SettingsDataStore(private val context: Context) {
             autoKillIdleMinutes = clampAutoKillIdleMinutes(
                 prefs[Keys.AUTO_KILL_IDLE_MINUTES] ?: DEFAULT_AUTO_KILL_IDLE_MINUTES
             ),
+            notificationStyle = prefs[Keys.NOTIFICATION_STYLE]?.let {
+                runCatching { NotificationStyle.valueOf(it) }.getOrNull()
+            } ?: NotificationStyle.MEDIA_DEFAULT,
+            showNotificationControlsOnLockScreen = prefs[Keys.NOTIFICATION_LOCK_SCREEN_CONTROLS] ?: true,
+            showNotificationArtwork = prefs[Keys.NOTIFICATION_SHOW_ARTWORK] ?: true,
+            notificationShowPrevious = prefs[Keys.NOTIFICATION_SHOW_PREVIOUS] ?: true,
+            notificationShowPlayPause = prefs[Keys.NOTIFICATION_SHOW_PLAY_PAUSE] ?: true,
+            notificationShowNext = prefs[Keys.NOTIFICATION_SHOW_NEXT] ?: true,
+            notificationShowFavorite = prefs[Keys.NOTIFICATION_SHOW_FAVORITE] ?: true,
+            notificationShowClose = prefs[Keys.NOTIFICATION_SHOW_CLOSE] ?: true,
             playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: 1.0f).finiteOr(1.0f).coerceIn(0.25f, 2.5f),
             playbackPitch = (prefs[Keys.PLAYBACK_PITCH] ?: 1.0f).finiteOr(1.0f).coerceIn(0.5f, 2.0f),
             skipIntervalSec = (prefs[Keys.SKIP_INTERVAL_SEC] ?: 10).coerceIn(3, 60),
@@ -545,7 +565,7 @@ class SettingsDataStore(private val context: Context) {
             showBottomNavBar = prefs[Keys.SHOW_BOTTOM_NAV_BAR] ?: false,
             bottomNavMode = prefs[Keys.BOTTOM_NAV_MODE]?.let { runCatching { BottomNavMode.valueOf(it) }.getOrNull() }
                 ?: BottomNavMode.DESTINATIONS,
-            hideTopLibraryTabs = prefs[Keys.HIDE_TOP_LIBRARY_TABS] ?: false,
+            hideTopLibraryTabs = prefs[Keys.HIDE_TOP_LIBRARY_TABS] ?: true,
             bottomNavStyle = prefs[Keys.BOTTOM_NAV_STYLE]?.let { runCatching { BottomNavStyle.valueOf(it) }.getOrNull() }
                 ?: BottomNavStyle.CAPSULE_DOCK,
             bottomNavOrder = bottomNavOrder,
@@ -964,9 +984,10 @@ class SettingsDataStore(private val context: Context) {
         context.mikaDataStore.edit { prefs ->
             prefs[Keys.ENABLED_TABS] = ordered.joinToString(",") { it.name }
             val currentDefault = prefs[Keys.DEFAULT_TAB]
+                ?.takeIf { it != "PLAYLISTS" }
                 ?.let { runCatching { MainTab.valueOf(it) }.getOrNull() }
             if (currentDefault == null || currentDefault !in ordered) {
-                prefs[Keys.DEFAULT_TAB] = ordered.first().name
+                prefs[Keys.DEFAULT_TAB] = (MainTab.SONGS.takeIf { it in ordered } ?: ordered.first()).name
             }
         }
     }
@@ -1324,6 +1345,40 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateNotificationStyle(style: NotificationStyle) {
+        context.mikaDataStore.edit {
+            it[Keys.NOTIFICATION_STYLE] = style.name
+        }
+    }
+
+    suspend fun updateNotificationLockScreenControls(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.NOTIFICATION_LOCK_SCREEN_CONTROLS] = enabled
+        }
+    }
+
+    suspend fun updateNotificationShowArtwork(show: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.NOTIFICATION_SHOW_ARTWORK] = show
+        }
+    }
+
+    suspend fun updateNotificationButtons(
+        showPrevious: Boolean? = null,
+        showPlayPause: Boolean? = null,
+        showNext: Boolean? = null,
+        showFavorite: Boolean? = null,
+        showClose: Boolean? = null
+    ) {
+        context.mikaDataStore.edit { prefs ->
+            showPrevious?.let { prefs[Keys.NOTIFICATION_SHOW_PREVIOUS] = it }
+            showPlayPause?.let { prefs[Keys.NOTIFICATION_SHOW_PLAY_PAUSE] = it }
+            showNext?.let { prefs[Keys.NOTIFICATION_SHOW_NEXT] = it }
+            showFavorite?.let { prefs[Keys.NOTIFICATION_SHOW_FAVORITE] = it }
+            showClose?.let { prefs[Keys.NOTIFICATION_SHOW_CLOSE] = it }
+        }
+    }
+
     suspend fun updateAutoBackupIntervalDays(days: Int) {
         context.mikaDataStore.edit {
             it[Keys.AUTO_BACKUP_INTERVAL_DAYS] = days.coerceIn(0, 90)
@@ -1369,6 +1424,63 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun resetAllSettings() {
         context.mikaDataStore.edit { it.clear() }
+    }
+
+    suspend fun resetAppearanceSettings() {
+        context.mikaDataStore.edit { prefs ->
+            prefs.remove(Keys.THEME_MODE)
+            prefs.remove(Keys.ACCENT_COLOR_ID)
+            prefs.remove(Keys.CUSTOM_ACCENT_ARGB)
+            prefs.remove(Keys.CUSTOM_DARK_ACCENT_ARGB)
+            prefs.remove(Keys.AUTO_COLORING)
+            prefs.remove(Keys.APPLY_COLOR_ON_APP)
+            prefs.remove(Keys.APPLY_COLOR_ON_PLAYER)
+            prefs.remove(Keys.PICK_COLORS_WALLPAPER)
+            prefs.remove(Keys.FORCE_MINI_TRACK_COLORS)
+            prefs.remove(Keys.USE_PITCH_BLACK)
+            prefs.remove(Keys.GRADIENT_STYLE)
+            prefs.remove(Keys.GRADIENT_MINI_PLAYER)
+            prefs.remove(Keys.GRADIENT_FULL_PLAYER)
+            prefs.remove(Keys.GRADIENT_SURFACES)
+            prefs.remove(Keys.FONT_SCALE)
+            prefs.remove(Keys.GENERAL_FONT)
+            prefs.remove(Keys.HEADING_FONT)
+            prefs.remove(Keys.APP_ICON_SCALE)
+            prefs.remove(Keys.APP_ICON_PRESET)
+            prefs.remove(Keys.CORNER_RADIUS_DP)
+            prefs.remove(Keys.SEEK_BAR_STYLE)
+            prefs.remove(Keys.SHOW_ACTUAL_WAVEFORM)
+            prefs.remove(Keys.SHOW_LIVE_WAVEFORM)
+            prefs.remove(Keys.PLAYBACK_ICON_STYLE)
+            prefs.remove(Keys.LIBRARY_TAB_STYLE)
+            prefs.remove(Keys.PLAYING_TRACK_HIGHLIGHT_STYLE)
+            prefs.remove(Keys.SONG_TILE_STYLE)
+            prefs.remove(Keys.SHOW_ACTUAL_ARTWORK_RATIO)
+            prefs.remove(Keys.SHOW_ACTUAL_ARTWORK_LISTS)
+            prefs.remove(Keys.SHOW_LIKE_BUTTON_IN_LIST)
+            prefs.remove(Keys.ENABLE_BLUR_EFFECT)
+            prefs.remove(Keys.ENABLE_GLOW_EFFECT)
+            prefs.remove(Keys.ENABLE_PARALLAX_EFFECT)
+            prefs.remove(Keys.BACKGROUND_EFFECT)
+            prefs.remove(Keys.PLAYER_BG_MODE)
+            prefs.remove(Keys.PLAYER_BG_CUSTOM_URI)
+            prefs.remove(Keys.PLAYER_BG_VIGNETTE)
+            prefs.remove(Keys.PLAYER_BG_ANIMATED)
+            prefs.remove(Keys.PLAYER_BG_COLOR_EXPANDED)
+            prefs.remove(Keys.PLAYER_BG_BLUR_DP)
+            prefs.remove(Keys.PLAYER_BG_DIM_ALPHA)
+            prefs.remove(Keys.PLAYER_BG_INTENSITY)
+            prefs.remove(Keys.SHOW_HOME_GREETING)
+            prefs.remove(Keys.HOME_SECTION_ORDER)
+            prefs.remove(Keys.HIDDEN_HOME_SECTIONS)
+            prefs.remove(Keys.STATS_SECTION_ORDER)
+            prefs.remove(Keys.HIDDEN_STATS_SECTIONS)
+            prefs.remove(Keys.SHOW_STATISTICS_FEATURE)
+            prefs.remove(Keys.HIDE_STATUS_BAR)
+            prefs.remove(Keys.WIDGET_CONFIG_JSON)
+            prefs.remove(Keys.MINI_PLAYER_CONFIG_JSON)
+            prefs.remove(Keys.FULL_PLAYER_CONFIG_JSON)
+        }
     }
 
     suspend fun restoreSettings(restored: AppSettings) {
@@ -1419,6 +1531,14 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.ON_NOTIFICATION_TAP] = restored.onNotificationTap.name
             it[Keys.DISMISSIBLE_MINIPLAYER] = restored.dismissibleMiniplayer
             it[Keys.AUTO_KILL_IDLE_MINUTES] = clampAutoKillIdleMinutes(restored.autoKillIdleMinutes)
+            it[Keys.NOTIFICATION_STYLE] = restored.notificationStyle.name
+            it[Keys.NOTIFICATION_LOCK_SCREEN_CONTROLS] = restored.showNotificationControlsOnLockScreen
+            it[Keys.NOTIFICATION_SHOW_ARTWORK] = restored.showNotificationArtwork
+            it[Keys.NOTIFICATION_SHOW_PREVIOUS] = restored.notificationShowPrevious
+            it[Keys.NOTIFICATION_SHOW_PLAY_PAUSE] = restored.notificationShowPlayPause
+            it[Keys.NOTIFICATION_SHOW_NEXT] = restored.notificationShowNext
+            it[Keys.NOTIFICATION_SHOW_FAVORITE] = restored.notificationShowFavorite
+            it[Keys.NOTIFICATION_SHOW_CLOSE] = restored.notificationShowClose
             it[Keys.PLAYBACK_SPEED] = restored.playbackSpeed.finiteOr(1.0f).coerceIn(0.25f, 2.5f)
             it[Keys.PLAYBACK_PITCH] = restored.playbackPitch.finiteOr(1.0f).coerceIn(0.5f, 2.0f)
             it[Keys.SKIP_INTERVAL_SEC] = restored.skipIntervalSec.coerceIn(3, 60)

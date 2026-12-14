@@ -34,6 +34,7 @@ import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.MikaFontOption
 import dev.sagor.mika.model.MiniPlayerConfig
+import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.clampAutoKillIdleMinutes
@@ -107,7 +108,6 @@ data class BackupSettingsDto(
     val playbackIconStyle: String = PlaybackIconStyle.BROKEN.name,
     val enabledTabs: List<String> = listOf(
         MainTab.SONGS.name,
-        MainTab.PLAYLISTS.name,
         MainTab.ALBUMS.name,
         MainTab.ARTISTS.name,
         MainTab.GENRES.name
@@ -144,7 +144,7 @@ data class BackupSettingsDto(
     val artistSortDirection: String = SortDirection.ASCENDING.name,
     val showBottomNavBar: Boolean = false,
     val bottomNavMode: String = BottomNavMode.DESTINATIONS.name,
-    val hideTopLibraryTabs: Boolean = false,
+    val hideTopLibraryTabs: Boolean = true,
     val bottomNavStyle: String = BottomNavStyle.CAPSULE_DOCK.name,
     val bottomNavOrder: List<String> = BottomNavDest.entries.map { it.name },
     val hiddenBottomNavItems: List<String> = emptyList(),
@@ -187,6 +187,14 @@ data class BackupSettingsDto(
     val onNotificationTap: String = NotificationTapAction.OPEN_MINIPLAYER.name,
     val dismissibleMiniplayer: Boolean = true,
     val autoKillIdleMinutes: Int = DEFAULT_AUTO_KILL_IDLE_MINUTES,
+    val notificationStyle: String = NotificationStyle.MEDIA_DEFAULT.name,
+    val showNotificationControlsOnLockScreen: Boolean = true,
+    val showNotificationArtwork: Boolean = true,
+    val notificationShowPrevious: Boolean = true,
+    val notificationShowPlayPause: Boolean = true,
+    val notificationShowNext: Boolean = true,
+    val notificationShowFavorite: Boolean = true,
+    val notificationShowClose: Boolean = true,
     val enableBlurEffect: Boolean = false,
     val enableGlowEffect: Boolean = true,
     val enableParallaxEffect: Boolean = false,
@@ -1065,6 +1073,14 @@ object BackupManager {
         onNotificationTap = onNotificationTap.name,
         dismissibleMiniplayer = dismissibleMiniplayer,
         autoKillIdleMinutes = autoKillIdleMinutes,
+        notificationStyle = notificationStyle.name,
+        showNotificationControlsOnLockScreen = showNotificationControlsOnLockScreen,
+        showNotificationArtwork = showNotificationArtwork,
+        notificationShowPrevious = notificationShowPrevious,
+        notificationShowPlayPause = notificationShowPlayPause,
+        notificationShowNext = notificationShowNext,
+        notificationShowFavorite = notificationShowFavorite,
+        notificationShowClose = notificationShowClose,
         enableBlurEffect = enableBlurEffect,
         enableGlowEffect = enableGlowEffect,
         enableParallaxEffect = enableParallaxEffect,
@@ -1111,16 +1127,20 @@ object BackupManager {
     private fun BackupSettingsDto.toDomain(): AppSettings {
         val defaultLibraryTabs = listOf(
             MainTab.SONGS,
-            MainTab.PLAYLISTS,
             MainTab.ALBUMS,
             MainTab.ARTISTS,
             MainTab.GENRES
         )
-        val tabs = enabledTabs.mapNotNull { runCatching { MainTab.valueOf(it) }.getOrNull() }
+        val tabs = enabledTabs
+            .filter { it != "PLAYLISTS" }
+            .mapNotNull { runCatching { MainTab.valueOf(it) }.getOrNull() }
             .distinct()
             .ifEmpty { defaultLibraryTabs }
-        val defTab = runCatching { MainTab.valueOf(defaultTab) }.getOrNull()?.takeIf { it in tabs }
-            ?: tabs.first()
+        val defTab = defaultTab
+            .takeIf { it != "PLAYLISTS" }
+            ?.let { runCatching { MainTab.valueOf(it) }.getOrNull() }
+            ?.takeIf { it in tabs }
+            ?: (MainTab.SONGS.takeIf { it in tabs } ?: tabs.first())
         val parsedNavOrder = bottomNavOrder.mapNotNull { runCatching { BottomNavDest.valueOf(it) }.getOrNull() }
             .distinct()
             .let { list -> (list + BottomNavDest.entries.filter { it !in list }) }
@@ -1256,6 +1276,15 @@ object BackupManager {
                 .getOrDefault(NotificationTapAction.OPEN_MINIPLAYER),
             dismissibleMiniplayer = dismissibleMiniplayer,
             autoKillIdleMinutes = clampAutoKillIdleMinutes(autoKillIdleMinutes),
+            notificationStyle = runCatching { NotificationStyle.valueOf(notificationStyle) }
+                .getOrDefault(NotificationStyle.MEDIA_DEFAULT),
+            showNotificationControlsOnLockScreen = showNotificationControlsOnLockScreen,
+            showNotificationArtwork = showNotificationArtwork,
+            notificationShowPrevious = notificationShowPrevious,
+            notificationShowPlayPause = notificationShowPlayPause,
+            notificationShowNext = notificationShowNext,
+            notificationShowFavorite = notificationShowFavorite,
+            notificationShowClose = notificationShowClose,
             enableBlurEffect = enableBlurEffect,
             enableGlowEffect = enableGlowEffect,
             enableParallaxEffect = enableParallaxEffect,

@@ -1,4 +1,4 @@
-package dev.sagor.mika.ui.screens.settings
+package dev.sagor.mika.ui.screens.settings.sections
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -41,94 +41,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sagor.mika.data.repository.MusicRepository
 import dev.sagor.mika.model.AppSettings
-import dev.sagor.mika.model.CrossfadeStyle
-import dev.sagor.mika.model.KillPlayerOnDismissMode
-import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.CompactSlimSlider
-import dev.sagor.mika.ui.screens.PlaybackAudioAndQueueExtras
+import dev.sagor.mika.ui.screens.settings.SettingsActionRow
+import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
+import dev.sagor.mika.ui.screens.settings.SettingsSwitchRow
+import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
+import dev.sagor.mika.ui.screens.settings.formatSizeFilterLabel
 import dev.sagor.mika.util.Formatters
-
-internal fun LazyListScope.settingsPlaybackCategoryItems(
-    settings: AppSettings,
-    activeHighlightKey: String?,
-    onSetSkipSilence: (Boolean) -> Unit,
-    onSetGapless: (Boolean) -> Unit,
-    onSetCrossfadeEnabled: (Boolean) -> Unit,
-    onSetCrossfadeDurationMs: (Int) -> Unit,
-    onSetCrossfadeTriggerLastSec: (Int) -> Unit,
-    onSetCrossfadeStyle: (CrossfadeStyle) -> Unit,
-    onSetPlayPauseFadeEnabled: (Boolean) -> Unit,
-    onSetPlayFadeDurationMs: (Int) -> Unit,
-    onSetPauseFadeDurationMs: (Int) -> Unit,
-    onSetJumpToFirstAfterQueue: (Boolean) -> Unit,
-    onSetPreviousButtonReplays: (Boolean) -> Unit,
-    onSetSkipInterval: (Int) -> Unit,
-    onSetRestorePositionMinDurationMin: (Int) -> Unit,
-    onSetRememberLastPosition: (Boolean) -> Unit,
-    onSetAllowSimultaneousPlayback: (Boolean) -> Unit,
-    onSetAutoPlayOnNextPrevious: (Boolean) -> Unit = {},
-    onSetKillPlayerOnDismiss: (KillPlayerOnDismissMode) -> Unit = {},
-    onSetOnNotificationTap: (NotificationTapAction) -> Unit = {},
-    onSetDismissibleMiniplayer: (Boolean) -> Unit = {},
-    onSetAutoKillIdleMinutes: (Int) -> Unit = {}
-) {
-    item {
-        SettingsBackgroundPlaybackCard(
-            settings = settings,
-            highlighted = activeHighlightKey == "background_playback",
-            onSetKillPlayerOnDismiss = onSetKillPlayerOnDismiss,
-            onSetOnNotificationTap = onSetOnNotificationTap,
-            onSetDismissibleMiniplayer = onSetDismissibleMiniplayer,
-            onSetAutoPlayOnNextPrevious = onSetAutoPlayOnNextPrevious,
-            onSetAutoKillIdleMinutes = onSetAutoKillIdleMinutes
-        )
-    }
-
-    item {
-        HighlightableSectionWrapper(highlighted = activeHighlightKey == "playback_audio") {
-            PlaybackAudioAndQueueExtras(
-                settings = settings,
-                onToggleSkipSilence = onSetSkipSilence,
-                onToggleGapless = onSetGapless,
-                onToggleCrossfadeEnabled = onSetCrossfadeEnabled,
-                onCrossfadeDurationMs = onSetCrossfadeDurationMs,
-                onCrossfadeTriggerSec = onSetCrossfadeTriggerLastSec,
-                onCrossfadeStyle = onSetCrossfadeStyle,
-                onTogglePlayPauseFade = onSetPlayPauseFadeEnabled,
-                onPlayFadeDurationMs = onSetPlayFadeDurationMs,
-                onPauseFadeDurationMs = onSetPauseFadeDurationMs,
-                onToggleJumpToFirst = onSetJumpToFirstAfterQueue,
-                onTogglePreviousReplays = onSetPreviousButtonReplays,
-                onSkipIntervalSec = onSetSkipInterval,
-                onRestoreMinDurationMin = onSetRestorePositionMinDurationMin,
-                onToggleAutoPlayOnNextPrevious = onSetAutoPlayOnNextPrevious
-            )
-        }
-    }
-
-    item {
-        SettingsSectionCard(
-            title = "Session & Audio Focus",
-            highlighted = activeHighlightKey == "session_focus"
-        ) {
-            SettingsSwitchRow(
-                title = "Remember Last Position",
-                checked = settings.rememberLastPosition,
-                onCheckedChange = onSetRememberLastPosition
-            )
-
-            SettingsSwitchRowWithSubtitle(
-                title = "Play Alongside Other Apps",
-                subtitle = "Continue playing even when another player app starts audio",
-                checked = settings.allowSimultaneousPlayback,
-                onCheckedChange = onSetAllowSimultaneousPlayback,
-                modifier = Modifier.testTag("simultaneous_playback_switch")
-            )
-        }
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LazyListScope.settingsLibraryCategoryItems(
@@ -247,7 +168,7 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
             val isBlacklistHighlighted = activeHighlightKey == "extension_blacklist"
             val suggestedExts = remember { listOf("amr", "3gp", "mid", "wma", "ogg") }
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = if (isBlacklistHighlighted) accent.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
                 border = BorderStroke(
                     width = if (isBlacklistHighlighted) 1.5.dp else 1.dp,
@@ -354,7 +275,7 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
                                     }
                                     onUpdateExtensionBlacklist(updated)
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = if (isBlocked) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     width = 1.dp,
@@ -507,7 +428,7 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     duplicateGroups.take(6).forEach { group ->
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
                         ) {
                             Column(

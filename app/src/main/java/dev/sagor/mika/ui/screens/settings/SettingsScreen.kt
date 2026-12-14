@@ -1,0 +1,1082 @@
+package dev.sagor.mika.ui.screens.settings
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.sagor.mika.data.repository.MusicRepository
+import dev.sagor.mika.media.MediaScanner
+import dev.sagor.mika.model.AppIconPreset
+import dev.sagor.mika.model.AppSettings
+import dev.sagor.mika.model.ArtworkGestureAction
+import dev.sagor.mika.model.BackgroundEffect
+import dev.sagor.mika.model.BottomNavDest
+import dev.sagor.mika.model.BottomNavMode
+import dev.sagor.mika.model.BottomNavStyle
+import dev.sagor.mika.model.CacheBreakdown
+import dev.sagor.mika.model.CrossfadeStyle
+import dev.sagor.mika.model.GradientStyle
+import dev.sagor.mika.model.HomeSectionId
+import dev.sagor.mika.model.KillPlayerOnDismissMode
+import dev.sagor.mika.model.LibraryTabStyle
+import dev.sagor.mika.model.MainTab
+import dev.sagor.mika.model.MikaFontOption
+import dev.sagor.mika.model.NotificationStyle
+import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.model.PlaybackIconStyle
+import dev.sagor.mika.model.PlayingTrackHighlightStyle
+import dev.sagor.mika.model.Song
+import dev.sagor.mika.model.SongTileStyle
+import dev.sagor.mika.model.StatsSectionId
+import dev.sagor.mika.model.TabLongPressAction
+import dev.sagor.mika.model.TabTapAction
+import dev.sagor.mika.model.ThemeMode
+import dev.sagor.mika.model.TrackSwipeAction
+import dev.sagor.mika.model.VideoOrientationMode
+import dev.sagor.mika.ui.components.MikaScreenHeader
+import dev.sagor.mika.ui.components.MikaTooltipIconButton
+import dev.sagor.mika.ui.components.MikaVerticalFastScroller
+import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.screens.SettingsCategory
+import dev.sagor.mika.ui.screens.buildSettingsSearchCatalog
+import dev.sagor.mika.ui.screens.fuzzySearchSettings
+import dev.sagor.mika.ui.screens.resolveSettingsCategory
+import dev.sagor.mika.ui.screens.settings.components.ConfirmClearAction
+import dev.sagor.mika.ui.screens.settings.components.SettingsConfirmActionDialog
+import dev.sagor.mika.ui.screens.settings.components.SettingsGroupCard
+import dev.sagor.mika.ui.screens.settings.components.SettingsHubRow
+import dev.sagor.mika.ui.screens.settings.components.SettingsInsetDivider
+import dev.sagor.mika.ui.screens.settings.sections.settingsAdvancedCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsAppearanceCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsAudioCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsGesturesCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsLibraryCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsNavigationCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsNotificationCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsStorageCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsThemeCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsVideoCategoryItems
+import dev.sagor.mika.ui.theme.mikaScaledIcon
+import kotlinx.coroutines.delay
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    cacheSizeBytes: Long,
+    cacheBreakdown: CacheBreakdown = CacheBreakdown(),
+    isCacheLoading: Boolean = false,
+    onRefreshCacheBreakdown: () -> Unit = {},
+    isScanning: Boolean,
+    songCount: Int,
+    trashedCount: Int,
+    availableFolders: List<MediaScanner.DeviceFolderSummary>,
+    duplicateGroups: List<MusicRepository.DuplicateTrackGroup> = emptyList(),
+    isScanningDuplicates: Boolean = false,
+    onBack: () -> Unit,
+    onSetThemeMode: (ThemeMode) -> Unit,
+    onSetAccentColor: (String) -> Unit,
+    onSetCustomAccentColor: (Long) -> Unit,
+    onSetAutoColoring: (Boolean) -> Unit,
+    onSetApplyColorOnApp: (Boolean) -> Unit = {},
+    onSetApplyColorOnPlayer: (Boolean) -> Unit = {},
+    onSetFontScale: (Float) -> Unit,
+    onSetGeneralFont: (MikaFontOption) -> Unit = {},
+    onSetHeadingFont: (MikaFontOption) -> Unit = {},
+    onSetCornerRadiusDp: (Int) -> Unit = {},
+    onSetGradientStyle: (GradientStyle) -> Unit,
+    onSetGradientTargets: (Boolean, Boolean, Boolean) -> Unit,
+    onToggleTabEnabled: (MainTab) -> Unit,
+    onMoveTab: (MainTab, Int) -> Unit,
+    onSetDefaultTab: (MainTab) -> Unit,
+    onSetTabActions: (TabTapAction?, TabLongPressAction?) -> Unit = { _, _ -> },
+    onRefreshFolders: () -> Unit,
+    onToggleExcludedFolder: (String) -> Unit,
+    onClearExcludedFolders: () -> Unit,
+    onSetMinDurationSec: (Int) -> Unit,
+    onSetMinFileSizeKb: (Int) -> Unit,
+    onRescanLibrary: () -> Unit,
+    onSetShowLyricsBadges: (Boolean) -> Unit,
+    onSetObeyNoMedia: (Boolean) -> Unit = {},
+    onSetAutoScanOnStartup: (Boolean) -> Unit = {},
+    onUpdateExtensionBlacklist: (Set<String>) -> Unit = {},
+    onSetGroupArtworkByAlbum: (Boolean) -> Unit = {},
+    onScanDuplicates: () -> Unit = {},
+    onDeleteDuplicateSong: (Song, Boolean) -> Unit = { _, _ -> },
+    onSetGapless: (Boolean) -> Unit,
+    onSetCrossfade: (Int) -> Unit,
+    onSetSkipInterval: (Int) -> Unit,
+    onSetRememberLastPosition: (Boolean) -> Unit,
+    onSetAllowSimultaneousPlayback: (Boolean) -> Unit,
+    onSetShowBottomNavBar: (Boolean) -> Unit = {},
+    onSetBottomNavMode: (BottomNavMode) -> Unit = {},
+    onSetHideTopLibraryTabs: (Boolean) -> Unit = {},
+    onSetBottomNavStyle: (BottomNavStyle) -> Unit = {},
+    onClearArtworkCache: () -> Unit,
+    onClearVideoThumbCache: () -> Unit = {},
+    onClearWaveformCache: () -> Unit = {},
+    onClearLyricsCache: () -> Unit = {},
+    onClearYouTubeCache: () -> Unit = {},
+    onClearMetadataCache: () -> Unit = {},
+    onClearCoilDiskCache: () -> Unit = {},
+    onClearAllAppCaches: () -> Unit = {},
+    onClearPlaybackHistory: () -> Unit,
+    onClearSearchHistory: () -> Unit,
+    onOpenStatistics: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onOpenBackup: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onOpenWidgetSettings: () -> Unit = {},
+    onOpenPlayerBackground: () -> Unit = {},
+    onOpenMiniPlayerSettings: () -> Unit = {},
+    onOpenPlayerSettings: () -> Unit = {},
+    onSetPickColorsFromWallpaper: (Boolean) -> Unit = {},
+    onSetForceMiniPlayerTrackColors: (Boolean) -> Unit = {},
+    onSetUsePitchBlack: (Boolean) -> Unit = {},
+    onSetCustomDarkAccentColor: (Long) -> Unit = {},
+    onSetSkipSilence: (Boolean) -> Unit = {},
+    onSetCrossfadeEnabled: (Boolean) -> Unit = {},
+    onSetCrossfadeDurationMs: (Int) -> Unit = {},
+    onSetCrossfadeTriggerLastSec: (Int) -> Unit = {},
+    onSetCrossfadeStyle: (CrossfadeStyle) -> Unit = {},
+    onSetPlayPauseFadeEnabled: (Boolean) -> Unit = {},
+    onSetPlayFadeDurationMs: (Int) -> Unit = {},
+    onSetPauseFadeDurationMs: (Int) -> Unit = {},
+    onSetJumpToFirstAfterQueue: (Boolean) -> Unit = {},
+    onSetPreviousButtonReplays: (Boolean) -> Unit = {},
+    onSetRestorePositionMinDurationMin: (Int) -> Unit = {},
+    onSetVisualEffects: (Boolean?, Boolean?, Boolean?, BackgroundEffect?) -> Unit = { _, _, _, _ -> },
+    onSetArtworkGestures: (Boolean?, ArtworkGestureAction?, ArtworkGestureAction?) -> Unit = { _, _, _ -> },
+    onResetArtworkGestures: () -> Unit = {},
+    onSetPlayerArtworkGestures: (
+        ArtworkGestureAction?,
+        ArtworkGestureAction?,
+        ArtworkGestureAction?,
+        ArtworkGestureAction?
+    ) -> Unit = { _, _, _, _ -> },
+    onResetPlayerArtworkGestures: () -> Unit = {},
+    onSetListArtworkGestures: (
+        ArtworkGestureAction?,
+        ArtworkGestureAction?,
+        ArtworkGestureAction?,
+        ArtworkGestureAction?
+    ) -> Unit = { _, _, _, _ -> },
+    onResetListArtworkGestures: () -> Unit = {},
+    onMoveBottomNavDest: (BottomNavDest, Int) -> Unit = { _, _ -> },
+    onToggleBottomNavDestHidden: (BottomNavDest) -> Unit = {},
+    onSetAutoScan: (Boolean?, Boolean?) -> Unit = { _, _ -> },
+    onSetAppIconScale: (Float) -> Unit = {},
+    onSetAppIconPreset: (AppIconPreset) -> Unit = {},
+    onSetPlaybackIconStyle: (PlaybackIconStyle) -> Unit = {},
+    onSetShowActualArtworkInLists: (Boolean) -> Unit = {},
+    onSetShowActualArtworkRatio: (Boolean) -> Unit = {},
+    onSetShowLikeButtonInList: (Boolean) -> Unit = {},
+    onSetTrackSwipeEnabled: (Boolean) -> Unit = {},
+    onSetTrackSwipeActions: (TrackSwipeAction?, TrackSwipeAction?) -> Unit = { _, _ -> },
+    onSetSwipeToOpenDrawer: (Boolean) -> Unit = {},
+    onSetLibraryTabStyle: (LibraryTabStyle) -> Unit = {},
+    onSetPlayingTrackHighlightStyle: (PlayingTrackHighlightStyle) -> Unit = {},
+    onSetSongTileStyle: (SongTileStyle) -> Unit = {},
+    onToggleStatsSectionHidden: (StatsSectionId) -> Unit = {},
+    onMoveStatsSection: (StatsSectionId, Int) -> Unit = { _, _ -> },
+    onResetStatsSectionLayout: () -> Unit = {},
+    onSetShowHomeGreeting: (Boolean) -> Unit = {},
+    onToggleHomeSectionHidden: (HomeSectionId) -> Unit = {},
+    onMoveHomeSection: (HomeSectionId, Int) -> Unit = { _, _ -> },
+    onResetHomeSectionLayout: () -> Unit = {},
+    onSetFoldersHierarchy: (Boolean, Boolean) -> Unit = { _, _ -> },
+    onSetShowStatisticsFeature: (Boolean) -> Unit = {},
+    onOpenListeningAnalytics: () -> Unit = {},
+    onSetIncludeVideosInLibrary: (Boolean) -> Unit = {},
+    onSetQueueSwipeEnabled: (Boolean) -> Unit = {},
+    onSetQueueSwipeActions: (TrackSwipeAction?, TrackSwipeAction?) -> Unit = { _, _ -> },
+    onSetHideStatusBar: (Boolean) -> Unit = {},
+    onResetAppearanceSettings: () -> Unit = {},
+    onResetAllSettings: () -> Unit = {},
+    onClearAllAppData: () -> Unit = {},
+    videoCount: Int = 0,
+    onRescanVideos: () -> Unit = {},
+    onSetVideoGridView: (Boolean) -> Unit = {},
+    onSetRememberVideoPosition: (Boolean) -> Unit = {},
+    onSetAutoRotateVideo: (Boolean) -> Unit = {},
+    onSetDefaultVideoSpeed: (Float) -> Unit = {},
+    onSetVideoSeekStepSec: (Int) -> Unit = {},
+    onSetAutoPlayOnNextPrevious: (Boolean) -> Unit = {},
+    onSetAutoPlayNextVideo: (Boolean) -> Unit = {},
+    onSetVideoDoubleTapToSeek: (Boolean) -> Unit = {},
+    onSetVideoLongPress2xSpeed: (Boolean) -> Unit = {},
+    onSetVideoDoubleTapToPause: (Boolean) -> Unit = {},
+    onSetVideoHorizontalSwipeSeek: (Boolean) -> Unit = {},
+    onSetVideoRightSwipeVolume: (Boolean) -> Unit = {},
+    onSetVideoLeftSwipeBrightness: (Boolean) -> Unit = {},
+    onSetEnablePipOnMinimize: (Boolean) -> Unit = {},
+    onSetVideoOrientationMode: (VideoOrientationMode) -> Unit = {},
+    onSetKillPlayerOnDismiss: (KillPlayerOnDismissMode) -> Unit = {},
+    onSetOnNotificationTap: (NotificationTapAction) -> Unit = {},
+    onSetDismissibleMiniplayer: (Boolean) -> Unit = {},
+    onSetAutoKillIdleMinutes: (Int) -> Unit = {},
+    onSetNotificationStyle: (NotificationStyle) -> Unit = {},
+    onSetNotificationLockScreenControls: (Boolean) -> Unit = {},
+    onSetNotificationShowArtwork: (Boolean) -> Unit = {},
+    onSetNotificationButtons: (Boolean?, Boolean?, Boolean?, Boolean?, Boolean?) -> Unit = { _, _, _, _, _ -> },
+    onOpenYouTubeSettings: () -> Unit = {},
+    isDrawerOpen: Boolean = false,
+    initialCategoryName: String? = null,
+    initialHighlightKey: String? = null,
+    onOpenCategory: ((String, String?) -> Unit)? = null
+) {
+    val routeCategory = remember(initialCategoryName) {
+        resolveSettingsCategory(initialCategoryName)
+    }
+    var localSelectedCategory by rememberSaveable(
+        initialCategoryName,
+        stateSaver = Saver(
+            save = { it?.name },
+            restore = { saved -> resolveSettingsCategory(saved) }
+        )
+    ) { mutableStateOf(routeCategory) }
+    val selectedCategory = if (onOpenCategory != null) routeCategory else localSelectedCategory
+    LaunchedEffect(selectedCategory) {
+        if (selectedCategory == SettingsCategory.STORAGE) {
+            onRefreshCacheBreakdown()
+        }
+    }
+    var isSearchPageOpen by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var pendingHighlightKey by remember(initialHighlightKey) { mutableStateOf(initialHighlightKey) }
+    var pendingExpandGroupKey by remember(initialHighlightKey) { mutableStateOf(initialHighlightKey) }
+    var activeHighlightKey by remember { mutableStateOf<String?>(null) }
+
+    val hubListState = rememberLazyListState()
+
+    val openCategory: (SettingsCategory, String?, String?) -> Unit = { cat, highlightKey, expandGroupKey ->
+        if (onOpenCategory != null) {
+            onOpenCategory(cat.name, expandGroupKey ?: highlightKey)
+        } else {
+            pendingHighlightKey = highlightKey
+            pendingExpandGroupKey = expandGroupKey ?: highlightKey
+            localSelectedCategory = cat
+        }
+    }
+    var showExcludedFoldersSheet by remember { mutableStateOf(false) }
+    var showCustomColorPicker by remember(settings.accentColorId) {
+        mutableStateOf(settings.accentColorId == "custom")
+    }
+    var pendingClearAction by remember { mutableStateOf<ConfirmClearAction?>(null) }
+    var activeDefaultColorTarget by remember { mutableStateOf<Int?>(null) } // 1 = Light, 2 = Dark
+    val accent = MaterialTheme.colorScheme.primary
+
+    var hubEntranceReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        hubEntranceReady = true
+    }
+
+    if (activeDefaultColorTarget != null) {
+        val isDarkTarget = activeDefaultColorTarget == 2
+        SimpleHueColorPickerDialog(
+            title = if (isDarkTarget) "Default Color (Dark)" else "Default Color",
+            initialArgb = if (isDarkTarget) settings.customDarkAccentArgb else settings.customAccentArgb,
+            onSelectArgb = { argb ->
+                if (isDarkTarget) onSetCustomDarkAccentColor(argb) else onSetCustomAccentColor(argb)
+            },
+            onDismiss = { activeDefaultColorTarget = null }
+        )
+    }
+
+    BackHandler(
+        enabled = !isDrawerOpen && (
+            isSearchPageOpen || searchQuery.isNotEmpty() || (onOpenCategory == null && localSelectedCategory != null)
+            )
+    ) {
+        if (onOpenCategory == null && localSelectedCategory != null) {
+            localSelectedCategory = null
+            activeHighlightKey = null
+            pendingHighlightKey = null
+        } else if (isSearchPageOpen) {
+            isSearchPageOpen = false
+            searchQuery = ""
+        } else {
+            searchQuery = ""
+        }
+    }
+
+    pendingClearAction?.let { action ->
+        SettingsConfirmActionDialog(
+            action = action,
+            totalCacheBytes = maxOf(cacheSizeBytes, cacheBreakdown.totalBytes),
+            onConfirm = { confirmed ->
+                pendingClearAction = null
+                when (confirmed) {
+                    ConfirmClearAction.ARTWORK_CACHE -> onClearArtworkCache()
+                    ConfirmClearAction.ALL_APP_CACHE -> onClearAllAppCaches()
+                    ConfirmClearAction.PLAYBACK_HISTORY -> onClearPlaybackHistory()
+                    ConfirmClearAction.SEARCH_HISTORY -> onClearSearchHistory()
+                    ConfirmClearAction.RESET_APPEARANCE -> onResetAppearanceSettings()
+                    ConfirmClearAction.RESET_SETTINGS -> onResetAllSettings()
+                    ConfirmClearAction.CLEAR_ALL_DATA -> onClearAllAppData()
+                }
+            },
+            onDismiss = { pendingClearAction = null }
+        )
+    }
+
+    if (showExcludedFoldersSheet) {
+        ExcludedFoldersSheet(
+            availableFolders = availableFolders,
+            excludedFolders = settings.excludedFolders,
+            onToggleFolder = onToggleExcludedFolder,
+            onClearAll = onClearExcludedFolders,
+            onDismiss = { showExcludedFoldersSheet = false }
+        )
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            val activeCat = selectedCategory
+            if (activeCat != null) {
+                MikaScreenHeader(
+                    title = activeCat.title,
+                    onNavigationClick = {
+                        if (onOpenCategory != null) {
+                            onBack()
+                        } else {
+                            localSelectedCategory = null
+                            activeHighlightKey = null
+                            pendingHighlightKey = null
+                        }
+                    }
+                )
+            } else if (isSearchPageOpen) {
+                SettingsSearchHeader(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    onClose = {
+                        isSearchPageOpen = false
+                        searchQuery = ""
+                    }
+                )
+            } else {
+                MikaScreenHeader(
+                    title = "Settings",
+                    onNavigationClick = onBack,
+                    actions = {
+                        MikaTooltipIconButton(
+                            description = "Search settings",
+                            onClick = { isSearchPageOpen = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("settings_search_button")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Search,
+                                contentDescription = "Search settings",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(mikaScaledIcon(22.dp))
+                            )
+                        }
+                    }
+                )
+            }
+        }
+    ) { padding ->
+        val viewStateKey = when {
+            selectedCategory != null -> "cat_${selectedCategory.name}"
+            isSearchPageOpen -> "search"
+            else -> "hub"
+        }
+        AnimatedContent(
+            targetState = viewStateKey,
+            transitionSpec = {
+                if (targetState != "hub") {
+                    (slideInHorizontally(tween(170)) { it / 5 } + fadeIn(tween(150)))
+                        .togetherWith(slideOutHorizontally(tween(150)) { -it / 7 } + fadeOut(tween(120)))
+                } else {
+                    (slideInHorizontally(tween(170)) { -it / 5 } + fadeIn(tween(150)))
+                        .togetherWith(slideOutHorizontally(tween(150)) { it / 7 } + fadeOut(tween(120)))
+                }
+            },
+            label = "settings_navigation",
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .testTag("settings_screen")
+        ) { currentStateKey ->
+            val activeCategory = if (currentStateKey.startsWith("cat_")) {
+                SettingsCategory.entries.firstOrNull { "cat_${it.name}" == currentStateKey }
+            } else null
+
+            if (activeCategory == null) {
+                val searchableEntries = remember { buildSettingsSearchCatalog() }
+                val filteredSearch = remember(searchQuery, searchableEntries) {
+                    fuzzySearchSettings(searchQuery, searchableEntries)
+                }
+                val hubRegistry = remember(settings, cacheSizeBytes, cacheBreakdown, isCacheLoading) {
+                    buildSettingsHubRegistry(
+                        settings = settings,
+                        cacheSizeBytes = cacheSizeBytes,
+                        cacheBreakdown = cacheBreakdown,
+                        isCacheLoading = isCacheLoading
+                    )
+                }
+                val dispatchHubEntryClick: (SettingsHubEntry) -> Unit = { entry ->
+                    when {
+                        entry.category != null -> openCategory(entry.category, null, null)
+                        entry.actionKey == "full_player" -> onOpenPlayerSettings()
+                        entry.actionKey == "mini_player" -> onOpenMiniPlayerSettings()
+                        entry.actionKey == "youtube" -> onOpenYouTubeSettings()
+                        entry.actionKey == "widget" -> onOpenWidgetSettings()
+                        entry.actionKey == "backup" -> onOpenBackup()
+                        entry.actionKey == "stats" -> onOpenStatistics()
+                        entry.actionKey == "listening_analytics" -> onOpenListeningAnalytics()
+                        entry.actionKey == "about" -> onOpenAbout()
+                    }
+                }
+
+                if (currentStateKey == "search") {
+                    val searchListState = rememberLazyListState()
+                    val quickTags = remember {
+                        listOf("Theme", "Notification", "Advanced", "Storage", "Song Tile", "Queue Swipe", "Blacklist", "Crossfade")
+                    }
+                    MikaVerticalFastScroller(
+                        listState = searchListState,
+                        totalItems = filteredSearch.size + 2,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            LazyColumn(
+                                state = searchListState,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 600.dp)
+                                    .fillMaxHeight()
+                                    .testTag("settings_search_page"),
+                                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 120.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                item(key = "quick_chips") {
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        items(quickTags, key = { it }) { tag ->
+                                            val selected = searchQuery.equals(tag, ignoreCase = true)
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = { searchQuery = if (selected) "" else tag },
+                                                label = { Text(tag, fontWeight = FontWeight.SemiBold) }
+                                            )
+                                        }
+                                    }
+                                }
+                                if (filteredSearch.isEmpty()) {
+                                    item(key = "empty_search") {
+                                        Text(
+                                            text = "No matching settings found for \"$searchQuery\"",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
+                                        )
+                                    }
+                                } else {
+                                    item(key = "search_results_card") {
+                                        SettingsGroupCard {
+                                            filteredSearch.forEachIndexed { index, entry ->
+                                                if (index > 0) {
+                                                    SettingsInsetDivider()
+                                                }
+                                                SettingsHubRow(
+                                                    icon = entry.icon,
+                                                    title = entry.title,
+                                                    subtitle = entry.subtitle,
+                                                    categoryBadge = entry.category?.badgeLabel ?: "Quick",
+                                                    onClick = {
+                                                        isSearchPageOpen = false
+                                                        searchQuery = ""
+                                                        when {
+                                                            entry.category != null -> openCategory(
+                                                                entry.category,
+                                                                entry.sectionKey.ifBlank { null },
+                                                                entry.collapsibleGroupKey
+                                                            )
+                                                            entry.actionKey == "widget" -> onOpenWidgetSettings()
+                                                            entry.actionKey == "mini_player" -> onOpenMiniPlayerSettings()
+                                                            entry.actionKey == "full_player" -> onOpenPlayerSettings()
+                                                            entry.actionKey == "player_bg" -> onOpenPlayerBackground()
+                                                            entry.actionKey == "backup" -> onOpenBackup()
+                                                            entry.actionKey == "stats" -> onOpenStatistics()
+                                                            entry.actionKey == "listening_analytics" -> onOpenListeningAnalytics()
+                                                            entry.actionKey == "about" -> onOpenAbout()
+                                                            entry.actionKey == "youtube" -> onOpenYouTubeSettings()
+                                                        }
+                                                    },
+                                                    testTag = entry.testTag
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val mainCardAlpha by animateFloatAsState(
+                        targetValue = if (hubEntranceReady) 1f else 0.72f,
+                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                        label = "hub_main_alpha"
+                    )
+                    val mainCardOffset by animateFloatAsState(
+                        targetValue = if (hubEntranceReady) 0f else 10f,
+                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                        label = "hub_main_offset"
+                    )
+                    val systemCardAlpha by animateFloatAsState(
+                        targetValue = if (hubEntranceReady) 1f else 0.72f,
+                        animationSpec = tween(durationMillis = 220, delayMillis = 55, easing = FastOutSlowInEasing),
+                        label = "hub_system_alpha"
+                    )
+                    val systemCardOffset by animateFloatAsState(
+                        targetValue = if (hubEntranceReady) 0f else 14f,
+                        animationSpec = tween(durationMillis = 220, delayMillis = 55, easing = FastOutSlowInEasing),
+                        label = "hub_system_offset"
+                    )
+
+                    MikaVerticalFastScroller(
+                        listState = hubListState,
+                        totalItems = 3,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            LazyColumn(
+                                state = hubListState,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 600.dp)
+                                    .fillMaxHeight()
+                                    .testTag("settings_hub_list"),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                item(key = "hub_group_main") {
+                                    SettingsGroupCard(
+                                        modifier = Modifier.graphicsLayer {
+                                            alpha = mainCardAlpha
+                                            translationY = mainCardOffset
+                                        }
+                                    ) {
+                                        hubRegistry.mainGroup.forEachIndexed { index, entry ->
+                                            if (index > 0) {
+                                                SettingsInsetDivider()
+                                            }
+                                            SettingsHubRow(
+                                                icon = entry.icon,
+                                                title = entry.title,
+                                                subtitle = entry.subtitle,
+                                                onClick = { dispatchHubEntryClick(entry) },
+                                                testTag = entry.testTag
+                                            )
+                                        }
+                                    }
+                                }
+
+                                item(key = "hub_group_divider") {
+                                    HorizontalDivider(
+                                        modifier = Modifier
+                                            .padding(horizontal = 8.dp)
+                                            .testTag("settings_hub_divider"),
+                                        thickness = 0.8.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    )
+                                }
+
+                                item(key = "hub_group_system") {
+                                    SettingsGroupCard(
+                                        modifier = Modifier.graphicsLayer {
+                                            alpha = systemCardAlpha
+                                            translationY = systemCardOffset
+                                        }
+                                    ) {
+                                        hubRegistry.systemGroup.forEachIndexed { index, entry ->
+                                            if (index > 0) {
+                                                SettingsInsetDivider()
+                                            }
+                                            SettingsHubRow(
+                                                icon = entry.icon,
+                                                title = entry.title,
+                                                subtitle = entry.subtitle,
+                                                onClick = { dispatchHubEntryClick(entry) },
+                                                testTag = entry.testTag
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                val detailListState = rememberLazyListState()
+                val sectionIndexMap = remember(activeCategory) {
+                    when (activeCategory) {
+                        SettingsCategory.THEME -> mapOf(
+                            "theme_colors" to 0,
+                            "gradients" to 1,
+                            "color_extras" to 2
+                        )
+                        SettingsCategory.APPEARANCE -> mapOf(
+                            "launcher_icon" to 0,
+                            "typography_sizing" to 1,
+                            "library_tab_style" to 2,
+                            "playing_highlight_style" to 3,
+                            "song_tile_style" to 4,
+                            "playback_icons" to 5,
+                            "list_display" to 6,
+                            "home_customization" to 7,
+                            "home_sections" to 7,
+                            "statistics_layout" to 8,
+                            "stats_sections" to 8
+                        )
+                        SettingsCategory.NAVIGATION -> mapOf(
+                            "bottom_nav" to 0,
+                            "bottom_destinations" to 0,
+                            "visible_tabs" to 1,
+                            "visible_tabs_list" to 1,
+                            "tab_actions" to 2
+                        )
+                        SettingsCategory.NOTIFICATION -> mapOf(
+                            "notification_style" to 0,
+                            "notification_visibility" to 1,
+                            "notification_controls" to 2
+                        )
+                        SettingsCategory.GESTURES -> mapOf(
+                            "player_artwork_gestures" to 0,
+                            "list_artwork_gestures" to 1,
+                            "track_swipe" to 2,
+                            "queue_swipe" to 3
+                        )
+                        SettingsCategory.PLAYBACK -> mapOf(
+                            "background_playback" to 0,
+                            "playback_audio" to 1,
+                            "session_focus" to 2
+                        )
+                        SettingsCategory.LIBRARY -> mapOf(
+                            "auto_scan_folders" to 0,
+                            "indexing_filters" to 1,
+                            "extension_blacklist" to 1,
+                            "duplicate_detector" to 2
+                        )
+                        SettingsCategory.VIDEO -> mapOf(
+                            "video_scanning" to 0,
+                            "video_display" to 1,
+                            "video_playback" to 2,
+                            "video_touch_gestures" to 3,
+                            "video_swipe_gestures" to 4,
+                            "video_other" to 5
+                        )
+                        SettingsCategory.STORAGE -> mapOf(
+                            "cache_breakdown" to 0,
+                            "cache_viewer" to 0,
+                            "cache_history" to 1
+                        )
+                        SettingsCategory.ADVANCED -> mapOf(
+                            "reset_options" to 0,
+                            "diagnostics" to 1,
+                            "danger_zone" to 2
+                        )
+                    }
+                }
+                LaunchedEffect(activeCategory, pendingHighlightKey) {
+                    val targetKey = pendingHighlightKey
+                    if (!targetKey.isNullOrBlank()) {
+                        val targetIndex = sectionIndexMap[targetKey]
+                        if (targetIndex != null) {
+                            detailListState.animateScrollToItem(targetIndex)
+                            activeHighlightKey = when (targetKey) {
+                                "home_sections" -> "home_customization"
+                                "stats_sections" -> "statistics_layout"
+                                "bottom_destinations" -> "bottom_nav"
+                                "visible_tabs_list" -> "visible_tabs"
+                                "cache_viewer" -> "cache_breakdown"
+                                else -> targetKey
+                            }
+                            delay(2200L)
+                            activeHighlightKey = null
+                        }
+                        pendingHighlightKey = null
+                    }
+                }
+                MikaVerticalFastScroller(
+                    listState = detailListState,
+                    totalItems = sectionIndexMap.values.distinct().size.coerceAtLeast(2),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        LazyColumn(
+                            state = detailListState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 600.dp)
+                                .fillMaxHeight()
+                                .testTag("settings_category_detail"),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 120.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            when (activeCategory) {
+                                SettingsCategory.THEME -> settingsThemeCategoryItems(
+                                    settings = settings,
+                                    accent = accent,
+                                    activeHighlightKey = activeHighlightKey,
+                                    showCustomColorPicker = showCustomColorPicker,
+                                    onToggleCustomColorPicker = { showCustomColorPicker = !showCustomColorPicker },
+                                    onShowCustomColorPicker = { showCustomColorPicker = true },
+                                    onSetThemeMode = onSetThemeMode,
+                                    onSetAccentColor = onSetAccentColor,
+                                    onSetCustomAccentColor = onSetCustomAccentColor,
+                                    onSetGradientStyle = onSetGradientStyle,
+                                    onSetGradientTargets = onSetGradientTargets,
+                                    onSetAutoColoring = onSetAutoColoring,
+                                    onSetPickColorsFromWallpaper = onSetPickColorsFromWallpaper,
+                                    onSetForceMiniPlayerTrackColors = onSetForceMiniPlayerTrackColors,
+                                    onSetUsePitchBlack = onSetUsePitchBlack,
+                                    onOpenLightColorPicker = { activeDefaultColorTarget = 1 },
+                                    onOpenDarkColorPicker = { activeDefaultColorTarget = 2 },
+                                    onSetApplyColorOnApp = onSetApplyColorOnApp,
+                                    onSetApplyColorOnPlayer = onSetApplyColorOnPlayer
+                                )
+                                SettingsCategory.APPEARANCE -> settingsAppearanceCategoryItems(
+                                    settings = settings,
+                                    accent = accent,
+                                    activeHighlightKey = activeHighlightKey,
+                                    pendingExpandGroupKey = pendingExpandGroupKey,
+                                    onConsumedExpandKey = { pendingExpandGroupKey = null },
+                                    onSetAppIconPreset = onSetAppIconPreset,
+                                    onSetGeneralFont = onSetGeneralFont,
+                                    onSetHeadingFont = onSetHeadingFont,
+                                    onSetFontScale = onSetFontScale,
+                                    onSetAppIconScale = onSetAppIconScale,
+                                    onSetCornerRadiusDp = onSetCornerRadiusDp,
+                                    onSetLibraryTabStyle = onSetLibraryTabStyle,
+                                    onSetPlayingTrackHighlightStyle = onSetPlayingTrackHighlightStyle,
+                                    onSetSongTileStyle = onSetSongTileStyle,
+                                    onSetPlaybackIconStyle = onSetPlaybackIconStyle,
+                                    onSetShowActualArtworkInLists = onSetShowActualArtworkInLists,
+                                    onSetShowLikeButtonInList = onSetShowLikeButtonInList,
+                                    onSetShowActualArtworkRatio = onSetShowActualArtworkRatio,
+                                    onSetShowHomeGreeting = onSetShowHomeGreeting,
+                                    onResetHomeSectionLayout = onResetHomeSectionLayout,
+                                    onToggleHomeSectionHidden = onToggleHomeSectionHidden,
+                                    onMoveHomeSection = onMoveHomeSection,
+                                    onSetShowStatisticsFeature = onSetShowStatisticsFeature,
+                                    onOpenListeningAnalytics = onOpenListeningAnalytics,
+                                    onResetStatsSectionLayout = onResetStatsSectionLayout,
+                                    onToggleStatsSectionHidden = onToggleStatsSectionHidden,
+                                    onMoveStatsSection = onMoveStatsSection
+                                )
+                                SettingsCategory.NAVIGATION -> settingsNavigationCategoryItems(
+                                    settings = settings,
+                                    accent = accent,
+                                    activeHighlightKey = activeHighlightKey,
+                                    pendingExpandGroupKey = pendingExpandGroupKey,
+                                    onConsumedExpandKey = { pendingExpandGroupKey = null },
+                                    onSetShowBottomNavBar = onSetShowBottomNavBar,
+                                    onSetBottomNavMode = onSetBottomNavMode,
+                                    onSetBottomNavStyle = onSetBottomNavStyle,
+                                    onToggleBottomNavDestHidden = onToggleBottomNavDestHidden,
+                                    onMoveBottomNavDest = onMoveBottomNavDest,
+                                    onSetHideTopLibraryTabs = onSetHideTopLibraryTabs,
+                                    onToggleTabEnabled = onToggleTabEnabled,
+                                    onMoveTab = onMoveTab,
+                                    onSetDefaultTab = onSetDefaultTab,
+                                    onSetTabActions = onSetTabActions
+                                )
+                                SettingsCategory.NOTIFICATION -> settingsNotificationCategoryItems(
+                                    settings = settings,
+                                    accent = accent,
+                                    activeHighlightKey = activeHighlightKey,
+                                    onSetNotificationStyle = onSetNotificationStyle,
+                                    onSetNotificationLockScreenControls = onSetNotificationLockScreenControls,
+                                    onSetNotificationShowArtwork = onSetNotificationShowArtwork,
+                                    onSetNotificationButtons = onSetNotificationButtons
+                                )
+                                SettingsCategory.GESTURES -> settingsGesturesCategoryItems(
+                                    settings = settings,
+                                    activeHighlightKey = activeHighlightKey,
+                                    pendingExpandGroupKey = pendingExpandGroupKey,
+                                    onConsumedExpandKey = { pendingExpandGroupKey = null },
+                                    onSetPlayerArtworkGestures = onSetPlayerArtworkGestures,
+                                    onResetPlayerArtworkGestures = onResetPlayerArtworkGestures,
+                                    onSetListArtworkGestures = onSetListArtworkGestures,
+                                    onResetListArtworkGestures = onResetListArtworkGestures,
+                                    onSetSwipeToOpenDrawer = onSetSwipeToOpenDrawer,
+                                    onSetTrackSwipeEnabled = onSetTrackSwipeEnabled,
+                                    onSetTrackSwipeActions = onSetTrackSwipeActions,
+                                    onSetQueueSwipeEnabled = onSetQueueSwipeEnabled,
+                                    onSetQueueSwipeActions = onSetQueueSwipeActions
+                                )
+                                SettingsCategory.PLAYBACK -> settingsAudioCategoryItems(
+                                    settings = settings,
+                                    activeHighlightKey = activeHighlightKey,
+                                    onSetSkipSilence = onSetSkipSilence,
+                                    onSetGapless = onSetGapless,
+                                    onSetCrossfadeEnabled = onSetCrossfadeEnabled,
+                                    onSetCrossfadeDurationMs = onSetCrossfadeDurationMs,
+                                    onSetCrossfadeTriggerLastSec = onSetCrossfadeTriggerLastSec,
+                                    onSetCrossfadeStyle = onSetCrossfadeStyle,
+                                    onSetPlayPauseFadeEnabled = onSetPlayPauseFadeEnabled,
+                                    onSetPlayFadeDurationMs = onSetPlayFadeDurationMs,
+                                    onSetPauseFadeDurationMs = onSetPauseFadeDurationMs,
+                                    onSetJumpToFirstAfterQueue = onSetJumpToFirstAfterQueue,
+                                    onSetPreviousButtonReplays = onSetPreviousButtonReplays,
+                                    onSetSkipInterval = onSetSkipInterval,
+                                    onSetRestorePositionMinDurationMin = onSetRestorePositionMinDurationMin,
+                                    onSetRememberLastPosition = onSetRememberLastPosition,
+                                    onSetAllowSimultaneousPlayback = onSetAllowSimultaneousPlayback,
+                                    onSetAutoPlayOnNextPrevious = onSetAutoPlayOnNextPrevious,
+                                    onSetKillPlayerOnDismiss = onSetKillPlayerOnDismiss,
+                                    onSetOnNotificationTap = onSetOnNotificationTap,
+                                    onSetDismissibleMiniplayer = onSetDismissibleMiniplayer,
+                                    onSetAutoKillIdleMinutes = onSetAutoKillIdleMinutes
+                                )
+                                SettingsCategory.LIBRARY -> settingsLibraryCategoryItems(
+                                    settings = settings,
+                                    accent = accent,
+                                    activeHighlightKey = activeHighlightKey,
+                                    isScanning = isScanning,
+                                    songCount = songCount,
+                                    duplicateGroups = duplicateGroups,
+                                    isScanningDuplicates = isScanningDuplicates,
+                                    onSetAutoScanOnStartup = onSetAutoScanOnStartup,
+                                    onSetAutoScan = onSetAutoScan,
+                                    onSetObeyNoMedia = onSetObeyNoMedia,
+                                    onSetGroupArtworkByAlbum = onSetGroupArtworkByAlbum,
+                                    onSetFoldersHierarchy = onSetFoldersHierarchy,
+                                    onRescanLibrary = onRescanLibrary,
+                                    onOpenExcludedFolders = {
+                                        onRefreshFolders()
+                                        showExcludedFoldersSheet = true
+                                    },
+                                    onUpdateExtensionBlacklist = onUpdateExtensionBlacklist,
+                                    onSetMinDurationSec = onSetMinDurationSec,
+                                    onSetMinFileSizeKb = onSetMinFileSizeKb,
+                                    onSetShowLyricsBadges = onSetShowLyricsBadges,
+                                    onScanDuplicates = onScanDuplicates,
+                                    onDeleteDuplicateSong = onDeleteDuplicateSong
+                                )
+                                SettingsCategory.VIDEO -> settingsVideoCategoryItems(
+                                    settings = settings,
+                                    accent = accent,
+                                    activeHighlightKey = activeHighlightKey,
+                                    videoCount = videoCount,
+                                    onSetAutoScanVideo = { onSetAutoScan(null, it) },
+                                    onSetIncludeVideosInLibrary = onSetIncludeVideosInLibrary,
+                                    onSetVideoGridView = onSetVideoGridView,
+                                    onSetRememberVideoPosition = onSetRememberVideoPosition,
+                                    onSetAutoRotateVideo = onSetAutoRotateVideo,
+                                    onSetDefaultVideoSpeed = onSetDefaultVideoSpeed,
+                                    onSetVideoSeekStepSec = onSetVideoSeekStepSec,
+                                    onRescanVideos = onRescanVideos,
+                                    onSetAutoPlayNextVideo = onSetAutoPlayNextVideo,
+                                    onSetVideoDoubleTapToSeek = onSetVideoDoubleTapToSeek,
+                                    onSetVideoLongPress2xSpeed = onSetVideoLongPress2xSpeed,
+                                    onSetVideoDoubleTapToPause = onSetVideoDoubleTapToPause,
+                                    onSetVideoHorizontalSwipeSeek = onSetVideoHorizontalSwipeSeek,
+                                    onSetVideoRightSwipeVolume = onSetVideoRightSwipeVolume,
+                                    onSetVideoLeftSwipeBrightness = onSetVideoLeftSwipeBrightness,
+                                    onSetEnablePipOnMinimize = onSetEnablePipOnMinimize,
+                                    onSetVideoOrientationMode = onSetVideoOrientationMode
+                                )
+                                SettingsCategory.STORAGE -> settingsStorageCategoryItems(
+                                    cacheSizeBytes = cacheSizeBytes,
+                                    cacheBreakdown = cacheBreakdown,
+                                    isCacheLoading = isCacheLoading,
+                                    accent = accent,
+                                    activeHighlightKey = activeHighlightKey,
+                                    onRefreshCacheBreakdown = onRefreshCacheBreakdown,
+                                    onClearArtworkCache = onClearArtworkCache,
+                                    onClearVideoThumbCache = onClearVideoThumbCache,
+                                    onClearWaveformCache = onClearWaveformCache,
+                                    onClearLyricsCache = onClearLyricsCache,
+                                    onClearYouTubeCache = onClearYouTubeCache,
+                                    onClearMetadataCache = onClearMetadataCache,
+                                    onClearCoilDiskCache = onClearCoilDiskCache,
+                                    onRequestClearAction = { pendingClearAction = it }
+                                )
+                                SettingsCategory.ADVANCED -> settingsAdvancedCategoryItems(
+                                    settings = settings,
+                                    activeHighlightKey = activeHighlightKey,
+                                    onRequestClearAction = { pendingClearAction = it }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSearchHeader(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        MikaTooltipIconButton(
+            description = "Close settings search",
+            onClick = onClose,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("settings_search_back")
+        ) {
+            Icon(
+                imageVector = MikaIcons.ArrowLeft,
+                contentDescription = "Back",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(mikaScaledIcon(24.dp))
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (query.isNotEmpty()) accent.copy(alpha = 0.65f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .height(44.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = MikaIcons.Search,
+                    contentDescription = "Search settings",
+                    tint = if (query.isNotEmpty()) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(mikaScaledIcon(18.dp))
+                )
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = "Search setting titles…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = SolidColor(accent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_search_input")
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable { onQueryChange("") }
+                            .testTag("settings_search_clear"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Close,
+                            contentDescription = "Clear search",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

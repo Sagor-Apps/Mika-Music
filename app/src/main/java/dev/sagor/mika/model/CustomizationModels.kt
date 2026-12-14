@@ -10,6 +10,12 @@ enum class CrossfadeStyle(val label: String) {
     SMOOTH("Smooth Curve")
 }
 
+enum class NotificationStyle(val label: String, val description: String) {
+    MEDIA_DEFAULT("Media Default", "Full system media notification with expanded controls"),
+    COMPACT("Compact", "Compact playback controls layout"),
+    MINIMAL("Minimal", "Clean essential transport actions only")
+}
+
 enum class BackgroundEffect(val label: String) {
     NONE("None"),
     AUTO_SEASON("Auto (Season)"),
@@ -388,9 +394,14 @@ data class CacheBreakdown(
     val videoThumbBytes: Long = 0L,
     val waveformBytes: Long = 0L,
     val lyricsBytes: Long = 0L,
+    val youtubeImagesBytes: Long = 0L,
+    val youtubeMetadataBytes: Long = 0L,
     val metadataBytes: Long = 0L,
     val coilDiskBytes: Long = 0L
 ) {
+    val youtubeBytes: Long
+        get() = youtubeImagesBytes + youtubeMetadataBytes
+
     val totalBytes: Long
-        get() = artworkBytes + videoThumbBytes + waveformBytes + lyricsBytes + metadataBytes + coilDiskBytes
+        get() = artworkBytes + videoThumbBytes + waveformBytes + lyricsBytes + youtubeBytes + metadataBytes + coilDiskBytes
 }

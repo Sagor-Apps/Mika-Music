@@ -56,6 +56,7 @@ import dev.sagor.mika.model.ListeningAnalyticsData
 import dev.sagor.mika.model.LyricsData
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.MikaFontOption
+import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.PlaybackProgressState
@@ -229,6 +230,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _cacheBreakdown = MutableStateFlow(CacheBreakdown())
     val cacheBreakdown: StateFlow<CacheBreakdown> = _cacheBreakdown.asStateFlow()
+
+    private val _isCacheLoading = MutableStateFlow(false)
+    val isCacheLoading: StateFlow<Boolean> = _isCacheLoading.asStateFlow()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -3160,9 +3164,14 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun refreshCacheMetrics() {
-        val breakdown = withContext(Dispatchers.IO) { repository.getCacheBreakdown() }
-        _cacheBreakdown.value = breakdown
-        _cacheSizeBytes.value = breakdown.totalBytes
+        _isCacheLoading.value = true
+        try {
+            val breakdown = withContext(Dispatchers.IO) { repository.getCacheBreakdown() }
+            _cacheBreakdown.value = breakdown
+            _cacheSizeBytes.value = breakdown.totalBytes
+        } finally {
+            _isCacheLoading.value = false
+        }
     }
 
     fun refreshCacheBreakdown() {
@@ -3176,6 +3185,54 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             val freed = repository.clearArtworkCache()
             refreshCacheMetrics()
             _statusMessage.value = "Cleared artwork cache (${dev.sagor.mika.util.Formatters.formatFileSize(freed)})"
+        }
+    }
+
+    fun clearVideoThumbCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val freed = repository.clearVideoThumbCache()
+            refreshCacheMetrics()
+            _statusMessage.value = "Cleared video thumbnails cache (${dev.sagor.mika.util.Formatters.formatFileSize(freed)})"
+        }
+    }
+
+    fun clearWaveformCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val freed = repository.clearWaveformCache()
+            refreshCacheMetrics()
+            _statusMessage.value = "Cleared waveform cache (${dev.sagor.mika.util.Formatters.formatFileSize(freed)})"
+        }
+    }
+
+    fun clearLyricsCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val freed = repository.clearLyricsCache()
+            refreshCacheMetrics()
+            _statusMessage.value = "Cleared lyrics cache (${dev.sagor.mika.util.Formatters.formatFileSize(freed)})"
+        }
+    }
+
+    fun clearYouTubeCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val freed = repository.clearYouTubeCache()
+            refreshCacheMetrics()
+            _statusMessage.value = "Cleared YouTube cache (${dev.sagor.mika.util.Formatters.formatFileSize(freed)})"
+        }
+    }
+
+    fun clearMetadataCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val freed = repository.clearMetadataCache()
+            refreshCacheMetrics()
+            _statusMessage.value = "Cleared metadata cache (${dev.sagor.mika.util.Formatters.formatFileSize(freed)})"
+        }
+    }
+
+    fun clearCoilDiskCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val freed = repository.clearCoilDiskCache()
+            refreshCacheMetrics()
+            _statusMessage.value = "Cleared image disk cache (${dev.sagor.mika.util.Formatters.formatFileSize(freed)})"
         }
     }
 
@@ -3198,6 +3255,49 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.resetAllSettings()
             _statusMessage.value = "Settings reset to defaults"
+        }
+    }
+
+    fun resetAppearanceSettings() {
+        viewModelScope.launch {
+            repository.resetAppearanceSettings()
+            _statusMessage.value = "Layout & appearance settings reset"
+        }
+    }
+
+    fun setNotificationStyle(style: NotificationStyle) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateNotificationStyle(style)
+        }
+    }
+
+    fun setNotificationLockScreenControls(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateNotificationLockScreenControls(enabled)
+        }
+    }
+
+    fun setNotificationShowArtwork(show: Boolean) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateNotificationShowArtwork(show)
+        }
+    }
+
+    fun setNotificationButtons(
+        showPrevious: Boolean? = null,
+        showPlayPause: Boolean? = null,
+        showNext: Boolean? = null,
+        showFavorite: Boolean? = null,
+        showClose: Boolean? = null
+    ) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateNotificationButtons(
+                showPrevious = showPrevious,
+                showPlayPause = showPlayPause,
+                showNext = showNext,
+                showFavorite = showFavorite,
+                showClose = showClose
+            )
         }
     }
 

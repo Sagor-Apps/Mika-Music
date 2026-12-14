@@ -190,7 +190,9 @@ fun MikaNavigationDrawerContent(
     onOpenHidden: () -> Unit = {},
     onOpenMiniPlayerSettings: () -> Unit = {},
     onOpenPlayerSettings: () -> Unit = {},
-    onOpenListeningAnalytics: () -> Unit = {}
+    onOpenListeningAnalytics: () -> Unit = {},
+    onOpenPlaylists: () -> Unit = {},
+    isPlaylistsSelected: Boolean = false
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val mikaColors = LocalMikaColors.current
@@ -344,11 +346,11 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Playlists",
                     icon = MikaIcons.Playlist,
-                    selected = selectedTab == MainTab.PLAYLISTS,
+                    selected = isPlaylistsSelected,
                     badgeText = playlistsCount.takeIf { it > 0 }?.toString(),
                     onClick = {
-                        onSelectTab(MainTab.PLAYLISTS)
                         onCloseDrawer()
+                        onOpenPlaylists()
                     },
                     testTag = "drawer_tab_playlists"
                 )
@@ -1173,7 +1175,6 @@ fun MainLibraryScreen(
                                                     TabTapAction.SHUFFLE_PLAY -> {
                                                         val listForTab = when (tab) {
                                                             MainTab.SONGS -> librarySongs
-                                                            MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
                                                             else -> allSongs
                                                         }
                                                         if (listForTab.isNotEmpty()) onPlayAll(listForTab, true)
@@ -1203,17 +1204,13 @@ fun MainLibraryScreen(
                                                     onSelectTab(tab)
                                                     when (tab) {
                                                         MainTab.SONGS -> onOpenSort()
-                                                        MainTab.PLAYLISTS -> onOpenPlaylistSort()
                                                         MainTab.ALBUMS -> onOpenAlbumSort()
                                                         MainTab.ARTISTS -> onOpenArtistSort()
                                                         MainTab.GENRES -> onOpenGenreSort()
                                                     }
                                                 }
                                                 TabLongPressAction.SHUFFLE_PLAY -> {
-                                                    val listForTab = when (tab) {
-                                                        MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
-                                                        else -> allSongs
-                                                    }
+                                                    val listForTab = allSongs
                                                     if (listForTab.isNotEmpty()) onPlayAll(listForTab, true)
                                                 }
                                                 TabLongPressAction.FILTER_INFO -> showLibraryTabCustomizer = true
@@ -1267,7 +1264,6 @@ fun MainLibraryScreen(
                 if (hasAudioPermission || allSongs.isNotEmpty() || librarySongs.isNotEmpty()) {
                     val activeTracksForBar = when (selectedTab) {
                         MainTab.SONGS -> librarySongs
-                        MainTab.PLAYLISTS -> playlists.flatMap { it.songs }.distinctBy { it.id }.ifEmpty { allSongs }
                         else -> allSongs
                     }
                     UnifiedSubTabActionBar(
@@ -1294,11 +1290,9 @@ fun MainLibraryScreen(
                         onOpenSort = {
                             when (selectedTab) {
                                 MainTab.SONGS -> onOpenSort()
-                                MainTab.PLAYLISTS -> onOpenPlaylistSort()
                                 MainTab.ALBUMS -> onOpenAlbumSort()
                                 MainTab.ARTISTS -> onOpenArtistSort()
                                 MainTab.GENRES -> onOpenGenreSort()
-                                else -> Unit
                             }
                         }
                     )
@@ -1369,29 +1363,6 @@ fun MainLibraryScreen(
                                 dragSelectActive = dragSelectActive
                             )
 
-                            MainTab.PLAYLISTS -> PlaylistsScreen(
-                                playlists = playlists,
-                                favoritesCount = favorites.size,
-                                lyricsCount = lyricsSongs.size,
-                                mostPlayedCount = mostPlayed.size,
-                                recentlyPlayedCount = recentlyPlayed.size,
-                                onCreatePlaylist = onCreatePlaylist,
-                                onRenamePlaylist = onRenamePlaylist,
-                                onDeletePlaylist = onDeletePlaylist,
-                                onOpenPlaylist = onOpenPlaylist,
-                                onOpenCollection = onOpenCollection,
-                                onPlayCollection = onPlayCollection,
-                                smartPlaylists = smartPlaylists,
-                                onCreateSmartPlaylist = onCreateSmartPlaylist,
-                                onEditSmartPlaylist = onEditSmartPlaylist,
-                                onDeleteSmartPlaylist = onDeleteSmartPlaylist,
-                                onDuplicateSmartPlaylist = onDuplicateSmartPlaylist,
-                                onOpenSmartPlaylist = onOpenSmartPlaylist,
-                                onPlaySmartPlaylist = onPlaySmartPlaylist,
-                                onCreateRandomPlaylist = onCreateRandomPlaylist,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.PLAYLISTS] ?: 0
-                            )
-
                             MainTab.ALBUMS -> AlbumsScreen(
                                 albums = albums,
                                 onAlbumClick = onOpenAlbum,
@@ -1430,7 +1401,6 @@ fun MainLibraryScreen(
 
 private fun tabIcon(tab: MainTab): ImageVector = when (tab) {
     MainTab.SONGS -> MikaIcons.MusicNote
-    MainTab.PLAYLISTS -> MikaIcons.Playlist
     MainTab.ALBUMS -> MikaIcons.Disc
     MainTab.ARTISTS -> MikaIcons.User
     MainTab.GENRES -> MikaIcons.Category
@@ -1451,7 +1421,6 @@ private fun tabBadge(
     historyCount: Int = recentCount
 ): String? = when (tab) {
     MainTab.SONGS -> songsCount.takeIf { it > 0 }?.toString()
-    MainTab.PLAYLISTS -> playlistsCount.takeIf { it > 0 }?.toString()
     MainTab.ALBUMS -> albumsCount.takeIf { it > 0 }?.toString()
     MainTab.ARTISTS -> artistsCount.takeIf { it > 0 }?.toString()
     MainTab.GENRES -> genresCount.takeIf { it > 0 }?.toString()
@@ -1480,7 +1449,6 @@ private fun UnifiedSubTabActionBar(
     val accent = MaterialTheme.colorScheme.primary
     val countLabel = when (selectedTab) {
         MainTab.SONGS -> "$songsCount Tracks"
-        MainTab.PLAYLISTS -> "$playlistsCount Playlists"
         MainTab.ALBUMS -> "$albumsCount Albums"
         MainTab.ARTISTS -> "$artistsCount Artists"
         MainTab.GENRES -> "$genresCount Genres"
@@ -1488,7 +1456,6 @@ private fun UnifiedSubTabActionBar(
 
     val sortMeta: Pair<String, SortDirection>? = when (selectedTab) {
         MainTab.SONGS -> settings.sortField.label to settings.sortDirection
-        MainTab.PLAYLISTS -> settings.playlistSortField.label to settings.playlistSortDirection
         MainTab.ALBUMS -> settings.albumSortField.label to settings.albumSortDirection
         MainTab.ARTISTS -> settings.artistSortField.label to settings.artistSortDirection
         MainTab.GENRES -> genreSortField.label to genreSortDirection

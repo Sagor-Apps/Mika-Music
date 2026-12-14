@@ -178,7 +178,6 @@ data class AppSettings(
     val playbackIconStyle: PlaybackIconStyle = PlaybackIconStyle.BROKEN,
     val enabledTabs: List<MainTab> = listOf(
         MainTab.SONGS,
-        MainTab.PLAYLISTS,
         MainTab.ALBUMS,
         MainTab.ARTISTS,
         MainTab.GENRES
@@ -218,7 +217,7 @@ data class AppSettings(
     // Customizable bottom navigation bar
     val showBottomNavBar: Boolean = false,
     val bottomNavMode: BottomNavMode = BottomNavMode.DESTINATIONS,
-    val hideTopLibraryTabs: Boolean = false,
+    val hideTopLibraryTabs: Boolean = true,
     val bottomNavStyle: BottomNavStyle = BottomNavStyle.CAPSULE_DOCK,
     val bottomNavOrder: List<BottomNavDest> = BottomNavDest.entries,
     val hiddenBottomNavItems: Set<BottomNavDest> = emptySet(),
@@ -276,6 +275,14 @@ data class AppSettings(
     val onNotificationTap: NotificationTapAction = NotificationTapAction.OPEN_MINIPLAYER,
     val dismissibleMiniplayer: Boolean = true,
     val autoKillIdleMinutes: Int = DEFAULT_AUTO_KILL_IDLE_MINUTES,
+    val notificationStyle: NotificationStyle = NotificationStyle.MEDIA_DEFAULT,
+    val showNotificationControlsOnLockScreen: Boolean = true,
+    val showNotificationArtwork: Boolean = true,
+    val notificationShowPrevious: Boolean = true,
+    val notificationShowPlayPause: Boolean = true,
+    val notificationShowNext: Boolean = true,
+    val notificationShowFavorite: Boolean = true,
+    val notificationShowClose: Boolean = true,
     // Visual Effects & Player Background
     val enableBlurEffect: Boolean = false,
     val enableGlowEffect: Boolean = true,

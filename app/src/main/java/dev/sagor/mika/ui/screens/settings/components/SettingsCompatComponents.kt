@@ -1,8 +1,9 @@
 package dev.sagor.mika.ui.screens.settings
 
-import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -43,6 +46,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,13 +56,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -72,86 +75,7 @@ import androidx.compose.ui.unit.dp
 import dev.sagor.mika.media.MediaScanner
 import dev.sagor.mika.ui.components.MikaGlassSurface
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.theme.mikaScaledIcon
 import java.util.Locale
-
-internal enum class ConfirmClearAction {
-    ARTWORK_CACHE,
-    ALL_APP_CACHE,
-    PLAYBACK_HISTORY,
-    SEARCH_HISTORY,
-    RESET_SETTINGS,
-    CLEAR_ALL_DATA
-}
-
-@Composable
-internal fun SettingsHubRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String? = null,
-    categoryBadge: String? = null,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 13.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(mikaScaledIcon(24.dp))
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        if (!categoryBadge.isNullOrBlank()) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-            ) {
-                Text(
-                    text = categoryBadge,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
-        Icon(
-            imageVector = MikaIcons.ArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(mikaScaledIcon(18.dp))
-        )
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -246,7 +170,7 @@ internal fun ExcludedFoldersSheet(
                         val isExcluded = folder.path in excludedFolders
                         Surface(
                             onClick = { onToggleFolder(folder.path) },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = if (isExcluded) {
                                 accent.copy(alpha = 0.12f)
                             } else {
@@ -318,11 +242,11 @@ internal fun HighlightableSectionWrapper(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(glowColor)
             .then(
                 if (highlighted) {
-                    Modifier.border(2.dp, borderColor, RoundedCornerShape(20.dp))
+                    Modifier.border(2.dp, borderColor, RoundedCornerShape(12.dp))
                 } else Modifier
             )
     ) {
@@ -343,13 +267,13 @@ internal fun SettingsSectionCard(
         label = "card_highlight_border"
     )
     MikaGlassSurface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         tintStrength = if (highlighted) 0.16f else 0.08f,
         modifier = modifier
             .fillMaxWidth()
             .then(
                 if (highlighted) {
-                    Modifier.border(2.dp, borderColor, RoundedCornerShape(20.dp))
+                    Modifier.border(2.dp, borderColor, RoundedCornerShape(12.dp))
                 } else Modifier
             )
     ) {
@@ -442,7 +366,7 @@ internal fun SettingsActionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -471,6 +395,187 @@ internal fun SettingsActionRow(
             )
         }
         trailing?.invoke()
+    }
+}
+
+@Composable
+internal fun SettingsCollapsibleGroupCard(
+    title: String,
+    subtitle: String? = null,
+    badgeText: String? = null,
+    groupKey: String,
+    pendingExpandGroupKey: String? = null,
+    onConsumedExpandKey: () -> Unit = {},
+    defaultExpanded: Boolean = false,
+    testTag: String = "collapsible_group_$groupKey",
+    headerAction: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by remember(groupKey) { mutableStateOf(defaultExpanded) }
+    LaunchedEffect(pendingExpandGroupKey, groupKey) {
+        if (pendingExpandGroupKey == groupKey) {
+            expanded = true
+            onConsumedExpandKey()
+        }
+    }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "collapsible_chevron_$groupKey"
+    )
+    val accent = MaterialTheme.colorScheme.primary
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag(testTag),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (!badgeText.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = accent.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                headerAction?.invoke()
+                Icon(
+                    imageVector = MikaIcons.ArrowDown,
+                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(chevronRotation)
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    content = content
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlaybackValueBadge(
+    text: String,
+    testTag: String
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+        modifier = Modifier.testTag(testTag)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+internal fun ExtrasSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
+        )
+    }
+}
+
+@Composable
+internal fun ColorSwatchSettingRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    swatchColor: Color,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(swatchColor)
+                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+        )
     }
 }
 
@@ -504,7 +609,7 @@ internal fun AccentColorPickerCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
         border = BorderStroke(1.2.dp, pickedColor.copy(alpha = 0.55f)),
         modifier = Modifier
@@ -523,9 +628,9 @@ internal fun AccentColorPickerCard(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(pickedColor)
-                        .border(2.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
+                        .border(2.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
                 )
                 OutlinedTextField(
                     value = hexInput,
@@ -561,12 +666,11 @@ internal fun AccentColorPickerCard(
                 }
             }
 
-            // Interactive 2D Saturation / Value gradient square
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(132.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .pointerInput(Unit) {
                         detectTapGestures { offset ->
                             saturation = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0.02f, 1f)
@@ -584,31 +688,19 @@ internal fun AccentColorPickerCard(
                 val pureHue = Color.hsv(hue, 1f, 1f)
                 drawRoundRect(
                     brush = Brush.horizontalGradient(listOf(Color.White, pureHue)),
-                    cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                    cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
                 )
                 drawRoundRect(
                     brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black)),
-                    cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+                    cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
                 )
                 val cx = saturation * size.width
                 val cy = (1f - brightness) * size.height
-                drawCircle(
-                    color = Color.White,
-                    radius = 9.dp.toPx(),
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 2.5.dp.toPx())
-                )
-                drawCircle(
-                    color = pickedColor,
-                    radius = 6.dp.toPx(),
-                    center = Offset(cx, cy)
-                )
+                drawCircle(color = Color.White, radius = 9.dp.toPx(), center = Offset(cx, cy), style = Stroke(width = 2.5.dp.toPx()))
+                drawCircle(color = pickedColor, radius = 6.dp.toPx(), center = Offset(cx, cy))
             }
 
-            HueSpectrumBar(
-                hue = hue,
-                onHueChange = { hue = it }
-            )
+            HueSpectrumBar(hue = hue, onHueChange = { hue = it })
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -645,13 +737,8 @@ private fun HueSpectrumBar(
     val density = LocalDensity.current
     val rainbowColors = remember {
         listOf(
-            Color(0xFFFF0000),
-            Color(0xFFFFFF00),
-            Color(0xFF00FF00),
-            Color(0xFF00FFFF),
-            Color(0xFF0000FF),
-            Color(0xFFFF00FF),
-            Color(0xFFFF0000)
+            Color(0xFFFF0000), Color(0xFFFFFF00), Color(0xFF00FF00),
+            Color(0xFF00FFFF), Color(0xFF0000FF), Color(0xFFFF00FF), Color(0xFFFF0000)
         )
     }
 
@@ -663,18 +750,13 @@ private fun HueSpectrumBar(
         val totalW = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val padPx = with(density) { 10.dp.toPx() }
         val usableW = (totalW - padPx * 2f).coerceAtLeast(1f)
-
-        fun hueFromX(x: Float): Float {
-            return (((x - padPx) / usableW).coerceIn(0f, 1f) * 360f)
-        }
+        fun hueFromX(x: Float): Float = (((x - padPx) / usableW).coerceIn(0f, 1f) * 360f)
 
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        latestOnHueChange(hueFromX(offset.x))
-                    }
+                    detectTapGestures { offset -> latestOnHueChange(hueFromX(offset.x)) }
                 }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
@@ -690,30 +772,119 @@ private fun HueSpectrumBar(
             val top = (size.height - barH) / 2f
             val left = padPx
             val width = (size.width - padPx * 2f).coerceAtLeast(1f)
-
             drawRoundRect(
-                brush = Brush.horizontalGradient(
-                    colors = rainbowColors,
-                    startX = left,
-                    endX = left + width
-                ),
+                brush = Brush.horizontalGradient(colors = rainbowColors, startX = left, endX = left + width),
                 topLeft = Offset(left, top),
                 size = Size(width, barH),
                 cornerRadius = CornerRadius(barH / 2f, barH / 2f)
             )
-
             val thumbX = left + width * (hue / 360f).coerceIn(0f, 1f)
             val center = Offset(thumbX, size.height / 2f)
-            drawCircle(
-                color = Color.White,
-                radius = 11.dp.toPx(),
-                center = center
-            )
-            drawCircle(
-                color = Color.hsv(hue.coerceIn(0f, 360f), 0.9f, 1f),
-                radius = 7.5.dp.toPx(),
-                center = center
-            )
+            drawCircle(color = Color.White, radius = 11.dp.toPx(), center = center)
+            drawCircle(color = Color.hsv(hue.coerceIn(0f, 360f), 0.9f, 1f), radius = 7.5.dp.toPx(), center = center)
         }
     }
+}
+
+@Composable
+internal fun SimpleHueColorPickerDialog(
+    title: String,
+    initialArgb: Long,
+    onSelectArgb: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val initialColor = if (initialArgb != 0L) Color(initialArgb.toInt()) else MaterialTheme.colorScheme.primary
+    val initialHsv = remember(initialArgb) {
+        FloatArray(3).also { AndroidColor.colorToHSV(initialColor.toArgb(), it) }
+    }
+    var hue by remember { mutableFloatStateOf(initialHsv[0].coerceIn(0f, 360f)) }
+    var sat by remember { mutableFloatStateOf(initialHsv[1].coerceIn(0.05f, 1f)) }
+    var value by remember { mutableFloatStateOf(initialHsv[2].coerceIn(0.25f, 1f)) }
+    val previewColor = Color.hsv(hue, sat, value)
+    val hexString = remember(previewColor) {
+        String.format(Locale.US, "#%06X", previewColor.toArgb() and 0xFFFFFF)
+    }
+    var hexInput by remember(hexString) { mutableStateOf(hexString) }
+    val quickPresets = remember {
+        listOf(
+            Color(0xFF1E88FF), Color(0xFF00BCD4), Color(0xFF6366F1),
+            Color(0xFF8B5CF6), Color(0xFFF43F5E), Color(0xFFF59E0B), Color(0xFF10B981)
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(previewColor)
+                            .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                    )
+                    OutlinedTextField(
+                        value = hexInput,
+                        onValueChange = { raw ->
+                            hexInput = raw
+                            val clean = raw.trim().removePrefix("#")
+                            if (clean.length == 6) {
+                                runCatching { AndroidColor.parseColor("#$clean") }.getOrNull()?.let { parsed ->
+                                    val hsv = FloatArray(3)
+                                    AndroidColor.colorToHSV(parsed, hsv)
+                                    hue = hsv[0]
+                                    sat = hsv[1].coerceIn(0.05f, 1f)
+                                    value = hsv[2].coerceIn(0.25f, 1f)
+                                }
+                            }
+                        },
+                        label = { Text("Hex Color") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                HueSpectrumBar(hue = hue, onHueChange = { hue = it })
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    quickPresets.forEach { swatch ->
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(swatch)
+                                .clickable {
+                                    val hsv = FloatArray(3)
+                                    AndroidColor.colorToHSV(swatch.toArgb(), hsv)
+                                    hue = hsv[0]
+                                    sat = hsv[1]
+                                    value = hsv[2]
+                                }
+                        )
+                    }
+                }
+                val contrastText = if (previewColor.luminance() > 0.35f) "Dark text contrast OK" else "Light text contrast OK"
+                Text(
+                    text = contrastText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSelectArgb(previewColor.toArgb().toLong() and 0xFFFFFFFFL)
+                onDismiss()
+            }) { Text("Apply", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }

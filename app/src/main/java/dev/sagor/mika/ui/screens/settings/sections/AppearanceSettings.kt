@@ -1,4 +1,4 @@
-package dev.sagor.mika.ui.screens.settings
+package dev.sagor.mika.ui.screens.settings.sections
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -26,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +50,10 @@ import dev.sagor.mika.model.SongTileStyle
 import dev.sagor.mika.model.StatsSectionId
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.CompactSlimSlider
-import dev.sagor.mika.ui.screens.SettingsCollapsibleGroupCard
+import dev.sagor.mika.ui.screens.settings.SettingsActionRow
+import dev.sagor.mika.ui.screens.settings.SettingsCollapsibleGroupCard
+import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
+import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.theme.resolveMikaFontFamily
 import kotlin.math.abs
@@ -124,7 +126,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     }
                     Surface(
                         onClick = { onSetAppIconPreset(preset) },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
                         border = BorderStroke(
                             width = if (selected) 1.5.dp else 1.dp,
@@ -142,7 +144,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                             Box(
                                 modifier = Modifier
                                     .size(52.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -177,11 +179,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "General App Font",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("General App Font", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
                     text = settings.generalFont.label,
                     style = MaterialTheme.typography.labelMedium,
@@ -189,16 +187,13 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     fontWeight = FontWeight.Bold
                 )
             }
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 items(MikaFontOption.entries, key = { "gen_${it.name}" }) { fontOpt ->
                     val selected = settings.generalFont == fontOpt
                     val fontFam = remember(fontOpt) { resolveMikaFontFamily(fontOpt) }
                     Surface(
                         onClick = { onSetGeneralFont(fontOpt) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
                         border = BorderStroke(
                             width = if (selected) 1.5.dp else 1.dp,
@@ -240,11 +235,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "App Heading Font",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
+                Text("App Heading Font", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
                     text = settings.headingFont.label,
                     style = MaterialTheme.typography.labelMedium,
@@ -252,16 +243,13 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     fontWeight = FontWeight.Bold
                 )
             }
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 items(MikaFontOption.entries, key = { "head_${it.name}" }) { fontOpt ->
                     val selected = settings.headingFont == fontOpt
                     val fontFam = remember(fontOpt) { resolveMikaFontFamily(fontOpt) }
                     Surface(
                         onClick = { onSetHeadingFont(fontOpt) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
                         border = BorderStroke(
                             width = if (selected) 1.5.dp else 1.dp,
@@ -317,10 +305,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     fontWeight = FontWeight.Bold
                 )
             }
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 items(fontScalePresets, key = { it.label }) { preset ->
                     val selected = abs(settings.fontScale - preset.scale) < 0.03f
                     FilterChip(
@@ -354,12 +339,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        MikaIcons.MagicPen,
-                        null,
-                        tint = accent,
-                        modifier = Modifier.size(mikaScaledIcon(20.dp))
-                    )
+                    Icon(MikaIcons.MagicPen, null, tint = accent, modifier = Modifier.size(mikaScaledIcon(20.dp)))
                     Text(
                         text = "App Icon Size",
                         style = MaterialTheme.typography.titleSmall,
@@ -375,13 +355,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     fontWeight = FontWeight.Bold
                 )
             }
-            val iconPresets = listOf(
-                "Compact" to 0.85f,
-                "Default" to 0.95f,
-                "Normal" to 1.00f,
-                "Large" to 1.15f,
-                "XL" to 1.25f
-            )
+            val iconPresets = listOf("Compact" to 0.85f, "Default" to 0.95f, "Normal" to 1.00f, "Large" to 1.15f, "XL" to 1.25f)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(iconPresets, key = { it.first }) { (label, scaleVal) ->
                     val selected = abs(settings.appIconScale - scaleVal) < 0.03f
@@ -439,216 +413,15 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
         }
     }
 
-    item {
-        SettingsSectionCard(
-            title = "Library Tab Style",
-            highlighted = activeHighlightKey == "library_tab_style"
-        ) {
-            Text(
-                text = "Pick how top Library tabs look and feel across the main screen.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LibraryTabStyle.entries.forEach { style ->
-                    val selected = settings.libraryTabStyle == style
-                    Surface(
-                        onClick = { onSetLibraryTabStyle(style) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                        border = BorderStroke(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("library_tab_style_${style.name.lowercase()}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = style.label,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = style.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            LibraryTabStyleMiniPreview(style = style, accent = accent)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    item {
-        SettingsSectionCard(
-            title = "Now Playing Highlight Style",
-            highlighted = activeHighlightKey == "playing_highlight_style"
-        ) {
-            Text(
-                text = "Customize how the active song stands out in song lists and queue.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlayingTrackHighlightStyle.entries.forEach { style ->
-                    val selected = settings.playingTrackHighlightStyle == style
-                    Surface(
-                        onClick = { onSetPlayingTrackHighlightStyle(style) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                        border = BorderStroke(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("playing_highlight_style_${style.name.lowercase()}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = style.label,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = style.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            PlayingHighlightMiniPreview(style = style, accent = accent)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    item {
-        SettingsSectionCard(
-            title = "Song Tile Style",
-            highlighted = activeHighlightKey == "song_tile_style"
-        ) {
-            Text(
-                text = "Choose how track tiles look across Library, Albums, Artists, Playlists & Folders.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SongTileStyle.entries.forEach { style ->
-                    val selected = settings.songTileStyle == style
-                    Surface(
-                        onClick = { onSetSongTileStyle(style) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                        border = BorderStroke(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("song_tile_style_${style.name.lowercase()}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = style.label,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = style.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            SongTileMiniPreview(style = style, accent = accent)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    item {
-        SettingsSectionCard(
-            title = "Playback Control Icons",
-            highlighted = activeHighlightKey == "playback_icons"
-        ) {
-            Text(
-                text = "Pick the previous, play & next button icon style used across the player.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlaybackIconStyle.entries.forEach { style ->
-                    val selected = settings.playbackIconStyle == style
-                    val preview = MikaIcons.transportIcons(style)
-                    Surface(
-                        onClick = { onSetPlaybackIconStyle(style) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                        border = BorderStroke(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("playback_icon_style_${style.name.lowercase()}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                text = style.label,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(preview.previous, "Previous icon", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
-                            Icon(preview.play, "Play icon", tint = if (selected) accent else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
-                            Icon(preview.next, "Next icon", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
-                        }
-                    }
-                }
-            }
-        }
-    }
+    appearanceStyleCardItems(
+        settings = settings,
+        accent = accent,
+        activeHighlightKey = activeHighlightKey,
+        onSetLibraryTabStyle = onSetLibraryTabStyle,
+        onSetPlayingTrackHighlightStyle = onSetPlayingTrackHighlightStyle,
+        onSetSongTileStyle = onSetSongTileStyle,
+        onSetPlaybackIconStyle = onSetPlaybackIconStyle
+    )
 
     item {
         SettingsSectionCard(
@@ -708,9 +481,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     TextButton(
                         onClick = onResetHomeSectionLayout,
                         modifier = Modifier.testTag("reset_home_layout_button")
-                    ) {
-                        Text("Reset", fontWeight = FontWeight.Bold)
-                    }
+                    ) { Text("Reset", fontWeight = FontWeight.Bold) }
                 }
             ) {
                 orderedHome.forEachIndexed { idx, section ->
@@ -718,9 +489,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     val isLastVisible = isVisible && visibleHomeCount <= 1
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(
-                            alpha = if (isVisible) 0.50f else 0.24f
-                        ),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isVisible) 0.50f else 0.24f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("setting_home_section_${section.name.lowercase()}")
@@ -728,18 +497,14 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !isLastVisible) {
-                                    onToggleHomeSectionHidden(section)
-                                }
+                                .clickable(enabled = !isLastVisible) { onToggleHomeSectionHidden(section) }
                                 .padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
                                 checked = isVisible,
                                 enabled = !isLastVisible,
-                                onCheckedChange = {
-                                    if (!isLastVisible) onToggleHomeSectionHidden(section)
-                                }
+                                onCheckedChange = { if (!isLastVisible) onToggleHomeSectionHidden(section) }
                             )
                             Text(
                                 text = section.label,
@@ -752,7 +517,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                             IconButton(
                                 onClick = { onMoveHomeSection(section, -1) },
                                 enabled = idx > 0,
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = MikaIcons.ArrowUp,
@@ -764,7 +529,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                             IconButton(
                                 onClick = { onMoveHomeSection(section, 1) },
                                 enabled = idx < orderedHome.lastIndex,
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = MikaIcons.ArrowDown,
@@ -815,9 +580,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     TextButton(
                         onClick = onResetStatsSectionLayout,
                         modifier = Modifier.testTag("reset_stats_layout_button")
-                    ) {
-                        Text("Reset", fontWeight = FontWeight.Bold)
-                    }
+                    ) { Text("Reset", fontWeight = FontWeight.Bold) }
                 }
             ) {
                 orderedStats.forEachIndexed { idx, section ->
@@ -825,9 +588,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     val isLastVisible = isVisible && visibleStatsCount <= 1
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(
-                            alpha = if (isVisible) 0.50f else 0.24f
-                        ),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isVisible) 0.50f else 0.24f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("setting_stats_section_${section.name.lowercase()}")
@@ -835,18 +596,14 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !isLastVisible) {
-                                    onToggleStatsSectionHidden(section)
-                                }
+                                .clickable(enabled = !isLastVisible) { onToggleStatsSectionHidden(section) }
                                 .padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Checkbox(
                                 checked = isVisible,
                                 enabled = !isLastVisible,
-                                onCheckedChange = {
-                                    if (!isLastVisible) onToggleStatsSectionHidden(section)
-                                }
+                                onCheckedChange = { if (!isLastVisible) onToggleStatsSectionHidden(section) }
                             )
                             Text(
                                 text = section.label,
@@ -859,7 +616,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                             IconButton(
                                 onClick = { onMoveStatsSection(section, -1) },
                                 enabled = idx > 0,
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = MikaIcons.ArrowUp,
@@ -871,7 +628,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                             IconButton(
                                 onClick = { onMoveStatsSection(section, 1) },
                                 enabled = idx < orderedStats.lastIndex,
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = MikaIcons.ArrowDown,

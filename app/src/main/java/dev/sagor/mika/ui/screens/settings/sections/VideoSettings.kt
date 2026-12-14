@@ -1,4 +1,4 @@
-package dev.sagor.mika.ui.screens.settings
+package dev.sagor.mika.ui.screens.settings.sections
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -42,7 +40,11 @@ import androidx.compose.ui.unit.dp
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.VideoOrientationMode
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.screens.settings.SettingsActionRow
+import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
+import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.theme.mikaScaledIcon
+import java.util.Locale
 import kotlin.math.abs
 
 internal fun LazyListScope.settingsVideoCategoryItems(
@@ -145,7 +147,7 @@ internal fun LazyListScope.settingsVideoCategoryItems(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${String.format(java.util.Locale.US, "%.2f", settings.defaultVideoSpeed).trimEnd('0').trimEnd('.')}x",
+                        text = "${String.format(Locale.US, "%.2f", settings.defaultVideoSpeed).trimEnd('0').trimEnd('.')}x",
                         style = MaterialTheme.typography.labelLarge,
                         color = accent,
                         fontWeight = FontWeight.Bold
@@ -432,7 +434,7 @@ private fun VideoOrientationSegmentedBar(
     ) {
         VideoOrientationMode.entries.forEach { mode ->
             val selected = mode == selectedMode
-            val shape = if (selected) RoundedCornerShape(50) else RoundedCornerShape(14.dp)
+            val shape = if (selected) RoundedCornerShape(50) else RoundedCornerShape(12.dp)
             Surface(
                 onClick = { onSelectMode(mode) },
                 shape = shape,

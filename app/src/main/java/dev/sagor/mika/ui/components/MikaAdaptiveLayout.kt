@@ -153,7 +153,6 @@ fun MikaDesktopNavigationRail(
                         val isSelected = isOnLibraryRoute && selectedTab == tab
                         val iconVector = when (tab) {
                             MainTab.SONGS -> if (isSelected) MikaIcons.MusicNoteBold else MikaIcons.MusicNote
-                            MainTab.PLAYLISTS -> MikaIcons.Playlist
                             MainTab.ALBUMS -> MikaIcons.Disc
                             MainTab.ARTISTS -> MikaIcons.User
                             MainTab.GENRES -> MikaIcons.Category

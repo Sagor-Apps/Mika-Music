@@ -11,50 +11,64 @@ enum class SettingsCategory(
 ) {
     THEME(
         title = "Theme",
-        subtitle = "Theme mode, colors & gradients",
+        subtitle = "Mode, colors & gradients",
         badgeLabel = "Theme"
     ),
     APPEARANCE(
-        title = "Appearance & Styles",
-        subtitle = "App icons, typography, tabs, tiles & layouts",
+        title = "Appearance",
+        subtitle = "Icons, typography, tiles & layouts",
         badgeLabel = "Appearance"
     ),
-    GESTURES(
-        title = "Gestures & Actions",
-        subtitle = "Artwork gestures (player & list), track & queue swipes",
-        badgeLabel = "Gestures"
-    ),
     NAVIGATION(
-        title = "Navigation & Tabs",
+        title = "Navigation",
         subtitle = "Bottom bar, visible tabs & tap actions",
         badgeLabel = "Navigation"
     ),
-    PLAYBACK(
-        title = "Playback & Audio",
-        subtitle = "Gapless, crossfade, mixing & skip step",
-        badgeLabel = "Playback"
+    NOTIFICATION(
+        title = "Notification",
+        subtitle = "Style & controls",
+        badgeLabel = "Notification"
     ),
-    LIBRARY(
-        title = "Library & Filters",
-        subtitle = "Rescan, folders, blacklist & duplicates",
-        badgeLabel = "Library"
+    GESTURES(
+        title = "Gestures",
+        subtitle = "Artwork, track & queue swipes",
+        badgeLabel = "Gestures"
+    ),
+    PLAYBACK(
+        title = "Audio",
+        subtitle = "Gapless, crossfade, mixing & skip step",
+        badgeLabel = "Audio"
     ),
     VIDEO(
         title = "Video",
-        subtitle = "Video scanning, layout, speed & rotation",
+        subtitle = "Scanning, layout, speed & rotation",
         badgeLabel = "Video"
     ),
+    LIBRARY(
+        title = "Library",
+        subtitle = "Rescan, folders, blacklist & duplicates",
+        badgeLabel = "Library"
+    ),
     STORAGE(
-        title = "Storage & History",
-        subtitle = "Cache management & history",
+        title = "Storage",
+        subtitle = "Cache & history",
         badgeLabel = "Storage"
+    ),
+    ADVANCED(
+        title = "Advanced",
+        subtitle = "Reset & experiments",
+        badgeLabel = "Advanced"
     )
 }
 
 fun resolveSettingsCategory(rawName: String?): SettingsCategory? {
     val clean = rawName?.trim()?.uppercase() ?: return null
-    if (clean == "CUSTOMIZATION") return SettingsCategory.APPEARANCE
-    return SettingsCategory.entries.firstOrNull { it.name == clean }
+    return when (clean) {
+        "CUSTOMIZATION" -> SettingsCategory.APPEARANCE
+        "AUDIO" -> SettingsCategory.PLAYBACK
+        "CACHE", "CACHE_VIEWER" -> SettingsCategory.STORAGE
+        else -> SettingsCategory.entries.firstOrNull { it.name == clean }
+    }
 }
 
 data class SettingsSearchItem(
@@ -127,7 +141,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         sectionKey = "color_extras"
     ),
 
-    // Appearance & Styles
+    // Appearance
     SettingsSearchItem(
         id = "launcher_icon",
         title = "Launcher App Icon",
@@ -248,7 +262,45 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         collapsibleGroupKey = "stats_sections"
     ),
 
-    // Player & Visual Effects (merged into Player settings)
+    // Notification
+    SettingsSearchItem(
+        id = "notification_style",
+        title = "Notification Style",
+        subtitle = "Default media, compact or minimal controls",
+        keywords = "notification media style compact minimal lock screen artwork",
+        icon = MikaIcons.NotificationBell,
+        category = SettingsCategory.NOTIFICATION,
+        sectionKey = "notification_style"
+    ),
+    SettingsSearchItem(
+        id = "notification_lock_screen",
+        title = "Lock Screen Notification Controls",
+        subtitle = "Show or hide playback controls on the lock screen",
+        keywords = "notification lock screen controls privacy visibility",
+        icon = MikaIcons.NotificationCard,
+        category = SettingsCategory.NOTIFICATION,
+        sectionKey = "notification_visibility"
+    ),
+    SettingsSearchItem(
+        id = "notification_artwork",
+        title = "Notification Artwork",
+        subtitle = "Display album cover inside the media notification",
+        keywords = "notification artwork cover image",
+        icon = MikaIcons.NotificationCard,
+        category = SettingsCategory.NOTIFICATION,
+        sectionKey = "notification_visibility"
+    ),
+    SettingsSearchItem(
+        id = "notification_controls",
+        title = "Notification Action Buttons",
+        subtitle = "Toggle previous, play/pause, next, favorite & close controls",
+        keywords = "notification buttons previous next favorite close play pause",
+        icon = MikaIcons.NotificationBell,
+        category = SettingsCategory.NOTIFICATION,
+        sectionKey = "notification_controls"
+    ),
+
+    // Player & Visual Effects
     SettingsSearchItem(
         id = "visual_effects",
         title = "Visual Effects & Status Bar",
@@ -274,7 +326,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         actionKey = "full_player"
     ),
 
-    // Gestures & Actions
+    // Gestures
     SettingsSearchItem(
         id = "player_artwork_gestures",
         title = "Full-Screen Player Artwork Gestures",
@@ -314,7 +366,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         sectionKey = "queue_swipe"
     ),
 
-    // Navigation & Tabs
+    // Navigation
     SettingsSearchItem(
         id = "bottom_nav",
         title = "Bottom Navigation Bar",
@@ -338,7 +390,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         id = "visible_tabs",
         title = "Visible Tabs & Top Bar",
         subtitle = "Hide top tabs, reorder tabs & default startup tab",
-        keywords = "tabs order visible hide top startup tab songs albums artists playlists",
+        keywords = "tabs order visible hide top startup tab songs albums artists genres",
         icon = MikaIcons.Category,
         category = SettingsCategory.NAVIGATION,
         sectionKey = "visible_tabs",
@@ -354,7 +406,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         sectionKey = "tab_actions"
     ),
 
-    // Playback & Audio
+    // Audio
     SettingsSearchItem(
         id = "background_playback",
         title = "Background & Playback",
@@ -419,7 +471,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         sectionKey = "session_focus"
     ),
 
-    // Library & Filters
+    // Library
     SettingsSearchItem(
         id = "auto_scan_folders",
         title = "Auto-Scan & Folders",
@@ -428,6 +480,33 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         icon = MikaIcons.Folder,
         category = SettingsCategory.LIBRARY,
         sectionKey = "auto_scan_folders"
+    ),
+    SettingsSearchItem(
+        id = "indexing_filters",
+        title = "Library Filters & Excluded Folders",
+        subtitle = "Rescan, excluded folders, min duration & file size",
+        keywords = "exclude folder rescan duration file size lyrics badges",
+        icon = MikaIcons.Filter,
+        category = SettingsCategory.LIBRARY,
+        sectionKey = "indexing_filters"
+    ),
+    SettingsSearchItem(
+        id = "extension_blacklist",
+        title = "Extension Blacklist",
+        subtitle = "Exclude specific audio extensions from library scans",
+        keywords = "extension blacklist amr 3gp mid wma ogg filter ignore",
+        icon = MikaIcons.FolderExclude,
+        category = SettingsCategory.LIBRARY,
+        sectionKey = "extension_blacklist"
+    ),
+    SettingsSearchItem(
+        id = "duplicate_detector",
+        title = "Duplicate File Detector",
+        subtitle = "Find and remove duplicate tracks",
+        keywords = "duplicate file detector clean storage",
+        icon = MikaIcons.Copy,
+        category = SettingsCategory.LIBRARY,
+        sectionKey = "duplicate_detector"
     ),
 
     // Video
@@ -488,67 +567,69 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "video_other",
         title = "Picture-in-Picture & Screen Orientation",
-        subtitle = "Enable pip after minimizing & force screen orientation (Video, System, Landscape, Portrait)",
+        subtitle = "Enable pip after minimizing & force screen orientation",
         keywords = "pip picture in picture minimize orientation force video system landscape portrait rotate",
         icon = MikaIcons.PictureInPicture,
         category = SettingsCategory.VIDEO,
         sectionKey = "video_other"
     ),
-    SettingsSearchItem(
-        id = "indexing_filters",
-        title = "Library Filters & Excluded Folders",
-        subtitle = "Rescan, excluded folders, min duration & file size",
-        keywords = "exclude folder rescan duration file size lyrics badges",
-        icon = MikaIcons.Filter,
-        category = SettingsCategory.LIBRARY,
-        sectionKey = "indexing_filters"
-    ),
-    SettingsSearchItem(
-        id = "extension_blacklist",
-        title = "Extension Blacklist",
-        subtitle = "Exclude specific audio extensions from library scans",
-        keywords = "extension blacklist amr 3gp mid wma ogg filter ignore",
-        icon = MikaIcons.FolderExclude,
-        category = SettingsCategory.LIBRARY,
-        sectionKey = "extension_blacklist"
-    ),
-    SettingsSearchItem(
-        id = "duplicate_detector",
-        title = "Duplicate File Detector",
-        subtitle = "Find and remove duplicate tracks",
-        keywords = "duplicate file detector clean storage",
-        icon = MikaIcons.Copy,
-        category = SettingsCategory.LIBRARY,
-        sectionKey = "duplicate_detector"
-    ),
 
-    // Storage & History
+    // Storage
     SettingsSearchItem(
-        id = "cache_viewer",
-        title = "Cache Viewer",
-        subtitle = "Inspect artwork, video thumbnail, waveform, lyrics, metadata & disk caches",
-        keywords = "cache viewer breakdown size artwork video thumbnail waveform lyrics metadata coil disk clear",
-        icon = MikaIcons.Cpu,
+        id = "cache_breakdown",
+        title = "Cache Breakdown",
+        subtitle = "Artwork, video thumbnail, waveform, lyrics, YouTube, metadata & disk caches",
+        keywords = "cache viewer breakdown size artwork video thumbnail waveform lyrics youtube metadata coil disk clear",
+        icon = MikaIcons.Database,
         category = SettingsCategory.STORAGE,
-        sectionKey = "cache_viewer"
+        sectionKey = "cache_breakdown"
     ),
     SettingsSearchItem(
         id = "cache_history",
-        title = "Cache & History",
-        subtitle = "Clear all app cache, artwork cache or history",
-        keywords = "cache clear all artwork history search playback",
+        title = "History",
+        subtitle = "Clear playback history or recent search queries",
+        keywords = "history search playback recently played clear",
         icon = MikaIcons.Cleaning,
         category = SettingsCategory.STORAGE,
         sectionKey = "cache_history"
     ),
+
+    // Advanced
+    SettingsSearchItem(
+        id = "reset_appearance",
+        title = "Reset Layout & Appearance Only",
+        subtitle = "Restore theme colors, typography, tabs & player layout",
+        keywords = "reset layout appearance theme styling defaults",
+        icon = MikaIcons.Brush,
+        category = SettingsCategory.ADVANCED,
+        sectionKey = "reset_options"
+    ),
     SettingsSearchItem(
         id = "reset_data",
-        title = "Reset & Data Management",
-        subtitle = "Reset all settings or wipe app data",
-        keywords = "reset default clear all data storage",
+        title = "Reset All Settings",
+        subtitle = "Restore all preferences to factory defaults",
+        keywords = "reset default settings factory",
         icon = MikaIcons.Refresh,
-        category = SettingsCategory.STORAGE,
-        sectionKey = "reset_data"
+        category = SettingsCategory.ADVANCED,
+        sectionKey = "reset_options"
+    ),
+    SettingsSearchItem(
+        id = "diagnostics_logs",
+        title = "Diagnostics & Logs",
+        subtitle = "View runtime breadcrumbs, crash trace & export logs",
+        keywords = "diagnostics logs crash trace bug report breadcrumbs export",
+        icon = MikaIcons.Advanced,
+        category = SettingsCategory.ADVANCED,
+        sectionKey = "diagnostics"
+    ),
+    SettingsSearchItem(
+        id = "clear_all_app_data",
+        title = "Clear All App Data",
+        subtitle = "Wipe playlists, favorites, history, overrides & settings",
+        keywords = "clear all data storage wipe reset",
+        icon = MikaIcons.Trash,
+        category = SettingsCategory.ADVANCED,
+        sectionKey = "danger_zone"
     ),
 
     // Quick Actions
@@ -563,15 +644,15 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "qa_full_player",
         title = "Player",
-        subtitle = "Customize Full Screen Player toggles, visualizer, visual effects & background",
+        subtitle = "Frequency bars, layout & effects",
         keywords = "full player vinyl turntable immersive artwork visualizer waveform blur glow parallax background widget",
         icon = MikaIcons.StyleTune,
         actionKey = "full_player"
     ),
     SettingsSearchItem(
         id = "qa_widget",
-        title = "Home Screen Widget",
-        subtitle = "Customize home screen widget & preview",
+        title = "Widget",
+        subtitle = "Home screen widget",
         keywords = "widget home screen style controls preview",
         icon = MikaIcons.HomeLinear,
         actionKey = "widget"
@@ -585,17 +666,9 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         actionKey = "player_bg"
     ),
     SettingsSearchItem(
-        id = "qa_cache_viewer",
-        title = "Open Cache Viewer",
-        subtitle = "Full-screen breakdown & clearing of all 6 app caches",
-        keywords = "cache viewer screen total artwork video thumbnail waveform lyrics metadata coil clear",
-        icon = MikaIcons.Database,
-        actionKey = "cache_viewer"
-    ),
-    SettingsSearchItem(
         id = "qa_backup",
-        title = "Backup & Restore",
-        subtitle = "ZIP backups in Internal Storage/Mika/Backups",
+        title = "Backup",
+        subtitle = "Backup & restore",
         keywords = "backup restore export import location zip",
         icon = MikaIcons.BackupUpload,
         actionKey = "backup"
@@ -603,14 +676,14 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "qa_stats",
         title = "Statistics",
-        subtitle = "Listening insights & breakdown",
+        subtitle = "Your listening numbers",
         keywords = "statistics stats top tracks",
         icon = MikaIcons.Chart,
         actionKey = "stats"
     ),
     SettingsSearchItem(
         id = "qa_listening_analytics",
-        title = "Listening Analytics",
+        title = "Analytics",
         subtitle = "7-day pulse, codec efficiency & leaderboards",
         keywords = "listening analytics 7 day streak codec efficiency leaderboard",
         icon = MikaIcons.PresentionChart,
@@ -627,7 +700,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "youtube_settings",
         title = "YouTube",
-        subtitle = "Playback quality, privacy & YouTube cache storage",
+        subtitle = "Quality, privacy & cache",
         keywords = "youtube video quality autoplay pip privacy watch history cache storage offline",
         icon = MikaIcons.Youtube,
         actionKey = "youtube"

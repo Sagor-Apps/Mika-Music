@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +59,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1103,5 +1106,171 @@ private fun StudioSwitchGroup(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VisualAndBackgroundEffectsCard(
+    settings: AppSettings,
+    onToggleBlur: (Boolean) -> Unit,
+    onToggleGlow: (Boolean) -> Unit,
+    onToggleParallax: (Boolean) -> Unit,
+    onSelectBackgroundEffect: (BackgroundEffect) -> Unit,
+    onOpenPlayerBackground: () -> Unit,
+    onOpenWidgetSettings: () -> Unit,
+    showStudioLinks: Boolean = false,
+    onToggleHideStatusBar: (Boolean) -> Unit = {}
+) {
+    var showEffectMenu by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            PlayerEffectsSwitchRow(
+                icon = MikaIcons.Cleaning,
+                title = "Enable Blur Effect",
+                subtitle = "Might affect performance",
+                checked = settings.enableBlurEffect,
+                onCheckedChange = onToggleBlur,
+                testTag = "enable_blur_switch"
+            )
+            PlayerEffectsSwitchRow(
+                icon = MikaIcons.Sun,
+                title = "Enable Glow Effect",
+                subtitle = "Might affect performance",
+                checked = settings.enableGlowEffect,
+                onCheckedChange = onToggleGlow,
+                testTag = "enable_glow_switch"
+            )
+            PlayerEffectsSwitchRow(
+                icon = MikaIcons.Fullscreen,
+                title = "Enable Parallax Effect",
+                subtitle = "Might affect performance",
+                checked = settings.enableParallaxEffect,
+                onCheckedChange = onToggleParallax,
+                testTag = "enable_parallax_switch"
+            )
+            PlayerEffectsSwitchRow(
+                icon = MikaIcons.EyeSlash,
+                title = "Hide Status Bar",
+                subtitle = "Fullscreen immersive mode; swipe down from top to peek",
+                checked = settings.hideStatusBar,
+                onCheckedChange = onToggleHideStatusBar,
+                testTag = "hide_status_bar_switch"
+            )
+            Box {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showEffectMenu = true }
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .testTag("background_effect_row"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(MikaIcons.Star, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Background effect", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Auto follows the season\nMight affect performance",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = settings.backgroundEffect.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                DropdownMenu(
+                    expanded = showEffectMenu,
+                    onDismissRequest = { showEffectMenu = false }
+                ) {
+                    BackgroundEffect.entries.forEach { effect ->
+                        DropdownMenuItem(
+                            text = { Text(effect.label, fontWeight = if (effect == settings.backgroundEffect) FontWeight.Bold else FontWeight.Normal) },
+                            onClick = {
+                                showEffectMenu = false
+                                onSelectBackgroundEffect(effect)
+                            }
+                        )
+                    }
+                }
+            }
+            if (showStudioLinks) {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenPlayerBackground)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .testTag("settings_player_bg_row"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(MikaIcons.Palette, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Player background", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${settings.playerBackgroundMode.label} · ${if (settings.playerBackgroundAnimated) "Animated" else "Static"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(MikaIcons.ArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenWidgetSettings)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .testTag("settings_widget_row"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(MikaIcons.HomeLinear, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Home Screen Widget", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Customize theme, layout, buttons & live preview",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(MikaIcons.ArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerEffectsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

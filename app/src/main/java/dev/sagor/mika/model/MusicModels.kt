@@ -5,7 +5,6 @@ import java.security.MessageDigest
 
 enum class MainTab(val label: String) {
     SONGS("Songs"),
-    PLAYLISTS("Playlists"),
     ALBUMS("Albums"),
     ARTISTS("Artists"),
     GENRES("Genres")

@@ -1,11 +1,14 @@
 package dev.sagor.mika.playback
 
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
@@ -18,16 +21,20 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import dev.sagor.mika.MainActivity
 import dev.sagor.mika.MikaApplication
 import com.example.R
 import dev.sagor.mika.model.CrossfadeStyle
 import dev.sagor.mika.model.DEFAULT_AUTO_KILL_IDLE_MINUTES
 import dev.sagor.mika.model.KillPlayerOnDismissMode
+import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.clampAutoKillIdleMinutes
 import com.google.common.util.concurrent.Futures
@@ -152,6 +159,22 @@ class MikaPlaybackService : MediaSessionService() {
     private var autoKillIdleMinutes: Int = DEFAULT_AUTO_KILL_IDLE_MINUTES
     @Volatile
     private var basePlayerVolume: Float = 1f
+    @Volatile
+    private var notificationStyle: NotificationStyle = NotificationStyle.MEDIA_DEFAULT
+    @Volatile
+    private var showNotificationControlsOnLockScreen: Boolean = true
+    @Volatile
+    private var showNotificationArtwork: Boolean = true
+    @Volatile
+    private var notificationShowPrevious: Boolean = true
+    @Volatile
+    private var notificationShowPlayPause: Boolean = true
+    @Volatile
+    private var notificationShowNext: Boolean = true
+    @Volatile
+    private var notificationShowFavorite: Boolean = true
+    @Volatile
+    private var notificationShowClose: Boolean = true
     private var lastHandleAudioFocus: Boolean? = null
     private var lastNotificationTapAction: NotificationTapAction? = null
     private var lastPlaybackActiveElapsedMs: Long = SystemClock.elapsedRealtime()
@@ -202,29 +225,90 @@ class MikaPlaybackService : MediaSessionService() {
     }
 
     private fun buildCustomLayout(mediaItem: MediaItem?): List<CommandButton> {
-        val songId = mediaItem?.mediaId?.toLongOrNull()
-        val isFav = songId != null && songId in currentFavoriteIds
-        val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
-        val favoriteButton = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-            .setDisplayName(if (isFav) "Unlike" else "Like")
-            .setIconResId(if (isFav) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline)
-            .setSessionCommand(favoriteCommand)
-            .build()
-
-        val dismissCommand = SessionCommand(ACTION_DISMISS_PLAYER, Bundle.EMPTY)
-        val dismissButton = CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-            .setDisplayName("Dismiss")
-            .setIconResId(R.drawable.ic_notif_close)
-            .setSessionCommand(dismissCommand)
-            .build()
-
-        return listOf(favoriteButton, dismissButton)
+        val buttons = ArrayList<CommandButton>(2)
+        if (notificationStyle != NotificationStyle.MINIMAL && notificationShowFavorite) {
+            val songId = mediaItem?.mediaId?.toLongOrNull()
+            val isFav = songId != null && songId in currentFavoriteIds
+            val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
+            buttons += CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setDisplayName(if (isFav) "Unlike" else "Like")
+                .setIconResId(if (isFav) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline)
+                .setSessionCommand(favoriteCommand)
+                .build()
+        }
+        if (notificationShowClose) {
+            val dismissCommand = SessionCommand(ACTION_DISMISS_PLAYER, Bundle.EMPTY)
+            buttons += CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setDisplayName("Dismiss")
+                .setIconResId(R.drawable.ic_notif_close)
+                .setSessionCommand(dismissCommand)
+                .build()
+        }
+        return buttons
     }
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         val app = application as MikaApplication
+        val delegateProvider = object : DefaultMediaNotificationProvider(this) {
+            override fun getMediaButtons(
+                session: MediaSession,
+                playerCommands: Player.Commands,
+                mediaButtonPreferences: ImmutableList<CommandButton>,
+                showPauseButton: Boolean
+            ): ImmutableList<CommandButton> {
+                val base = super.getMediaButtons(session, playerCommands, mediaButtonPreferences, showPauseButton)
+                return when (notificationStyle) {
+                    NotificationStyle.MINIMAL -> {
+                        val essential = base.filter { btn ->
+                            btn.playerCommand == Player.COMMAND_PLAY_PAUSE ||
+                                btn.sessionCommand?.customAction == ACTION_DISMISS_PLAYER
+                        }
+                        ImmutableList.copyOf(essential.ifEmpty { base.take(1) })
+                    }
+                    NotificationStyle.COMPACT -> {
+                        val compact = base.filter { btn ->
+                            btn.playerCommand == Player.COMMAND_PLAY_PAUSE ||
+                                btn.playerCommand == Player.COMMAND_SEEK_TO_PREVIOUS ||
+                                btn.playerCommand == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ||
+                                btn.playerCommand == Player.COMMAND_SEEK_TO_NEXT ||
+                                btn.playerCommand == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ||
+                                btn.sessionCommand?.customAction == ACTION_DISMISS_PLAYER
+                        }
+                        ImmutableList.copyOf(compact)
+                    }
+                    NotificationStyle.MEDIA_DEFAULT -> base
+                }
+            }
+        }
+        val notificationProvider = object : MediaNotification.Provider by delegateProvider {
+            override fun createNotification(
+                mediaSession: MediaSession,
+                mediaButtonPreferences: ImmutableList<CommandButton>,
+                actionFactory: MediaNotification.ActionFactory,
+                onNotificationChangedCallback: MediaNotification.Provider.Callback
+            ): MediaNotification {
+                val base = delegateProvider.createNotification(
+                    mediaSession,
+                    mediaButtonPreferences,
+                    actionFactory,
+                    onNotificationChangedCallback
+                )
+                val targetVisibility = if (showNotificationControlsOnLockScreen) {
+                    NotificationCompat.VISIBILITY_PUBLIC
+                } else {
+                    NotificationCompat.VISIBILITY_SECRET
+                }
+                val builder = Notification.Builder.recoverBuilder(this@MikaPlaybackService, base.notification)
+                    .setVisibility(targetVisibility)
+                if (!showNotificationArtwork) {
+                    builder.setLargeIcon(null as Icon?)
+                }
+                return MediaNotification(base.notificationId, builder.build())
+            }
+        }
+        setMediaNotificationProvider(notificationProvider)
 
         val dspProcessor = MikaDspAudioProcessor()
         val spectrumProcessor = AudioSpectrumProcessor()
@@ -374,6 +458,31 @@ class MikaPlaybackService : MediaSessionService() {
                     mediaSession?.setSessionActivity(buildNotificationTapPendingIntent(settings.onNotificationTap))
                 }
 
+                val notifChanged = notificationStyle != settings.notificationStyle ||
+                    showNotificationControlsOnLockScreen != settings.showNotificationControlsOnLockScreen ||
+                    showNotificationArtwork != settings.showNotificationArtwork ||
+                    notificationShowPrevious != settings.notificationShowPrevious ||
+                    notificationShowPlayPause != settings.notificationShowPlayPause ||
+                    notificationShowNext != settings.notificationShowNext ||
+                    notificationShowFavorite != settings.notificationShowFavorite ||
+                    notificationShowClose != settings.notificationShowClose
+
+                notificationStyle = settings.notificationStyle
+                showNotificationControlsOnLockScreen = settings.showNotificationControlsOnLockScreen
+                showNotificationArtwork = settings.showNotificationArtwork
+                notificationShowPrevious = settings.notificationShowPrevious
+                notificationShowPlayPause = settings.notificationShowPlayPause
+                notificationShowNext = settings.notificationShowNext
+                notificationShowFavorite = settings.notificationShowFavorite
+                notificationShowClose = settings.notificationShowClose
+
+                if (notifChanged) {
+                    mediaSession?.let { session ->
+                        session.setCustomLayout(buildCustomLayout(player.currentMediaItem))
+                        onUpdateNotification(session, player.playWhenReady)
+                    }
+                }
+
                 val nextVolume = (settings.soundControl.playerVolumePct / 100f).coerceIn(0f, 1f)
                 basePlayerVolume = nextVolume
                 if (lastSoundControl != settings.soundControl) {
@@ -430,6 +539,33 @@ class MikaPlaybackService : MediaSessionService() {
         val pendingIntent = buildNotificationTapPendingIntent(initialTapAction)
 
         val sessionPlayer = object : ForwardingPlayer(player) {
+            override fun getAvailableCommands(): Player.Commands {
+                val builder = super.getAvailableCommands().buildUpon()
+                if (!notificationShowPrevious) {
+                    builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
+                    builder.remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                }
+                if (!notificationShowPlayPause) {
+                    builder.remove(Player.COMMAND_PLAY_PAUSE)
+                }
+                if (!notificationShowNext) {
+                    builder.remove(Player.COMMAND_SEEK_TO_NEXT)
+                    builder.remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                }
+                return builder.build()
+            }
+
+            override fun isCommandAvailable(command: Int): Boolean {
+                return when (command) {
+                    Player.COMMAND_SEEK_TO_PREVIOUS,
+                    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> notificationShowPrevious && super.isCommandAvailable(command)
+                    Player.COMMAND_PLAY_PAUSE -> notificationShowPlayPause && super.isCommandAvailable(command)
+                    Player.COMMAND_SEEK_TO_NEXT,
+                    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> notificationShowNext && super.isCommandAvailable(command)
+                    else -> super.isCommandAvailable(command)
+                }
+            }
+
             override fun seekToNext() {
                 handleExternalNext(useMediaItemApi = false)
             }
