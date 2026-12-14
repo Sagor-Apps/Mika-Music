@@ -515,11 +515,7 @@ private fun SpeedAndPitchTab(
                             color = onSurface
                         )
                     }
-                    Text(
-                        text = "One-tap curves",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = onSurfaceVariant
-                    )
+                    
                 }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -621,7 +617,7 @@ private fun SpeedAndPitchTab(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Playback Tempo (Speed)",
+                            text = "Playback Speed",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = onSurface
@@ -655,7 +651,7 @@ private fun SpeedAndPitchTab(
                             },
                             label = {
                                 Text(
-                                    text = "Link Pitch",
+                                    text = "Pitch",
                                     fontWeight = FontWeight.Bold,
                                     color = if (soundControl.linkPitchToSpeed) accent else onSurface
                                 )
@@ -729,7 +725,7 @@ private fun SpeedAndPitchTab(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Pitch Shift (Semitones)",
+                            text = "Pitch (Semitones)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = onSurface
