@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -101,13 +102,17 @@ fun PlaylistsScreen(
     onDuplicateSmartPlaylist: (SmartPlaylist) -> Unit = {},
     onOpenSmartPlaylist: (String) -> Unit = {},
     onPlaySmartPlaylist: (SmartPlaylistWithSongs) -> Unit = {},
+    onCreateRandomPlaylist: (String) -> Unit = {},
     scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showRandomDialog by remember { mutableStateOf(false) }
+    var showCreateMenu by remember { mutableStateOf(false) }
     var renamingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var deletingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var deletingSmartPlaylist by remember { mutableStateOf<SmartPlaylist?>(null) }
+    var selectedPlaylistsTab by remember { mutableStateOf(0) } // 0 = Playlists, 1 = Smart
 
     if (showCreateDialog) {
         CreateOrRenamePlaylistDialog(
@@ -115,6 +120,16 @@ fun PlaylistsScreen(
             confirmLabel = "Create",
             onConfirm = onCreatePlaylist,
             onDismiss = { showCreateDialog = false }
+        )
+    }
+
+    if (showRandomDialog) {
+        CreateOrRenamePlaylistDialog(
+            title = "Random Playlist",
+            initialName = "Random Mix",
+            confirmLabel = "Generate",
+            onConfirm = onCreateRandomPlaylist,
+            onDismiss = { showRandomDialog = false }
         )
     }
 
@@ -207,7 +222,8 @@ fun PlaylistsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Compact 2-Column Quick Collections Grid
+            // Compact 2-Column Quick Collections Grid (only on the Playlists tab)
+            if (selectedPlaylistsTab == 0) {
             item {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -278,7 +294,43 @@ fun PlaylistsScreen(
                     )
                 }
             }
-        }
+            }
+            }
+
+            // Playlists | Smart tab switch (same style as the Local/YouTube search tabs)
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(4.dp)
+                        .testTag("playlists_tabs_row"),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("Playlists" to 0, "Smart" to 1).forEach { (label, index) ->
+                        val isSelected = selectedPlaylistsTab == index
+                        Surface(
+                            onClick = { selectedPlaylistsTab = index },
+                            shape = RoundedCornerShape(50),
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("playlists_tab_${label.lowercase()}")
+                        ) {
+                            Text(
+                                text = label,
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 9.dp)
+                            )
+                        }
+                    }
+                }
+            }
 
         item {
             Spacer(Modifier.height(2.dp))
@@ -287,48 +339,19 @@ fun PlaylistsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val totalCustomCount = playlists.size + smartPlaylists.size
+                val visibleCount = if (selectedPlaylistsTab == 0) playlists.size else smartPlaylists.size
+                val sectionLabel = if (selectedPlaylistsTab == 0) "Playlists" else "Smart Playlists"
                 Text(
-                    text = if (totalCustomCount == 0) "Your Playlists" else "$totalCustomCount Playlists",
+                    text = if (visibleCount == 0) "Your $sectionLabel" else "$visibleCount $sectionLabel",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Box {
                     Surface(
-                        onClick = onCreateSmartPlaylist,
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .heightIn(min = 42.dp)
-                            .testTag("create_smart_playlist_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.MagicPen,
-                                contentDescription = stringResource(R.string.smart_playlist_new_button),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(mikaScaledIcon(18.dp))
-                            )
-                            Text(
-                                text = stringResource(R.string.smart_playlist_new_button),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                    Surface(
-                        onClick = { showCreateDialog = true },
+                        onClick = { showCreateMenu = true },
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
@@ -353,11 +376,43 @@ fun PlaylistsScreen(
                             )
                         }
                     }
+                    DropdownMenu(
+                        expanded = showCreateMenu,
+                        onDismissRequest = { showCreateMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Random Playlist") },
+                            leadingIcon = { Icon(MikaIcons.Shuffle, null, modifier = Modifier.size(20.dp)) },
+                            onClick = {
+                                showCreateMenu = false
+                                showRandomDialog = true
+                            },
+                            modifier = Modifier.testTag("create_menu_random")
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Create Playlist") },
+                            leadingIcon = { Icon(MikaIcons.Add, null, modifier = Modifier.size(20.dp)) },
+                            onClick = {
+                                showCreateMenu = false
+                                showCreateDialog = true
+                            },
+                            modifier = Modifier.testTag("create_menu_playlist")
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Create Smart Playlist") },
+                            leadingIcon = { Icon(MikaIcons.MagicPen, null, modifier = Modifier.size(20.dp)) },
+                            onClick = {
+                                showCreateMenu = false
+                                onCreateSmartPlaylist()
+                            },
+                            modifier = Modifier.testTag("create_menu_smart")
+                        )
+                    }
                 }
             }
         }
 
-        if (smartPlaylists.isNotEmpty()) {
+        if (selectedPlaylistsTab == 1 && smartPlaylists.isNotEmpty()) {
             item {
                 Text(
                     text = stringResource(R.string.smart_playlist_section_title),
@@ -524,7 +579,8 @@ fun PlaylistsScreen(
             }
         }
 
-        if (playlists.isEmpty() && smartPlaylists.isEmpty()) {
+        val currentTabIsEmpty = if (selectedPlaylistsTab == 0) playlists.isEmpty() else smartPlaylists.isEmpty()
+        if (currentTabIsEmpty) {
             item {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -569,6 +625,7 @@ fun PlaylistsScreen(
             }
         }
 
+        if (selectedPlaylistsTab == 0) {
         items(playlists, key = { it.id }, contentType = { "playlist_row" }) { pl ->
             var menuExpanded by remember { mutableStateOf(false) }
 
@@ -638,6 +695,7 @@ fun PlaylistsScreen(
                     }
                 }
             }
+        }
         }
     }
     }

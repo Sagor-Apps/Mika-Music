@@ -801,6 +801,7 @@ fun MainLibraryScreen(
     onDuplicateSmartPlaylist: (SmartPlaylist) -> Unit = {},
     onOpenSmartPlaylist: (String) -> Unit = {},
     onPlaySmartPlaylist: (SmartPlaylistWithSongs) -> Unit = {},
+    onCreateRandomPlaylist: (String) -> Unit = {},
     externalTabRetapTrigger: Int = 0
 ) {
     val tabs = if (visibleTabs.isEmpty()) MainTab.entries else visibleTabs
@@ -1387,6 +1388,7 @@ fun MainLibraryScreen(
                                 onDuplicateSmartPlaylist = onDuplicateSmartPlaylist,
                                 onOpenSmartPlaylist = onOpenSmartPlaylist,
                                 onPlaySmartPlaylist = onPlaySmartPlaylist,
+                                onCreateRandomPlaylist = onCreateRandomPlaylist,
                                 scrollToTopTrigger = scrollToTopCounts[MainTab.PLAYLISTS] ?: 0
                             )
 

@@ -982,36 +982,14 @@ private data class RuleEditorTarget(
     val existingRule: Rule?
 )
 
+// NOTE: intentionally starts completely empty (no name, no groups/rules pre-filled).
+// A brand-new Smart Playlist should be a blank slate; only editing an EXISTING
+// Smart Playlist (see initialPlaylist above) should ever show pre-filled rules.
 fun defaultNewSmartPlaylist(): SmartPlaylist = SmartPlaylist(
     id = newSmartId(),
-    name = "Recent Unlistened",
+    name = "",
     groupMatchType = MatchType.ALL,
-    groups = listOf(
-        RuleGroup(
-            id = newSmartId(),
-            matchType = MatchType.ALL,
-            rules = listOf(
-                Rule(
-                    id = newSmartId(),
-                    field = RuleField.ANY_LISTEN,
-                    operator = RuleOperator.MISSING,
-                    value = RuleValue.EmptyDatePresenceValue
-                )
-            )
-        ),
-        RuleGroup(
-            id = newSmartId(),
-            matchType = MatchType.ALL,
-            rules = listOf(
-                Rule(
-                    id = newSmartId(),
-                    field = RuleField.DATE_ADDED,
-                    operator = RuleOperator.WITHIN_LAST,
-                    value = RuleValue.RelativeDateValue(amount = 10, unit = DateRelativeUnit.DAYS)
-                )
-            )
-        )
-    ),
+    groups = emptyList(),
     limit = null,
     sortBy = SmartSortOption.DATE_ADDED_DESC
 )

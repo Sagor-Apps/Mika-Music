@@ -1954,6 +1954,7 @@ fun MikaAppRoot(
                                     onBulkMoveToTrash = viewModel::bulkMoveToTrash,
                                     onSongMoreClick = { actionSong = it },
                                     onCreatePlaylist = { viewModel.createPlaylist(it) },
+                                    onCreateRandomPlaylist = { name -> viewModel.createPlaylist(name, allSongs.shuffled().take(30).map { it.id }) },
                                     onRenamePlaylist = viewModel::renamePlaylist,
                                     onDeletePlaylist = viewModel::deletePlaylist,
                                     onOpenPlaylist = { id ->
@@ -2901,6 +2902,7 @@ fun MikaAppRoot(
                                     mostPlayedCount = mostPlayed.size,
                                     recentlyPlayedCount = recentlyPlayed.size,
                                     onCreatePlaylist = { viewModel.createPlaylist(it) },
+                                    onCreateRandomPlaylist = { name -> viewModel.createPlaylist(name, allSongs.shuffled().take(30).map { it.id }) },
                                     onRenamePlaylist = viewModel::renamePlaylist,
                                     onDeletePlaylist = viewModel::deletePlaylist,
                                     onOpenPlaylist = { id -> navController.navigate(MikaRoute.PlaylistDetail(id)) },
@@ -3390,17 +3392,27 @@ fun MikaAppRoot(
                                                             tint = itemTint,
                                                             modifier = Modifier.size(mikaScaledIcon(21.dp))
                                                         )
-                                                        Spacer(Modifier.height(2.dp))
-                                                        Text(
-                                                            text = dest.label,
-                                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                                fontSize = 11.sp,
-                                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
-                                                            ),
-                                                            color = itemTint,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
+                                                        // Icon-only by default; the label fades/expands in only for
+                                                        // the currently selected bottom-nav destination.
+                                                        AnimatedVisibility(
+                                                            visible = isSelected,
+                                                            enter = fadeIn(animationSpec = tween(140)),
+                                                            exit = fadeOut(animationSpec = tween(100))
+                                                        ) {
+                                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                                Spacer(Modifier.height(2.dp))
+                                                                Text(
+                                                                    text = dest.label,
+                                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                                        fontSize = 11.sp,
+                                                                        fontWeight = FontWeight.Bold
+                                                                    ),
+                                                                    color = itemTint,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
