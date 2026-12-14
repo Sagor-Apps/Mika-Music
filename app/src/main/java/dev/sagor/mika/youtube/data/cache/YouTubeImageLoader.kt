@@ -15,7 +15,9 @@ import coil.disk.DiskCache
 import coil.fetch.DrawableResult
 import coil.fetch.FetchResult
 import coil.fetch.Fetcher
+import coil.intercept.Interceptor
 import coil.memory.MemoryCache
+import coil.request.CachePolicy
 import coil.request.Options
 import dev.sagor.mika.youtube.data.storage.YouTubeFileStore
 import dev.sagor.mika.youtube.data.storage.YouTubeSettingsStore
@@ -55,6 +57,24 @@ object YouTubeImageLoaderFactory {
             }
             .components {
                 add(FakeYouTubeArtFetcher.Factory(appContext, fileStore, settingsStore, connectivityObserver))
+                // Real thumbnails: when offline (or "cache images only on Wi-Fi" is on and Wi-Fi is not
+                // connected) never touch the network, only serve what is already in the disk cache.
+                add(
+                    Interceptor { chain ->
+                        val networkAllowed = connectivityObserver.isOnline.value &&
+                            !(settingsStore.state.value.cacheImagesOnlyOnWifi &&
+                                !connectivityObserver.isWifiConnected.value)
+                        if (networkAllowed) {
+                            chain.proceed(chain.request)
+                        } else {
+                            chain.proceed(
+                                chain.request.newBuilder()
+                                    .networkCachePolicy(CachePolicy.DISABLED)
+                                    .build()
+                            )
+                        }
+                    }
+                )
             }
             .crossfade(true)
             .build()
