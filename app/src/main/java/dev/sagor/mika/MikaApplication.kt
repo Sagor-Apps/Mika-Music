@@ -16,9 +16,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+enum class ActiveMiniMediaSource {
+    NONE,
+    AUDIO_OR_SHARED,
+    LOCAL_VIDEO,
+    YOUTUBE
+}
 
 class MikaApplication : Application(), ImageLoaderFactory {
 
@@ -29,6 +37,12 @@ class MikaApplication : Application(), ImageLoaderFactory {
 
     val lastUserInteractionElapsedMs = MutableStateFlow(SystemClock.elapsedRealtime())
     val idleAutoKillEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val _activeMiniMediaSource = MutableStateFlow(ActiveMiniMediaSource.NONE)
+    val activeMiniMediaSource = _activeMiniMediaSource.asStateFlow()
+
+    fun setActiveMiniMediaSource(source: ActiveMiniMediaSource) {
+        _activeMiniMediaSource.value = source
+    }
 
     fun markUserInteraction() {
         lastUserInteractionElapsedMs.value = SystemClock.elapsedRealtime()
@@ -71,7 +85,7 @@ class MikaApplication : Application(), ImageLoaderFactory {
         repository = MusicRepository(this, database.mikaDao(), settingsDataStore)
         audioEffectsController = AudioEffectsController()
         playbackController = PlaybackController(this, repository, audioEffectsController)
-        videoPlaybackController = VideoPlaybackController(this, repository)
+        videoPlaybackController = VideoPlaybackController(this, repository, audioEffectsController)
         youTubeModule = dev.sagor.mika.youtube.data.YouTubeModule(this)
         dev.sagor.mika.util.MikaLogManager.log("App", "Mika Player initialized")
 
@@ -83,13 +97,24 @@ class MikaApplication : Application(), ImageLoaderFactory {
         }
 
         playbackController.onBeforeAudioPlay = {
+            _activeMiniMediaSource.value = ActiveMiniMediaSource.AUDIO_OR_SHARED
             if (!allowSimultaneousPlayback) {
                 videoPlaybackController.pause()
+                youTubeModule.sessionController.pause()
             }
         }
         videoPlaybackController.onBeforeVideoPlay = {
+            _activeMiniMediaSource.value = ActiveMiniMediaSource.LOCAL_VIDEO
             if (!allowSimultaneousPlayback) {
                 playbackController.pausePlayback()
+                youTubeModule.sessionController.pause()
+            }
+        }
+        youTubeModule.sessionController.onBeforeYouTubePlay = {
+            _activeMiniMediaSource.value = ActiveMiniMediaSource.YOUTUBE
+            if (!allowSimultaneousPlayback) {
+                playbackController.pausePlayback()
+                videoPlaybackController.pause()
             }
         }
     }

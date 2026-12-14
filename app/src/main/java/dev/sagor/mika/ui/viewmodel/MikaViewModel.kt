@@ -1038,7 +1038,11 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             listOf(targetVideo) + sharedVideoQueue
         }
-        videoPlaybackController.setPlaybackSpeed(settings.value.defaultVideoSpeed)
+        videoPlaybackController.applyUnifiedSoundAndSpeed(
+            soundControl = settings.value.soundControl,
+            speedOverride = settings.value.playbackSpeed,
+            skipSilenceOverride = settings.value.skipSilence
+        )
         videoPlaybackController.playVideo(
             video = targetVideo,
             queue = queue,
@@ -1083,7 +1087,11 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             val videoQueue = q.filter { it.isVideoTrack() }
                 .map { resolveVideoItemForSong(it) }
                 .ifEmpty { listOf(targetVideo) }
-            videoPlaybackController.setPlaybackSpeed(settings.value.defaultVideoSpeed)
+            videoPlaybackController.applyUnifiedSoundAndSpeed(
+                soundControl = settings.value.soundControl,
+                speedOverride = settings.value.playbackSpeed,
+                skipSilenceOverride = settings.value.skipSilence
+            )
             videoPlaybackController.playVideo(
                 video = targetVideo,
                 queue = videoQueue,
@@ -1098,15 +1106,20 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun returnFromFullVideoToMusicPlayer() {
+    fun returnFromFullVideoToMusicPlayer(reopenFullPlayer: Boolean = true) {
         val posMs = videoPositionState.value.positionMs.coerceAtLeast(0L)
         val vs = videoState.value
         val activeUri = vs.currentVideo?.contentUri
         val wasPlaying = vs.isPlaying
-        videoPlaybackController.stopAndDismiss()
         if (playbackState.value.queue.isNotEmpty()) {
+            videoPlaybackController.stopAndDismiss()
             playbackController.syncActiveVideoFromFullScreen(activeUri, posMs, wasPlaying)
-            _openFullPlayerRequests.tryEmit(Unit)
+            if (reopenFullPlayer) {
+                _openFullPlayerRequests.tryEmit(Unit)
+            }
+        } else {
+            // Standalone/external video without a shared queue collapses cleanly into the Unified Mini Player.
+            videoPlaybackController.setFullScreen(false)
         }
     }
 
@@ -1739,6 +1752,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPlaybackSpeedAndPitch(speed: Float, pitch: Float) {
         playbackController.setPlaybackSpeedAndPitch(speed, pitch)
+        videoPlaybackController.applyUnifiedSoundAndSpeed(
+            soundControl = settings.value.soundControl,
+            speedOverride = speed
+        )
     }
 
     // Multi-selection actions
@@ -2311,6 +2328,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSoundControl(soundControl: SoundControlSettings, speedOverride: Float? = null) {
         playbackController.setSoundControl(soundControl, speedOverride)
+        videoPlaybackController.applyUnifiedSoundAndSpeed(
+            soundControl = soundControl,
+            speedOverride = speedOverride
+        )
     }
 
     fun setAllowSimultaneousPlayback(enabled: Boolean) {
@@ -2335,6 +2356,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissMiniPlayer() {
         playbackController.stopAndDismissFromMiniplayer()
+    }
+
+    fun dismissLocalVideoMiniPlayer() {
+        videoPlaybackController.stopAndDismiss()
     }
 
     fun setShowLyricsBadges(show: Boolean) {

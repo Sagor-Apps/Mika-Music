@@ -48,6 +48,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -85,9 +86,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SmartDisplay
-import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -174,6 +172,8 @@ import dev.sagor.mika.model.FolderSortField
 import dev.sagor.mika.model.GenreSortField
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.model.PlaybackProgressState
+import dev.sagor.mika.model.PlaybackUiState
 import dev.sagor.mika.model.PlayerBackgroundMode
 import dev.sagor.mika.model.PlaylistSortField
 import dev.sagor.mika.model.SmartPlaylist
@@ -181,16 +181,14 @@ import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.VideoPlaybackUiState
+import dev.sagor.mika.model.isVideoTrack
 import dev.sagor.mika.ui.components.AddToPlaylistSheet
 import dev.sagor.mika.ui.components.BottomNavCustomizationSheet
 import dev.sagor.mika.ui.components.DESKTOP_RIGHT_PANE_WEIGHT
 import dev.sagor.mika.ui.components.DesktopNowPlayingPane
 import dev.sagor.mika.ui.components.FloatingNotificationMiniPlayerOverlay
-import dev.sagor.mika.ui.components.FloatingVideoPipOverlay
 import dev.sagor.mika.ui.components.FolderTransferDialog
 import dev.sagor.mika.ui.components.FullscreenArtworkViewer
-import dev.sagor.mika.ui.components.MINI_PIP_SCALE_MEDIUM
-import dev.sagor.mika.ui.components.MiniPipCorner
 import dev.sagor.mika.ui.components.MikaDesktopNavigationRail
 import dev.sagor.mika.ui.components.MikaSelectionAction
 import dev.sagor.mika.ui.components.MikaSelectionBottomBar
@@ -252,7 +250,9 @@ import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.MikaViewModel
 import dev.sagor.mika.util.AppIconManager
 import dev.sagor.mika.util.MikaLogManager
+import dev.sagor.mika.youtube.data.ActiveYouTubeSession
 import dev.sagor.mika.youtube.data.YouTubeModule
+import dev.sagor.mika.youtube.data.YouTubeSessionController
 import dev.sagor.mika.youtube.ui.components.LocalYouTubeImageLoader
 import dev.sagor.mika.youtube.ui.screens.YouTubeCacheSettingsScreen
 import dev.sagor.mika.youtube.ui.screens.YouTubeChannelScreen
@@ -316,6 +316,114 @@ internal fun selectPipActionKinds(hasVideo: Boolean, maxActions: Int): List<PipA
     }
 }
 
+internal fun resolveUnifiedMiniSource(
+    preferredSource: ActiveMiniMediaSource,
+    hasAudioOrShared: Boolean,
+    isAudioPlaying: Boolean,
+    hasLocalVideo: Boolean,
+    isLocalVideoPlaying: Boolean,
+    hasYouTube: Boolean,
+    isYouTubePlaying: Boolean
+): ActiveMiniMediaSource {
+    fun isAvailable(source: ActiveMiniMediaSource): Boolean = when (source) {
+        ActiveMiniMediaSource.NONE -> false
+        ActiveMiniMediaSource.AUDIO_OR_SHARED -> hasAudioOrShared
+        ActiveMiniMediaSource.LOCAL_VIDEO -> hasLocalVideo
+        ActiveMiniMediaSource.YOUTUBE -> hasYouTube
+    }
+
+    fun isPlaying(source: ActiveMiniMediaSource): Boolean = when (source) {
+        ActiveMiniMediaSource.NONE -> false
+        ActiveMiniMediaSource.AUDIO_OR_SHARED -> isAudioPlaying
+        ActiveMiniMediaSource.LOCAL_VIDEO -> isLocalVideoPlaying
+        ActiveMiniMediaSource.YOUTUBE -> isYouTubePlaying
+    }
+
+    if (!hasAudioOrShared && !hasLocalVideo && !hasYouTube) {
+        return ActiveMiniMediaSource.NONE
+    }
+
+    val playingSources = buildList {
+        if (hasLocalVideo && isLocalVideoPlaying) add(ActiveMiniMediaSource.LOCAL_VIDEO)
+        if (hasYouTube && isYouTubePlaying) add(ActiveMiniMediaSource.YOUTUBE)
+        if (hasAudioOrShared && isAudioPlaying) add(ActiveMiniMediaSource.AUDIO_OR_SHARED)
+    }
+    if (playingSources.isNotEmpty()) {
+        if (preferredSource in playingSources) return preferredSource
+        return playingSources.first()
+    }
+
+    if (isAvailable(preferredSource) && isPlaying(preferredSource)) return preferredSource
+    if (isAvailable(preferredSource)) return preferredSource
+
+    return when {
+        hasLocalVideo -> ActiveMiniMediaSource.LOCAL_VIDEO
+        hasYouTube -> ActiveMiniMediaSource.YOUTUBE
+        hasAudioOrShared -> ActiveMiniMediaSource.AUDIO_OR_SHARED
+        else -> ActiveMiniMediaSource.NONE
+    }
+}
+
+internal fun VideoItem.toUnifiedMiniSong(): Song {
+    val rawHash = ((id.hashCode().toLong() shl 16) xor contentUri.hashCode().toLong())
+    val hashKey = rawHash and 0x0FFF_FFFF_FFFFL
+    val libraryId = -(0x4000_0000_0000L + hashKey)
+    val resolvedFolder = folderName.ifBlank { "Videos" }
+    return Song(
+        id = libraryId,
+        title = title,
+        artist = resolvedFolder,
+        album = "Videos",
+        albumId = -900L,
+        artistId = -900L,
+        durationMs = durationMs,
+        contentUri = contentUri,
+        filePath = "",
+        folderPath = "/Videos/$resolvedFolder",
+        folderName = resolvedFolder,
+        mimeType = mimeType.ifBlank { "video/mp4" },
+        sizeBytes = sizeBytes,
+        dateAddedSec = dateAddedSec,
+        dateModifiedSec = dateAddedSec,
+        isFavorite = isFavorite,
+        mood = mood,
+        rating = rating,
+        trackKey = contentUri
+    )
+}
+
+internal fun ActiveYouTubeSession.toUnifiedMiniSong(): Song {
+    val stableId = -(0x5000_0000_0000L + (video.id.hashCode().toLong() and 0x0FFF_FFFF_FFFFL))
+    val resolvedDuration = durationMs
+        .coerceAtLeast(video.durationSec * 1000L)
+        .coerceAtLeast(YouTubeSessionController.parseDurationMs(video.durationText))
+    return Song(
+        id = stableId,
+        title = video.title,
+        artist = video.channelName.ifBlank { "YouTube" },
+        album = "YouTube",
+        albumId = -950L,
+        artistId = -950L,
+        durationMs = resolvedDuration,
+        contentUri = "youtube://${video.id}",
+        filePath = "",
+        folderPath = "/YouTube",
+        folderName = "YouTube",
+        mimeType = "audio/mpeg",
+        sizeBytes = 0L,
+        dateAddedSec = 0L,
+        dateModifiedSec = 0L,
+        isFavorite = isLiked,
+        trackKey = "youtube://${video.id}"
+    )
+}
+
+private enum class ActivePipTarget {
+    NONE,
+    DEDICATED_VIDEO,
+    SHARED_LIBRARY_VIDEO
+}
+
 private data class PipParamsSnapshot(
     val hasVideo: Boolean,
     val isPlaying: Boolean,
@@ -343,15 +451,30 @@ class MainActivity : ComponentActivity() {
     private var isPipReceiverRegistered = false
 
     private val fullScreenVideoBounds = MutableStateFlow<Rect?>(null)
-    private val miniVideoBounds = MutableStateFlow<Rect?>(null)
-    private val miniVideoVisible = MutableStateFlow(false)
+
+    private fun resolveActivePipTarget(
+        vs: VideoPlaybackUiState = viewModel.videoState.value,
+        ps: PlaybackUiState = viewModel.playbackState.value
+    ): ActivePipTarget = when {
+        vs.currentVideo != null -> ActivePipTarget.DEDICATED_VIDEO
+        ps.currentSong?.isVideoTrack() == true && !vs.isFullScreenOpen -> ActivePipTarget.SHARED_LIBRARY_VIDEO
+        else -> ActivePipTarget.NONE
+    }
 
     private val pipActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            when (intent?.action) {
-                ACTION_PIP_PREV -> viewModel.videoPlaybackController.skipPrevious()
-                ACTION_PIP_PLAY_PAUSE -> viewModel.videoPlaybackController.togglePlayPause()
-                ACTION_PIP_NEXT -> viewModel.videoPlaybackController.skipNext()
+            when (resolveActivePipTarget()) {
+                ActivePipTarget.DEDICATED_VIDEO -> when (intent?.action) {
+                    ACTION_PIP_PREV -> viewModel.skipSharedQueueFromFullVideo(-1)
+                    ACTION_PIP_PLAY_PAUSE -> viewModel.videoPlaybackController.togglePlayPause()
+                    ACTION_PIP_NEXT -> viewModel.skipSharedQueueFromFullVideo(1)
+                }
+                ActivePipTarget.SHARED_LIBRARY_VIDEO -> when (intent?.action) {
+                    ACTION_PIP_PREV -> viewModel.playbackController.skipPrevious()
+                    ACTION_PIP_PLAY_PAUSE -> viewModel.playbackController.togglePlayPause()
+                    ACTION_PIP_NEXT -> viewModel.playbackController.skipNext()
+                }
+                ActivePipTarget.NONE -> Unit
             }
         }
     }
@@ -396,21 +519,26 @@ class MainActivity : ComponentActivity() {
                         viewModel.videoState
                             .map { Triple(it.currentVideo?.id, it.isPlaying, it.isFullScreenOpen) }
                             .distinctUntilChanged(),
-                        viewModel.videoAspectRatio,
-                        combine(fullScreenVideoBounds, miniVideoBounds, miniVideoVisible) { fullB, miniB, miniV ->
-                            Triple(fullB, miniB, miniV)
+                        viewModel.playbackState
+                            .map { (it.currentSong?.isVideoTrack() == true) to it.isPlaying }
+                            .distinctUntilChanged(),
+                        combine(viewModel.videoAspectRatio, viewModel.playbackVideoAspectRatio) { vRatio, pRatio ->
+                            vRatio to pRatio
                         },
+                        fullScreenVideoBounds,
                         viewModel.settings.map { it.enablePipOnMinimize }.distinctUntilChanged()
-                    ) { (videoId, isPlaying, isFullScreen), ratio, boundsTuple, enablePipOnMinimize ->
-                        val (fullBounds, miniBounds, miniVisible) = boundsTuple
+                    ) { (videoId, videoPlaying, isFullScreen), (hasSharedVideo, sharedPlaying), (vRatio, pRatio), fullBounds, enablePipOnMinimize ->
+                        val hasDedicated = videoId != null
+                        val hasAnyVideo = hasDedicated || (hasSharedVideo && !isFullScreen)
+                        val isAnyPlaying = if (hasDedicated) videoPlaying else sharedPlaying
+                        val ratio = if (hasDedicated) vRatio else pRatio
                         PipParamsSnapshot(
-                            hasVideo = videoId != null,
-                            isPlaying = isPlaying,
+                            hasVideo = hasAnyVideo,
+                            isPlaying = isAnyPlaying,
                             aspectRatio = ratio,
                             sourceRect = when {
-                                videoId == null -> null
-                                isFullScreen -> fullBounds
-                                miniVisible -> miniBounds
+                                !hasAnyVideo -> null
+                                hasDedicated && isFullScreen -> fullBounds
                                 else -> null
                             },
                             enablePipOnMinimize = enablePipOnMinimize
@@ -433,8 +561,6 @@ class MainActivity : ComponentActivity() {
                 windowWidthSizeClass = windowSizeClass.widthSizeClass,
                 onEnterPip = ::enterVideoPipMode,
                 onFullScreenVideoBoundsChanged = { fullScreenVideoBounds.value = it },
-                onMiniVideoBoundsChanged = { miniVideoBounds.value = it },
-                onMiniVideoVisibleChanged = { miniVideoVisible.value = it },
                 onTouchActivity = ::markActivityInteraction,
                 onAutoCloseInactiveApp = ::performAutoKillShutdown
             )
@@ -538,30 +664,34 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun currentPipSourceRect(vs: VideoPlaybackUiState): Rect? = when {
-        vs.currentVideo == null -> null
-        vs.isFullScreenOpen -> fullScreenVideoBounds.value
-        miniVideoVisible.value -> miniVideoBounds.value
+        vs.currentVideo != null && vs.isFullScreenOpen -> fullScreenVideoBounds.value
         else -> null
     }
 
     private fun enterVideoPipMode() {
         val vs = viewModel.videoState.value
-        if (vs.currentVideo == null) return
+        val ps = viewModel.playbackState.value
+        val target = resolveActivePipTarget(vs, ps)
+        if (target == ActivePipTarget.NONE) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
         ) {
             MikaLogManager.log("PiP", "Picture-in-Picture not supported on this device; pausing video")
-            viewModel.videoPlaybackController.pause()
+            when (target) {
+                ActivePipTarget.DEDICATED_VIDEO -> viewModel.videoPlaybackController.pause()
+                ActivePipTarget.SHARED_LIBRARY_VIDEO -> viewModel.playbackController.pausePlayback()
+                ActivePipTarget.NONE -> Unit
+            }
             return
         }
         if (isInPictureInPictureMode || isInPipState) return
 
-        wasFullScreenBeforePip = vs.isFullScreenOpen
+        wasFullScreenBeforePip = if (target == ActivePipTarget.DEDICATED_VIDEO) vs.isFullScreenOpen else null
         val snapshot = PipParamsSnapshot(
             hasVideo = true,
-            isPlaying = vs.isPlaying,
-            aspectRatio = viewModel.videoAspectRatio.value,
-            sourceRect = currentPipSourceRect(vs)
+            isPlaying = if (target == ActivePipTarget.DEDICATED_VIDEO) vs.isPlaying else ps.isPlaying,
+            aspectRatio = if (target == ActivePipTarget.DEDICATED_VIDEO) viewModel.videoAspectRatio.value else viewModel.playbackVideoAspectRatio.value,
+            sourceRect = if (target == ActivePipTarget.DEDICATED_VIDEO) currentPipSourceRect(vs) else null
         )
         val entered = runCatching {
             enterPictureInPictureMode(buildVideoPipParams(snapshot))
@@ -571,17 +701,28 @@ class MainActivity : ComponentActivity() {
 
         if (!entered) {
             MikaLogManager.log("PiP", "enterPictureInPictureMode returned false; pausing video")
-            viewModel.videoPlaybackController.pause()
+            when (target) {
+                ActivePipTarget.DEDICATED_VIDEO -> viewModel.videoPlaybackController.pause()
+                ActivePipTarget.SHARED_LIBRARY_VIDEO -> viewModel.playbackController.pausePlayback()
+                ActivePipTarget.NONE -> Unit
+            }
         }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val vs = viewModel.videoState.value
+        val ps = viewModel.playbackState.value
+        val target = resolveActivePipTarget(vs, ps)
+        val targetPlaying = when (target) {
+            ActivePipTarget.DEDICATED_VIDEO -> vs.isPlaying
+            ActivePipTarget.SHARED_LIBRARY_VIDEO -> ps.isPlaying
+            ActivePipTarget.NONE -> false
+        }
         if (!isInPictureInPictureMode &&
             !isInPipState &&
-            vs.currentVideo != null &&
-            vs.isPlaying &&
+            target != ActivePipTarget.NONE &&
+            targetPlaying &&
             viewModel.settings.value.enablePipOnMinimize
         ) {
             enterVideoPipMode()
@@ -595,17 +736,23 @@ class MainActivity : ComponentActivity() {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         isInPipState = isInPictureInPictureMode
         if (isInPictureInPictureMode) {
-            if (wasFullScreenBeforePip == null) {
+            if (wasFullScreenBeforePip == null && viewModel.videoState.value.currentVideo != null) {
                 wasFullScreenBeforePip = viewModel.videoState.value.isFullScreenOpen
             }
         } else {
             val closedFromPip = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             if (closedFromPip) {
                 MikaLogManager.log("PiP", "PiP dismissed by user; pausing video")
-                viewModel.videoPlaybackController.pause()
+                when (resolveActivePipTarget()) {
+                    ActivePipTarget.DEDICATED_VIDEO -> viewModel.videoPlaybackController.pause()
+                    ActivePipTarget.SHARED_LIBRARY_VIDEO -> viewModel.playbackController.pausePlayback()
+                    ActivePipTarget.NONE -> Unit
+                }
             }
             wasFullScreenBeforePip?.let { restoreFullScreen ->
-                viewModel.videoPlaybackController.setFullScreen(restoreFullScreen)
+                if (viewModel.videoState.value.currentVideo != null) {
+                    viewModel.videoPlaybackController.setFullScreen(restoreFullScreen)
+                }
             }
             wasFullScreenBeforePip = null
         }
@@ -679,8 +826,6 @@ fun MikaAppRoot(
     windowWidthSizeClass: WindowWidthSizeClass? = null,
     onEnterPip: (() -> Unit)? = null,
     onFullScreenVideoBoundsChanged: (Rect?) -> Unit = {},
-    onMiniVideoBoundsChanged: (Rect?) -> Unit = {},
-    onMiniVideoVisibleChanged: (Boolean) -> Unit = {},
     onTouchActivity: () -> Unit = {},
     onAutoCloseInactiveApp: () -> Unit = {}
 ) {
@@ -688,10 +833,15 @@ fun MikaAppRoot(
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
 
+    val appInstance = context.applicationContext as? MikaApplication
     val youTubeModule = remember(context) {
-        (context.applicationContext as? MikaApplication)?.youTubeModule
-            ?: YouTubeModule(context.applicationContext)
+        appInstance?.youTubeModule ?: YouTubeModule(context.applicationContext)
     }
+    val activeMiniSourceFlow = remember(appInstance) {
+        appInstance?.activeMiniMediaSource ?: MutableStateFlow(ActiveMiniMediaSource.NONE)
+    }
+    val preferredMiniSource by activeMiniSourceFlow.collectAsStateWithLifecycle()
+    val youTubeSession by youTubeModule.sessionController.session.collectAsStateWithLifecycle()
     val youTubeMainViewModel: YouTubeMainViewModel = viewModel(
         factory = YouTubeMainViewModel.Factory(youTubeModule.repository)
     )
@@ -1103,17 +1253,31 @@ fun MikaAppRoot(
     var customTransferTreeUri by remember { mutableStateOf<String?>(null) }
     var customTransferTreeLabel by remember { mutableStateOf<String?>(null) }
     var returnToFullPlayerAfterVideoExit by remember { mutableStateOf(false) }
-    var isFloatingMiniPlayerManuallyEnabled by rememberSaveable { mutableStateOf(false) }
     var showFloatingOverlayMiniPlayer by remember { mutableStateOf(false) }
     var listArtworkViewerSong by remember { mutableStateOf<Song?>(null) }
     var isVideoSelectionActive by remember { mutableStateOf(false) }
     var showCreateSmartPlaylist by remember { mutableStateOf(false) }
     var editingSmartPlaylist by remember { mutableStateOf<SmartPlaylist?>(null) }
+    var cachedExitVideoState by remember { mutableStateOf<VideoPlaybackUiState?>(null) }
+
+    val isFullVideoActive = !isInPipMode && videoState.currentVideo != null && videoState.isFullScreenOpen
+    LaunchedEffect(isFullVideoActive, videoState) {
+        if (isFullVideoActive) {
+            cachedExitVideoState = videoState
+        } else if (cachedExitVideoState != null) {
+            delay(250L)
+            cachedExitVideoState = null
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.openFullPlayerRequests.collect {
             showFloatingOverlayMiniPlayer = false
-            openFullPlayer()
+            if (isFullVideoActive || cachedExitVideoState != null) {
+                playerExpansion.snapTo(1f)
+            } else {
+                openFullPlayer()
+            }
         }
     }
 
@@ -1147,7 +1311,6 @@ fun MikaAppRoot(
     LaunchedEffect(videoState.currentVideo) {
         if (videoState.currentVideo == null) {
             returnToFullPlayerAfterVideoExit = false
-            isFloatingMiniPlayerManuallyEnabled = false
         }
     }
 
@@ -1310,7 +1473,10 @@ fun MikaAppRoot(
 
     LaunchedEffect(videoState.isFullScreenOpen) {
         if (videoState.isFullScreenOpen && playerExpansion.value > 0f) {
-            playerExpansion.snapTo(0f)
+            delay(240L)
+            if (videoState.isFullScreenOpen) {
+                playerExpansion.snapTo(0f)
+            }
         }
     }
 
@@ -1521,9 +1687,6 @@ fun MikaAppRoot(
                     )
                 }
             }
-
-            var miniPipScale by remember { mutableFloatStateOf(MINI_PIP_SCALE_MEDIUM) }
-            var miniPipCorner by remember { mutableStateOf(MiniPipCorner.BOTTOM_RIGHT) }
 
             ModalNavigationDrawer(
                 drawerState = drawerState,
@@ -2921,6 +3084,11 @@ fun MikaAppRoot(
                                     onDuplicateSmartPlaylist = viewModel::duplicateSmartPlaylist,
                                     onOpenSmartPlaylist = { id -> navController.navigate(MikaRoute.SmartPlaylistDetail(id)) },
                                     onPlaySmartPlaylist = { item -> viewModel.playSmartPlaylist(item, shuffle = false) },
+                                    onPlayPlaylist = { pl ->
+                                        if (pl.songs.isNotEmpty()) {
+                                            viewModel.playAll(pl.songs, false)
+                                        }
+                                    },
                                     scrollToTopTrigger = playlistsScrollToTopTrigger,
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -3018,7 +3186,11 @@ fun MikaAppRoot(
                             val route = backStackEntry.toRoute<MikaRoute.YouTubeWatch>()
                             val watchVm: YouTubeWatchViewModel = viewModel(
                                 key = "yt_watch_${route.videoId}",
-                                factory = YouTubeWatchViewModel.Factory(route.videoId, youTubeModule.repository)
+                                factory = YouTubeWatchViewModel.Factory(
+                                    videoId = route.videoId,
+                                    repository = youTubeModule.repository,
+                                    sessionController = youTubeModule.sessionController
+                                )
                             )
                             YouTubeWatchScreen(
                                 viewModel = watchVm,
@@ -3043,7 +3215,7 @@ fun MikaAppRoot(
                         }
                     }
 
-                    // Bottom dock: Audio Mini-Player / Selection Bar / Bottom Navigation Bar
+                    // Bottom dock: Unified Mini-Player (Audio, Local Video, YouTube) / Selection Bar / Bottom Navigation Bar
                     val showSongSelectionDock = !isInPipMode &&
                         selectedSongIds.isNotEmpty() &&
                         !isOnLyricsRoute &&
@@ -3051,7 +3223,25 @@ fun MikaAppRoot(
                         !isOnWidgetSettingsRoute &&
                         !isOnPlayerStyleRoute &&
                         !isOnBackupRoute
-                    val showAudioMini = !isDesktopMode &&
+                    val hasAudioOrShared = playbackState.currentSong != null
+                    val hasLocalVideo = videoState.currentVideo != null && !videoState.isFullScreenOpen
+                    val hasYouTube = youTubeSession != null
+                    val resolvedMiniSource = resolveUnifiedMiniSource(
+                        preferredSource = preferredMiniSource,
+                        hasAudioOrShared = hasAudioOrShared,
+                        isAudioPlaying = playbackState.isPlaying,
+                        hasLocalVideo = hasLocalVideo,
+                        isLocalVideoPlaying = videoState.isPlaying,
+                        hasYouTube = hasYouTube,
+                        isYouTubePlaying = youTubeSession?.isPlaying == true
+                    )
+                    LaunchedEffect(resolvedMiniSource) {
+                        if (resolvedMiniSource != preferredMiniSource) {
+                            appInstance?.setActiveMiniMediaSource(resolvedMiniSource)
+                        }
+                    }
+
+                    val showUnifiedMini = !isDesktopMode &&
                         !isInPipMode &&
                         selectedSongIds.isEmpty() &&
                         !isVideoSelectionActive &&
@@ -3061,10 +3251,10 @@ fun MikaAppRoot(
                         !isOnPlayerStyleRoute &&
                         !isOnBackupRoute &&
                         !isOnYouTubeWatchRoute &&
-                        playbackState.currentSong != null &&
-                        showMiniPlayer
+                        showMiniPlayer &&
+                        resolvedMiniSource != ActiveMiniMediaSource.NONE
 
-                    if (showAudioMini || showCompactBottomNav || showSongSelectionDock) {
+                    if (showUnifiedMini || showCompactBottomNav || showSongSelectionDock) {
                         Column(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -3130,29 +3320,136 @@ fun MikaAppRoot(
                                         )
                                     )
                                 )
-                            } else if (showAudioMini) {
-                                MiniPlayer(
-                                    playbackState = playbackState,
-                                    progressFlow = viewModel.playbackProgress,
-                                    artworkAccentPair = artworkColors,
-                                    applyNavigationBarsPadding = !showCompactBottomNav,
-                                    forceTrackColors = settings.forceMiniPlayerTrackColors,
-                                    dismissibleMiniplayer = settings.dismissibleMiniplayer,
-                                    onDismissMiniplayer = {
-                                        showFloatingOverlayMiniPlayer = false
-                                        viewModel.dismissMiniPlayer()
-                                    },
-                                    onOpenFullPlayer = { openFullPlayer() },
-                                    onDragExpansionDelta = onDragExpansionDelta,
-                                    onDragExpansionEnd = onDragExpansionEnd,
-                                    onTogglePlayPause = viewModel.playbackController::togglePlayPause,
-                                    onSkipNext = viewModel.playbackController::skipNext,
-                                    onSkipPrevious = viewModel.playbackController::skipPrevious,
-                                    onSeekTo = viewModel.playbackController::seekTo,
-                                    onToggleFavorite = viewModel::toggleFavorite,
-                                    miniPlayerConfig = settings.miniPlayerConfig,
-                                    playbackIconStyle = settings.playbackIconStyle
-                                )
+                            } else if (showUnifiedMini) {
+                                when (resolvedMiniSource) {
+                                    ActiveMiniMediaSource.AUDIO_OR_SHARED -> {
+                                        MiniPlayer(
+                                            playbackState = playbackState,
+                                            progressFlow = viewModel.playbackProgress,
+                                            artworkAccentPair = artworkColors,
+                                            applyNavigationBarsPadding = !showCompactBottomNav,
+                                            forceTrackColors = settings.forceMiniPlayerTrackColors,
+                                            dismissibleMiniplayer = settings.dismissibleMiniplayer,
+                                            onDismissMiniplayer = {
+                                                showFloatingOverlayMiniPlayer = false
+                                                viewModel.dismissMiniPlayer()
+                                            },
+                                            onOpenFullPlayer = { openFullPlayer() },
+                                            onDragExpansionDelta = onDragExpansionDelta,
+                                            onDragExpansionEnd = onDragExpansionEnd,
+                                            onTogglePlayPause = viewModel.playbackController::togglePlayPause,
+                                            onSkipNext = viewModel.playbackController::skipNext,
+                                            onSkipPrevious = viewModel.playbackController::skipPrevious,
+                                            onSeekTo = viewModel.playbackController::seekTo,
+                                            onToggleFavorite = viewModel::toggleFavorite,
+                                            miniPlayerConfig = settings.miniPlayerConfig,
+                                            playbackIconStyle = settings.playbackIconStyle
+                                        )
+                                    }
+                                    ActiveMiniMediaSource.LOCAL_VIDEO -> {
+                                        val activeVideo = videoState.currentVideo
+                                        if (activeVideo != null) {
+                                            val liveVideo = remember(activeVideo, videos, hiddenVideos) {
+                                                videos.firstOrNull { it.contentUri == activeVideo.contentUri }
+                                                    ?: hiddenVideos.firstOrNull { it.contentUri == activeVideo.contentUri }
+                                                    ?: activeVideo
+                                            }
+                                            val videoMiniProgressFlow = remember {
+                                                MutableStateFlow(PlaybackProgressState())
+                                            }
+                                            LaunchedEffect(videoState.currentVideo?.contentUri) {
+                                                viewModel.videoPositionState.collect { vp ->
+                                                    videoMiniProgressFlow.value = PlaybackProgressState(
+                                                        positionMs = vp.positionMs,
+                                                        durationMs = vp.durationMs
+                                                    )
+                                                }
+                                            }
+                                            MiniPlayer(
+                                                playbackState = PlaybackUiState(
+                                                    currentSong = liveVideo.toUnifiedMiniSong(),
+                                                    queue = videoState.queue.map { it.toUnifiedMiniSong() },
+                                                    currentIndex = videoState.currentIndex.coerceAtLeast(0),
+                                                    isPlaying = videoState.isPlaying
+                                                ),
+                                                progressFlow = videoMiniProgressFlow,
+                                                artworkAccentPair = artworkColors,
+                                                applyNavigationBarsPadding = !showCompactBottomNav,
+                                                forceTrackColors = settings.forceMiniPlayerTrackColors,
+                                                dismissibleMiniplayer = settings.dismissibleMiniplayer,
+                                                isFavoriteOverride = liveVideo.isFavorite,
+                                                onDismissMiniplayer = {
+                                                    viewModel.dismissLocalVideoMiniPlayer()
+                                                },
+                                                onOpenFullPlayer = {
+                                                    viewModel.videoPlaybackController.setFullScreen(true)
+                                                },
+                                                onDragExpansionDelta = {},
+                                                onDragExpansionEnd = { vy ->
+                                                    if (vy < -280f) {
+                                                        viewModel.videoPlaybackController.setFullScreen(true)
+                                                    }
+                                                },
+                                                onTogglePlayPause = viewModel.videoPlaybackController::togglePlayPause,
+                                                onSkipNext = { viewModel.skipSharedQueueFromFullVideo(1) },
+                                                onSkipPrevious = { viewModel.skipSharedQueueFromFullVideo(-1) },
+                                                onSeekTo = viewModel.videoPlaybackController::seekTo,
+                                                onToggleFavorite = { viewModel.toggleVideoFavorite(liveVideo) },
+                                                miniPlayerConfig = settings.miniPlayerConfig,
+                                                playbackIconStyle = settings.playbackIconStyle
+                                            )
+                                        }
+                                    }
+                                    ActiveMiniMediaSource.YOUTUBE -> {
+                                        val yt = youTubeSession
+                                        if (yt != null) {
+                                            MiniPlayer(
+                                                playbackState = PlaybackUiState(
+                                                    currentSong = yt.toUnifiedMiniSong(),
+                                                    queue = listOf(yt.toUnifiedMiniSong()),
+                                                    currentIndex = 0,
+                                                    isPlaying = yt.isPlaying
+                                                ),
+                                                progressFlow = youTubeModule.sessionController.progress,
+                                                artworkAccentPair = artworkColors,
+                                                applyNavigationBarsPadding = !showCompactBottomNav,
+                                                forceTrackColors = settings.forceMiniPlayerTrackColors,
+                                                dismissibleMiniplayer = settings.dismissibleMiniplayer,
+                                                customThumbnailUrl = yt.video.thumbnailUrl,
+                                                isFavoriteOverride = yt.isLiked,
+                                                onDismissMiniplayer = {
+                                                    youTubeModule.sessionController.dismiss()
+                                                },
+                                                onOpenFullPlayer = {
+                                                    navController.navigate(MikaRoute.YouTubeWatch(yt.video.id)) {
+                                                        launchSingleTop = true
+                                                    }
+                                                },
+                                                onDragExpansionDelta = {},
+                                                onDragExpansionEnd = { vy ->
+                                                    if (vy < -280f) {
+                                                        navController.navigate(MikaRoute.YouTubeWatch(yt.video.id)) {
+                                                            launchSingleTop = true
+                                                        }
+                                                    }
+                                                },
+                                                onTogglePlayPause = youTubeModule.sessionController::togglePlayPause,
+                                                onSkipNext = youTubeModule.sessionController::skipNext,
+                                                onSkipPrevious = youTubeModule.sessionController::skipPrevious,
+                                                onSeekTo = youTubeModule.sessionController::seekTo,
+                                                onToggleFavorite = {
+                                                    coroutineScope.launch {
+                                                        val nowLiked = youTubeModule.repository.toggleLike(yt.video)
+                                                        youTubeModule.sessionController.updateLike(yt.video.id, nowLiked)
+                                                    }
+                                                },
+                                                miniPlayerConfig = settings.miniPlayerConfig,
+                                                playbackIconStyle = settings.playbackIconStyle
+                                            )
+                                        }
+                                    }
+                                    ActiveMiniMediaSource.NONE -> Unit
+                                }
                             }
 
                             if (showCompactBottomNav) {
@@ -3353,7 +3650,7 @@ fun MikaAppRoot(
                                                         BottomNavDest.LIBRARY -> if (isSelected) MikaIcons.MusicNoteBold else MikaIcons.MusicNote
                                                         BottomNavDest.PLAYLISTS -> if (isSelected) MikaIcons.PlaylistBold else MikaIcons.Playlist
                                                         BottomNavDest.VIDEOS -> if (isSelected) MikaIcons.VideoBold else MikaIcons.VideoLinear
-                                                        BottomNavDest.YOUTUBE -> if (isSelected) Icons.Rounded.SmartDisplay else Icons.Outlined.SmartDisplay
+                                                        BottomNavDest.YOUTUBE -> if (isSelected) MikaIcons.YoutubeBold else MikaIcons.Youtube
                                                     }
                                                     val itemTint = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
                                                     val itemBg = when (navStyle) {
@@ -3423,48 +3720,12 @@ fun MikaAppRoot(
                         }
                     }
 
-                    // Floating PiP Video Window overlay (only shown when manually enabled from video player More menu)
-                    val showMiniVideoPip = isFloatingMiniPlayerManuallyEnabled &&
-                        !isInPipMode &&
-                        !isOnLyricsRoute &&
-                        !isOnSoundControlRoute &&
-                        videoState.currentVideo != null &&
-                        !videoState.isFullScreenOpen &&
-                        !isPlayerMostlyExpanded
                     val isAnyVideoUiVisible = videoState.currentVideo != null &&
-                        (videoState.isFullScreenOpen || showMiniVideoPip || isInPipMode)
+                        (videoState.isFullScreenOpen || isInPipMode)
                     LaunchedEffect(isAnyVideoUiVisible, isInPipMode) {
                         viewModel.videoPlaybackController.setUiVisibilityState(
                             visible = isAnyVideoUiVisible,
                             inPipMode = isInPipMode
-                        )
-                    }
-                    LaunchedEffect(showMiniVideoPip) {
-                        onMiniVideoVisibleChanged(showMiniVideoPip)
-                    }
-                    if (showMiniVideoPip) {
-                        FloatingVideoPipOverlay(
-                            videoState = videoState,
-                            videoAspectRatio = videoAspectRatio,
-                            bottomNavVisible = showCompactBottomNav,
-                            onAttachTextureView = viewModel.videoPlaybackController::attachTextureView,
-                            onDetachTextureView = viewModel.videoPlaybackController::detachTextureView,
-                            onExpand = { viewModel.videoPlaybackController.setFullScreen(true) },
-                            onTogglePlayPause = viewModel.videoPlaybackController::togglePlayPause,
-                            onSkipNext = { viewModel.skipSharedQueueFromFullVideo(1) },
-                            onSkipPrevious = { viewModel.skipSharedQueueFromFullVideo(-1) },
-                            onSeekTo = viewModel.videoPlaybackController::seekTo,
-                            onDismiss = {
-                                isFloatingMiniPlayerManuallyEnabled = false
-                                viewModel.videoPlaybackController.stopAndDismiss()
-                            },
-                            positionStateFlow = viewModel.videoPositionState,
-                            scaleFactor = miniPipScale,
-                            onScaleFactorChange = { miniPipScale = it },
-                            corner = miniPipCorner,
-                            onCornerChange = { miniPipCorner = it },
-                            onVideoSurfaceBoundsChanged = onMiniVideoBoundsChanged,
-                            modifier = Modifier.zIndex(15f)
                         )
                     }
                         } // End center/left content pane Box
@@ -3545,7 +3806,6 @@ fun MikaAppRoot(
                                 onAttachVideoSurface = viewModel.playbackController::attachVideoSurfaceView,
                                 onDetachVideoSurface = viewModel.playbackController::detachVideoSurfaceView,
                                 onExpandVideoPlayer = { s ->
-                                    isFloatingMiniPlayerManuallyEnabled = false
                                     returnToFullPlayerAfterVideoExit = true
                                     viewModel.expandLibraryVideoToFullVideo(s)
                                 },
@@ -3644,9 +3904,7 @@ fun MikaAppRoot(
                         onAttachVideoSurface = viewModel.playbackController::attachVideoSurfaceView,
                         onDetachVideoSurface = viewModel.playbackController::detachVideoSurfaceView,
                         onExpandVideoPlayer = { s ->
-                            isFloatingMiniPlayerManuallyEnabled = false
                             returnToFullPlayerAfterVideoExit = true
-                            minimizeFullPlayer()
                             viewModel.expandLibraryVideoToFullVideo(s)
                         },
                         onCopyOrMoveTrack = { s ->
@@ -3688,120 +3946,148 @@ fun MikaAppRoot(
                 }
             }
 
-            // Full-Screen Video Player Overlay (also hosts clean PiP surface when entered from fullscreen)
-            if (videoState.currentVideo != null && videoState.isFullScreenOpen) {
-                val activeVideo = videoState.currentVideo
-                val liveActiveVideo = activeVideo?.let { cur ->
-                    videos.firstOrNull { it.contentUri == cur.contentUri }
-                        ?: hiddenVideos.firstOrNull { it.contentUri == cur.contentUri }
-                        ?: cur
+            // Full-Screen Video Player Overlay (smooth fade+scale over audio/library screen; zero delay in System PiP)
+            if (isInPipMode) {
+                if (videoState.currentVideo != null) {
+                    SystemPipVideoSurface(
+                        isPlaying = videoState.isPlaying,
+                        videoAspectRatio = videoAspectRatio,
+                        onAttachSurface = viewModel.videoPlaybackController::attachSurfaceView,
+                        onDetachSurface = viewModel.videoPlaybackController::detachSurfaceView,
+                        modifier = Modifier.zIndex(20f)
+                    )
+                } else if (playbackState.currentSong?.isVideoTrack() == true) {
+                    SystemPipVideoSurface(
+                        isPlaying = playbackState.isPlaying,
+                        videoAspectRatio = playbackVideoAspectRatio,
+                        onAttachSurface = viewModel.playbackController::attachVideoSurfaceView,
+                        onDetachSurface = viewModel.playbackController::detachVideoSurfaceView,
+                        modifier = Modifier.zIndex(20f)
+                    )
                 }
-                FullVideoPlayerScreen(
-                    videoState = if (liveActiveVideo != null && liveActiveVideo != activeVideo) {
-                        videoState.copy(currentVideo = liveActiveVideo)
-                    } else {
-                        videoState
-                    },
-                    videoAspectRatio = videoAspectRatio,
-                    onMinimize = {
-                        if (isFloatingMiniPlayerManuallyEnabled) {
-                            viewModel.videoPlaybackController.setFullScreen(false)
-                        } else {
-                            returnToFullPlayerAfterVideoExit = false
-                            viewModel.returnFromFullVideoToMusicPlayer()
-                        }
-                    },
-                    onAttachSurface = viewModel.videoPlaybackController::attachSurfaceView,
-                    onDetachSurface = viewModel.videoPlaybackController::detachSurfaceView,
-                    onTogglePlayPause = viewModel.videoPlaybackController::togglePlayPause,
-                    onSeekTo = viewModel.videoPlaybackController::seekTo,
-                    onSeekRelative = viewModel.videoPlaybackController::seekRelative,
-                    onSkipNext = { viewModel.skipSharedQueueFromFullVideo(1) },
-                    onSkipPrevious = { viewModel.skipSharedQueueFromFullVideo(-1) },
-                    onSetSpeed = viewModel.videoPlaybackController::setPlaybackSpeed,
-                    onCycleResizeMode = viewModel.videoPlaybackController::cycleResizeMode,
-                    onToggleLock = viewModel.videoPlaybackController::toggleControlsLocked,
-                    onToggleMute = viewModel.videoPlaybackController::toggleMute,
-                    onToggleLoop = viewModel.videoPlaybackController::toggleLoop,
-                    isInPipMode = isInPipMode,
-                    onEnterPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) onEnterPip else null,
-                    onVideoSurfaceBoundsChanged = onFullScreenVideoBoundsChanged,
-                    positionStateFlow = viewModel.videoPositionState,
-                    hasMeasuredVideoAspectRatio = hasMeasuredVideoAspectRatio,
-                    playbackError = videoPlaybackError,
-                    audioTracks = videoAudioTracks,
-                    subtitleTracks = videoSubtitleTracks,
-                    subtitleCuesFlow = viewModel.videoSubtitleCues,
-                    resumedBanner = videoResumedBanner,
-                    onSelectAudioTrack = viewModel.videoPlaybackController::selectAudioTrack,
-                    onSelectSubtitleTrack = viewModel.videoPlaybackController::selectSubtitleTrack,
-                    onLoadExternalSubtitle = viewModel.videoPlaybackController::loadExternalSubtitle,
-                    onClearError = viewModel.videoPlaybackController::clearPlaybackError,
-                    onCloseFromError = {
-                        returnToFullPlayerAfterVideoExit = false
-                        viewModel.videoPlaybackController.stopAndDismiss()
-                        if (playbackState.currentSong != null) {
-                            openFullPlayer()
-                        }
-                    },
-                    onConsumeResumedBanner = viewModel.videoPlaybackController::consumeResumedBanner,
-                    autoRotateEnabled = settings.autoRotateVideo,
-                    orientationMode = settings.videoOrientationMode,
-                    seekStepSec = settings.videoSeekStepSec,
-                    doubleTapToSeekEnabled = settings.videoDoubleTapToSeek,
-                    longPress2xSpeedEnabled = settings.videoLongPress2xSpeed,
-                    doubleTapToPauseEnabled = settings.videoDoubleTapToPause,
-                    horizontalSwipeSeekEnabled = settings.videoHorizontalSwipeSeek,
-                    rightSwipeVolumeEnabled = settings.videoRightSwipeVolume,
-                    leftSwipeBrightnessEnabled = settings.videoLeftSwipeBrightness,
-                    sharedQueue = playbackState.queue,
-                    sharedQueueIndex = playbackState.currentIndex,
-                    onSelectSharedQueueIndex = viewModel::selectSharedQueueIndexFromFullVideo,
-                    onSelectVideoQueueIndex = viewModel.videoPlaybackController::skipToIndex,
-                    onEnableFloatingMiniPlayer = {
-                        isFloatingMiniPlayerManuallyEnabled = true
-                        viewModel.videoPlaybackController.setFullScreen(false)
-                    },
-                    onToggleFavorite = liveActiveVideo?.let { target ->
-                        { viewModel.toggleVideoFavorite(target) }
-                    },
-                    onOpenRateAndMood = liveActiveVideo?.let { target ->
-                        { rateMoodVideo = target }
-                    },
-                    onShowVideoInfo = liveActiveVideo?.let { target ->
-                        { infoVideo = target }
-                    },
-                    onCopyVideo = liveActiveVideo?.let { target ->
-                        {
-                            viewModel.refreshVideoFolders()
-                            folderTransferInitialMove = false
-                            folderTransferVideos = listOf(target)
-                        }
-                    },
-                    onMoveVideo = liveActiveVideo?.let { target ->
-                        {
-                            viewModel.refreshVideoFolders()
-                            folderTransferInitialMove = true
-                            folderTransferVideos = listOf(target)
-                        }
-                    },
-                    onShareVideo = liveActiveVideo?.let { target ->
-                        { viewModel.shareVideo(context, target) }
-                    },
-                    onDeleteVideo = liveActiveVideo?.let { target ->
-                        { viewModel.requestMoveVideosToTrash(listOf(target)) }
-                    },
+            } else {
+                AnimatedVisibility(
+                    visible = isFullVideoActive,
+                    enter = fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.96f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                        scaleOut(targetScale = 0.96f, animationSpec = tween(220, easing = FastOutSlowInEasing)),
                     modifier = Modifier.zIndex(20f)
-                )
-            } else if (isInPipMode && videoState.currentVideo != null) {
-                // Entered System PiP from floating mini player: render pure video surface filling PiP window
-                SystemPipVideoSurface(
-                    isPlaying = videoState.isPlaying,
-                    videoAspectRatio = videoAspectRatio,
-                    onAttachSurface = viewModel.videoPlaybackController::attachSurfaceView,
-                    onDetachSurface = viewModel.videoPlaybackController::detachSurfaceView,
-                    modifier = Modifier.zIndex(20f)
-                )
+                ) {
+                    val renderState = if (isFullVideoActive) videoState else cachedExitVideoState
+                    val activeVideo = renderState?.currentVideo
+                    if (renderState != null && activeVideo != null) {
+                        val liveActiveVideo = videos.firstOrNull { it.contentUri == activeVideo.contentUri }
+                            ?: hiddenVideos.firstOrNull { it.contentUri == activeVideo.contentUri }
+                            ?: activeVideo
+                        FullVideoPlayerScreen(
+                            videoState = if (liveActiveVideo != activeVideo) {
+                                renderState.copy(currentVideo = liveActiveVideo)
+                            } else {
+                                renderState
+                            },
+                            videoAspectRatio = videoAspectRatio,
+                            onMinimize = {
+                                val shouldReturnToAudio = returnToFullPlayerAfterVideoExit
+                                returnToFullPlayerAfterVideoExit = false
+                                if (shouldReturnToAudio && playbackState.queue.isNotEmpty()) {
+                                    coroutineScope.launch { playerExpansion.snapTo(1f) }
+                                }
+                                viewModel.returnFromFullVideoToMusicPlayer(reopenFullPlayer = shouldReturnToAudio)
+                            },
+                            onAttachSurface = { sv ->
+                                if (isFullVideoActive) {
+                                    viewModel.videoPlaybackController.attachSurfaceView(sv)
+                                }
+                            },
+                            onDetachSurface = viewModel.videoPlaybackController::detachSurfaceView,
+                            onTogglePlayPause = viewModel.videoPlaybackController::togglePlayPause,
+                            onSeekTo = viewModel.videoPlaybackController::seekTo,
+                            onSeekRelative = viewModel.videoPlaybackController::seekRelative,
+                            onSkipNext = { viewModel.skipSharedQueueFromFullVideo(1) },
+                            onSkipPrevious = { viewModel.skipSharedQueueFromFullVideo(-1) },
+                            onSetSpeed = { speed ->
+                                viewModel.videoPlaybackController.setPlaybackSpeed(speed, isTemporary = false)
+                            },
+                            onSetTemporarySpeed = { speed ->
+                                viewModel.videoPlaybackController.setPlaybackSpeed(speed, isTemporary = true)
+                            },
+                            onReleaseTemporarySpeed = viewModel.videoPlaybackController::releaseTemporarySpeed,
+                            onCycleResizeMode = viewModel.videoPlaybackController::cycleResizeMode,
+                            onToggleLock = viewModel.videoPlaybackController::toggleControlsLocked,
+                            onToggleMute = viewModel.videoPlaybackController::toggleMute,
+                            onToggleLoop = viewModel.videoPlaybackController::toggleLoop,
+                            isInPipMode = false,
+                            onEnterPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) onEnterPip else null,
+                            onVideoSurfaceBoundsChanged = onFullScreenVideoBoundsChanged,
+                            positionStateFlow = viewModel.videoPositionState,
+                            hasMeasuredVideoAspectRatio = hasMeasuredVideoAspectRatio,
+                            playbackError = videoPlaybackError,
+                            audioTracks = videoAudioTracks,
+                            subtitleTracks = videoSubtitleTracks,
+                            subtitleCuesFlow = viewModel.videoSubtitleCues,
+                            resumedBanner = videoResumedBanner,
+                            onSelectAudioTrack = viewModel.videoPlaybackController::selectAudioTrack,
+                            onSelectSubtitleTrack = viewModel.videoPlaybackController::selectSubtitleTrack,
+                            onLoadExternalSubtitle = viewModel.videoPlaybackController::loadExternalSubtitle,
+                            onClearError = viewModel.videoPlaybackController::clearPlaybackError,
+                            onCloseFromError = {
+                                returnToFullPlayerAfterVideoExit = false
+                                viewModel.videoPlaybackController.stopAndDismiss()
+                                if (playbackState.currentSong != null) {
+                                    openFullPlayer()
+                                }
+                            },
+                            onConsumeResumedBanner = viewModel.videoPlaybackController::consumeResumedBanner,
+                            autoRotateEnabled = settings.autoRotateVideo,
+                            orientationMode = settings.videoOrientationMode,
+                            seekStepSec = settings.videoSeekStepSec,
+                            doubleTapToSeekEnabled = settings.videoDoubleTapToSeek,
+                            longPress2xSpeedEnabled = settings.videoLongPress2xSpeed,
+                            doubleTapToPauseEnabled = settings.videoDoubleTapToPause,
+                            horizontalSwipeSeekEnabled = settings.videoHorizontalSwipeSeek,
+                            rightSwipeVolumeEnabled = settings.videoRightSwipeVolume,
+                            leftSwipeBrightnessEnabled = settings.videoLeftSwipeBrightness,
+                            sharedQueue = playbackState.queue,
+                            sharedQueueIndex = playbackState.currentIndex,
+                            onSelectSharedQueueIndex = viewModel::selectSharedQueueIndexFromFullVideo,
+                            onSelectVideoQueueIndex = viewModel.videoPlaybackController::skipToIndex,
+                            soundControlContent = { onClose ->
+                                SoundControlScreen(
+                                    currentSpeed = renderState.playbackSpeed,
+                                    skipSilence = settings.skipSilence,
+                                    soundControl = settings.soundControl,
+                                    equalizerState = equalizerState,
+                                    onUpdateSoundControl = viewModel::setSoundControl,
+                                    onToggleSkipSilence = viewModel::setSkipSilence,
+                                    onEqToggle = viewModel::setEqEnabled,
+                                    onEqSelectPreset = viewModel::applyEqPreset,
+                                    onEqBandChange = viewModel::updateEqBand,
+                                    onEqBassBoostChange = viewModel::updateBassBoost,
+                                    onEqVirtualizerChange = viewModel::updateVirtualizer,
+                                    onEqReset = viewModel::resetEqualizer,
+                                    onBack = onClose
+                                )
+                            },
+                            onToggleFavorite = { viewModel.toggleVideoFavorite(liveActiveVideo) },
+                            onOpenRateAndMood = { rateMoodVideo = liveActiveVideo },
+                            onShowVideoInfo = { infoVideo = liveActiveVideo },
+                            onCopyVideo = {
+                                viewModel.refreshVideoFolders()
+                                folderTransferInitialMove = false
+                                folderTransferVideos = listOf(liveActiveVideo)
+                            },
+                            onMoveVideo = {
+                                viewModel.refreshVideoFolders()
+                                folderTransferInitialMove = true
+                                folderTransferVideos = listOf(liveActiveVideo)
+                            },
+                            onShareVideo = { viewModel.shareVideo(context, liveActiveVideo) },
+                            onDeleteVideo = { viewModel.requestMoveVideosToTrash(listOf(liveActiveVideo)) },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
             }
 
             if (!isInPipMode) {

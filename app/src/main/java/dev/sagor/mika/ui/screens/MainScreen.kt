@@ -318,7 +318,7 @@ fun MikaNavigationDrawerContent(
                 )
                 DrawerMenuRow(
                     label = "YouTube",
-                    icon = MikaIcons.VideoPlay,
+                    icon = MikaIcons.Youtube,
                     selected = false,
                     badgeText = null,
                     onClick = {

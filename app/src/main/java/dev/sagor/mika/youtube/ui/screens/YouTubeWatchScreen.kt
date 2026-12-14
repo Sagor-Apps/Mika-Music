@@ -75,6 +75,7 @@ fun YouTubeWatchScreen(
     val state by viewModel.watchState.collectAsStateWithLifecycle()
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val userPlaylists by viewModel.userPlaylists.collectAsStateWithLifecycle()
+    val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
 
     var descriptionExpanded by remember { mutableStateOf(false) }
     var showAddToPlaylistSheet by remember { mutableStateOf(false) }
@@ -187,16 +188,20 @@ fun YouTubeWatchScreen(
                         .padding(padding)
                 ) {
                     item(key = "player_host") {
+                        val sessionMatches = activeSession?.video?.id == video.id
+                        val livePos = if (sessionMatches) activeSession!!.positionMs else detail.resumePositionMs
+                        val livePlaying = sessionMatches && activeSession!!.isPlaying
                         YouTubePlayerHost(
                             videoId = video.id,
                             thumbnailUrl = video.thumbnailUrl,
                             title = video.title,
                             durationText = video.durationText,
-                            resumePositionMs = detail.resumePositionMs,
+                            resumePositionMs = livePos,
                             isOnline = isOnline,
+                            isPlaying = livePlaying,
                             onRetry = {
                                 if (isOnline) {
-                                    viewModel.updateResumePosition(detail.resumePositionMs + 15_000L)
+                                    viewModel.togglePlayerPlayPause()
                                 } else {
                                     viewModel.retry()
                                 }

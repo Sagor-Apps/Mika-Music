@@ -380,7 +380,6 @@ class MikaSection678RobolectricTest {
         )
 
         var selectedQueueIdx = -1
-        var floatingPipEnabled = false
 
         composeTestRule.setContent {
             MikaTheme(settings = AppSettings()) {
@@ -407,7 +406,7 @@ class MikaSection678RobolectricTest {
                     sharedQueue = listOf(audioSong, videoSong),
                     sharedQueueIndex = 1,
                     onSelectSharedQueueIndex = { selectedQueueIdx = it },
-                    onEnableFloatingMiniPlayer = { floatingPipEnabled = true }
+                    soundControlContent = {}
                 )
             }
         }
@@ -420,6 +419,9 @@ class MikaSection678RobolectricTest {
         // Only Queue & More at top right; playback controls sit ABOVE the seekbar
         composeTestRule.onNodeWithTag("video_queue_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("video_more_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("video_dock_quick_actions").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("video_time_elapsed").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("video_time_total").assertIsDisplayed()
 
         val transportBounds = composeTestRule.onNodeWithTag("video_transport_row")
             .assertIsDisplayed()
@@ -444,11 +446,11 @@ class MikaSection678RobolectricTest {
         composeTestRule.onNodeWithTag("video_queue_close_button").performClick()
         composeTestRule.waitForIdle()
 
-        // More menu includes Floating Mini Player
+        // Floating Mini Player was removed; More menu exposes Sound Control instead
         composeTestRule.onNodeWithTag("video_more_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("video_more_floating_mini_player").performScrollTo().assertIsDisplayed().performClick()
-        assertTrue(floatingPipEnabled)
+        composeTestRule.onNodeWithTag("video_more_floating_mini_player").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("video_more_sound_control").performScrollTo().assertIsDisplayed()
     }
 
     @Test

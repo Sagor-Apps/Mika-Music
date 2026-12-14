@@ -27,8 +27,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.SmartDisplay
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -757,7 +755,7 @@ fun BottomNavCustomizationSheet(
                             BottomNavDest.LIBRARY -> MikaIcons.MusicNote
                             BottomNavDest.PLAYLISTS -> MikaIcons.Playlist
                             BottomNavDest.VIDEOS -> MikaIcons.VideoLinear
-                            BottomNavDest.YOUTUBE -> Icons.Outlined.SmartDisplay
+                            BottomNavDest.YOUTUBE -> MikaIcons.Youtube
                         }
 
                         MikaGlassSurface(

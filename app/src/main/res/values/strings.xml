@@ -75,4 +75,16 @@
     <string name="smart_playlist_delete_message">Delete smart playlist \"%1$s\"? Your tracks will stay in your library.</string>
     <string name="smart_playlist_delete_confirm">Delete</string>
     <string name="smart_playlist_duplicate">Duplicate</string>
+    <string name="video_rotate_screen_desc">Rotate screen</string>
+    <string name="video_sound_control_desc">Sound Control</string>
+    <string name="video_loop_desc">Toggle loop</string>
+    <string name="video_pip_desc">Picture in Picture</string>
+    <string name="video_elapsed_time_desc">Elapsed time</string>
+    <string name="video_remaining_time_desc">Toggle total or remaining time</string>
+    <string name="playlists_overview_title">Library Mixes</string>
+    <string name="playlists_overview_subtitle_fmt">%1$d playlists · %2$d smart mixes</string>
+    <string name="playlists_collections_title">Quick Collections</string>
+    <string name="playlists_quick_play_desc">Play %1$s</string>
+    <string name="playlists_smart_empty_title">No smart playlists yet</string>
+    <string name="playlists_smart_empty_subtitle">Tap New to auto-curate dynamic mixes by rules</string>
 </resources>

@@ -184,6 +184,12 @@ class AudioEffectsController {
         }
     }
 
+    fun releaseEffectsForSession(audioSessionId: Int) {
+        if (audioSessionId != 0 && audioSessionId == currentSessionId) {
+            releaseEffects()
+        }
+    }
+
     fun releaseEffects() {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }

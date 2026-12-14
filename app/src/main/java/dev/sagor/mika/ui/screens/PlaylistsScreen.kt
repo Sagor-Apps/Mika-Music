@@ -1,6 +1,8 @@
 package dev.sagor.mika.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -103,6 +105,7 @@ fun PlaylistsScreen(
     onOpenSmartPlaylist: (String) -> Unit = {},
     onPlaySmartPlaylist: (SmartPlaylistWithSongs) -> Unit = {},
     onCreateRandomPlaylist: (String) -> Unit = {},
+    onPlayPlaylist: ((Playlist) -> Unit)? = null,
     scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -222,111 +225,233 @@ fun PlaylistsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Compact 2-Column Quick Collections Grid (only on the Playlists tab)
-            if (selectedPlaylistsTab == 0) {
+            // Overview Hero Card
             item {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                val primary = MaterialTheme.colorScheme.primary
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, mikaGlassBorderBrush(accentTint = primary)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("default_playlists_grid")
+                        .testTag("playlists_overview_card")
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(mikaGlassFillBrush(tintColor = primary, tintStrength = 0.14f))
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                    SmartPlaylistGridCard(
-                        title = "Favorites",
-                        subtitle = "$favoritesCount tracks",
-                        icon = MikaIcons.HeartBold,
-                        tint = Color(0xFFF43F5E),
-                        onCardClick = { onOpenCollection(CollectionType.FAVORITES) },
-                        onPlayClick = { onPlayCollection(CollectionType.FAVORITES) },
-                        canPlay = favoritesCount > 0,
-                        playButtonTestTag = "default_playlist_play_favorites",
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("default_playlist_favorites")
-                    )
-                    SmartPlaylistGridCard(
-                        title = "Lyrics List",
-                        subtitle = "$lyricsCount tracks",
-                        icon = MikaIcons.Lyrics,
-                        tint = Color(0xFF06B6D4),
-                        onCardClick = { onOpenCollection(CollectionType.LYRICS) },
-                        onPlayClick = { onPlayCollection(CollectionType.LYRICS) },
-                        canPlay = lyricsCount > 0,
-                        playButtonTestTag = "default_playlist_play_lyrics",
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("default_playlist_lyrics")
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SmartPlaylistGridCard(
-                        title = "Most Played",
-                        subtitle = "$mostPlayedCount tracks",
-                        icon = MikaIcons.Chart,
-                        tint = Color(0xFFF59E0B),
-                        onCardClick = { onOpenCollection(CollectionType.MOST_PLAYED) },
-                        onPlayClick = { onPlayCollection(CollectionType.MOST_PLAYED) },
-                        canPlay = mostPlayedCount > 0,
-                        playButtonTestTag = "default_playlist_play_most_played",
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("default_playlist_most_played")
-                    )
-                    SmartPlaylistGridCard(
-                        title = "Recently Played",
-                        subtitle = "$recentlyPlayedCount tracks",
-                        icon = MikaIcons.Clock,
-                        tint = Color(0xFF10B981),
-                        onCardClick = { onOpenCollection(CollectionType.RECENTLY_PLAYED) },
-                        onPlayClick = { onPlayCollection(CollectionType.RECENTLY_PLAYED) },
-                        canPlay = recentlyPlayedCount > 0,
-                        playButtonTestTag = "default_playlist_play_recently_played",
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("default_playlist_recently_played")
-                    )
-                }
-            }
-            }
-            }
-
-            // Playlists | Smart tab switch (same style as the Local/YouTube search tabs)
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(4.dp)
-                        .testTag("playlists_tabs_row"),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    listOf("Playlists" to 0, "Smart" to 1).forEach { (label, index) ->
-                        val isSelected = selectedPlaylistsTab == index
-                        Surface(
-                            onClick = { selectedPlaylistsTab = index },
-                            shape = RoundedCornerShape(50),
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("playlists_tab_${label.lowercase()}")
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(primary.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.PlaylistBold,
+                                contentDescription = null,
+                                tint = primary,
+                                modifier = Modifier.size(mikaScaledIcon(22.dp))
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = label,
-                                textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 9.dp)
+                                text = stringResource(R.string.playlists_overview_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Text(
+                                text = stringResource(
+                                    R.string.playlists_overview_subtitle_fmt,
+                                    playlists.size,
+                                    smartPlaylists.size
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            onClick = { selectedPlaylistsTab = if (selectedPlaylistsTab == 0) 1 else 0 },
+                            shape = RoundedCornerShape(50),
+                            color = primary.copy(alpha = 0.16f),
+                            border = BorderStroke(0.75.dp, primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.heightIn(min = 36.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (selectedPlaylistsTab == 0) MikaIcons.MagicPen else MikaIcons.Playlist,
+                                    contentDescription = null,
+                                    tint = primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (selectedPlaylistsTab == 0) "Smart" else "All",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Compact 2-Column Quick Collections Grid (only on the Playlists tab)
+            if (selectedPlaylistsTab == 0) {
+                item {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("default_playlists_grid")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.playlists_collections_title),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 2.dp)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SmartPlaylistGridCard(
+                                title = "Favorites",
+                                subtitle = "$favoritesCount tracks",
+                                icon = MikaIcons.HeartBold,
+                                tint = MaterialTheme.colorScheme.error,
+                                onCardClick = { onOpenCollection(CollectionType.FAVORITES) },
+                                onPlayClick = { onPlayCollection(CollectionType.FAVORITES) },
+                                canPlay = favoritesCount > 0,
+                                playButtonTestTag = "default_playlist_play_favorites",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("default_playlist_favorites")
+                            )
+                            SmartPlaylistGridCard(
+                                title = "Lyrics List",
+                                subtitle = "$lyricsCount tracks",
+                                icon = MikaIcons.Lyrics,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                onCardClick = { onOpenCollection(CollectionType.LYRICS) },
+                                onPlayClick = { onPlayCollection(CollectionType.LYRICS) },
+                                canPlay = lyricsCount > 0,
+                                playButtonTestTag = "default_playlist_play_lyrics",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("default_playlist_lyrics")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SmartPlaylistGridCard(
+                                title = "Most Played",
+                                subtitle = "$mostPlayedCount tracks",
+                                icon = MikaIcons.Chart,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                onCardClick = { onOpenCollection(CollectionType.MOST_PLAYED) },
+                                onPlayClick = { onPlayCollection(CollectionType.MOST_PLAYED) },
+                                canPlay = mostPlayedCount > 0,
+                                playButtonTestTag = "default_playlist_play_most_played",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("default_playlist_most_played")
+                            )
+                            SmartPlaylistGridCard(
+                                title = "Recently Played",
+                                subtitle = "$recentlyPlayedCount tracks",
+                                icon = MikaIcons.Clock,
+                                tint = MaterialTheme.colorScheme.primary,
+                                onCardClick = { onOpenCollection(CollectionType.RECENTLY_PLAYED) },
+                                onPlayClick = { onPlayCollection(CollectionType.RECENTLY_PLAYED) },
+                                canPlay = recentlyPlayedCount > 0,
+                                playButtonTestTag = "default_playlist_play_recently_played",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("default_playlist_recently_played")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Animated Playlists | Smart segmented switcher
+            item {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("playlists_tabs_row")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            Triple("Playlists", 0, MikaIcons.Playlist),
+                            Triple("Smart", 1, MikaIcons.MagicPen)
+                        ).forEach { (label, index, iconVec) ->
+                            val isSelected = selectedPlaylistsTab == index
+                            val pillColor by animateColorAsState(
+                                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                animationSpec = tween(200),
+                                label = "playlistTabPill"
+                            )
+                            val contentColor by animateColorAsState(
+                                targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                animationSpec = tween(200),
+                                label = "playlistTabContent"
+                            )
+                            Surface(
+                                onClick = { selectedPlaylistsTab = index },
+                                shape = RoundedCornerShape(50),
+                                color = pillColor,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("playlists_tab_${label.lowercase()}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = iconVec,
+                                        contentDescription = null,
+                                        tint = contentColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = label,
+                                        textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = contentColor
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -582,42 +707,59 @@ fun PlaylistsScreen(
         val currentTabIsEmpty = if (selectedPlaylistsTab == 0) playlists.isEmpty() else smartPlaylists.isEmpty()
         if (currentTabIsEmpty) {
             item {
+                val primary = MaterialTheme.colorScheme.primary
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, mikaGlassBorderBrush(accentTint = primary))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .background(mikaGlassFillBrush(tintColor = primary, tintStrength = 0.08f))
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                .background(primary.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = MikaIcons.Playlist,
+                                imageVector = if (selectedPlaylistsTab == 0) MikaIcons.Playlist else MikaIcons.MagicPen,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = primary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             Text(
-                                text = "No custom playlists yet",
+                                text = if (selectedPlaylistsTab == 0) "No custom playlists yet" else stringResource(R.string.playlists_smart_empty_title),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onBackground
                             )
                             Text(
-                                text = "Tap New to build your own mix",
+                                text = if (selectedPlaylistsTab == 0) "Tap New to build your own mix" else stringResource(R.string.playlists_smart_empty_subtitle),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                if (selectedPlaylistsTab == 0) showCreateDialog = true
+                                else onCreateSmartPlaylist()
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "Create",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                             )
                         }
                     }
@@ -631,13 +773,15 @@ fun PlaylistsScreen(
 
             Surface(
                 onClick = { onOpenPlaylist(pl.id) },
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
+                shape = RoundedCornerShape(16.dp),
+                color = Color.Transparent,
+                border = BorderStroke(0.9.dp, mikaGlassBorderBrush()),
+                modifier = Modifier.testTag("playlist_card_${pl.id}")
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(mikaGlassFillBrush(tintColor = MaterialTheme.colorScheme.primary, tintStrength = 0.06f))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -647,7 +791,10 @@ fun PlaylistsScreen(
                         modifier = Modifier.size(56.dp)
                     )
                     Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
                         Text(
                             text = pl.name,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -659,6 +806,29 @@ fun PlaylistsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    if (onPlayPlaylist != null && pl.songs.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onPlayPlaylist(pl) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("playlist_play_${pl.id}")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.PlayBold,
+                                    contentDescription = stringResource(R.string.playlists_quick_play_desc, pl.name),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
                     }
                     Box {
                         IconButton(
@@ -1066,7 +1236,7 @@ private fun SmartPlaylistGridCard(
 ) {
     Surface(
         onClick = onCardClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
         border = BorderStroke(1.1.dp, mikaGlassBorderBrush(accentTint = tint)),
         modifier = modifier
@@ -1074,8 +1244,8 @@ private fun SmartPlaylistGridCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(mikaGlassFillBrush(tintColor = tint, tintStrength = 0.14f))
-                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 12.dp)
+                .background(mikaGlassFillBrush(tintColor = tint, tintStrength = 0.16f))
+                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1085,16 +1255,16 @@ private fun SmartPlaylistGridCard(
                 Box(
                     modifier = Modifier
                         .padding(top = 4.dp)
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(tint.copy(alpha = 0.20f)),
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(tint.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = tint,
-                        modifier = Modifier.size(mikaScaledIcon(19.dp))
+                        modifier = Modifier.size(mikaScaledIcon(20.dp))
                     )
                 }
                 if (onPlayClick != null) {
@@ -1110,16 +1280,16 @@ private fun SmartPlaylistGridCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(32.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    tint.copy(alpha = if (canPlay) 0.20f else 0.08f)
+                                    tint.copy(alpha = if (canPlay) 0.22f else 0.08f)
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = MikaIcons.PlayBold,
-                                contentDescription = "Play $title",
+                                contentDescription = stringResource(R.string.playlists_quick_play_desc, title),
                                 tint = if (canPlay) {
                                     tint
                                 } else {
@@ -1131,7 +1301,7 @@ private fun SmartPlaylistGridCard(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Column(
                 modifier = Modifier.padding(end = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1145,7 +1315,7 @@ private fun SmartPlaylistGridCard(
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

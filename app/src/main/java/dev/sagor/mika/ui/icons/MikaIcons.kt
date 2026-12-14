@@ -559,6 +559,27 @@ object MikaIcons {
         )
     }
 
+    val Youtube: ImageVector by lazy {
+        brokenIcon(
+            "Youtube",
+            listOf(
+                "M2 9c0-3 2-5 5-5h10c3 0 5 2 5 5v6c0 3-2 5-5 5H7c-3 0-5-2-5-5v-1.41",
+                "m11.42 9.49 2.47 1.48c.94.57.94 1.49 0 2.06l-2.47 1.48c-1 .6-1.82.14-1.82-1.03v-2.97c0-1.16.82-1.62 1.82-1.02"
+            )
+        )
+    }
+
+    val YoutubeBold: ImageVector by lazy {
+        brokenIcon(
+            "YoutubeBold",
+            listOf(
+                "M2 9c0-3 2-5 5-5h10c3 0 5 2 5 5v6c0 3-2 5-5 5H7c-3 0-5-2-5-5v-1.41",
+                "m11.42 9.49 2.47 1.48c.94.57.94 1.49 0 2.06l-2.47 1.48c-1 .6-1.82.14-1.82-1.03v-2.97c0-1.16.82-1.62 1.82-1.02"
+            ),
+            strokeWidth = 2.35f
+        )
+    }
+
     data class PlaybackTransportIcons(
         val previous: ImageVector,
         val play: ImageVector,

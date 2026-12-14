@@ -835,8 +835,15 @@ class SmartPlaylistRobolectricTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("playlists_screen")
-            .performScrollToNode(hasTestTag("create_smart_playlist_button"))
-        composeTestRule.onNodeWithTag("create_smart_playlist_button").assertIsDisplayed().performClick()
+            .performScrollToNode(hasTestTag("playlists_tab_smart"))
+        composeTestRule.onNodeWithTag("playlists_tab_smart").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("playlists_screen")
+            .performScrollToNode(hasTestTag("create_playlist_button"))
+        composeTestRule.onNodeWithTag("create_playlist_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("create_menu_smart").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertTrue(createSmartClicked)
 

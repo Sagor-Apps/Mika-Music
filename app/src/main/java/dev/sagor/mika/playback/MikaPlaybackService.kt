@@ -337,6 +337,9 @@ class MikaPlaybackService : MediaSessionService() {
                 lastPlaybackActiveElapsedMs = SystemClock.elapsedRealtime()
                 if (isPlaying) {
                     app.markUserInteraction()
+                    if (player.audioSessionId != C.AUDIO_SESSION_ID_UNSET && player.audioSessionId != 0) {
+                        app.audioEffectsController.attachToAudioSession(player.audioSessionId)
+                    }
                     captureServicePlayerSnapshot(player)
                     ensureTailWatcherRunning()
                 } else {
@@ -687,8 +690,10 @@ class MikaPlaybackService : MediaSessionService() {
         AudioSpectrumAnalyzer.reset()
         if (app != null && ::player.isInitialized) {
             persistFromServicePlayer(app)
+            app.audioEffectsController.releaseEffectsForSession(player.audioSessionId)
+        } else {
+            app?.audioEffectsController?.releaseEffects()
         }
-        app?.audioEffectsController?.releaseEffects()
         idleWatcherJob?.cancel()
         tailWatcherJob?.cancel()
         crossfadeJob?.cancel()

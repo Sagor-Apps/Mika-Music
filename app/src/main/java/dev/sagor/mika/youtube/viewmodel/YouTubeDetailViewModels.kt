@@ -3,7 +3,9 @@ package dev.sagor.mika.youtube.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import dev.sagor.mika.youtube.data.ActiveYouTubeSession
 import dev.sagor.mika.youtube.data.YouTubeRepository
+import dev.sagor.mika.youtube.data.YouTubeSessionController
 import dev.sagor.mika.youtube.model.ChannelDetailData
 import dev.sagor.mika.youtube.model.ChannelTab
 import dev.sagor.mika.youtube.model.Playlist
@@ -315,7 +317,8 @@ class YouTubePlaylistDetailViewModel(
 
 class YouTubeWatchViewModel(
     initialVideoId: String,
-    private val repository: YouTubeRepository
+    private val repository: YouTubeRepository,
+    private val sessionController: YouTubeSessionController? = null
 ) : ViewModel() {
 
     val isOnline: StateFlow<Boolean> = repository.isOnline
@@ -323,6 +326,8 @@ class YouTubeWatchViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val libraryState: StateFlow<YouTubeLibrarySnapshot> = repository.observeLibrary()
         .stateIn(viewModelScope, SharingStarted.Eagerly, YouTubeLibrarySnapshot())
+    val activeSession: StateFlow<ActiveYouTubeSession?> = sessionController?.session
+        ?: MutableStateFlow(null)
 
     private val _currentVideoId = MutableStateFlow(initialVideoId)
     val currentVideoId: StateFlow<String> = _currentVideoId.asStateFlow()
@@ -359,8 +364,35 @@ class YouTubeWatchViewModel(
                     recorded = true
                     val existingResume = state.data.resumePositionMs
                     repository.recordWatch(state.data.video, existingResume)
+                    sessionController?.activateVideo(
+                        video = state.data.video,
+                        relatedVideos = state.data.relatedVideos,
+                        resumePositionMs = existingResume,
+                        isLiked = state.data.isLiked,
+                        autoPlay = false
+                    )
                 }
             }
+        }
+    }
+
+    fun togglePlayerPlayPause() {
+        val current = (_watchState.value as? YouTubeUiState.Success)?.data ?: return
+        val sc = sessionController
+        if (sc != null) {
+            if (sc.session.value?.video?.id != current.video.id) {
+                sc.activateVideo(
+                    video = current.video,
+                    relatedVideos = current.relatedVideos,
+                    resumePositionMs = current.resumePositionMs,
+                    isLiked = current.isLiked,
+                    autoPlay = true
+                )
+            } else {
+                sc.togglePlayPause()
+            }
+        } else {
+            updateResumePosition(current.resumePositionMs + 15_000L)
         }
     }
 
@@ -368,6 +400,7 @@ class YouTubeWatchViewModel(
         val current = (_watchState.value as? YouTubeUiState.Success)?.data ?: return
         viewModelScope.launch {
             val nowLiked = repository.toggleLike(current.video)
+            sessionController?.updateLike(current.video.id, nowLiked)
             val latest = (_watchState.value as? YouTubeUiState.Success)?.data ?: return@launch
             _watchState.value = YouTubeUiState.Success(latest.copy(isLiked = nowLiked))
             _snackbarEvents.tryEmit(
@@ -433,11 +466,12 @@ class YouTubeWatchViewModel(
 
     class Factory(
         private val videoId: String,
-        private val repository: YouTubeRepository
+        private val repository: YouTubeRepository,
+        private val sessionController: YouTubeSessionController? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return YouTubeWatchViewModel(videoId, repository) as T
+            return YouTubeWatchViewModel(videoId, repository, sessionController) as T
         }
     }
 }

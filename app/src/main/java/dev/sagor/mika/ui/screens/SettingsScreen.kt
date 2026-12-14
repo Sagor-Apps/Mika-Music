@@ -29,8 +29,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -808,7 +806,7 @@ fun SettingsScreen(
                             }
                             item {
                                 SettingsHubRow(
-                                    icon = Icons.Rounded.SmartDisplay,
+                                    icon = MikaIcons.Youtube,
                                     title = "YouTube",
                                     subtitle = "Playback quality, privacy & cache storage",
                                     onClick = onOpenYouTubeSettings,

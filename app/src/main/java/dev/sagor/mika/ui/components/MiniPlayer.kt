@@ -85,6 +85,7 @@ import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.theme.rememberIsAppForeground
 import dev.sagor.mika.util.Formatters
+import dev.sagor.mika.youtube.ui.components.YouTubeImage
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 
@@ -117,6 +118,9 @@ fun MiniPlayer(
     forceTrackColors: Boolean = false,
     dismissibleMiniplayer: Boolean = true,
     onDismissMiniplayer: () -> Unit = {},
+    customThumbnailUrl: String? = null,
+    showFavoriteButton: Boolean = true,
+    isFavoriteOverride: Boolean? = null,
     modifier: Modifier = Modifier
 ) {
     val song = playbackState.currentSong ?: return
@@ -144,6 +148,7 @@ fun MiniPlayer(
             onSkipNext = onSkipNext,
             onSkipPrevious = onSkipPrevious,
             onSeekTo = onSeekTo,
+            customThumbnailUrl = customThumbnailUrl,
             modifier = modifier
         )
         return
@@ -451,14 +456,25 @@ fun MiniPlayer(
                     .background(backgroundBrush)
             ) {
                 if (miniPlayerConfig.style == MiniPlayerStyle.ARTWORK_BANNER) {
-                    TrackArtwork(
-                        song = song,
-                        cornerRadius = 0.dp,
-                        bitmapSizePx = 256,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha(0.28f)
-                    )
+                    if (!customThumbnailUrl.isNullOrBlank()) {
+                        YouTubeImage(
+                            url = customThumbnailUrl,
+                            contentDescription = null,
+                            fallbackTitle = song.title,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .alpha(0.28f)
+                        )
+                    } else {
+                        TrackArtwork(
+                            song = song,
+                            cornerRadius = 0.dp,
+                            bitmapSizePx = 256,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .alpha(0.28f)
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .matchParentSize()
@@ -510,12 +526,21 @@ fun MiniPlayer(
                                         }
                                     )
                             ) {
-                                TrackArtwork(
-                                    song = activeSong,
-                                    cornerRadius = artworkRadius,
-                                    bitmapSizePx = 192,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                                if (!customThumbnailUrl.isNullOrBlank()) {
+                                    YouTubeImage(
+                                        url = customThumbnailUrl,
+                                        contentDescription = activeSong.title,
+                                        fallbackTitle = activeSong.title,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    TrackArtwork(
+                                        song = activeSong,
+                                        cornerRadius = artworkRadius,
+                                        bitmapSizePx = 192,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                                 if (isVinylStyle) {
                                     Box(
                                         modifier = Modifier
@@ -564,18 +589,19 @@ fun MiniPlayer(
 
                         Spacer(modifier = Modifier.width(4.dp))
 
-                        if (miniPlayerConfig.showFavorite || miniPlayerConfig.style == MiniPlayerStyle.MINIMAL) {
+                        val displayFavorite = isFavoriteOverride ?: song.isFavorite
+                        if (showFavoriteButton && (miniPlayerConfig.showFavorite || miniPlayerConfig.style == MiniPlayerStyle.MINIMAL)) {
                             MikaTooltipIconButton(
-                                description = if (song.isFavorite) "Remove favorite" else "Add favorite",
+                                description = if (displayFavorite) "Remove favorite" else "Add favorite",
                                 onClick = { onToggleFavorite(song.id) },
                                 modifier = Modifier
                                     .size(44.dp)
                                     .testTag("mini_player_favorite")
                             ) {
                                 Icon(
-                                    imageVector = if (song.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
-                                    contentDescription = if (song.isFavorite) "Remove favorite" else "Add favorite",
-                                    tint = if (song.isFavorite) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    imageVector = if (displayFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                                    contentDescription = if (displayFavorite) "Remove favorite" else "Add favorite",
+                                    tint = if (displayFavorite) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(mikaScaledIcon(22.dp))
                                 )
                             }
@@ -794,6 +820,7 @@ fun MicroMiniPlayer(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit = {},
+    customThumbnailUrl: String? = null,
     modifier: Modifier = Modifier
 ) {
     val mikaColors = LocalMikaColors.current
@@ -1085,12 +1112,21 @@ fun MicroMiniPlayer(
                             color = mikaColors.surfaceElevated,
                             modifier = Modifier.size(48.dp)
                         ) {
-                            TrackArtwork(
-                                song = activeSong,
-                                cornerRadius = 24.dp,
-                                bitmapSizePx = 144,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                            if (!customThumbnailUrl.isNullOrBlank()) {
+                                YouTubeImage(
+                                    url = customThumbnailUrl,
+                                    contentDescription = activeSong.title,
+                                    fallbackTitle = activeSong.title,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                TrackArtwork(
+                                    song = activeSong,
+                                    cornerRadius = 24.dp,
+                                    bitmapSizePx = 144,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
                     }
                     Surface(
@@ -1194,12 +1230,21 @@ fun MicroMiniPlayer(
                                             }
                                         )
                                 ) {
-                                    TrackArtwork(
-                                        song = activeSong,
-                                        cornerRadius = artRadius,
-                                        bitmapSizePx = 144,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
+                                    if (!customThumbnailUrl.isNullOrBlank()) {
+                                        YouTubeImage(
+                                            url = customThumbnailUrl,
+                                            contentDescription = activeSong.title,
+                                            fallbackTitle = activeSong.title,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        TrackArtwork(
+                                            song = activeSong,
+                                            cornerRadius = artRadius,
+                                            bitmapSizePx = 144,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
                                     if (isVinyl) {
                                         Box(
                                             modifier = Modifier

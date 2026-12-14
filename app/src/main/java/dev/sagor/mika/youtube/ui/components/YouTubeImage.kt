@@ -130,6 +130,7 @@ fun YouTubePlayerHost(
     resumePositionMs: Long,
     isOnline: Boolean,
     onRetry: () -> Unit,
+    isPlaying: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -170,8 +171,8 @@ fun YouTubePlayerHost(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "Play video",
+                            imageVector = if (isPlaying) MikaIcons.PauseBold else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause video" else "Play video",
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(34.dp)
                         )
@@ -179,7 +180,7 @@ fun YouTubePlayerHost(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Player will be added later",
+                    text = if (isPlaying) "Playing in Mika Mini Player ready" else "Player will be added later",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = Color.White,
                     textAlign = TextAlign.Center,
