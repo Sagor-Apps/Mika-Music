@@ -16,9 +16,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SearchHistoryEntity::class,
         SavedQueueEntity::class,
         TrackTagOverrideEntity::class,
-        VideoEntity::class
+        VideoEntity::class,
+        SmartPlaylistEntity::class,
+        SongStatsEntity::class,
+        SongTextFtsEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class MikaDatabase : RoomDatabase() {
@@ -157,6 +160,125 @@ abstract class MikaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `smart_playlists` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `groupMatchType` TEXT NOT NULL,
+                        `groupsJson` TEXT NOT NULL,
+                        `trackLimit` INTEGER,
+                        `sortBy` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `lastPlayedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_smart_playlists_createdAt` ON `smart_playlists` (`createdAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_smart_playlists_lastPlayedAt` ON `smart_playlists` (`lastPlayedAt`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `song_stats` (
+                        `songId` INTEGER NOT NULL,
+                        `totalListens` INTEGER NOT NULL,
+                        `firstPlayedAt` INTEGER NOT NULL,
+                        `lastPlayedAt` INTEGER NOT NULL,
+                        `favouritedAt` INTEGER NOT NULL,
+                        `playedPercentage` REAL NOT NULL,
+                        `sampleRate` INTEGER NOT NULL,
+                        `bitDepth` INTEGER NOT NULL,
+                        `trackTotal` INTEGER NOT NULL,
+                        `discNumber` INTEGER NOT NULL,
+                        `discTotal` INTEGER NOT NULL,
+                        `composer` TEXT NOT NULL,
+                        `style` TEXT NOT NULL,
+                        `comment` TEXT NOT NULL,
+                        `language` TEXT NOT NULL,
+                        `format` TEXT NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `fileNameNoExt` TEXT NOT NULL,
+                        `fileExtension` TEXT NOT NULL,
+                        `isLossless` INTEGER NOT NULL,
+                        `isSingle` INTEGER NOT NULL,
+                        `isExplicit` INTEGER NOT NULL,
+                        `lyricsText` TEXT NOT NULL,
+                        `moodsText` TEXT NOT NULL,
+                        PRIMARY KEY(`songId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_totalListens` ON `song_stats` (`totalListens`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_firstPlayedAt` ON `song_stats` (`firstPlayedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_lastPlayedAt` ON `song_stats` (`lastPlayedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_favouritedAt` ON `song_stats` (`favouritedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_playedPercentage` ON `song_stats` (`playedPercentage`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_sampleRate` ON `song_stats` (`sampleRate`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_bitDepth` ON `song_stats` (`bitDepth`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_composer` ON `song_stats` (`composer`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_format` ON `song_stats` (`format`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_fileName` ON `song_stats` (`fileName`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_fileExtension` ON `song_stats` (`fileExtension`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_isLossless` ON `song_stats` (`isLossless`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_isSingle` ON `song_stats` (`isSingle`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_song_stats_isExplicit` ON `song_stats` (`isExplicit`)")
+
+                db.execSQL(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS `song_text_fts` USING FTS4(`lyricsText` TEXT NOT NULL, `moodsText` TEXT NOT NULL, tokenize=unicode61)"
+                )
+
+                // Backfill song_stats and song_text_fts for existing library songs
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `song_stats` (
+                        songId, totalListens, firstPlayedAt, lastPlayedAt, favouritedAt, playedPercentage,
+                        sampleRate, bitDepth, trackTotal, discNumber, discTotal,
+                        composer, style, comment, language, format,
+                        fileName, fileNameNoExt, fileExtension,
+                        isLossless, isSingle, isExplicit, lyricsText, moodsText
+                    )
+                    SELECT
+                        s.id,
+                        s.playCount,
+                        COALESCE((SELECT MIN(ph.playedAt) FROM play_history ph WHERE ph.songId = s.id), s.lastPlayedAt),
+                        s.lastPlayedAt,
+                        CASE WHEN s.isFavorite = 1 THEN (s.dateAddedSec * 1000) ELSE 0 END,
+                        CASE
+                            WHEN s.durationMs > 0 AND s.lastPlaybackPositionMs > 0
+                            THEN MIN(100.0, (s.lastPlaybackPositionMs * 100.0) / s.durationMs)
+                            ELSE 0.0
+                        END,
+                        0, 0, 0, 0, 0,
+                        '', '', '', '',
+                        CASE
+                            WHEN LOWER(s.mimeType) LIKE '%flac%' THEN 'FLAC'
+                            WHEN LOWER(s.mimeType) LIKE '%mp4%' OR LOWER(s.mimeType) LIKE '%aac%' THEN 'M4A'
+                            WHEN LOWER(s.mimeType) LIKE '%ogg%' OR LOWER(s.mimeType) LIKE '%opus%' THEN 'OGG'
+                            WHEN LOWER(s.mimeType) LIKE '%wav%' THEN 'WAV'
+                            WHEN LOWER(s.mimeType) LIKE '%mpeg%' OR LOWER(s.mimeType) LIKE '%mp3%' THEN 'MP3'
+                            ELSE UPPER(REPLACE(s.mimeType, 'audio/', ''))
+                        END,
+                        '', '', '',
+                        CASE
+                            WHEN LOWER(s.mimeType) LIKE '%flac%' OR LOWER(s.mimeType) LIKE '%alac%' OR LOWER(s.mimeType) LIKE '%wav%' THEN 1
+                            ELSE 0
+                        END,
+                        0, 0, '', s.mood
+                    FROM songs s
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT OR REPLACE INTO `song_text_fts` (`rowid`, `lyricsText`, `moodsText`)
+                    SELECT s.id, '', s.mood FROM songs s
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): MikaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -175,7 +297,8 @@ abstract class MikaDatabase : RoomDatabase() {
                         MIGRATION_8_9,
                         MIGRATION_9_10,
                         MIGRATION_10_11,
-                        MIGRATION_11_12
+                        MIGRATION_11_12,
+                        MIGRATION_12_13
                     )
                     .build()
                     .also { INSTANCE = it }

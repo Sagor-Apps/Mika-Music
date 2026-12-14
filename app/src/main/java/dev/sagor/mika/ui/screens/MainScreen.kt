@@ -116,6 +116,8 @@ import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.PlaybackUiState
 import dev.sagor.mika.model.Playlist
 import dev.sagor.mika.model.SleepTimerState
+import dev.sagor.mika.model.SmartPlaylist
+import dev.sagor.mika.model.SmartPlaylistWithSongs
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.SortDirection
 import dev.sagor.mika.model.SortField
@@ -792,6 +794,13 @@ fun MainLibraryScreen(
     onBulkCopyOrMove: () -> Unit = {},
     onBulkShare: () -> Unit = {},
     onUpdateSongSelection: ((Set<Long>) -> Unit)? = null,
+    smartPlaylists: List<SmartPlaylistWithSongs> = emptyList(),
+    onCreateSmartPlaylist: () -> Unit = {},
+    onEditSmartPlaylist: (SmartPlaylist) -> Unit = {},
+    onDeleteSmartPlaylist: (String) -> Unit = {},
+    onDuplicateSmartPlaylist: (SmartPlaylist) -> Unit = {},
+    onOpenSmartPlaylist: (String) -> Unit = {},
+    onPlaySmartPlaylist: (SmartPlaylistWithSongs) -> Unit = {},
     externalTabRetapTrigger: Int = 0
 ) {
     val tabs = if (visibleTabs.isEmpty()) MainTab.entries else visibleTabs
@@ -1266,7 +1275,7 @@ fun MainLibraryScreen(
                         genreSortField = genreSortField,
                         genreSortDirection = genreSortDirection,
                         songsCount = librarySongs.size,
-                        playlistsCount = playlists.size,
+                        playlistsCount = playlists.size + smartPlaylists.size,
                         albumsCount = albums.size,
                         artistsCount = artists.size,
                         genresCount = genres.size,
@@ -1371,6 +1380,13 @@ fun MainLibraryScreen(
                                 onOpenPlaylist = onOpenPlaylist,
                                 onOpenCollection = onOpenCollection,
                                 onPlayCollection = onPlayCollection,
+                                smartPlaylists = smartPlaylists,
+                                onCreateSmartPlaylist = onCreateSmartPlaylist,
+                                onEditSmartPlaylist = onEditSmartPlaylist,
+                                onDeleteSmartPlaylist = onDeleteSmartPlaylist,
+                                onDuplicateSmartPlaylist = onDuplicateSmartPlaylist,
+                                onOpenSmartPlaylist = onOpenSmartPlaylist,
+                                onPlaySmartPlaylist = onPlaySmartPlaylist,
                                 scrollToTopTrigger = scrollToTopCounts[MainTab.PLAYLISTS] ?: 0
                             )
 

@@ -175,12 +175,18 @@ object PerTrackArtworkCache {
         val trackKey = song.resolvedTrackKey()
         val now = System.currentTimeMillis()
 
-        val detectedLyrics = if (!song.isVideoTrack()) {
-            LyricsParser.loadLyricsSync(context, song)?.lines?.isNotEmpty() == true
+        val loadedLyrics = if (!song.isVideoTrack()) {
+            LyricsParser.loadLyricsSync(context, song)
         } else {
-            false
+            null
         }
-        val effectiveHasLyrics = song.hasLyrics || detectedLyrics
+        val lyricsText = loadedLyrics?.lines
+            ?.joinToString("\n") { it.text }
+            ?.trim()
+            .orEmpty()
+        val effectiveHasLyrics = song.hasLyrics || lyricsText.isNotEmpty()
+        val derivedFormat = deriveAudioFormat(song.mimeType, song.filePath)
+        val derivedLossless = isLosslessAudio(song.mimeType, song.filePath, derivedFormat)
 
         if (isArtworkCleared) {
             deleteTrackArtwork(context, trackKey)
@@ -195,7 +201,10 @@ object PerTrackArtworkCache {
                 hasArtwork = false,
                 artworkExtracted = true,
                 extractedAt = now,
-                hasLyrics = effectiveHasLyrics
+                hasLyrics = effectiveHasLyrics,
+                format = derivedFormat,
+                isLossless = derivedLossless,
+                lyricsText = lyricsText
             )
         }
 
@@ -204,6 +213,13 @@ object PerTrackArtworkCache {
         var genre = song.genre
         var year = song.year
         var trackNumber = song.trackNumber
+        var trackTotal = 0
+        var discNumber = 0
+        var discTotal = 0
+        var sampleRate = 0
+        var bitDepth = 0
+        var composer = ""
+        var resolvedFormat = derivedFormat
         var candidateBitmap: Bitmap? = null
 
         // Priority 1: User-assigned custom artwork per track
@@ -253,12 +269,41 @@ object PerTrackArtworkCache {
                     val rawYear = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)?.trim().orEmpty()
                     year = Regex("""\d{4}""").find(rawYear)?.value?.toIntOrNull() ?: 0
                 }
-                if (trackNumber <= 0) {
-                    trackNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
-                        ?.substringBefore('/')
-                        ?.trim()
-                        ?.toIntOrNull()
-                        ?: 0
+                val rawTrackNum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.trim().orEmpty()
+                if (trackNumber <= 0 && rawTrackNum.isNotEmpty()) {
+                    trackNumber = rawTrackNum.substringBefore('/').trim().toIntOrNull() ?: 0
+                }
+                if (rawTrackNum.contains('/')) {
+                    trackTotal = rawTrackNum.substringAfter('/').trim().toIntOrNull() ?: 0
+                }
+                if (trackTotal <= 0) {
+                    trackTotal = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_NUM_TRACKS)
+                        ?.trim()?.toIntOrNull() ?: 0
+                }
+
+                val rawDisc = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)?.trim().orEmpty()
+                if (rawDisc.isNotEmpty()) {
+                    discNumber = rawDisc.substringBefore('/').trim().toIntOrNull() ?: 0
+                    if (rawDisc.contains('/')) {
+                        discTotal = rawDisc.substringAfter('/').trim().toIntOrNull() ?: 0
+                    }
+                }
+
+                composer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() && it != "<unknown>" }
+                    .orEmpty()
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    sampleRate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)
+                        ?.trim()?.toIntOrNull() ?: 0
+                    bitDepth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)
+                        ?.trim()?.toIntOrNull() ?: 0
+                }
+
+                val mimeMeta = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE).orEmpty()
+                if (resolvedFormat.isBlank() && mimeMeta.isNotBlank()) {
+                    resolvedFormat = deriveAudioFormat(mimeMeta, song.filePath)
                 }
 
                 if (candidateBitmap == null && !song.isVideoTrack()) {
@@ -274,6 +319,42 @@ object PerTrackArtworkCache {
             }
         } else {
             runCatching { retriever.release() }
+        }
+
+        // Fallback MediaExtractor pass for sampleRate if retriever didn't provide it
+        if (!song.isVideoTrack() && sampleRate <= 0) {
+            val extractor = android.media.MediaExtractor()
+            try {
+                val file = song.filePath.takeIf { it.isNotBlank() }?.let(::File)
+                val setOk = if (file != null && file.isFile && file.canRead()) {
+                    extractor.setDataSource(file.absolutePath)
+                    true
+                } else if (song.contentUri.isNotBlank()) {
+                    extractor.setDataSource(context, Uri.parse(song.contentUri), null)
+                    true
+                } else false
+                if (setOk && extractor.trackCount > 0) {
+                    val format = extractor.getTrackFormat(0)
+                    if (format.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) {
+                        sampleRate = format.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+                    }
+                    if (bitDepth <= 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                        format.containsKey(android.media.MediaFormat.KEY_PCM_ENCODING)
+                    ) {
+                        bitDepth = when (format.getInteger(android.media.MediaFormat.KEY_PCM_ENCODING)) {
+                            android.media.AudioFormat.ENCODING_PCM_8BIT -> 8
+                            android.media.AudioFormat.ENCODING_PCM_16BIT -> 16
+                            android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
+                            android.media.AudioFormat.ENCODING_PCM_32BIT -> 32
+                            else -> 0
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                // Best effort
+            } finally {
+                runCatching { extractor.release() }
+            }
         }
 
         if (song.isVideoTrack()) {
@@ -294,7 +375,10 @@ object PerTrackArtworkCache {
                 trackNumber = trackNumber,
                 hasArtwork = thumbFile != null,
                 artworkExtracted = true,
-                extractedAt = now
+                extractedAt = now,
+                sampleRate = sampleRate,
+                bitDepth = bitDepth,
+                format = resolvedFormat
             )
         }
 
@@ -326,6 +410,10 @@ object PerTrackArtworkCache {
             false
         }
 
+        val finalLossless = isLosslessAudio(song.mimeType, song.filePath, resolvedFormat)
+        val explicitFlag = song.title.contains("(Explicit)", ignoreCase = true) ||
+            song.title.contains("[Explicit]", ignoreCase = true)
+
         return TrackExtractionResult(
             songId = song.id,
             trackKey = trackKey,
@@ -337,8 +425,45 @@ object PerTrackArtworkCache {
             hasArtwork = saved,
             artworkExtracted = true,
             extractedAt = now,
-            hasLyrics = effectiveHasLyrics
+            hasLyrics = effectiveHasLyrics,
+            sampleRate = sampleRate,
+            bitDepth = bitDepth,
+            trackTotal = trackTotal,
+            discNumber = discNumber,
+            discTotal = discTotal,
+            composer = composer,
+            format = resolvedFormat,
+            isLossless = finalLossless,
+            isSingle = trackTotal == 1,
+            isExplicit = explicitFlag,
+            lyricsText = lyricsText
         )
+    }
+
+    private fun deriveAudioFormat(mimeType: String, filePath: String): String {
+        val ext = filePath.substringAfterLast('.', "").trim().uppercase()
+        if (ext.isNotEmpty() && ext.length <= 5 && !ext.contains('/')) return ext
+        return when {
+            mimeType.contains("flac", ignoreCase = true) -> "FLAC"
+            mimeType.contains("alac", ignoreCase = true) -> "ALAC"
+            mimeType.contains("mp4", ignoreCase = true) || mimeType.contains("m4a", ignoreCase = true) -> "M4A"
+            mimeType.contains("aac", ignoreCase = true) -> "AAC"
+            mimeType.contains("opus", ignoreCase = true) -> "OPUS"
+            mimeType.contains("ogg", ignoreCase = true) -> "OGG"
+            mimeType.contains("wav", ignoreCase = true) -> "WAV"
+            mimeType.contains("mpeg", ignoreCase = true) || mimeType.contains("mp3", ignoreCase = true) -> "MP3"
+            else -> mimeType.substringAfter('/').uppercase()
+        }
+    }
+
+    private fun isLosslessAudio(mimeType: String, filePath: String, format: String): Boolean {
+        val probe = "$mimeType $filePath $format".lowercase()
+        return probe.contains("flac") ||
+            probe.contains("alac") ||
+            probe.contains("wav") ||
+            probe.contains("aiff") ||
+            probe.contains("ape") ||
+            probe.contains("dsf")
     }
 
     fun decodeSampledBitmap(bytes: ByteArray, maxDimPx: Int): Bitmap? {

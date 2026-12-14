@@ -32,6 +32,7 @@ sealed interface MikaRoute {
     @Serializable data class GenreDetail(val genreName: String) : MikaRoute
     @Serializable data class Collection(val collectionType: String) : MikaRoute
     @Serializable data class PlaylistDetail(val playlistId: Long) : MikaRoute
+    @Serializable data class SmartPlaylistDetail(val smartPlaylistId: String) : MikaRoute
     @Serializable data class AlbumDetail(val albumId: Long) : MikaRoute
     @Serializable data class ArtistDetail(val artistId: Long) : MikaRoute
 }

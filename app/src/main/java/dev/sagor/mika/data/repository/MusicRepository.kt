@@ -22,7 +22,11 @@ import dev.sagor.mika.data.db.PlayHistoryEntity
 import dev.sagor.mika.data.db.PlaylistEntity
 import dev.sagor.mika.data.db.PlaylistSongCrossRef
 import dev.sagor.mika.data.db.SearchHistoryEntity
+import dev.sagor.mika.data.db.SmartPlaylistEntity
+import dev.sagor.mika.data.db.SmartPlaylistQueryBuilder
 import dev.sagor.mika.data.db.SongEntity
+import dev.sagor.mika.data.db.SongStatsEntity
+import dev.sagor.mika.data.db.SongTextFtsEntity
 import dev.sagor.mika.data.db.TrackTagOverrideEntity
 import dev.sagor.mika.data.db.VideoEntity
 import dev.sagor.mika.data.prefs.PersistedPlaybackSnapshot
@@ -40,15 +44,20 @@ import dev.sagor.mika.model.EqualizerState
 import dev.sagor.mika.model.LyricsData
 import dev.sagor.mika.model.Playlist
 import dev.sagor.mika.model.RepeatMode
+import dev.sagor.mika.model.SmartPlaylist
+import dev.sagor.mika.model.SmartPlaylistWithSongs
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.computeTrackKey
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -189,6 +198,61 @@ class MusicRepository(
     ) { recent, all ->
         val byId = all.associateBy { it.id }
         recent.mapNotNull { byId[it.id] }
+    }
+
+    val smartPlaylistsFlow: Flow<List<SmartPlaylist>> = dao.observeSmartPlaylists()
+        .map { entities -> entities.map { it.toDomain() } }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val smartPlaylistsWithSongsFlow: Flow<List<SmartPlaylistWithSongs>> =
+        smartPlaylistsFlow.flatMapLatest { smartList ->
+            if (smartList.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                val itemFlows = smartList.map { sp ->
+                    observeSmartPlaylistSongs(sp).map { matchedSongs ->
+                        SmartPlaylistWithSongs(
+                            smartPlaylist = sp,
+                            songs = matchedSongs,
+                            matchingCount = matchedSongs.size
+                        )
+                    }
+                }
+                combine(itemFlows) { arr -> arr.toList() }
+            }
+        }
+
+    fun observeSmartPlaylistSongs(playlist: SmartPlaylist): Flow<List<Song>> {
+        val query = SmartPlaylistQueryBuilder.buildSongsQuery(playlist)
+        return combine(
+            dao.observeSongsByRawQuery(query),
+            overridesByIdFlow
+        ) { entities, overrides ->
+            entities.map { applyOverride(it, overrides[it.id]) }
+        }
+    }
+
+    fun observeSmartPlaylistMatchCount(playlist: SmartPlaylist): Flow<Int> {
+        val query = SmartPlaylistQueryBuilder.buildCountQuery(playlist)
+        return dao.observeCountByRawQuery(query)
+    }
+
+    suspend fun getSmartPlaylistById(id: String): SmartPlaylist? =
+        dao.getSmartPlaylistById(id)?.toDomain()
+
+    suspend fun saveSmartPlaylist(playlist: SmartPlaylist) {
+        val cleaned = playlist.copy(
+            name = playlist.name.trim().ifBlank { "Smart Playlist" }
+        )
+        dao.upsertSmartPlaylist(SmartPlaylistEntity.fromDomain(cleaned))
+    }
+
+    suspend fun deleteSmartPlaylist(id: String) {
+        dao.deleteSmartPlaylist(id)
+    }
+
+    suspend fun markSmartPlaylistPlayed(id: String) {
+        dao.markSmartPlaylistPlayed(id, System.currentTimeMillis())
     }
 
     val searchHistoryFlow: Flow<List<String>> = dao.observeSearchHistory().map { entries ->
@@ -367,11 +431,124 @@ class MusicRepository(
                 }
             }
             dao.syncLibrary(deletedIds = deletedIds, upsertedSongs = changedOrNew)
+            if (deletedIds.isNotEmpty()) {
+                deletedIds.chunked(500).forEach { chunk ->
+                    dao.deleteSongStatsByIds(chunk)
+                    dao.deleteSongTextFtsByIds(chunk)
+                }
+            }
+            if (changedOrNew.isNotEmpty()) {
+                syncDerivedSongStats(changedOrNew)
+            }
         }
+        ensureMissingSongStatsBackfilled()
         if (changedOrNew.isNotEmpty() || dao.countTracksNeedingExtraction() > 0) {
             TrackCacheExtractionManager.enqueueBackgroundSync(context)
         }
         return scanned.size
+    }
+
+    suspend fun ensureMissingSongStatsBackfilled() = withContext(Dispatchers.IO) {
+        val allSongs = dao.getAllSongsOnce()
+        if (allSongs.isEmpty()) return@withContext
+        val existingStatsById = dao.getAllSongStatsOnce().associateBy { it.songId }
+        val missingOrBlankFileName = allSongs.filter { song ->
+            val st = existingStatsById[song.id]
+            st == null || st.fileName.isBlank()
+        }
+        if (missingOrBlankFileName.isNotEmpty()) {
+            syncDerivedSongStats(missingOrBlankFileName, existingStatsById)
+        }
+    }
+
+    private suspend fun syncDerivedSongStats(
+        songs: List<SongEntity>,
+        preloadedExisting: Map<Long, SongStatsEntity>? = null
+    ) {
+        if (songs.isEmpty()) return
+        val existingMap = preloadedExisting ?: dao.getAllSongStatsOnce().associateBy { it.songId }
+        val statsToUpsert = ArrayList<SongStatsEntity>(songs.size)
+        val ftsToUpsert = ArrayList<SongTextFtsEntity>(songs.size)
+
+        for (s in songs) {
+            val existing = existingMap[s.id]
+            val resolvedFileName = s.filePath.substringAfterLast('/').substringAfterLast('\\')
+                .ifBlank { resolveSongFileName(s.toDomain()) }
+            val ext = resolvedFileName.substringAfterLast('.', "")
+                .takeIf { it.isNotEmpty() && resolvedFileName.contains('.') }
+                ?.lowercase()
+                ?: extensionFromMimeType(s.mimeType)
+            val baseNameNoExt = if (ext.isNotEmpty() && resolvedFileName.endsWith(".$ext", ignoreCase = true)) {
+                resolvedFileName.dropLast(ext.length + 1)
+            } else {
+                resolvedFileName
+            }
+            val derivedFormat = existing?.format?.ifBlank { null }
+                ?: if (ext.isNotEmpty()) ext.uppercase() else s.mimeType.substringAfter('/').uppercase()
+            val lossless = (existing?.isLossless == true) ||
+                ext in setOf("flac", "alac", "wav", "aiff", "ape", "dsd", "dsf") ||
+                s.mimeType.contains("flac", ignoreCase = true) ||
+                s.mimeType.contains("alac", ignoreCase = true) ||
+                s.mimeType.contains("wav", ignoreCase = true)
+            val playedPct = if (s.durationMs > 0L && s.lastPlaybackPositionMs > 0L) {
+                ((s.lastPlaybackPositionMs * 100.0) / s.durationMs).coerceIn(0.0, 100.0)
+            } else {
+                existing?.playedPercentage ?: 0.0
+            }
+            val moodsText = s.mood.ifBlank { existing?.moodsText.orEmpty() }
+            val lyricsText = existing?.lyricsText.orEmpty()
+
+            val next = if (existing != null) {
+                existing.copy(
+                    totalListens = maxOf(existing.totalListens, s.playCount),
+                    firstPlayedAt = when {
+                        existing.firstPlayedAt > 0L -> existing.firstPlayedAt
+                        s.lastPlayedAt > 0L -> s.lastPlayedAt
+                        else -> 0L
+                    },
+                    lastPlayedAt = maxOf(existing.lastPlayedAt, s.lastPlayedAt),
+                    favouritedAt = when {
+                        !s.isFavorite -> 0L
+                        existing.favouritedAt > 0L -> existing.favouritedAt
+                        else -> s.dateAddedSec * 1000L
+                    },
+                    playedPercentage = maxOf(existing.playedPercentage, playedPct),
+                    format = derivedFormat,
+                    fileName = resolvedFileName,
+                    fileNameNoExt = baseNameNoExt,
+                    fileExtension = ext,
+                    isLossless = lossless,
+                    moodsText = moodsText
+                )
+            } else {
+                SongStatsEntity(
+                    songId = s.id,
+                    totalListens = s.playCount,
+                    firstPlayedAt = s.lastPlayedAt,
+                    lastPlayedAt = s.lastPlayedAt,
+                    favouritedAt = if (s.isFavorite) (s.dateAddedSec * 1000L) else 0L,
+                    playedPercentage = playedPct,
+                    format = derivedFormat,
+                    fileName = resolvedFileName,
+                    fileNameNoExt = baseNameNoExt,
+                    fileExtension = ext,
+                    isLossless = lossless,
+                    lyricsText = lyricsText,
+                    moodsText = moodsText
+                )
+            }
+            statsToUpsert.add(next)
+            ftsToUpsert.add(
+                SongTextFtsEntity(
+                    rowId = s.id,
+                    lyricsText = next.lyricsText,
+                    moodsText = next.moodsText
+                )
+            )
+        }
+
+        statsToUpsert.chunked(500).forEach { dao.upsertSongStatsList(it) }
+        ftsToUpsert.chunked(500).forEach { dao.upsertSongTextFtsList(it) }
     }
 
     suspend fun getDeviceAudioFolders(): List<MediaScanner.DeviceFolderSummary> {
@@ -381,6 +558,7 @@ class MusicRepository(
     suspend fun importAudioUri(uri: Uri): Song? {
         val entity = MediaScanner.importAudioUri(context, uri) ?: return null
         dao.upsertSongs(listOf(entity))
+        syncDerivedSongStats(listOf(entity))
         val override = dao.getTagOverridesByIds(listOf(entity.id)).firstOrNull()
         return applyOverride(entity, override)
     }
@@ -613,6 +791,12 @@ class MusicRepository(
                             folderPath = folderPath,
                             folderName = folderName,
                             dateModifiedSec = maxOf(song.dateModifiedSec + 1L, nowSec)
+                        )
+                        dao.updateStatsFileInfo(
+                            songId = song.id,
+                            fileName = newFullName,
+                            fileNameNoExt = sanitizedBase,
+                            fileExtension = ext.lowercase()
                         )
                         val fresh = dao.getSongById(song.id)
                         return@withContext RenameTrackResult.Renamed(
@@ -1518,16 +1702,21 @@ class MusicRepository(
 
     suspend fun setFavorite(songId: Long, isFavorite: Boolean) {
         dao.setFavorite(songId, isFavorite)
+        dao.updateStatsOnFavorite(songId, if (isFavorite) System.currentTimeMillis() else 0L)
     }
 
     suspend fun toggleFavorite(songId: Long) {
         val song = dao.getSongById(songId) ?: return
-        dao.setFavorite(songId, !song.isFavorite)
+        val next = !song.isFavorite
+        dao.setFavorite(songId, next)
+        dao.updateStatsOnFavorite(songId, if (next) System.currentTimeMillis() else 0L)
     }
 
     suspend fun setFavoritesBulk(songIds: List<Long>, isFavorite: Boolean) {
         if (songIds.isNotEmpty()) {
             dao.setFavoritesBulk(songIds, isFavorite)
+            val ts = if (isFavorite) System.currentTimeMillis() else 0L
+            songIds.chunked(500).forEach { dao.updateStatsOnFavoriteBulk(it, ts) }
         }
     }
 
@@ -1542,7 +1731,11 @@ class MusicRepository(
     }
 
     suspend fun setSongMood(songId: Long, mood: String) {
-        dao.setSongMood(songId, mood.trim())
+        val trimmed = mood.trim()
+        dao.setSongMood(songId, trimmed)
+        dao.updateStatsMood(songId, trimmed)
+        val existingLyrics = dao.getSongStatsById(songId)?.lyricsText.orEmpty()
+        dao.upsertSongTextFtsRow(songId = songId, lyricsText = existingLyrics, moodsText = trimmed)
     }
 
     suspend fun setSongRating(songId: Long, rating: Int) {
@@ -1551,7 +1744,14 @@ class MusicRepository(
 
     suspend fun setSongMoodBulk(songIds: List<Long>, mood: String) {
         if (songIds.isNotEmpty()) {
-            dao.setSongMoodBulk(songIds, mood.trim())
+            val trimmed = mood.trim()
+            dao.setSongMoodBulk(songIds, trimmed)
+            songIds.chunked(500).forEach { dao.updateStatsMoodBulk(it, trimmed) }
+            val ftsEntries = songIds.map { id ->
+                val lyrics = dao.getSongStatsById(id)?.lyricsText.orEmpty()
+                SongTextFtsEntity(rowId = id, lyricsText = lyrics, moodsText = trimmed)
+            }
+            ftsEntries.chunked(500).forEach { dao.upsertSongTextFtsList(it) }
         }
     }
 
@@ -1604,6 +1804,7 @@ class MusicRepository(
     suspend fun recordSongPlayed(songId: Long) {
         val now = System.currentTimeMillis()
         dao.incrementPlayStats(songId, now)
+        dao.updateStatsOnPlay(songId, now)
         dao.insertPlayHistory(PlayHistoryEntity(songId = songId, playedAt = now))
     }
 
@@ -1676,12 +1877,21 @@ class MusicRepository(
         if (hasNow != song.hasLyrics) {
             dao.setHasLyrics(song.id, hasNow)
         }
+        val lyricsText = lyrics?.lines?.joinToString("\n") { it.text }?.trim().orEmpty()
+        if (lyricsText.isNotBlank()) {
+            dao.updateStatsLyrics(song.id, lyricsText)
+            dao.upsertSongTextFtsRow(songId = song.id, lyricsText = lyricsText, moodsText = song.mood)
+        }
         return lyrics
     }
 
     suspend fun saveCustomLyrics(songId: Long, rawText: String): LyricsData? {
         val saved = LyricsParser.saveCustomLyrics(context, songId, rawText)
         dao.setHasLyrics(songId, saved != null)
+        val lyricsText = saved?.lines?.joinToString("\n") { it.text }?.trim().orEmpty()
+        dao.updateStatsLyrics(songId, lyricsText)
+        val moodText = dao.getSongById(songId)?.mood.orEmpty()
+        dao.upsertSongTextFtsRow(songId = songId, lyricsText = lyricsText, moodsText = moodText)
         return saved
     }
 
@@ -1689,6 +1899,9 @@ class MusicRepository(
         LyricsParser.deleteCustomLyrics(context, song.id)
         val fallback = LyricsParser.loadLyrics(context, song)
         dao.setHasLyrics(song.id, fallback != null)
+        val lyricsText = fallback?.lines?.joinToString("\n") { it.text }?.trim().orEmpty()
+        dao.updateStatsLyrics(song.id, lyricsText)
+        dao.upsertSongTextFtsRow(songId = song.id, lyricsText = lyricsText, moodsText = song.mood)
         return fallback
     }
 
@@ -1743,7 +1956,13 @@ class MusicRepository(
     }
 
     suspend fun saveSongPlaybackPosition(songId: Long, positionMs: Long) {
-        dao.updatePlaybackPosition(songId, positionMs.coerceAtLeast(0L))
+        val clamped = positionMs.coerceAtLeast(0L)
+        dao.updatePlaybackPosition(songId, clamped)
+        val song = dao.getSongById(songId)
+        if (song != null && song.durationMs > 0L) {
+            val pct = ((clamped * 100.0) / song.durationMs).coerceIn(0.0, 100.0)
+            dao.updateStatsPlayedPercentage(songId, pct)
+        }
     }
 
     suspend fun getSongPlaybackPosition(songId: Long): Long {

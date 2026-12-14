@@ -176,6 +176,7 @@ import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.PlayerBackgroundMode
 import dev.sagor.mika.model.PlaylistSortField
+import dev.sagor.mika.model.SmartPlaylist
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoItem
@@ -232,6 +233,8 @@ import dev.sagor.mika.ui.screens.QueueSheet
 import dev.sagor.mika.ui.screens.SearchScreen
 import dev.sagor.mika.ui.screens.SettingsScreen
 import dev.sagor.mika.ui.screens.SleepTimerSheet
+import dev.sagor.mika.ui.screens.SmartPlaylistBuilderDialog
+import dev.sagor.mika.ui.screens.SmartPlaylistDetailScreen
 import dev.sagor.mika.ui.screens.SoundControlScreen
 import dev.sagor.mika.ui.screens.SpeedAndPitchSheet
 import dev.sagor.mika.ui.screens.StatisticsScreen
@@ -719,6 +722,7 @@ fun MikaAppRoot(
     val favoriteSongIds by viewModel.favoriteSongIds.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val sortedPlaylists by viewModel.sortedPlaylists.collectAsStateWithLifecycle()
+    val smartPlaylists by viewModel.smartPlaylists.collectAsStateWithLifecycle()
     val recentPlaylists by viewModel.recentlyPlayedPlaylists.collectAsStateWithLifecycle()
     val trashedSongs by viewModel.trashedSongs.collectAsStateWithLifecycle()
     val hiddenSongs by viewModel.hiddenSongs.collectAsStateWithLifecycle()
@@ -1103,6 +1107,8 @@ fun MikaAppRoot(
     var showFloatingOverlayMiniPlayer by remember { mutableStateOf(false) }
     var listArtworkViewerSong by remember { mutableStateOf<Song?>(null) }
     var isVideoSelectionActive by remember { mutableStateOf(false) }
+    var showCreateSmartPlaylist by remember { mutableStateOf(false) }
+    var editingSmartPlaylist by remember { mutableStateOf<SmartPlaylist?>(null) }
 
     LaunchedEffect(viewModel) {
         viewModel.openFullPlayerRequests.collect {
@@ -1331,7 +1337,9 @@ fun MikaAppRoot(
         playlistSongIdsToAdd != null ||
         folderTransferSongs != null ||
         folderTransferVideos != null ||
-        listArtworkViewerSong != null
+        listArtworkViewerSong != null ||
+        showCreateSmartPlaylist ||
+        editingSmartPlaylist != null
 
     BackHandler(enabled = drawerState.isOpen) {
         coroutineScope.launch { drawerState.close() }
@@ -1991,6 +1999,23 @@ fun MikaAppRoot(
                                     onRateAndMood = { rateMoodSong = it },
                                     onBulkShare = onBulkShareSelected,
                                     onUpdateSongSelection = viewModel::setSelectedSongIds,
+                                    smartPlaylists = smartPlaylists,
+                                    onCreateSmartPlaylist = {
+                                        editingSmartPlaylist = null
+                                        showCreateSmartPlaylist = true
+                                    },
+                                    onEditSmartPlaylist = { spl ->
+                                        showCreateSmartPlaylist = false
+                                        editingSmartPlaylist = spl
+                                    },
+                                    onDeleteSmartPlaylist = viewModel::deleteSmartPlaylist,
+                                    onDuplicateSmartPlaylist = viewModel::duplicateSmartPlaylist,
+                                    onOpenSmartPlaylist = { id ->
+                                        navController.navigate(MikaRoute.SmartPlaylistDetail(id))
+                                    },
+                                    onPlaySmartPlaylist = { item ->
+                                        viewModel.playSmartPlaylist(item, shuffle = false)
+                                    },
                                     externalTabRetapTrigger = externalTabRetapTrigger
                                 )
                             }
@@ -2016,6 +2041,7 @@ fun MikaAppRoot(
                                 onOpenAlbum = { id -> navController.navigate(MikaRoute.AlbumDetail(id)) },
                                 onOpenArtist = { id -> navController.navigate(MikaRoute.ArtistDetail(id)) },
                                 onOpenPlaylist = { id -> navController.navigate(MikaRoute.PlaylistDetail(id)) },
+                                onOpenSmartPlaylist = { id -> navController.navigate(MikaRoute.SmartPlaylistDetail(id)) },
                                 onOpenFolder = { path ->
                                     viewModel.navigateToFolder(path)
                                     navController.navigate(MikaRoute.Folders) {
@@ -2590,6 +2616,48 @@ fun MikaAppRoot(
                             )
                         }
 
+                        composable<MikaRoute.SmartPlaylistDetail> { backStackEntry ->
+                            val route = backStackEntry.toRoute<MikaRoute.SmartPlaylistDetail>()
+                            val smartPlaylistItem = smartPlaylists.firstOrNull {
+                                it.smartPlaylist.id == route.smartPlaylistId
+                            }
+                            SmartPlaylistDetailScreen(
+                                smartPlaylistWithSongs = smartPlaylistItem,
+                                currentSongId = playbackState.currentSong?.id,
+                                isPlaying = playbackState.isPlaying,
+                                onBack = { navController.popBackStack() },
+                                onPlayAll = { item, shuffle ->
+                                    viewModel.playSmartPlaylist(item, shuffle = shuffle)
+                                },
+                                onPlaySong = { item, index ->
+                                    viewModel.playSmartPlaylist(item, shuffle = false, startIndex = index)
+                                },
+                                onEditRules = { spl ->
+                                    showCreateSmartPlaylist = false
+                                    editingSmartPlaylist = spl
+                                },
+                                onDuplicate = { spl ->
+                                    viewModel.duplicateSmartPlaylist(spl)
+                                },
+                                onDelete = { id ->
+                                    viewModel.deleteSmartPlaylist(id)
+                                },
+                                selectedSongIds = selectedSongIds,
+                                onToggleSongSelection = viewModel::toggleSongSelection,
+                                onSelectAllVisible = viewModel::selectAllVisible,
+                                onInvertSelection = viewModel::invertSelection,
+                                onClearSelection = viewModel::clearSelection,
+                                onBulkFavorite = { viewModel.bulkFavorite(true) },
+                                onBulkEditTags = onBulkEditSelectedTags,
+                                onBulkAddToQueue = viewModel::bulkAddToQueue,
+                                onBulkAddToPlaylist = onBulkAddSelectedToPlaylist,
+                                onBulkCopyOrMove = onBulkCopyOrMoveSelected,
+                                onBulkHide = onBulkHideSelected,
+                                onBulkMoveToTrash = viewModel::bulkMoveToTrash,
+                                onSongMoreClick = { actionSong = it }
+                            )
+                        }
+
                         composable<MikaRoute.AlbumDetail> { backStackEntry ->
                             val route = backStackEntry.toRoute<MikaRoute.AlbumDetail>()
                             val album = remember(albums, route.albumId) {
@@ -2838,6 +2906,19 @@ fun MikaAppRoot(
                                     onOpenPlaylist = { id -> navController.navigate(MikaRoute.PlaylistDetail(id)) },
                                     onOpenCollection = { type -> navController.navigate(MikaRoute.Collection(type.name)) },
                                     onPlayCollection = playCollection,
+                                    smartPlaylists = smartPlaylists,
+                                    onCreateSmartPlaylist = {
+                                        editingSmartPlaylist = null
+                                        showCreateSmartPlaylist = true
+                                    },
+                                    onEditSmartPlaylist = { spl ->
+                                        showCreateSmartPlaylist = false
+                                        editingSmartPlaylist = spl
+                                    },
+                                    onDeleteSmartPlaylist = viewModel::deleteSmartPlaylist,
+                                    onDuplicateSmartPlaylist = viewModel::duplicateSmartPlaylist,
+                                    onOpenSmartPlaylist = { id -> navController.navigate(MikaRoute.SmartPlaylistDetail(id)) },
+                                    onPlaySmartPlaylist = { item -> viewModel.playSmartPlaylist(item, shuffle = false) },
                                     scrollToTopTrigger = playlistsScrollToTopTrigger,
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -3957,6 +4038,22 @@ fun MikaAppRoot(
                     onSelectPlaylist = { plId -> viewModel.addSongsToPlaylist(plId, ids) },
                     onCreateNewPlaylist = { name -> viewModel.createPlaylist(name, ids) },
                     onDismiss = { playlistSongIdsToAdd = null }
+                )
+            }
+
+            if (showCreateSmartPlaylist || editingSmartPlaylist != null) {
+                SmartPlaylistBuilderDialog(
+                    initialPlaylist = editingSmartPlaylist,
+                    observeLiveCount = viewModel::observeSmartPlaylistLiveCount,
+                    onSave = { saved ->
+                        viewModel.saveSmartPlaylist(saved)
+                        showCreateSmartPlaylist = false
+                        editingSmartPlaylist = null
+                    },
+                    onDismiss = {
+                        showCreateSmartPlaylist = false
+                        editingSmartPlaylist = null
+                    }
                 )
             }
 

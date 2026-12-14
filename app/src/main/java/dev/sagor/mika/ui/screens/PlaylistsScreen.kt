@@ -56,11 +56,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import dev.sagor.mika.model.CollectionType
 import dev.sagor.mika.model.Playlist
+import dev.sagor.mika.model.SmartPlaylist
+import dev.sagor.mika.model.SmartPlaylistWithSongs
 import dev.sagor.mika.model.Song
 import androidx.compose.foundation.layout.heightIn
 import dev.sagor.mika.ui.components.CreateOrRenamePlaylistDialog
@@ -90,12 +94,20 @@ fun PlaylistsScreen(
     onOpenPlaylist: (Long) -> Unit,
     onOpenCollection: (CollectionType) -> Unit,
     onPlayCollection: (CollectionType) -> Unit = {},
+    smartPlaylists: List<SmartPlaylistWithSongs> = emptyList(),
+    onCreateSmartPlaylist: () -> Unit = {},
+    onEditSmartPlaylist: (SmartPlaylist) -> Unit = {},
+    onDeleteSmartPlaylist: (String) -> Unit = {},
+    onDuplicateSmartPlaylist: (SmartPlaylist) -> Unit = {},
+    onOpenSmartPlaylist: (String) -> Unit = {},
+    onPlaySmartPlaylist: (SmartPlaylistWithSongs) -> Unit = {},
     scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var renamingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var deletingPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var deletingSmartPlaylist by remember { mutableStateOf<SmartPlaylist?>(null) }
 
     if (showCreateDialog) {
         CreateOrRenamePlaylistDialog(
@@ -140,6 +152,30 @@ fun PlaylistsScreen(
         )
     }
 
+    deletingSmartPlaylist?.let { spl ->
+        AlertDialog(
+            onDismissRequest = { deletingSmartPlaylist = null },
+            title = { Text(stringResource(R.string.smart_playlist_delete_title), fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.smart_playlist_delete_message, spl.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deletingSmartPlaylist = null
+                        onDeleteSmartPlaylist(spl.id)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text(stringResource(R.string.smart_playlist_delete_confirm), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingSmartPlaylist = null }) {
+                    Text(stringResource(R.string.smart_playlist_cancel), fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
     val listState = rememberLazyListState()
 
     LaunchedEffect(scrollToTopTrigger) {
@@ -148,12 +184,18 @@ fun PlaylistsScreen(
         }
     }
 
+    val totalScrollItems = playlists.size + smartPlaylists.size + 4
     MikaVerticalFastScroller(
         listState = listState,
-        totalItems = playlists.size + 3,
+        totalItems = totalScrollItems,
         sectionLabelProvider = { idx ->
-            val plIdx = (idx - 3).coerceAtLeast(0)
-            playlists.getOrNull(plIdx)?.name?.firstOrNull()?.uppercase()
+            val adjusted = (idx - 3).coerceAtLeast(0)
+            if (adjusted < smartPlaylists.size) {
+                smartPlaylists.getOrNull(adjusted)?.smartPlaylist?.name?.firstOrNull()?.uppercase()
+            } else {
+                val plIdx = (adjusted - smartPlaylists.size).coerceAtLeast(0)
+                playlists.getOrNull(plIdx)?.name?.firstOrNull()?.uppercase()
+            }
         },
         modifier = modifier.fillMaxSize()
     ) {
@@ -245,44 +287,244 @@ fun PlaylistsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val totalCustomCount = playlists.size + smartPlaylists.size
                 Text(
-                    text = if (playlists.isEmpty()) "Your Playlists" else "${playlists.size} Playlists",
+                    text = if (totalCustomCount == 0) "Your Playlists" else "$totalCustomCount Playlists",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
-                Surface(
-                    onClick = { showCreateDialog = true },
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .heightIn(min = 42.dp)
-                        .testTag("create_playlist_button")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        onClick = onCreateSmartPlaylist,
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .heightIn(min = 42.dp)
+                            .testTag("create_smart_playlist_button")
                     ) {
-                        Icon(
-                            imageVector = MikaIcons.Add,
-                            contentDescription = "New playlist",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(mikaScaledIcon(20.dp))
-                        )
-                        Text(
-                            text = "New",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.MagicPen,
+                                contentDescription = stringResource(R.string.smart_playlist_new_button),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(mikaScaledIcon(18.dp))
+                            )
+                            Text(
+                                text = stringResource(R.string.smart_playlist_new_button),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = { showCreateDialog = true },
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .heightIn(min = 42.dp)
+                            .testTag("create_playlist_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Add,
+                                contentDescription = "New playlist",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(mikaScaledIcon(20.dp))
+                            )
+                            Text(
+                                text = "New",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                     }
                 }
             }
         }
 
-        if (playlists.isEmpty()) {
+        if (smartPlaylists.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.smart_playlist_section_title),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            items(smartPlaylists, key = { "smart_${it.smartPlaylist.id}" }, contentType = { "smart_playlist_row" }) { item ->
+                val spl = item.smartPlaylist
+                var menuExpanded by remember { mutableStateOf(false) }
+
+                Surface(
+                    onClick = { onOpenSmartPlaylist(spl.id) },
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, mikaGlassBorderBrush(accentTint = MaterialTheme.colorScheme.primary)),
+                    modifier = Modifier.testTag("smart_playlist_card_${spl.id}")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(mikaGlassFillBrush(tintColor = MaterialTheme.colorScheme.primary, tintStrength = 0.09f))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(contentAlignment = Alignment.BottomEnd) {
+                            PlaylistCollageArtwork(
+                                songs = item.songs,
+                                cornerRadius = 12.dp,
+                                modifier = Modifier.size(56.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.MagicPen,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = spl.name,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                    modifier = Modifier.testTag("smart_playlist_badge_${spl.id}")
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.smart_playlist_badge),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            val ruleCount = spl.groups.sumOf { it.rules.size }
+                            Text(
+                                text = "${item.matchingCount} tracks · ${Formatters.formatDuration(item.totalDurationMs)} · $ruleCount ${if (ruleCount == 1) "rule" else "rules"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (item.songs.isNotEmpty()) {
+                            IconButton(
+                                onClick = { onPlaySmartPlaylist(item) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("smart_playlist_play_${spl.id}")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.PlayBold,
+                                        contentDescription = "Play ${spl.name}",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Box {
+                            IconButton(
+                                onClick = { menuExpanded = true },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("smart_playlist_more_${spl.id}")
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.MoreVert,
+                                    contentDescription = "Smart playlist options",
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.smart_playlist_edit_rules)) },
+                                    leadingIcon = { Icon(MikaIcons.MagicPen, null, modifier = Modifier.size(20.dp)) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onEditSmartPlaylist(spl)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.smart_playlist_duplicate)) },
+                                    leadingIcon = { Icon(MikaIcons.Copy, null, modifier = Modifier.size(20.dp)) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onDuplicateSmartPlaylist(spl)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.smart_playlist_delete_confirm),
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            MikaIcons.Trash,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        deletingSmartPlaylist = spl
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (playlists.isEmpty() && smartPlaylists.isEmpty()) {
             item {
                 Surface(
                     shape = RoundedCornerShape(12.dp),

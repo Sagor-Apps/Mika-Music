@@ -54,11 +54,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoItem
@@ -110,6 +112,7 @@ fun SearchScreen(
     onOpenAlbum: (Long) -> Unit,
     onOpenArtist: (Long) -> Unit,
     onOpenPlaylist: (Long) -> Unit,
+    onOpenSmartPlaylist: (String) -> Unit = {},
     onOpenFolder: (String) -> Unit,
     onOpenGenre: (String) -> Unit = {},
     onPlayVideo: (VideoItem) -> Unit = {},
@@ -178,7 +181,7 @@ fun SearchScreen(
             SearchScopeFilter.ALBUM_ARTISTS -> results.albumArtists.size
             SearchScopeFilter.ALBUMS -> results.albums.size
             SearchScopeFilter.GENRES -> results.genres.size
-            SearchScopeFilter.PLAYLISTS -> results.playlists.size
+            SearchScopeFilter.PLAYLISTS -> results.playlists.size + results.smartPlaylists.size
             SearchScopeFilter.FOLDERS -> results.folders.size
             SearchScopeFilter.VIDEOS -> results.videos.size
         }
@@ -328,13 +331,13 @@ fun SearchScreen(
                         SearchScopeFilter.entries.forEach { scope ->
                             val count = when (scope) {
                                 SearchScopeFilter.ALL -> results.songs.size + results.artists.size + results.albumArtists.size +
-                                    results.albums.size + results.genres.size + results.playlists.size + results.folders.size + results.videos.size
+                                    results.albums.size + results.genres.size + results.playlists.size + results.smartPlaylists.size + results.folders.size + results.videos.size
                                 SearchScopeFilter.SONGS -> results.songs.size
                                 SearchScopeFilter.ARTISTS -> results.artists.size
                                 SearchScopeFilter.ALBUM_ARTISTS -> results.albumArtists.size
                                 SearchScopeFilter.ALBUMS -> results.albums.size
                                 SearchScopeFilter.GENRES -> results.genres.size
-                                SearchScopeFilter.PLAYLISTS -> results.playlists.size
+                                SearchScopeFilter.PLAYLISTS -> results.playlists.size + results.smartPlaylists.size
                                 SearchScopeFilter.FOLDERS -> results.folders.size
                                 SearchScopeFilter.VIDEOS -> results.videos.size
                             }
@@ -791,8 +794,59 @@ fun SearchScreen(
                     }
                 }
 
-                if (results.playlists.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.PLAYLISTS)) {
-                    item { GroupTitle("Playlists (${results.playlists.size})") }
+                if ((results.playlists.isNotEmpty() || results.smartPlaylists.isNotEmpty()) && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.PLAYLISTS)) {
+                    item { GroupTitle("Playlists (${results.playlists.size + results.smartPlaylists.size})") }
+                    items(results.smartPlaylists, key = { "spl_${it.smartPlaylist.id}" }, contentType = { "smart_playlist_row" }) { item ->
+                        val spl = item.smartPlaylist
+                        Surface(
+                            onClick = {
+                                onCommitQuery(query)
+                                onOpenSmartPlaylist(spl.id)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PlaylistCollageArtwork(songs = item.songs, modifier = Modifier.size(46.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = spl.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.smart_playlist_badge),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Text("${item.matchingCount} tracks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(
+                                    imageVector = MikaIcons.MagicPen,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
                     items(results.playlists, key = { "pl_${it.id}" }, contentType = { "playlist_row" }) { pl ->
                         Surface(
                             onClick = {

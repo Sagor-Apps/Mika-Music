@@ -780,7 +780,8 @@ class ExampleRobolectricTest {
                 MikaDatabase.MIGRATION_8_9,
                 MikaDatabase.MIGRATION_9_10,
                 MikaDatabase.MIGRATION_10_11,
-                MikaDatabase.MIGRATION_11_12
+                MikaDatabase.MIGRATION_11_12,
+                MikaDatabase.MIGRATION_12_13
             )
             .allowMainThreadQueries()
             .build()
@@ -1308,7 +1309,8 @@ class ExampleRobolectricTest {
                 MikaDatabase.MIGRATION_8_9,
                 MikaDatabase.MIGRATION_9_10,
                 MikaDatabase.MIGRATION_10_11,
-                MikaDatabase.MIGRATION_11_12
+                MikaDatabase.MIGRATION_11_12,
+                MikaDatabase.MIGRATION_12_13
             )
             .allowMainThreadQueries()
             .build()
@@ -4032,7 +4034,11 @@ class ExampleRobolectricTest {
         v10Db.close()
 
         val roomDb = Room.databaseBuilder(context, MikaDatabase::class.java, dbName)
-            .addMigrations(MikaDatabase.MIGRATION_10_11, MikaDatabase.MIGRATION_11_12)
+            .addMigrations(
+                MikaDatabase.MIGRATION_10_11,
+                MikaDatabase.MIGRATION_11_12,
+                MikaDatabase.MIGRATION_12_13
+            )
             .allowMainThreadQueries()
             .build()
         try {

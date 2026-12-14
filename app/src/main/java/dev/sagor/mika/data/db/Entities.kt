@@ -1,13 +1,21 @@
 package dev.sagor.mika.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.Fts4
+import androidx.room.FtsOptions
 import androidx.room.Index
 import androidx.room.Junction
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import dev.sagor.mika.model.MatchType
+import dev.sagor.mika.model.RuleGroup
+import dev.sagor.mika.model.SmartPlaylist
+import dev.sagor.mika.model.SmartSortOption
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.computeTrackKey
+import kotlinx.serialization.json.Json
 
 @Entity(
     tableName = "songs",
@@ -222,4 +230,115 @@ data class VideoEntity(
     )
 }
 
+private val smartPlaylistJson = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+}
 
+@Entity(
+    tableName = "smart_playlists",
+    indices = [
+        Index(value = ["createdAt"]),
+        Index(value = ["lastPlayedAt"])
+    ]
+)
+data class SmartPlaylistEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val groupMatchType: String = MatchType.ALL.name,
+    val groupsJson: String = "[]",
+    val trackLimit: Int? = null,
+    val sortBy: String = SmartSortOption.DATE_ADDED_DESC.name,
+    val createdAt: Long = System.currentTimeMillis(),
+    val lastPlayedAt: Long = 0L
+) {
+    fun toDomain(): SmartPlaylist {
+        val parsedMatchType = runCatching { MatchType.valueOf(groupMatchType) }.getOrDefault(MatchType.ALL)
+        val parsedSortBy = runCatching { SmartSortOption.valueOf(sortBy) }.getOrDefault(SmartSortOption.DATE_ADDED_DESC)
+        val parsedGroups = runCatching {
+            smartPlaylistJson.decodeFromString<List<RuleGroup>>(groupsJson)
+        }.getOrDefault(emptyList())
+        return SmartPlaylist(
+            id = id,
+            name = name,
+            groupMatchType = parsedMatchType,
+            groups = parsedGroups,
+            limit = trackLimit,
+            sortBy = parsedSortBy,
+            createdAt = createdAt,
+            lastPlayedAt = lastPlayedAt
+        )
+    }
+
+    companion object {
+        fun fromDomain(domain: SmartPlaylist): SmartPlaylistEntity {
+            val encodedGroups = smartPlaylistJson.encodeToString(domain.groups)
+            return SmartPlaylistEntity(
+                id = domain.id,
+                name = domain.name,
+                groupMatchType = domain.groupMatchType.name,
+                groupsJson = encodedGroups,
+                trackLimit = domain.limit,
+                sortBy = domain.sortBy.name,
+                createdAt = domain.createdAt,
+                lastPlayedAt = domain.lastPlayedAt
+            )
+        }
+    }
+}
+
+@Entity(
+    tableName = "song_stats",
+    indices = [
+        Index(value = ["totalListens"]),
+        Index(value = ["firstPlayedAt"]),
+        Index(value = ["lastPlayedAt"]),
+        Index(value = ["favouritedAt"]),
+        Index(value = ["playedPercentage"]),
+        Index(value = ["sampleRate"]),
+        Index(value = ["bitDepth"]),
+        Index(value = ["composer"]),
+        Index(value = ["format"]),
+        Index(value = ["fileName"]),
+        Index(value = ["fileExtension"]),
+        Index(value = ["isLossless"]),
+        Index(value = ["isSingle"]),
+        Index(value = ["isExplicit"])
+    ]
+)
+data class SongStatsEntity(
+    @PrimaryKey val songId: Long,
+    val totalListens: Int = 0,
+    val firstPlayedAt: Long = 0L,
+    val lastPlayedAt: Long = 0L,
+    val favouritedAt: Long = 0L,
+    val playedPercentage: Double = 0.0,
+    val sampleRate: Int = 0,
+    val bitDepth: Int = 0,
+    val trackTotal: Int = 0,
+    val discNumber: Int = 0,
+    val discTotal: Int = 0,
+    val composer: String = "",
+    val style: String = "",
+    val comment: String = "",
+    val language: String = "",
+    val format: String = "",
+    val fileName: String = "",
+    val fileNameNoExt: String = "",
+    val fileExtension: String = "",
+    val isLossless: Boolean = false,
+    val isSingle: Boolean = false,
+    val isExplicit: Boolean = false,
+    val lyricsText: String = "",
+    val moodsText: String = ""
+)
+
+@Fts4(tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "song_text_fts")
+data class SongTextFtsEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "rowid")
+    val rowId: Long = 0L,
+    val lyricsText: String = "",
+    val moodsText: String = ""
+)

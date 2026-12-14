@@ -65,6 +65,9 @@ import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.Playlist
 import dev.sagor.mika.model.PlaylistSortField
 import dev.sagor.mika.model.SleepTimerState
+import dev.sagor.mika.model.SmartPlaylist
+import dev.sagor.mika.model.SmartPlaylistWithSongs
+import dev.sagor.mika.model.newSmartId
 import dev.sagor.mika.model.TrashedVideoRecord
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.SongTileStyle
@@ -121,13 +124,14 @@ data class SearchResultsState(
     val albumArtists: List<Artist> = emptyList(),
     val albums: List<Album> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
+    val smartPlaylists: List<SmartPlaylistWithSongs> = emptyList(),
     val folders: List<FolderItem> = emptyList(),
     val videos: List<VideoItem> = emptyList(),
     val genres: List<GenreItem> = emptyList()
 ) {
     val isEmpty: Boolean
         get() = songs.isEmpty() && artists.isEmpty() && albumArtists.isEmpty() && albums.isEmpty() &&
-            playlists.isEmpty() && folders.isEmpty() && videos.isEmpty() && genres.isEmpty()
+            playlists.isEmpty() && smartPlaylists.isEmpty() && folders.isEmpty() && videos.isEmpty() && genres.isEmpty()
 }
 
 data class FolderBrowserState(
@@ -508,6 +512,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val smartPlaylists: StateFlow<List<SmartPlaylistWithSongs>> = repository.smartPlaylistsWithSongsFlow
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val libraryStats: StateFlow<LibraryStats> = combine(
         libraryStructuralSongs,
         playlists,
@@ -712,18 +720,20 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         libraryStructuralSongs,
         artists,
         albums,
-        combine(playlists, allFolders, genres, _rawVideos) { pl, fo, ge, vi ->
-            listOf(pl, fo, ge, vi)
+        combine(playlists, smartPlaylists, allFolders, genres, _rawVideos) { pl, spl, fo, ge, vi ->
+            listOf(pl, spl, fo, ge, vi)
         }
     ) { query, songs, artistList, albumList, packed ->
         @Suppress("UNCHECKED_CAST")
         val playlistList = packed[0] as List<Playlist>
         @Suppress("UNCHECKED_CAST")
-        val folderList = packed[1] as List<FolderItem>
+        val smartPlaylistList = packed[1] as List<SmartPlaylistWithSongs>
         @Suppress("UNCHECKED_CAST")
-        val genreList = packed[2] as List<GenreItem>
+        val folderList = packed[2] as List<FolderItem>
         @Suppress("UNCHECKED_CAST")
-        val videoList = packed[3] as List<VideoItem>
+        val genreList = packed[3] as List<GenreItem>
+        @Suppress("UNCHECKED_CAST")
+        val videoList = packed[4] as List<VideoItem>
         val q = query.trim()
         if (q.isEmpty()) {
             SearchResultsState()
@@ -763,6 +773,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             val matchedPlaylists = playlistList.filter { it.name.contains(q, ignoreCase = true) }
+            val matchedSmartPlaylists = smartPlaylistList.filter {
+                it.smartPlaylist.name.contains(q, ignoreCase = true)
+            }
             val matchedFolders = folderList.filter {
                 it.path.contains(q, ignoreCase = true) || it.name.contains(q, ignoreCase = true)
             }
@@ -777,6 +790,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 albumArtists = matchedAlbumArtists,
                 albums = matchedAlbums,
                 playlists = matchedPlaylists,
+                smartPlaylists = matchedSmartPlaylists,
                 folders = matchedFolders,
                 videos = matchedVideos,
                 genres = matchedGenres
@@ -818,6 +832,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             if (runVideoStartupScan) {
                 refreshVideos()
             }
+            runCatching { repository.ensureMissingSongStatsBackfilled() }
         }
         viewModelScope.launch {
             settings.map { it.enabledTabs }.distinctUntilChanged().collect { enabled ->
@@ -1994,6 +2009,53 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun reorderPlaylistSongs(playlistId: Long, orderedSongIds: List<Long>) {
         viewModelScope.launch {
             repository.reorderPlaylistSongs(playlistId, orderedSongIds)
+        }
+    }
+
+    // Smart Playlist actions
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    fun observeSmartPlaylistLiveCount(draftFlow: kotlinx.coroutines.flow.Flow<SmartPlaylist>): kotlinx.coroutines.flow.Flow<Int> {
+        return draftFlow
+            .debounce(220L)
+            .distinctUntilChanged()
+            .flatMapLatest { repository.observeSmartPlaylistMatchCount(it) }
+    }
+
+    fun saveSmartPlaylist(playlist: SmartPlaylist) {
+        viewModelScope.launch {
+            repository.saveSmartPlaylist(playlist)
+        }
+    }
+
+    fun deleteSmartPlaylist(id: String) {
+        viewModelScope.launch {
+            repository.deleteSmartPlaylist(id)
+        }
+    }
+
+    fun duplicateSmartPlaylist(playlist: SmartPlaylist) {
+        viewModelScope.launch {
+            val copy = playlist.copy(
+                id = newSmartId(),
+                name = "${playlist.name} Copy",
+                createdAt = System.currentTimeMillis(),
+                lastPlayedAt = 0L
+            )
+            repository.saveSmartPlaylist(copy)
+        }
+    }
+
+    fun playSmartPlaylist(item: SmartPlaylistWithSongs, shuffle: Boolean = false, startIndex: Int = 0) {
+        val songs = item.songs
+        if (songs.isEmpty()) return
+        viewModelScope.launch {
+            repository.markSmartPlaylistPlayed(item.smartPlaylist.id)
+        }
+        if (shuffle) {
+            playAll(songs, shuffle = true)
+        } else {
+            val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
+            playSong(songs[safeIndex], queueContext = songs)
         }
     }
 
