@@ -1720,7 +1720,7 @@ class ExampleRobolectricTest {
         assertEquals(dev.sagor.mika.model.LibraryTabStyle.PILLS, defaults.libraryTabStyle)
         assertEquals(dev.sagor.mika.model.PlayingTrackHighlightStyle.AURORA_GLOW, defaults.playingTrackHighlightStyle)
         assertEquals(dev.sagor.mika.model.StatsSectionId.entries.size, defaults.statsSectionOrder.size)
-        assertTrue(defaults.hiddenStatsSections.isEmpty())
+        assertEquals(dev.sagor.mika.model.defaultHiddenStatsSections, defaults.hiddenStatsSections)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dataStore = SettingsDataStore(context)

@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import android.util.Log
 import android.view.SurfaceView
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -680,19 +681,52 @@ class PlaybackController(
         }
     }
 
-    fun attachVideoSurfaceView(surfaceView: SurfaceView) {
-        attachedVideoSurfaceView = surfaceView
-        mediaController?.let { controller ->
-            runCatching { controller.setVideoSurfaceView(surfaceView) }
+    fun attachedVideoSurfaceCount(): Int = if (attachedVideoSurfaceView != null) 1 else 0
+
+    fun logAttachedVideoSurfaceCount(event: String) {
+        val sv = attachedVideoSurfaceView
+        val desc = sv?.let { "SurfaceView@${System.identityHashCode(it)}" } ?: "none"
+        val msg = "$event | attachedSurfaces=${attachedVideoSurfaceCount()} | surface=$desc"
+        Log.d("VideoSurface", msg)
+        MikaLogManager.log("VideoSurface", msg)
+    }
+
+    fun clearVideoSurface(reason: String) {
+        val prev = attachedVideoSurfaceView
+        if (prev != null) {
+            mediaController?.let { controller ->
+                runCatching { controller.clearVideoSurfaceView(prev) }
+                runCatching { controller.clearVideoSurface() }
+            }
+            attachedVideoSurfaceView = null
         }
+        logAttachedVideoSurfaceCount("shared:$reason")
+    }
+
+    fun attachVideoSurfaceView(surfaceView: SurfaceView) {
+        if (attachedVideoSurfaceView === surfaceView) return
+        val prev = attachedVideoSurfaceView
+        mediaController?.let { controller ->
+            if (prev != null) {
+                runCatching { controller.clearVideoSurfaceView(prev) }
+                runCatching { controller.clearVideoSurface() }
+            }
+            attachedVideoSurfaceView = surfaceView
+            runCatching { controller.setVideoSurfaceView(surfaceView) }
+        } ?: run {
+            attachedVideoSurfaceView = surfaceView
+        }
+        logAttachedVideoSurfaceCount("shared:attachVideoSurfaceView")
     }
 
     fun detachVideoSurfaceView(surfaceView: SurfaceView) {
         if (attachedVideoSurfaceView === surfaceView) {
             mediaController?.let { controller ->
                 runCatching { controller.clearVideoSurfaceView(surfaceView) }
+                runCatching { controller.clearVideoSurface() }
             }
             attachedVideoSurfaceView = null
+            logAttachedVideoSurfaceCount("shared:detachVideoSurfaceView")
         }
     }
 

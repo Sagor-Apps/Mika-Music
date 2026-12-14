@@ -84,18 +84,22 @@ private data class SoundControlPreset(
     val id: String,
     val label: String,
     val speed: Float,
-    val pitchMultiplier: Float
+    val pitchSemitones: Float,
+    val resetsEffects: Boolean = false
 )
 
 private val soundControlPresets = listOf(
-    SoundControlPreset("normal", "Normal", 1.00f, 1.00f),
-    SoundControlPreset("slowed_deep", "Slowed + Deep", 0.82f, 0.86f),
-    SoundControlPreset("chill", "Chill", 0.90f, 0.95f),
-    SoundControlPreset("podcast", "Podcast", 1.35f, 1.00f),
-    SoundControlPreset("fast", "Fast", 1.50f, 1.00f),
-    SoundControlPreset("nightcore", "Nightcore", 1.25f, 1.22f),
-    SoundControlPreset("turbo", "2x Turbo", 2.00f, 1.00f)
+    SoundControlPreset("normal", "Normal", 1.00f, 0f, resetsEffects = true),
+    SoundControlPreset("chill", "Chill", 0.90f, 0f),
+    SoundControlPreset("slowed_deep", "Slowed + Deep", 0.82f, -2f),
+    SoundControlPreset("daycore", "Daycore", 0.70f, -3f),
+    SoundControlPreset("podcast", "Podcast", 1.25f, 0f),
+    SoundControlPreset("nightcore", "Nightcore", 1.35f, 4f),
+    SoundControlPreset("fast", "Fast", 1.50f, 0f),
+    SoundControlPreset("turbo", "2x Turbo", 2.00f, 0f)
 )
+
+private val quickSpeedShortcuts = listOf(1.0f, 1.3f, 1.5f, 1.7f, 2.0f)
 
 private enum class SoundControlTab(
     val title: String,
@@ -413,13 +417,16 @@ fun SoundControlScreen(
                         currentSpeed = currentSpeed,
                         skipSilence = skipSilence,
                         soundControl = soundControl,
+                        equalizerState = equalizerState,
+                        activeEffectsCount = activeEffectsCount,
                         accent = accent,
                         secondary = secondary,
                         chipBorderColor = chipBorderColor,
                         chipColors = chipColors,
                         round2 = ::round2,
                         onUpdateSoundControl = onUpdateSoundControl,
-                        onToggleSkipSilence = onToggleSkipSilence
+                        onToggleSkipSilence = onToggleSkipSilence,
+                        onEqReset = onEqReset
                     )
 
                     SoundControlTab.EQUALIZER -> EqualizerTab(
@@ -459,17 +466,26 @@ private fun SpeedAndPitchTab(
     currentSpeed: Float,
     skipSilence: Boolean,
     soundControl: SoundControlSettings,
+    equalizerState: EqualizerState,
+    activeEffectsCount: Int,
     accent: Color,
     secondary: Color,
     chipBorderColor: Color,
     chipColors: androidx.compose.material3.SelectableChipColors,
     round2: (Float) -> Float,
     onUpdateSoundControl: (SoundControlSettings, Float?) -> Unit,
-    onToggleSkipSilence: (Boolean) -> Unit
+    onToggleSkipSilence: (Boolean) -> Unit,
+    onEqReset: () -> Unit
 ) {
     val mikaColors = LocalMikaColors.current
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val roundedSpeed = round2(currentSpeed)
+    val effectivePitchSemitones = if (soundControl.linkPitchToSpeed) {
+        round2(12f * log2(currentSpeed.coerceIn(0.5f, 2.0f)))
+    } else {
+        round2(soundControl.pitchSemitones)
+    }
 
     Column(
         modifier = Modifier
@@ -479,7 +495,7 @@ private fun SpeedAndPitchTab(
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Sound Profiles / Presets
+        // Sound Profiles / Presets (2 columns x 4 rows)
         SoundPanelCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -517,20 +533,33 @@ private fun SpeedAndPitchTab(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             pair.forEach { preset ->
-                                val presetSemitones = remember(preset) {
-                                    round2(12f * log2(preset.pitchMultiplier))
-                                }
-                                val isSelected = abs(currentSpeed - preset.speed) < 0.015f &&
-                                    abs(soundControl.pitchSemitones - presetSemitones) < 0.12f
+                                val isSelected = abs(roundedSpeed - preset.speed) < 0.005f &&
+                                    abs(effectivePitchSemitones - preset.pitchSemitones) < 0.05f &&
+                                    (!preset.resetsEffects || (
+                                        !equalizerState.enabled &&
+                                            activeEffectsCount == 0 &&
+                                            !soundControl.loudnessEnhancerEnabled &&
+                                            !soundControl.monoAudio &&
+                                            !skipSilence
+                                        ))
                                 Surface(
                                     onClick = {
-                                        onUpdateSoundControl(
-                                            soundControl.copy(
-                                                pitchSemitones = presetSemitones,
-                                                linkPitchToSpeed = false
-                                            ),
-                                            preset.speed
-                                        )
+                                        if (preset.resetsEffects) {
+                                            onUpdateSoundControl(
+                                                SoundControlSettings(playerVolumePct = soundControl.playerVolumePct),
+                                                preset.speed
+                                            )
+                                            onToggleSkipSilence(false)
+                                            onEqReset()
+                                        } else {
+                                            onUpdateSoundControl(
+                                                soundControl.copy(
+                                                    pitchSemitones = preset.pitchSemitones,
+                                                    linkPitchToSpeed = false
+                                                ),
+                                                preset.speed
+                                            )
+                                        }
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     color = if (isSelected) {
@@ -565,7 +594,7 @@ private fun SpeedAndPitchTab(
                                         )
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            text = String.format(Locale.US, "%.2gx", preset.speed),
+                                            text = String.format(Locale.US, "%.2fx", preset.speed),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = if (isSelected) accent else onSurfaceVariant
@@ -792,6 +821,41 @@ private fun SpeedAndPitchTab(
                     Text("-12 st", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
                     Text("0 st", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
                     Text("+12 st", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
+                }
+            }
+        }
+
+        // 5 Equal-Width Quick Speed Shortcut Chips (1.0x, 1.3x, 1.5x, 1.7x, 2.0x)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("sound_control_speed_shortcuts_row"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            quickSpeedShortcuts.forEach { spd ->
+                val isChipActive = abs(roundedSpeed - spd) < 0.005f
+                Surface(
+                    onClick = { onUpdateSoundControl(soundControl, spd) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isChipActive) accent else Color.Transparent,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isChipActive) accent else chipBorderColor
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("speed_shortcut_${String.format(Locale.US, "%.1f", spd)}")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = String.format(Locale.US, "%.1fx", spd),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isChipActive) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isChipActive) Color.White else onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

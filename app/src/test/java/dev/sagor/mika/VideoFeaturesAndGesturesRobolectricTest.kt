@@ -25,11 +25,15 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import dev.sagor.mika.data.backup.BackupSettingsDto
 import dev.sagor.mika.data.prefs.SettingsDataStore
+import dev.sagor.mika.media.VideoScanner
 import dev.sagor.mika.model.AppSettings
+import dev.sagor.mika.model.SortDirection
 import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.VideoOrientationMode
 import dev.sagor.mika.model.VideoPlaybackUiState
+import dev.sagor.mika.model.VideoSortField
 import dev.sagor.mika.ui.screens.FullVideoPlayerScreen
+import dev.sagor.mika.ui.screens.VideosScreen
 import dev.sagor.mika.ui.screens.settings.sections.PlaybackAudioAndQueueExtras
 import dev.sagor.mika.ui.screens.buildSettingsSearchCatalog
 import dev.sagor.mika.ui.screens.fuzzySearchSettings
@@ -382,5 +386,116 @@ class VideoFeaturesAndGesturesRobolectricTest {
         assertTrue(fuzzySearchSettings("Auto-Play Next", entries).any { it.id == "video_playback" })
         // Subtitle-only terms should not match entries whose title lacks them
         assertFalse(fuzzySearchSettings("brightness", entries).any { it.id == "video_swipe_gestures" })
+    }
+
+    @Test
+    fun videoSortPreferenceAndFolderPathCachePersistAcrossSessions() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dataStore = SettingsDataStore(context)
+
+        dataStore.updateVideoSort(VideoSortField.DURATION, SortDirection.ASCENDING)
+        val updated = dataStore.settingsFlow.first()
+        assertEquals(VideoSortField.DURATION, updated.videoSortField)
+        assertEquals(SortDirection.ASCENDING, updated.videoSortDirection)
+
+        val uri = "content://media/external/video/media/7788"
+        VideoScanner.recordVideoFolderPath(uri, "Movies/Action/2025/")
+        VideoScanner.flushFolderPathCache(context)
+        assertEquals("Movies/Action/2025", VideoScanner.resolveFolderPath(context, uri, "2025"))
+    }
+
+    @Test
+    fun videosScreenDisplaysTabsCountsWatchProgressSortOptionsAndPermissionState() {
+        val watchedVideo = VideoItem(
+            id = "v_watched",
+            contentUri = "content://media/external/video/media/101",
+            title = "Watched Clip",
+            durationMs = 100_000L,
+            width = 1920,
+            height = 1080,
+            sizeBytes = 8_000_000L,
+            mimeType = "video/mp4",
+            folderName = "Movies",
+            folderPath = "Movies/Action",
+            dateAddedSec = 200L,
+            lastPositionMs = 45_000L
+        )
+        val unwatchedVideo = VideoItem(
+            id = "v_fresh",
+            contentUri = "content://media/external/video/media/102",
+            title = "Fresh Clip",
+            durationMs = 60_000L,
+            width = 1280,
+            height = 720,
+            sizeBytes = 4_000_000L,
+            mimeType = "video/mp4",
+            folderName = "Movies",
+            folderPath = "Movies/Action",
+            dateAddedSec = 100L,
+            lastPositionMs = 0L
+        )
+        var grantedClicks = 0
+
+        composeTestRule.setContent {
+            MikaTheme(settings = AppSettings()) {
+                VideosScreen(
+                    videos = listOf(watchedVideo, unwatchedVideo),
+                    currentVideoId = null,
+                    isPlaying = false,
+                    isLoading = false,
+                    sortField = VideoSortField.DATE_ADDED,
+                    sortDirection = SortDirection.DESCENDING,
+                    bottomNavVisible = true,
+                    onPlayVideo = {},
+                    onRemoveVideo = {},
+                    onSetSort = { _, _ -> },
+                    onRefresh = {},
+                    onOpenDrawer = {},
+                    onOpenSettings = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("videos_tab_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("videos_tab_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("videos_tab_2").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("videos_count_label").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("video_progress_v_watched").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("video_progress_v_fresh").assertDoesNotExist()
+
+        // Sort sheet shows the 4 video sort options
+        composeTestRule.onNodeWithTag("videos_sort_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Name").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Date added").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Size").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Duration").assertIsDisplayed()
+
+        // Permission missing state
+        composeTestRule.setContent {
+            MikaTheme(settings = AppSettings()) {
+                VideosScreen(
+                    videos = emptyList(),
+                    currentVideoId = null,
+                    isPlaying = false,
+                    isLoading = false,
+                    sortField = VideoSortField.DATE_ADDED,
+                    sortDirection = SortDirection.DESCENDING,
+                    bottomNavVisible = true,
+                    onPlayVideo = {},
+                    onRemoveVideo = {},
+                    onSetSort = { _, _ -> },
+                    onRefresh = {},
+                    onOpenDrawer = {},
+                    onOpenSettings = {},
+                    hasStoragePermission = false,
+                    onRequestStoragePermission = { grantedClicks++ }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("videos_permission_button").assertIsDisplayed().performClick()
+        assertEquals(1, grantedClicks)
     }
 }

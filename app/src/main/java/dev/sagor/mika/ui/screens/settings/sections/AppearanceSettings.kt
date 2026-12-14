@@ -98,7 +98,8 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
     onOpenListeningAnalytics: () -> Unit,
     onResetStatsSectionLayout: () -> Unit,
     onToggleStatsSectionHidden: (StatsSectionId) -> Unit,
-    onMoveStatsSection: (StatsSectionId, Int) -> Unit
+    onMoveStatsSection: (StatsSectionId, Int) -> Unit,
+    onReorderStatsSections: (List<StatsSectionId>) -> Unit = {}
 ) {
     item {
         SettingsSectionCard(
@@ -583,63 +584,15 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     ) { Text("Reset", fontWeight = FontWeight.Bold) }
                 }
             ) {
-                orderedStats.forEachIndexed { idx, section ->
-                    val isVisible = section !in settings.hiddenStatsSections
-                    val isLastVisible = isVisible && visibleStatsCount <= 1
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isVisible) 0.50f else 0.24f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("setting_stats_section_${section.name.lowercase()}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !isLastVisible) { onToggleStatsSectionHidden(section) }
-                                .padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = isVisible,
-                                enabled = !isLastVisible,
-                                onCheckedChange = { if (!isLastVisible) onToggleStatsSectionHidden(section) }
-                            )
-                            Text(
-                                text = section.label,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = if (isVisible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = { onMoveStatsSection(section, -1) },
-                                enabled = idx > 0,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.ArrowUp,
-                                    contentDescription = "Move ${section.label} up",
-                                    tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = { onMoveStatsSection(section, 1) },
-                                enabled = idx < orderedStats.lastIndex,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.ArrowDown,
-                                    contentDescription = "Move ${section.label} down",
-                                    tint = if (idx < orderedStats.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                dev.sagor.mika.ui.components.StatsSectionReorderList(
+                    orderedSections = orderedStats,
+                    hiddenSections = settings.hiddenStatsSections,
+                    accent = accent,
+                    useCheckboxVisibilityToggle = true,
+                    rowTestTagPrefix = "setting_stats_section_",
+                    onToggleSectionHidden = onToggleStatsSectionHidden,
+                    onReorderSections = onReorderStatsSections
+                )
             }
         }
     }

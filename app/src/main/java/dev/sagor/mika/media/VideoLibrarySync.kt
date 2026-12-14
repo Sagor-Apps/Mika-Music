@@ -410,6 +410,12 @@ object VideoLibrarySync {
                     mood = prev?.mood ?: ""
                 )
             }
+            VideoScanner.recordVideoFolderPath(
+                uriStr = entity.contentUri,
+                rawPath = rec.filePath,
+                relativePath = rec.relativePath,
+                fallbackFolderName = entity.folderName
+            )
             registerEntity(entity)
         }
 
@@ -472,6 +478,10 @@ object VideoLibrarySync {
                 }
                 resolvedSaf.forEach { entity ->
                     if (passesFilters(entity.title, entity.contentUri, entity.folderName)) {
+                        VideoScanner.recordVideoFolderPath(
+                            uriStr = entity.contentUri,
+                            fallbackFolderName = entity.folderName
+                        )
                         registerEntity(entity)
                     }
                 }
@@ -640,6 +650,7 @@ object VideoLibrarySync {
         }
 
         coroutineContext.ensureActive()
+        VideoScanner.flushFolderPathCache(context)
         val deletedUris = existing.map { it.contentUri }.filter { it !in collected }
         val changedOrNew = collected.values.filter { existingByUri[it.contentUri] != it }
         if (deletedUris.isNotEmpty() || changedOrNew.isNotEmpty()) {

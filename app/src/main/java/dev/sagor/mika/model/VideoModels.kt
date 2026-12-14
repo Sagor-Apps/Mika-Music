@@ -40,8 +40,43 @@ data class VideoItem(
     val thumbnailPath: String? = null,
     val isFavorite: Boolean = false,
     val rating: Int = 0,
-    val mood: String = ""
+    val mood: String = "",
+    val lastPositionMs: Long = 0L,
+    val folderPath: String = ""
 )
+
+fun VideoItem.toLibrarySong(): Song {
+    val rawHash = ((id.hashCode().toLong() shl 16) xor contentUri.hashCode().toLong())
+    val hashKey = rawHash and 0x0FFF_FFFF_FFFFL
+    val libraryId = -(0x4000_0000_0000L + hashKey)
+    val resolvedFolder = folderName.ifBlank { "Videos" }
+    val resolvedFolderPath = folderPath.ifBlank { "/Videos/$resolvedFolder" }
+    val resolvedFilePath = runCatching {
+        val u = android.net.Uri.parse(contentUri)
+        if (u.scheme.equals("file", ignoreCase = true)) u.path.orEmpty() else ""
+    }.getOrDefault("")
+    return Song(
+        id = libraryId,
+        title = title,
+        artist = resolvedFolder,
+        album = "Videos",
+        albumId = -900L,
+        artistId = -900L,
+        durationMs = durationMs,
+        contentUri = contentUri,
+        filePath = resolvedFilePath,
+        folderPath = resolvedFolderPath,
+        folderName = resolvedFolder,
+        mimeType = mimeType.ifBlank { "video/mp4" },
+        sizeBytes = sizeBytes,
+        dateAddedSec = dateAddedSec,
+        dateModifiedSec = dateAddedSec,
+        isFavorite = isFavorite,
+        mood = mood,
+        rating = rating,
+        trackKey = computeTrackKey(resolvedFilePath, contentUri, libraryId)
+    )
+}
 
 @Immutable
 data class TrashedVideoRecord(

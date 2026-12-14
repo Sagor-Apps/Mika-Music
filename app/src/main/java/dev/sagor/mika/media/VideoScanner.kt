@@ -64,6 +64,7 @@ object VideoScanner {
     private const val KEY_TREE_URIS = "picked_video_tree_uris"
     private const val KEY_META_CACHE_JSON = "video_meta_index_v1"
     private const val CACHE_META_KEY = "video_meta_index_v2"
+    private const val CACHE_FOLDER_PATHS_KEY = "video_folder_paths_v1"
     private const val THUMB_DIR = "video_thumbs"
     private const val MAX_SAF_DEPTH = 7
     private const val MAX_DIR_DEPTH = 5
@@ -76,6 +77,9 @@ object VideoScanner {
     private val thumbMemoryCache = object : LruCache<String, ImageBitmap>(56) {}
     private val thumbSemaphore = Semaphore(3)
     private val probeSemaphore = Semaphore(4)
+    private val folderPathCache = ConcurrentHashMap<String, String>()
+    private val folderPathLoaded = AtomicBoolean(false)
+    private val folderPathDirty = AtomicBoolean(false)
 
     private data class CachedVideoMeta(
         val title: String,
@@ -235,6 +239,9 @@ object VideoScanner {
             .remove(KEY_META_CACHE_JSON)
             .apply()
         MikaPersistentCache.invalidateKey(context, CacheCategory.METADATA, CACHE_META_KEY)
+        MikaPersistentCache.invalidateKey(context, CacheCategory.METADATA, CACHE_FOLDER_PATHS_KEY)
+        folderPathCache.clear()
+        folderPathDirty.set(false)
         thumbMemoryCache.evictAll()
     }
 
@@ -3106,5 +3113,126 @@ object VideoScanner {
                 root.toString().toByteArray(StandardCharsets.UTF_8)
             )
         }
+    }
+
+    private fun ensureFolderPathCacheLoaded(context: Context) {
+        if (folderPathLoaded.compareAndSet(false, true)) {
+            val bytes = MikaPersistentCache.getBytesSync(context, CacheCategory.METADATA, CACHE_FOLDER_PATHS_KEY) ?: return
+            runCatching {
+                val root = JSONObject(String(bytes, StandardCharsets.UTF_8))
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val uri = keys.next()
+                    val path = root.optString(uri, "").trim('/')
+                    if (path.isNotBlank()) folderPathCache[uri] = path
+                }
+            }
+        }
+    }
+
+    fun normalizeFolderHierarchyPath(
+        rawPath: String = "",
+        relativePath: String = "",
+        contentUri: String = "",
+        fallbackFolderName: String = ""
+    ): String {
+        val relClean = relativePath.replace('\\', '/').trim('/').takeIf { it.isNotBlank() }
+        if (relClean != null) return relClean
+
+        val fileClean = rawPath.replace('\\', '/').trim()
+        if (fileClean.isNotBlank()) {
+            val parent = fileClean.substringBeforeLast('/', "")
+            val stripped = stripStorageRootPrefix(parent)
+            if (stripped.isNotBlank()) return stripped
+        }
+
+        if (contentUri.isNotBlank()) {
+            runCatching {
+                val parsed = Uri.parse(contentUri)
+                when (parsed.scheme?.lowercase()) {
+                    "file" -> {
+                        val p = parsed.path.orEmpty().replace('\\', '/')
+                        val parent = p.substringBeforeLast('/', "")
+                        val stripped = stripStorageRootPrefix(parent)
+                        if (stripped.isNotBlank()) return stripped
+                    }
+                    "content" -> {
+                        val docId = runCatching { DocumentsContract.getDocumentId(parsed) }.getOrNull()
+                            ?: parsed.lastPathSegment
+                        if (!docId.isNullOrBlank()) {
+                            val afterColon = docId.substringAfter(':', docId).replace('\\', '/').trim('/')
+                            val parent = afterColon.substringBeforeLast('/', "")
+                            if (parent.isNotBlank() && !parent.equals("document", ignoreCase = true)) {
+                                return parent
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return fallbackFolderName.replace('\\', '/').trim('/').ifBlank { "Videos" }
+    }
+
+    private fun stripStorageRootPrefix(path: String): String {
+        val norm = path.replace('\\', '/').trim('/')
+        if (norm.isBlank()) return ""
+        val markers = listOf("storage/emulated/0/", "sdcard/", "storage/self/primary/")
+        for (marker in markers) {
+            val idx = norm.indexOf(marker, ignoreCase = true)
+            if (idx >= 0) {
+                val tail = norm.substring(idx + marker.length).trim('/')
+                if (tail.isNotBlank()) return tail
+            }
+        }
+        return norm
+    }
+
+    fun recordVideoFolderPath(
+        uriStr: String,
+        rawPath: String = "",
+        relativePath: String = "",
+        fallbackFolderName: String = ""
+    ) {
+        if (uriStr.isBlank()) return
+        val normalized = normalizeFolderHierarchyPath(
+            rawPath = rawPath,
+            relativePath = relativePath,
+            contentUri = uriStr,
+            fallbackFolderName = fallbackFolderName
+        )
+        if (normalized.isNotBlank() && folderPathCache[uriStr] != normalized) {
+            folderPathCache[uriStr] = normalized
+            folderPathDirty.set(true)
+        }
+    }
+
+    fun flushFolderPathCache(context: Context) {
+        if (!folderPathDirty.compareAndSet(true, false)) return
+        runCatching {
+            val root = JSONObject()
+            folderPathCache.entries.take(3000).forEach { (uri, path) ->
+                root.put(uri, path)
+            }
+            MikaPersistentCache.putBytesSync(
+                context,
+                CacheCategory.METADATA,
+                CACHE_FOLDER_PATHS_KEY,
+                root.toString().toByteArray(StandardCharsets.UTF_8)
+            )
+        }
+    }
+
+    fun resolveFolderPath(
+        context: Context,
+        contentUri: String,
+        folderName: String
+    ): String {
+        ensureFolderPathCacheLoaded(context)
+        val cached = folderPathCache[contentUri]
+        if (!cached.isNullOrBlank()) return cached
+        return normalizeFolderHierarchyPath(
+            contentUri = contentUri,
+            fallbackFolderName = folderName
+        )
     }
 }

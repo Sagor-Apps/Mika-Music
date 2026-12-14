@@ -54,6 +54,7 @@ import dev.sagor.mika.model.TabTapAction
 import dev.sagor.mika.model.ThemeMode
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoOrientationMode
+import dev.sagor.mika.model.VideoSortField
 import dev.sagor.mika.model.WidgetConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -193,6 +194,8 @@ class SettingsDataStore(private val context: Context) {
         val AUTO_SCAN_VIDEO = booleanPreferencesKey("auto_scan_video")
         val INCLUDE_VIDEOS_IN_LIBRARY = booleanPreferencesKey("include_videos_in_library")
         val VIDEO_GRID_VIEW = booleanPreferencesKey("video_grid_view")
+        val VIDEO_SORT_FIELD = stringPreferencesKey("video_sort_field")
+        val VIDEO_SORT_DIRECTION = stringPreferencesKey("video_sort_direction")
         val REMEMBER_VIDEO_POSITION = booleanPreferencesKey("remember_video_position")
         val AUTO_ROTATE_VIDEO = booleanPreferencesKey("auto_rotate_video")
         val DEFAULT_VIDEO_SPEED = floatPreferencesKey("default_video_speed")
@@ -318,15 +321,18 @@ class SettingsDataStore(private val context: Context) {
         } else {
             (rawStatsOrder + StatsSectionId.entries.filter { it !in rawStatsOrder })
         }
-        val hiddenStatsSections = (prefs[Keys.HIDDEN_STATS_SECTIONS]
-            ?.split(",")
-            ?.filter { it.isNotBlank() }
-            ?.mapNotNull { name -> runCatching { StatsSectionId.valueOf(name) }.getOrNull() }
-            ?.toSet()
-            ?: emptySet())
-            .let { hidden ->
-                if (hidden.size >= StatsSectionId.entries.size) hidden - StatsSectionId.OVERVIEW else hidden
-            }
+        val rawHiddenStats = prefs[Keys.HIDDEN_STATS_SECTIONS]
+        val hiddenStatsSections = (if (rawHiddenStats == null) {
+            dev.sagor.mika.model.defaultHiddenStatsSections
+        } else {
+            rawHiddenStats
+                .split(",")
+                .filter { it.isNotBlank() }
+                .mapNotNull { name -> runCatching { StatsSectionId.valueOf(name) }.getOrNull() }
+                .toSet()
+        }).let { hidden ->
+            if (hidden.size >= StatsSectionId.entries.size) hidden - StatsSectionId.OVERVIEW else hidden
+        }
 
         val rawHomeOrder = prefs[Keys.HOME_SECTION_ORDER]
             ?.split(",")
@@ -490,6 +496,12 @@ class SettingsDataStore(private val context: Context) {
             autoScanVideo = prefs[Keys.AUTO_SCAN_VIDEO] ?: true,
             includeVideosInLibrary = prefs[Keys.INCLUDE_VIDEOS_IN_LIBRARY] ?: false,
             videoGridView = prefs[Keys.VIDEO_GRID_VIEW] ?: false,
+            videoSortField = prefs[Keys.VIDEO_SORT_FIELD]?.let {
+                runCatching { VideoSortField.valueOf(it) }.getOrNull()
+            } ?: VideoSortField.DATE_ADDED,
+            videoSortDirection = prefs[Keys.VIDEO_SORT_DIRECTION]?.let {
+                runCatching { SortDirection.valueOf(it) }.getOrNull()
+            } ?: SortDirection.DESCENDING,
             rememberVideoPosition = prefs[Keys.REMEMBER_VIDEO_POSITION] ?: true,
             autoRotateVideo = prefs[Keys.AUTO_ROTATE_VIDEO] ?: true,
             defaultVideoSpeed = (prefs[Keys.DEFAULT_VIDEO_SPEED] ?: 1.0f).finiteOr(1.0f).coerceIn(0.25f, 2.5f),
@@ -1132,6 +1144,13 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateVideoSort(field: VideoSortField, direction: SortDirection) {
+        context.mikaDataStore.edit {
+            it[Keys.VIDEO_SORT_FIELD] = field.name
+            it[Keys.VIDEO_SORT_DIRECTION] = direction.name
+        }
+    }
+
     suspend fun updateFoldersHierarchy(enableHierarchy: Boolean, skipSingleSubfolder: Boolean) {
         context.mikaDataStore.edit {
             it[Keys.ENABLE_FOLDERS_HIERARCHY] = enableHierarchy
@@ -1586,6 +1605,8 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.AUTO_SCAN_VIDEO] = restored.autoScanVideo
             it[Keys.INCLUDE_VIDEOS_IN_LIBRARY] = restored.includeVideosInLibrary
             it[Keys.VIDEO_GRID_VIEW] = restored.videoGridView
+            it[Keys.VIDEO_SORT_FIELD] = restored.videoSortField.name
+            it[Keys.VIDEO_SORT_DIRECTION] = restored.videoSortDirection.name
             it[Keys.REMEMBER_VIDEO_POSITION] = restored.rememberVideoPosition
             it[Keys.AUTO_ROTATE_VIDEO] = restored.autoRotateVideo
             it[Keys.DEFAULT_VIDEO_SPEED] = restored.defaultVideoSpeed.finiteOr(1.0f).coerceIn(0.25f, 2.5f)

@@ -52,6 +52,7 @@ import dev.sagor.mika.model.SmartPlaylistWithSongs
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.computeTrackKey
+import dev.sagor.mika.model.toLibrarySong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -179,9 +180,17 @@ class MusicRepository(
         dao.observePlaylists(),
         dao.observeAllPlaylistSongRefs(),
         structuralSongsForPlaylistsFlow,
-        overridesByIdFlow
-    ) { playlists, refs, songs, overrides ->
-        val songMap = songs.associateBy({ it.id }, { applyOverride(it, overrides[it.id]) })
+        overridesByIdFlow,
+        dao.observeAllVideos()
+    ) { playlists, refs, songs, overrides, videos ->
+        val songMap = HashMap<Long, Song>(songs.size + videos.size)
+        videos.forEach { videoEntity ->
+            val mapped = videoEntity.toDomain().toLibrarySong()
+            songMap[mapped.id] = mapped
+        }
+        songs.forEach { entity ->
+            songMap[entity.id] = applyOverride(entity, overrides[entity.id])
+        }
         val refsByPlaylist = refs.groupBy { it.playlistId }
         playlists.map { pl ->
             val orderedSongs = refsByPlaylist[pl.id]
@@ -269,9 +278,25 @@ class MusicRepository(
     val equalizerFlow: Flow<EqualizerState> = settingsDataStore.equalizerFlow
 
     val allVideosFlow: Flow<List<VideoItem>> = dao.observeAllVideos()
-        .map { list -> list.map { it.toDomain() } }
+        .map { list ->
+            list.map { entity ->
+                val domain = entity.toDomain()
+                val resolvedPath = VideoScanner.resolveFolderPath(
+                    context = context,
+                    contentUri = domain.contentUri,
+                    folderName = domain.folderName
+                )
+                if (resolvedPath != domain.folderPath) {
+                    domain.copy(folderPath = resolvedPath)
+                } else {
+                    domain
+                }
+            }
+        }
 
     val isVideoSyncing: StateFlow<Boolean> = VideoLibrarySync.isSyncing
+
+    suspend fun getVideoCount(): Int = dao.getVideoCount()
 
     suspend fun syncVideos(deepScan: Boolean = false) {
         val currentSettings = settingsFlow.first()

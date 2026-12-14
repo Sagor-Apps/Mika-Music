@@ -1080,16 +1080,24 @@ fun FullPlayerScreen(
                                         .testTag("full_player_video_surface")
                                 ) {
                                     if (!isDesktopPane || attachVideoSurfaceWhenDesktopPane) {
-                                        AndroidView(
-                                            factory = { ctx ->
-                                                SurfaceView(ctx).apply {
-                                                    setZOrderMediaOverlay(true)
-                                                    holder.setKeepScreenOn(true)
-                                                    heldSurface = this
-                                                }
-                                            },
-                                            modifier = Modifier.fillMaxSize()
-                                        )
+                                        androidx.compose.runtime.key(activeSong.id, isDesktopPane) {
+                                            AndroidView(
+                                                factory = { ctx ->
+                                                    SurfaceView(ctx).apply {
+                                                        holder.setKeepScreenOn(true)
+                                                        heldSurface = this
+                                                    }
+                                                },
+                                                onRelease = { sv ->
+                                                    sv.holder.setKeepScreenOn(false)
+                                                    onDetachVideoSurface(sv)
+                                                    if (heldSurface === sv) {
+                                                        heldSurface = null
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
                                         DisposableEffect(heldSurface, activeSong.id) {
                                             heldSurface?.let(onAttachVideoSurface)
                                             onDispose {

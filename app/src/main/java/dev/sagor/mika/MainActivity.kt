@@ -734,6 +734,8 @@ class MainActivity : ComponentActivity() {
         newConfig: Configuration
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        viewModel.videoPlaybackController.clearCurrentSurface("onPictureInPictureModeChanged($isInPictureInPictureMode)")
+        viewModel.playbackController.clearVideoSurface("onPictureInPictureModeChanged($isInPictureInPictureMode)")
         isInPipState = isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             if (wasFullScreenBeforePip == null && viewModel.videoState.value.currentVideo != null) {
@@ -756,6 +758,12 @@ class MainActivity : ComponentActivity() {
             }
             wasFullScreenBeforePip = null
         }
+        viewModel.videoPlaybackController.logAttachedSurfaceCount("afterOnPipChanged($isInPictureInPictureMode)")
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        viewModel.videoPlaybackController.logAttachedSurfaceCount("onConfigurationChanged(orientation=${newConfig.orientation})")
     }
 
     override fun onStart() {
@@ -773,6 +781,17 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         markActivityInteraction()
         viewModel.syncAudioPermissionOnResume(MediaScanner.hasAudioPermission(this))
+        viewModel.videoPlaybackController.logAttachedSurfaceCount("onResume")
+    }
+
+    override fun onPause() {
+        if (!isInPictureInPictureMode && !isInPipState) {
+            viewModel.videoPlaybackController.clearCurrentSurface("onPause")
+            viewModel.playbackController.clearVideoSurface("onPause")
+        } else {
+            viewModel.videoPlaybackController.logAttachedSurfaceCount("onPause(inPip)")
+        }
+        super.onPause()
     }
 
     override fun onStop() {
@@ -786,6 +805,10 @@ class MainActivity : ComponentActivity() {
         if (shouldPauseVideo) {
             MikaLogManager.log("PiP", "Activity stopped outside PiP; pausing video")
             viewModel.videoPlaybackController.pause()
+        }
+        if (!isInPictureInPictureMode) {
+            viewModel.videoPlaybackController.clearCurrentSurface("onStop")
+            viewModel.playbackController.clearVideoSurface("onStop")
         }
     }
 
@@ -853,6 +876,7 @@ fun MikaAppRoot(
     )
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val activeSoundControl by viewModel.activeSoundControl.collectAsStateWithLifecycle()
     val artworkColors by viewModel.currentArtworkColors.collectAsStateWithLifecycle()
     val brightArtworkColors by viewModel.currentBrightArtworkColors.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
@@ -2387,6 +2411,7 @@ fun MikaAppRoot(
                                 onSetHeadingFont = viewModel::setHeadingFont,
                                 onToggleStatsSectionHidden = viewModel::toggleStatsSectionHidden,
                                 onMoveStatsSection = viewModel::moveStatsSection,
+                                onReorderStatsSections = viewModel::reorderStatsSections,
                                 onResetStatsSectionLayout = viewModel::resetStatsSectionLayout,
                                 onSetShowHomeGreeting = viewModel::setShowHomeGreeting,
                                 onToggleHomeSectionHidden = viewModel::toggleHomeSectionHidden,
@@ -2455,6 +2480,7 @@ fun MikaAppRoot(
                                 onOpenTrash = { navController.navigate(MikaRoute.Trash) },
                                 onToggleSectionHidden = viewModel::toggleStatsSectionHidden,
                                 onMoveSection = viewModel::moveStatsSection,
+                                onReorderSections = viewModel::reorderStatsSections,
                                 onResetSectionLayout = viewModel::resetStatsSectionLayout
                             )
                         }
@@ -2980,7 +3006,25 @@ fun MikaAppRoot(
                                 onBulkFavoriteVideos = viewModel::bulkSetVideosFavorite,
                                 onRateAndMoodVideo = { rateMoodVideo = it },
                                 scrollToTopTrigger = videosScrollToTopTrigger,
-                                onSelectionModeChange = { active -> isVideoSelectionActive = active }
+                                onSelectionModeChange = { active -> isVideoSelectionActive = active },
+                                hasStoragePermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    hasAudioPermission || videos.isNotEmpty() || settings.videoFolderUris.isNotEmpty()
+                                } else {
+                                    hasAudioPermission
+                                },
+                                onRequestStoragePermission = {
+                                    if (!hasAudioPermission) {
+                                        requestAudioPermissions()
+                                    } else {
+                                        pickVideoFolderLauncher.launch(VideoScanner.suggestedVideosInitialTreeUri())
+                                    }
+                                },
+                                onAddVideosToPlaylist = { list ->
+                                    val ids = viewModel.playlistSongIdsForVideos(list)
+                                    if (ids.isNotEmpty()) {
+                                        playlistSongIdsToAdd = ids
+                                    }
+                                }
                             )
                         }
                         composable<MikaRoute.Playlists> {
@@ -3134,7 +3178,7 @@ fun MikaAppRoot(
                             SoundControlScreen(
                                 currentSpeed = playbackState.playbackSpeed,
                                 skipSilence = settings.skipSilence,
-                                soundControl = settings.soundControl,
+                                soundControl = activeSoundControl,
                                 equalizerState = equalizerState,
                                 onUpdateSoundControl = viewModel::setSoundControl,
                                 onToggleSkipSilence = viewModel::setSkipSilence,
@@ -3754,7 +3798,7 @@ fun MikaAppRoot(
                                 liveWaveformHistoryFlow = viewModel.liveWaveformHistory,
                                 settings = settings,
                                 hasLibrarySongs = allSongs.isNotEmpty(),
-                                attachVideoSurface = !showFullPlayer,
+                                attachVideoSurface = !showFullPlayer && !isFullVideoActive && !isInPipMode,
                                 onShuffleAll = { viewModel.playAll(allSongs, true) },
                                 onExpandToFullScreen = { openFullPlayer() },
                                 onTogglePlayPause = viewModel.playbackController::togglePlayPause,
@@ -3831,7 +3875,7 @@ fun MikaAppRoot(
             }
 
             // Full-Screen Player Overlay with continuous 1:1 finger-drag expansion/minimize morph
-            if (!isInPipMode && playbackState.currentSong != null && showFullPlayer) {
+            if (!isInPipMode && !isFullVideoActive && playbackState.currentSong != null && showFullPlayer) {
                 val currentFavorite = playbackState.currentSong?.let { song ->
                     song.id in favoriteSongIds || song.isFavorite
                 } == true
@@ -3937,7 +3981,7 @@ fun MikaAppRoot(
                         SoundControlScreen(
                             currentSpeed = playbackState.playbackSpeed,
                             skipSilence = settings.skipSilence,
-                            soundControl = settings.soundControl,
+                            soundControl = activeSoundControl,
                             equalizerState = equalizerState,
                             onUpdateSoundControl = viewModel::setSoundControl,
                             onToggleSkipSilence = viewModel::setSkipSilence,
@@ -4003,7 +4047,7 @@ fun MikaAppRoot(
                                 viewModel.returnFromFullVideoToMusicPlayer(reopenFullPlayer = shouldReturnToAudio)
                             },
                             onAttachSurface = { sv ->
-                                if (isFullVideoActive) {
+                                if (isFullVideoActive && !isInPipMode) {
                                     viewModel.videoPlaybackController.attachSurfaceView(sv)
                                 }
                             },
@@ -4013,9 +4057,7 @@ fun MikaAppRoot(
                             onSeekRelative = viewModel.videoPlaybackController::seekRelative,
                             onSkipNext = { viewModel.skipSharedQueueFromFullVideo(1) },
                             onSkipPrevious = { viewModel.skipSharedQueueFromFullVideo(-1) },
-                            onSetSpeed = { speed ->
-                                viewModel.videoPlaybackController.setPlaybackSpeed(speed, isTemporary = false)
-                            },
+                            onSetSpeed = viewModel::setSharedPlaybackSpeed,
                             onSetTemporarySpeed = { speed ->
                                 viewModel.videoPlaybackController.setPlaybackSpeed(speed, isTemporary = true)
                             },
@@ -4061,9 +4103,9 @@ fun MikaAppRoot(
                             onSelectVideoQueueIndex = viewModel.videoPlaybackController::skipToIndex,
                             soundControlContent = { onClose ->
                                 SoundControlScreen(
-                                    currentSpeed = renderState.playbackSpeed,
+                                    currentSpeed = playbackState.playbackSpeed,
                                     skipSilence = settings.skipSilence,
-                                    soundControl = settings.soundControl,
+                                    soundControl = activeSoundControl,
                                     equalizerState = equalizerState,
                                     onUpdateSoundControl = viewModel::setSoundControl,
                                     onToggleSkipSilence = viewModel::setSkipSilence,
@@ -4091,6 +4133,19 @@ fun MikaAppRoot(
                             },
                             onShareVideo = { viewModel.shareVideo(context, liveActiveVideo) },
                             onDeleteVideo = { viewModel.requestMoveVideosToTrash(listOf(liveActiveVideo)) },
+                            volumeBoostEnabled = activeSoundControl.loudnessEnhancerEnabled,
+                            volumeBoostDb = activeSoundControl.preAmpDb,
+                            onSetVolumeBoostDb = { db ->
+                                viewModel.setSoundControl(
+                                    activeSoundControl.copy(
+                                        loudnessEnhancerEnabled = db > 0.05f,
+                                        preAmpDb = db.coerceIn(0f, 15f)
+                                    )
+                                )
+                            },
+                            onLogSurfaceCount = { ev ->
+                                viewModel.videoPlaybackController.logAttachedSurfaceCount(ev)
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
                     }

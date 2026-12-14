@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.util.Log
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
@@ -621,29 +622,64 @@ class VideoPlaybackController(
         return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
     }
 
+    fun attachedSurfaceCount(): Int = if (attachedVideoOutput != null) 1 else 0
+
+    fun logAttachedSurfaceCount(event: String) {
+        val out = attachedVideoOutput
+        val desc = out?.let { "${it.javaClass.simpleName}@${System.identityHashCode(it)}" } ?: "none"
+        val msg = "$event | attachedSurfaces=${attachedSurfaceCount()} | surface=$desc"
+        Log.d("VideoSurface", msg)
+        MikaLogManager.log("VideoSurface", msg)
+    }
+
+    private fun clearPreviousSurfaceLocked(player: ExoPlayer?) {
+        val prev = attachedVideoOutput ?: return
+        when (prev) {
+            is SurfaceView -> player?.clearVideoSurfaceView(prev)
+            is TextureView -> player?.clearVideoTextureView(prev)
+        }
+        player?.clearVideoSurface()
+        attachedVideoOutput = null
+    }
+
+    fun clearCurrentSurface(reason: String) {
+        clearPreviousSurfaceLocked(exoPlayer)
+        logAttachedSurfaceCount("clearCurrentSurface:$reason")
+    }
+
     fun attachSurfaceView(surfaceView: SurfaceView) {
         if (attachedVideoOutput === surfaceView) return
+        val player = exoPlayer
+        clearPreviousSurfaceLocked(player)
         attachedVideoOutput = surfaceView
-        exoPlayer?.setVideoSurfaceView(surfaceView)
+        player?.setVideoSurfaceView(surfaceView)
+        logAttachedSurfaceCount("attachSurfaceView")
     }
 
     fun detachSurfaceView(surfaceView: SurfaceView) {
         if (attachedVideoOutput === surfaceView) {
             exoPlayer?.clearVideoSurfaceView(surfaceView)
+            exoPlayer?.clearVideoSurface()
             attachedVideoOutput = null
+            logAttachedSurfaceCount("detachSurfaceView")
         }
     }
 
     fun attachTextureView(textureView: TextureView) {
         if (attachedVideoOutput === textureView) return
+        val player = exoPlayer
+        clearPreviousSurfaceLocked(player)
         attachedVideoOutput = textureView
-        exoPlayer?.setVideoTextureView(textureView)
+        player?.setVideoTextureView(textureView)
+        logAttachedSurfaceCount("attachTextureView")
     }
 
     fun detachTextureView(textureView: TextureView) {
         if (attachedVideoOutput === textureView) {
             exoPlayer?.clearVideoTextureView(textureView)
+            exoPlayer?.clearVideoSurface()
             attachedVideoOutput = null
+            logAttachedSurfaceCount("detachTextureView")
         }
     }
 
@@ -995,6 +1031,7 @@ class VideoPlaybackController(
         flushActiveVideoProgress(forceDb = true)
         exoPlayer?.stop()
         exoPlayer?.clearMediaItems()
+        clearCurrentSurface("stopAndDismiss")
         activeTrackedUri = null
         activeTrackedDurationMs = 0L
         activeTrackedPosMs = 0L
@@ -1015,9 +1052,10 @@ class VideoPlaybackController(
         flushActiveVideoProgress(forceDb = true)
         audioEffectsController?.releaseEffectsForSession(currentVideoAudioSessionId)
         currentVideoAudioSessionId = C.AUDIO_SESSION_ID_UNSET
+        clearPreviousSurfaceLocked(exoPlayer)
         exoPlayer?.release()
         exoPlayer = null
-        attachedVideoOutput = null
+        logAttachedSurfaceCount("release")
     }
 
     private fun startTicker() {

@@ -89,6 +89,7 @@ import dev.sagor.mika.model.VideoTrackOption
 import androidx.media3.common.text.Cue
 import dev.sagor.mika.model.WidgetConfig
 import dev.sagor.mika.model.computeTrackKey
+import dev.sagor.mika.model.toLibrarySong
 import dev.sagor.mika.playback.AudioSpectrumAnalyzer
 import dev.sagor.mika.util.AppIconManager
 import dev.sagor.mika.widget.MikaMusicWidgetProvider
@@ -271,9 +272,15 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     private var debouncedScanJob: Job? = null
     private var hasAppliedInitialDefaultTab = false
+    private val _liveSoundControl = MutableStateFlow<SoundControlSettings?>(null)
+    private var liveSoundControlSyncJob: Job? = null
 
     val settings: StateFlow<AppSettings> = repository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
+
+    val activeSoundControl: StateFlow<SoundControlSettings> = combine(settings, _liveSoundControl) { s, live ->
+        live ?: s.soundControl
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, SoundControlSettings())
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.playbackState
     val playbackProgress: StateFlow<PlaybackProgressState> = playbackController.playbackProgress
@@ -808,6 +815,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         playbackController.connect()
         viewModelScope.launch {
             val initial = repository.settingsFlow.first()
+            _videoSortField.value = initial.videoSortField
+            _videoSortDirection.value = initial.videoSortDirection
             ArtworkManager.groupByAlbumEnabled = initial.groupArtworkByAlbum && !initial.showActualArtworkInLists
             refreshTrash()
             if (!hasAppliedInitialDefaultTab) {
@@ -821,9 +830,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             }
             val runAudioStartupScan = initial.autoScanOnStartup && initial.autoScanAudio
             val runVideoStartupScan = initial.autoScanOnStartup && initial.autoScanVideo
+            val cachedVideoCount = runCatching { repository.getVideoCount() }.getOrDefault(0)
             dev.sagor.mika.util.MikaLogManager.log(
                 "Scanner",
-                "Startup check: autoScanOnStartup=${initial.autoScanOnStartup}, audio=$runAudioStartupScan, video=$runVideoStartupScan"
+                "Startup check: autoScanOnStartup=${initial.autoScanOnStartup}, audio=$runAudioStartupScan, video=$runVideoStartupScan, cachedVideos=$cachedVideoCount"
             )
             if (runAudioStartupScan &&
                 (_hasAudioPermission.value || initial.includedFolderUris.isNotEmpty())
@@ -833,10 +843,18 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             if (_hasAudioPermission.value || initial.includedFolderUris.isNotEmpty()) {
                 refreshDeviceFolders()
             }
-            if (runVideoStartupScan) {
+            if (runVideoStartupScan && cachedVideoCount == 0) {
                 refreshVideos()
             }
             runCatching { repository.ensureMissingSongStatsBackfilled() }
+        }
+        viewModelScope.launch {
+            settings.map { it.videoSortField to it.videoSortDirection }
+                .distinctUntilChanged()
+                .collect { (field, dir) ->
+                    _videoSortField.value = field
+                    _videoSortDirection.value = dir
+                }
         }
         viewModelScope.launch {
             settings.map { it.enabledTabs }.distinctUntilChanged().collect { enabled ->
@@ -1474,7 +1492,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun setVideoSort(field: VideoSortField, direction: SortDirection) {
         _videoSortField.value = field
         _videoSortDirection.value = direction
+        viewModelScope.launch {
+            repository.settingsDataStore.updateVideoSort(field, direction)
+        }
     }
+
+    fun playlistSongIdsForVideos(videos: List<VideoItem>): List<Long> =
+        videos.map { it.toLibrarySong().id }
 
     fun refreshDeviceFolders() {
         viewModelScope.launch {
@@ -2331,10 +2355,26 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSoundControl(soundControl: SoundControlSettings, speedOverride: Float? = null) {
+        _liveSoundControl.value = soundControl
+        liveSoundControlSyncJob?.cancel()
+        liveSoundControlSyncJob = viewModelScope.launch {
+            delay(360L)
+            _liveSoundControl.value = null
+        }
         playbackController.setSoundControl(soundControl, speedOverride)
         videoPlaybackController.applyUnifiedSoundAndSpeed(
             soundControl = soundControl,
             speedOverride = speedOverride
+        )
+    }
+
+    fun setSharedPlaybackSpeed(speed: Float) {
+        val safe = speed.coerceIn(0.25f, 2.5f)
+        val sc = activeSoundControl.value
+        playbackController.setSoundControl(sc, safe)
+        videoPlaybackController.applyUnifiedSoundAndSpeed(
+            soundControl = sc,
+            speedOverride = safe
         )
     }
 
@@ -2660,9 +2700,20 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun reorderStatsSections(newOrder: List<StatsSectionId>) {
+        val current = settings.value
+        val normalized = (newOrder.distinct() + StatsSectionId.entries.filter { it !in newOrder })
+        viewModelScope.launch {
+            repository.settingsDataStore.updateStatsSectionLayout(normalized, current.hiddenStatsSections)
+        }
+    }
+
     fun resetStatsSectionLayout() {
         viewModelScope.launch {
-            repository.settingsDataStore.updateStatsSectionLayout(StatsSectionId.entries, emptySet())
+            repository.settingsDataStore.updateStatsSectionLayout(
+                StatsSectionId.entries,
+                dev.sagor.mika.model.defaultHiddenStatsSections
+            )
         }
     }
 
@@ -3895,39 +3946,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             topArtists = topArtists,
             formatBreakdown = formatBreakdown,
             topGenres = topGenres
-        )
-    }
-
-    private fun VideoItem.toLibrarySong(): Song {
-        val rawHash = ((id.hashCode().toLong() shl 16) xor contentUri.hashCode().toLong())
-        val hashKey = rawHash and 0x0FFF_FFFF_FFFFL
-        val libraryId = -(0x4000_0000_0000L + hashKey)
-        val resolvedFolder = folderName.ifBlank { "Videos" }
-        val resolvedFolderPath = "/Videos/$resolvedFolder"
-        val resolvedFilePath = runCatching {
-            val u = Uri.parse(contentUri)
-            if (u.scheme.equals("file", ignoreCase = true)) u.path.orEmpty() else ""
-        }.getOrDefault("")
-        return Song(
-            id = libraryId,
-            title = title,
-            artist = resolvedFolder,
-            album = "Videos",
-            albumId = -900L,
-            artistId = -900L,
-            durationMs = durationMs,
-            contentUri = contentUri,
-            filePath = resolvedFilePath,
-            folderPath = resolvedFolderPath,
-            folderName = resolvedFolder,
-            mimeType = mimeType.ifBlank { "video/mp4" },
-            sizeBytes = sizeBytes,
-            dateAddedSec = dateAddedSec,
-            dateModifiedSec = dateAddedSec,
-            isFavorite = isFavorite,
-            mood = mood,
-            rating = rating,
-            trackKey = computeTrackKey(resolvedFilePath, contentUri, libraryId)
         )
     }
 

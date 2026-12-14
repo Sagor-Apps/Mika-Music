@@ -233,6 +233,7 @@ fun SettingsScreen(
     onSetSongTileStyle: (SongTileStyle) -> Unit = {},
     onToggleStatsSectionHidden: (StatsSectionId) -> Unit = {},
     onMoveStatsSection: (StatsSectionId, Int) -> Unit = { _, _ -> },
+    onReorderStatsSections: (List<StatsSectionId>) -> Unit = {},
     onResetStatsSectionLayout: () -> Unit = {},
     onSetShowHomeGreeting: (Boolean) -> Unit = {},
     onToggleHomeSectionHidden: (HomeSectionId) -> Unit = {},
@@ -833,7 +834,8 @@ fun SettingsScreen(
                                     onOpenListeningAnalytics = onOpenListeningAnalytics,
                                     onResetStatsSectionLayout = onResetStatsSectionLayout,
                                     onToggleStatsSectionHidden = onToggleStatsSectionHidden,
-                                    onMoveStatsSection = onMoveStatsSection
+                                    onMoveStatsSection = onMoveStatsSection,
+                                    onReorderStatsSections = onReorderStatsSections
                                 )
                                 SettingsCategory.NAVIGATION -> settingsNavigationCategoryItems(
                                     settings = settings,

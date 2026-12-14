@@ -226,7 +226,8 @@ data class VideoEntity(
         thumbnailPath = thumbnailPath,
         isFavorite = isFavorite,
         rating = rating,
-        mood = mood
+        mood = mood,
+        lastPositionMs = lastPositionMs
     )
 }
 

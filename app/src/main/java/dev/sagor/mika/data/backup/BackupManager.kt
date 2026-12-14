@@ -38,6 +38,7 @@ import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.clampAutoKillIdleMinutes
+import dev.sagor.mika.model.defaultHiddenStatsSections
 import dev.sagor.mika.model.PlayerBackgroundMode
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.PlaylistSortField
@@ -52,6 +53,7 @@ import dev.sagor.mika.model.TabTapAction
 import dev.sagor.mika.model.ThemeMode
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoOrientationMode
+import dev.sagor.mika.model.VideoSortField
 import dev.sagor.mika.model.WidgetConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -132,7 +134,7 @@ data class BackupSettingsDto(
     val playingTrackHighlightStyle: String = PlayingTrackHighlightStyle.AURORA_GLOW.name,
     val songTileStyle: String = SongTileStyle.CLASSIC_ROW.name,
     val statsSectionOrder: List<String> = StatsSectionId.entries.map { it.name },
-    val hiddenStatsSections: List<String> = emptyList(),
+    val hiddenStatsSections: List<String> = defaultHiddenStatsSections.map { it.name },
     val swipeToOpenDrawer: Boolean = true,
     val playlistSortField: String = PlaylistSortField.CREATED_AT.name,
     val playlistSortDirection: String = SortDirection.DESCENDING.name,
@@ -153,6 +155,8 @@ data class BackupSettingsDto(
     val autoScanVideo: Boolean = true,
     val includeVideosInLibrary: Boolean = false,
     val videoGridView: Boolean = false,
+    val videoSortField: String = VideoSortField.DATE_ADDED.name,
+    val videoSortDirection: String = SortDirection.DESCENDING.name,
     val rememberVideoPosition: Boolean = true,
     val autoRotateVideo: Boolean = true,
     val defaultVideoSpeed: Float = 1.0f,
@@ -1039,6 +1043,8 @@ object BackupManager {
         autoScanVideo = autoScanVideo,
         includeVideosInLibrary = includeVideosInLibrary,
         videoGridView = videoGridView,
+        videoSortField = videoSortField.name,
+        videoSortDirection = videoSortDirection.name,
         rememberVideoPosition = rememberVideoPosition,
         autoRotateVideo = autoRotateVideo,
         defaultVideoSpeed = defaultVideoSpeed,
@@ -1240,6 +1246,10 @@ object BackupManager {
             autoScanVideo = autoScanVideo,
             includeVideosInLibrary = includeVideosInLibrary,
             videoGridView = videoGridView,
+            videoSortField = runCatching { VideoSortField.valueOf(videoSortField) }
+                .getOrDefault(VideoSortField.DATE_ADDED),
+            videoSortDirection = runCatching { SortDirection.valueOf(videoSortDirection) }
+                .getOrDefault(SortDirection.DESCENDING),
             rememberVideoPosition = rememberVideoPosition,
             autoRotateVideo = autoRotateVideo,
             defaultVideoSpeed = defaultVideoSpeed.finiteOr(1.0f).coerceIn(0.25f, 2.5f),

@@ -668,6 +668,9 @@ interface MikaDao {
     @Query("SELECT * FROM videos")
     suspend fun getAllVideosOnce(): List<VideoEntity>
 
+    @Query("SELECT COUNT(*) FROM videos")
+    suspend fun getVideoCount(): Int
+
     @Query("SELECT * FROM videos WHERE contentUri = :contentUri LIMIT 1")
     suspend fun getVideoByUri(contentUri: String): VideoEntity?
 

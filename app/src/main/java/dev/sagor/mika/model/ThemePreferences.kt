@@ -146,6 +146,12 @@ const val DEFAULT_AUTO_KILL_IDLE_MINUTES = 30
 fun clampAutoKillIdleMinutes(minutes: Int): Int =
     if (minutes <= 0) 0 else minutes.coerceIn(MIN_AUTO_KILL_IDLE_MINUTES, MAX_AUTO_KILL_IDLE_MINUTES)
 
+val defaultHiddenStatsSections: Set<StatsSectionId> = setOf(
+    StatsSectionId.DISCOVERIES,
+    StatsSectionId.OBSESSION,
+    StatsSectionId.COMPLETED_ALBUMS
+)
+
 @Immutable
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -203,7 +209,7 @@ data class AppSettings(
     val playingTrackHighlightStyle: PlayingTrackHighlightStyle = PlayingTrackHighlightStyle.AURORA_GLOW,
     val songTileStyle: SongTileStyle = SongTileStyle.CLASSIC_ROW,
     val statsSectionOrder: List<StatsSectionId> = StatsSectionId.entries,
-    val hiddenStatsSections: Set<StatsSectionId> = emptySet(),
+    val hiddenStatsSections: Set<StatsSectionId> = defaultHiddenStatsSections,
     val swipeToOpenDrawer: Boolean = true,
     // Independent per-tab sorting
     val playlistSortField: PlaylistSortField = PlaylistSortField.CREATED_AT,
@@ -228,6 +234,8 @@ data class AppSettings(
     val autoScanVideo: Boolean = true,
     val includeVideosInLibrary: Boolean = false,
     val videoGridView: Boolean = false,
+    val videoSortField: VideoSortField = VideoSortField.DATE_ADDED,
+    val videoSortDirection: SortDirection = SortDirection.DESCENDING,
     val rememberVideoPosition: Boolean = true,
     val autoRotateVideo: Boolean = true,
     val defaultVideoSpeed: Float = 1.0f,

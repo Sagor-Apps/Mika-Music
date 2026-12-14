@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -71,6 +73,7 @@ import dev.sagor.mika.ui.components.MonthsBarChart
 import dev.sagor.mika.ui.components.MultiSegmentDonutCard
 import dev.sagor.mika.ui.components.StatsCuteMetricCard
 import dev.sagor.mika.ui.components.StatsGlassCard
+import dev.sagor.mika.ui.components.StatsSectionReorderList
 import dev.sagor.mika.ui.components.StatsSongRankRow
 import dev.sagor.mika.ui.components.StatsSummaryTile
 import dev.sagor.mika.ui.components.TotalListensAreaChart
@@ -150,6 +153,7 @@ fun StatisticsScreen(
     onOpenTrash: () -> Unit,
     onToggleSectionHidden: (StatsSectionId) -> Unit = {},
     onMoveSection: (StatsSectionId, Int) -> Unit = { _, _ -> },
+    onReorderSections: (List<StatsSectionId>) -> Unit = {},
     onResetSectionLayout: () -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -232,7 +236,7 @@ fun StatisticsScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Move sections up or down, or toggle visibility",
+                            text = "Drag handles or long-press to reorder, or toggle visibility",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -245,79 +249,23 @@ fun StatisticsScreen(
                     }
                 }
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(bottom = 12.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 12.dp)
                 ) {
-                    items(fullSectionOrder, key = { it.name }) { sectionId ->
-                        val index = fullSectionOrder.indexOf(sectionId)
-                        val isHidden = sectionId in settings.hiddenStatsSections
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isHidden) {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isHidden) 0.25f else 0.5f)
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = sectionId.label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = if (isHidden) FontWeight.Normal else FontWeight.SemiBold,
-                                    color = if (isHidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(
-                                    onClick = { onMoveSection(sectionId, -1) },
-                                    enabled = index > 0,
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = MikaIcons.ArrowUp,
-                                        contentDescription = "Move ${sectionId.label} up",
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onMoveSection(sectionId, 1) },
-                                    enabled = index < fullSectionOrder.lastIndex,
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = MikaIcons.ArrowDown,
-                                        contentDescription = "Move ${sectionId.label} down",
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onToggleSectionHidden(sectionId) },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isHidden) MikaIcons.EyeSlash else MikaIcons.Eye,
-                                        contentDescription = if (isHidden) "Show ${sectionId.label}" else "Hide ${sectionId.label}",
-                                        tint = if (isHidden) MaterialTheme.colorScheme.onSurfaceVariant else accent,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
-                            }
+                    StatsSectionReorderList(
+                        orderedSections = fullSectionOrder,
+                        hiddenSections = settings.hiddenStatsSections,
+                        accent = accent,
+                        useCheckboxVisibilityToggle = false,
+                        onToggleSectionHidden = onToggleSectionHidden,
+                        onReorderSections = { newOrder ->
+                            onReorderSections(newOrder)
                         }
-                    }
+                    )
                 }
             }
         }

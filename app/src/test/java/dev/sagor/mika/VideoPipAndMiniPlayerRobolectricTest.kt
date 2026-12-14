@@ -568,4 +568,31 @@ class VideoPipAndMiniPlayerRobolectricTest {
         composeTestRule.onNodeWithTag("video_load_subtitle_button").assertIsDisplayed()
         assertFalse(closedTapped)
     }
+
+    @Test
+    fun videoPlaybackControllerEnforcesSingleSurfaceInvariant() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = VideoPlaybackController(context)
+        val firstSurface = SurfaceView(context)
+        val secondSurface = SurfaceView(context)
+
+        assertEquals(0, controller.attachedSurfaceCount())
+
+        controller.attachSurfaceView(firstSurface)
+        assertEquals(1, controller.attachedSurfaceCount())
+
+        // Attaching a second surface detaches the first and keeps count strictly at 1
+        controller.attachSurfaceView(secondSurface)
+        assertEquals(1, controller.attachedSurfaceCount())
+
+        // Detaching the stale first surface must NOT drop the active second surface
+        controller.detachSurfaceView(firstSurface)
+        assertEquals(1, controller.attachedSurfaceCount())
+
+        // Explicit clear (e.g. pause / PiP / close) drops count back to 0
+        controller.clearCurrentSurface("test_clear")
+        assertEquals(0, controller.attachedSurfaceCount())
+
+        controller.release()
+    }
 }
