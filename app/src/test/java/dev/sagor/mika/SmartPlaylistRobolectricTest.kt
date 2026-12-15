@@ -675,7 +675,7 @@ class SmartPlaylistRobolectricTest {
 
         // Open via Room at v13 with MIGRATION_12_13
         val migratedDb = Room.databaseBuilder(context, MikaDatabase::class.java, dbName)
-            .addMigrations(MikaDatabase.MIGRATION_12_13)
+            .addMigrations(MikaDatabase.MIGRATION_12_13, MikaDatabase.MIGRATION_13_14)
             .allowMainThreadQueries()
             .build()
 

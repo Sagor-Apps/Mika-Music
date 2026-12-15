@@ -40,6 +40,7 @@ import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
+import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.screens.settings.components.ConfirmClearAction
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
@@ -70,7 +71,9 @@ internal fun LazyListScope.settingsStorageCategoryItems(
     onClearYouTubeCache: () -> Unit,
     onClearMetadataCache: () -> Unit,
     onClearCoilDiskCache: () -> Unit,
-    onRequestClearAction: (ConfirmClearAction) -> Unit
+    onRequestClearAction: (ConfirmClearAction) -> Unit,
+    autoPurgeTrash30Days: Boolean = false,
+    onSetAutoPurgeTrash30Days: (Boolean) -> Unit = {}
 ) {
     val totalCacheBytes = maxOf(cacheSizeBytes, cacheBreakdown.totalBytes).coerceAtLeast(0L)
 
@@ -374,6 +377,21 @@ internal fun LazyListScope.settingsStorageCategoryItems(
                 subtitle = "Remove saved recent search queries",
                 modifier = Modifier.testTag("storage_clear_search_history"),
                 onClick = { onRequestClearAction(ConfirmClearAction.SEARCH_HISTORY) }
+            )
+        }
+    }
+
+    item {
+        SettingsSectionCard(
+            title = "Trash Retention",
+            highlighted = activeHighlightKey == "trash_retention"
+        ) {
+            SettingsSwitchRowWithSubtitle(
+                title = "Auto-empty Trash after 30 days",
+                subtitle = "Automatically permanently remove trashed items older than 30 days",
+                checked = autoPurgeTrash30Days,
+                onCheckedChange = onSetAutoPurgeTrash30Days,
+                modifier = Modifier.testTag("storage_auto_purge_trash_switch")
             )
         }
     }

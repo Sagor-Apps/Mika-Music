@@ -168,7 +168,8 @@ class MusicRepository(
                     a.mood != b.mood ||
                     a.rating != b.rating ||
                     a.playCount != b.playCount ||
-                    a.lastPlayedAt != b.lastPlayedAt
+                    a.lastPlayedAt != b.lastPlayedAt ||
+                    a.customAccentArgb != b.customAccentArgb
                 ) {
                     return@distinctUntilChanged false
                 }
@@ -2212,5 +2213,200 @@ class MusicRepository(
                 songId = song.id
             )
         }
+    }
+
+    suspend fun loadRawLyricsText(song: Song): String = LyricsParser.loadRawLyricsText(context, song)
+
+    suspend fun getExistingFileNamesInFolder(song: Song): Set<String> = withContext(Dispatchers.IO) {
+        val currentName = resolveSongFileName(song).lowercase()
+        val names = HashSet<String>()
+        if (song.filePath.isNotBlank()) {
+            val parent = File(song.filePath).parentFile
+            if (parent != null && parent.isDirectory) {
+                parent.list()?.forEach { childName ->
+                    if (!childName.equals(currentName, ignoreCase = true)) {
+                        names.add(childName.lowercase())
+                    }
+                }
+            }
+        }
+        dao.getAllSongsOnce()
+            .filter { it.id != song.id && it.folderPath == song.folderPath }
+            .forEach { sibling ->
+                val siblingName = resolveSongFileName(sibling.toDomain())
+                if (!siblingName.equals(currentName, ignoreCase = true)) {
+                    names.add(siblingName.lowercase())
+                }
+            }
+        names
+    }
+
+    suspend fun clearSongData(
+        songId: Long,
+        clearArtworkCache: Boolean,
+        clearPlayHistory: Boolean,
+        clearListenCount: Boolean,
+        clearTagsCache: Boolean
+    ): Song? = withContext(Dispatchers.IO) {
+        val entity = dao.getSongById(songId) ?: return@withContext null
+        val domain = entity.toDomain()
+
+        if (clearArtworkCache) {
+            PerTrackArtworkCache.deleteTrackArtwork(
+                context = context,
+                trackKey = domain.resolvedTrackKey(),
+                filePath = domain.filePath,
+                contentUri = domain.contentUri,
+                songId = songId
+            )
+            ArtworkManager.invalidateArtworkCaches(
+                context = context,
+                songIds = listOf(songId),
+                albumIds = if (domain.albumId > 0L) listOf(domain.albumId) else emptyList()
+            )
+            dao.resetArtworkExtractionFlagsForSong(songId)
+        }
+
+        if (clearPlayHistory) {
+            dao.deletePlayHistoryForSong(songId)
+            dao.clearSongLastPlayedAt(songId)
+            dao.clearSongStatsHistory(songId)
+        }
+
+        if (clearListenCount) {
+            dao.clearSongPlayCount(songId)
+            dao.clearSongStatsListenCount(songId)
+        }
+
+        if (clearTagsCache) {
+            dao.deleteTagOverrides(listOf(songId))
+            MikaPersistentCache.invalidatePrefix(
+                context,
+                MikaPersistentCache.CacheCategory.METADATA,
+                "art_color_${songId}_"
+            )
+            MikaPersistentCache.invalidatePrefix(
+                context,
+                MikaPersistentCache.CacheCategory.LYRICS,
+                "lyr_v2_${songId}_"
+            )
+        }
+
+        val updated = dao.getSongById(songId) ?: return@withContext null
+        val override = dao.getTagOverridesByIds(listOf(songId)).firstOrNull()
+        applyOverride(updated, override)
+    }
+
+    suspend fun reindexSong(
+        songId: Long,
+        reindexArtwork: Boolean,
+        reindexMetadata: Boolean
+    ): Song? = withContext(Dispatchers.IO) {
+        val entity = dao.getSongById(songId) ?: return@withContext null
+        val base = entity.toDomain()
+
+        if (reindexArtwork) {
+            PerTrackArtworkCache.deleteTrackArtwork(
+                context = context,
+                trackKey = base.resolvedTrackKey(),
+                filePath = base.filePath,
+                contentUri = base.contentUri,
+                songId = songId
+            )
+            ArtworkManager.invalidateArtworkCaches(
+                context = context,
+                songIds = listOf(songId),
+                albumIds = if (base.albumId > 0L) listOf(base.albumId) else emptyList()
+            )
+            dao.resetArtworkExtractionFlagsForSong(songId)
+            val freshBitmap = ArtworkManager.getOrExtractBitmap(
+                context = context,
+                song = base,
+                maxDimension = PerTrackArtworkCache.FULL_MAX_DIM_PX,
+                groupByAlbum = false
+            )
+            if (freshBitmap != null) {
+                PerTrackArtworkCache.writeBitmapForTrack(context, base.resolvedTrackKey(), freshBitmap)
+            }
+            dao.markTrackExtractionState(
+                songId = songId,
+                trackKey = base.resolvedTrackKey(),
+                hasArtwork = freshBitmap != null,
+                artworkExtracted = true,
+                extractedAt = System.currentTimeMillis()
+            )
+        }
+
+        if (reindexMetadata) {
+            dao.deleteTagOverrides(listOf(songId))
+            val retriever = android.media.MediaMetadataRetriever()
+            runCatching {
+                val file = base.filePath.takeIf { it.isNotBlank() }?.let(::File)
+                if (file != null && file.exists() && file.canRead()) {
+                    retriever.setDataSource(file.absolutePath)
+                } else {
+                    retriever.setDataSource(context, Uri.parse(base.contentUri))
+                }
+                val fallbackNameTitle = resolveSongFileName(base).substringBeforeLast('.').ifBlank { base.title }
+                val newTitle = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE)
+                    ?.trim()?.takeIf { it.isNotBlank() } ?: fallbackNameTitle
+                val newArtist = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                    ?.trim()?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown Artist"
+                val newAlbum = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                    ?.trim()?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Unknown Album"
+                val newGenre = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_GENRE)
+                    ?.trim().orEmpty()
+                val newYear = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_YEAR)
+                    ?.trim()?.take(4)?.toIntOrNull() ?: entity.year
+                val newTrackNum = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                    ?.substringBefore('/')?.trim()?.toIntOrNull() ?: entity.trackNumber
+                val newAlbumArtist = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+                    ?.trim().orEmpty()
+                val newBitrate = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                    ?.toIntOrNull()?.let { if (it > 1000) it / 1000 else it } ?: entity.bitrate
+                val newDurationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: entity.durationMs
+                val hasLyricsNow = LyricsParser.hasSidecarLrc(base.filePath) ||
+                    (LyricsParser.loadLyrics(context, base.copy(dateModifiedSec = System.currentTimeMillis() / 1000L)) != null)
+
+                dao.updateReindexedSongMetadata(
+                    songId = songId,
+                    title = newTitle,
+                    artist = newArtist,
+                    album = newAlbum,
+                    genre = newGenre,
+                    year = newYear,
+                    trackNumber = newTrackNum,
+                    albumArtist = newAlbumArtist,
+                    bitrate = newBitrate,
+                    durationMs = newDurationMs,
+                    hasLyrics = hasLyricsNow
+                )
+            }.also {
+                runCatching { retriever.release() }
+            }
+        }
+
+        val freshEntity = dao.getSongById(songId) ?: return@withContext null
+        val freshOverride = dao.getTagOverridesByIds(listOf(songId)).firstOrNull()
+        applyOverride(freshEntity, freshOverride)
+    }
+
+    suspend fun setSongCustomAccentArgb(songId: Long, argb: Long): Song? = withContext(Dispatchers.IO) {
+        dao.setSongCustomAccentArgb(songId, argb)
+        val freshEntity = dao.getSongById(songId) ?: return@withContext null
+        val override = dao.getTagOverridesByIds(listOf(songId)).firstOrNull()
+        applyOverride(freshEntity, override)
+    }
+
+    suspend fun purgeExpiredTrashIfEnabled(): Int = withContext(Dispatchers.IO) {
+        val currentSettings = settingsDataStore.settingsFlow.first()
+        if (!currentSettings.autoPurgeTrash30Days) return@withContext 0
+        val thirtyDaysMs = 30L * 24L * 60L * 60L * 1000L
+        val cutoffMs = System.currentTimeMillis() - thirtyDaysMs
+        val expired = dao.getExpiredTrashedSongs(cutoffMs).map { it.toDomain() }
+        if (expired.isEmpty()) return@withContext 0
+        permanentlyDeleteSongs(expired, attemptDeviceFileDelete = true)
+        expired.size
     }
 }

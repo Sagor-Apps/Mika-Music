@@ -72,7 +72,9 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
     onSetMinFileSizeKb: (Int) -> Unit,
     onSetShowLyricsBadges: (Boolean) -> Unit,
     onScanDuplicates: () -> Unit,
-    onDeleteDuplicateSong: (Song, Boolean) -> Unit
+    onDeleteDuplicateSong: (Song, Boolean) -> Unit,
+    hiddenCount: Int = 0,
+    onOpenHiddenSongs: () -> Unit = {}
 ) {
     item {
         SettingsSectionCard(
@@ -160,6 +162,26 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
                     )
                 },
                 onClick = onOpenExcludedFolders
+            )
+
+            SettingsActionRow(
+                icon = MikaIcons.EyeSlash,
+                title = "Hidden Songs",
+                subtitle = when (hiddenCount) {
+                    0 -> "No hidden items · Tap to manage"
+                    1 -> "1 hidden item · Tap to manage"
+                    else -> "$hiddenCount hidden items · Tap to manage"
+                },
+                trailing = {
+                    Icon(
+                        imageVector = MikaIcons.ArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                onClick = onOpenHiddenSongs,
+                modifier = Modifier.testTag("library_hidden_songs_row")
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))

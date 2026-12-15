@@ -500,6 +500,15 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         sectionKey = "extension_blacklist"
     ),
     SettingsSearchItem(
+        id = "hidden_songs",
+        title = "Hidden Songs",
+        subtitle = "View, restore or manage hidden audio tracks and videos",
+        keywords = "hidden songs videos unhide private",
+        icon = MikaIcons.EyeSlash,
+        category = SettingsCategory.LIBRARY,
+        sectionKey = "indexing_filters"
+    ),
+    SettingsSearchItem(
         id = "duplicate_detector",
         title = "Duplicate File Detector",
         subtitle = "Find and remove duplicate tracks",
@@ -592,6 +601,15 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         icon = MikaIcons.Cleaning,
         category = SettingsCategory.STORAGE,
         sectionKey = "cache_history"
+    ),
+    SettingsSearchItem(
+        id = "trash_retention",
+        title = "Auto-empty Trash after 30 days",
+        subtitle = "Automatically remove trashed items older than 30 days",
+        keywords = "trash auto empty purge delete 30 days retention",
+        icon = MikaIcons.Trash,
+        category = SettingsCategory.STORAGE,
+        sectionKey = "trash_retention"
     ),
 
     // Advanced

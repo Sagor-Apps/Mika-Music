@@ -492,7 +492,8 @@ interface MikaDao {
                 trackKey = newSong.trackKey.ifBlank { oldEntity.trackKey },
                 artworkExtracted = oldEntity.artworkExtracted || newSong.artworkExtracted,
                 hasArtwork = oldEntity.hasArtwork || newSong.hasArtwork,
-                extractedAt = maxOf(oldEntity.extractedAt, newSong.extractedAt)
+                extractedAt = maxOf(oldEntity.extractedAt, newSong.extractedAt),
+                customAccentArgb = if (oldEntity.customAccentArgb != 0L) oldEntity.customAccentArgb else newSong.customAccentArgb
             )
         } else {
             newSong
@@ -892,5 +893,51 @@ interface MikaDao {
 
     @Query("UPDATE song_stats SET totalListens = 0, firstPlayedAt = 0, lastPlayedAt = 0, favouritedAt = 0, playedPercentage = 0.0, moodsText = ''")
     suspend fun resetSongStatsUserState()
+
+    // Per-song Clear / Re-index / Color Palette / Auto-purge support
+    @Query("DELETE FROM play_history WHERE songId = :songId")
+    suspend fun deletePlayHistoryForSong(songId: Long)
+
+    @Query("UPDATE songs SET lastPlayedAt = 0 WHERE id = :songId")
+    suspend fun clearSongLastPlayedAt(songId: Long)
+
+    @Query("UPDATE songs SET playCount = 0 WHERE id = :songId")
+    suspend fun clearSongPlayCount(songId: Long)
+
+    @Query("UPDATE song_stats SET firstPlayedAt = 0, lastPlayedAt = 0 WHERE songId = :songId")
+    suspend fun clearSongStatsHistory(songId: Long)
+
+    @Query("UPDATE song_stats SET totalListens = 0 WHERE songId = :songId")
+    suspend fun clearSongStatsListenCount(songId: Long)
+
+    @Query("UPDATE songs SET hasArtwork = 0, artworkExtracted = 0, extractedAt = 0 WHERE id = :songId")
+    suspend fun resetArtworkExtractionFlagsForSong(songId: Long)
+
+    @Query("UPDATE songs SET customAccentArgb = :argb WHERE id = :songId")
+    suspend fun setSongCustomAccentArgb(songId: Long, argb: Long)
+
+    @Query("SELECT * FROM songs WHERE isTrashed = 1 AND trashedAt > 0 AND trashedAt <= :cutoffMs")
+    suspend fun getExpiredTrashedSongs(cutoffMs: Long): List<SongEntity>
+
+    @Query(
+        "UPDATE songs SET title = :title, artist = :artist, album = :album, genre = :genre, " +
+            "year = :year, trackNumber = :trackNumber, albumArtist = :albumArtist, " +
+            "bitrate = :bitrate, durationMs = CASE WHEN :durationMs > 0 THEN :durationMs ELSE durationMs END, " +
+            "hasLyrics = CASE WHEN :hasLyrics = 1 THEN 1 ELSE hasLyrics END " +
+            "WHERE id = :songId"
+    )
+    suspend fun updateReindexedSongMetadata(
+        songId: Long,
+        title: String,
+        artist: String,
+        album: String,
+        genre: String,
+        year: Int,
+        trackNumber: Int,
+        albumArtist: String,
+        bitrate: Int,
+        durationMs: Long,
+        hasLyrics: Boolean
+    )
 }
 

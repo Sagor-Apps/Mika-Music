@@ -555,6 +555,68 @@ object ArtworkManager {
             }
         }
 
+    data class SongPaletteSwatch(
+        val label: String,
+        val argb: Int
+    )
+
+    suspend fun extractSongPaletteSwatches(context: Context, song: Song): List<SongPaletteSwatch> =
+        withContext(Dispatchers.IO) {
+            val bitmap = runCatching {
+                loadOriginalArtworkBitmap(context, song, maxSafeDimension = 256)
+                    ?: getOrExtractBitmap(context, song, 256)
+                    ?: SongFallbackArtworkGenerator.generate(song.toArtworkRequest(), 256)
+            }.getOrNull() ?: return@withContext emptyList()
+
+            val safeBitmap = asSoftwareBitmap(bitmap) ?: return@withContext emptyList()
+            val palette = runCatching {
+                Palette.from(safeBitmap)
+                    .maximumColorCount(24)
+                    .clearFilters()
+                    .generate()
+            }.getOrNull() ?: return@withContext emptyList()
+
+            val candidates = listOfNotNull(
+                palette.dominantSwatch?.let { SongPaletteSwatch("Dominant", it.rgb) },
+                palette.vibrantSwatch?.let { SongPaletteSwatch("Vibrant", it.rgb) },
+                palette.lightVibrantSwatch?.let { SongPaletteSwatch("Light Vibrant", it.rgb) },
+                palette.darkVibrantSwatch?.let { SongPaletteSwatch("Dark Vibrant", it.rgb) },
+                palette.mutedSwatch?.let { SongPaletteSwatch("Muted", it.rgb) },
+                palette.lightMutedSwatch?.let { SongPaletteSwatch("Light Muted", it.rgb) },
+                palette.darkMutedSwatch?.let { SongPaletteSwatch("Dark Muted", it.rgb) }
+            )
+            val seen = HashSet<Int>()
+            val result = ArrayList<SongPaletteSwatch>(10)
+            for (item in candidates) {
+                if (seen.add(item.argb)) result.add(item)
+            }
+            palette.swatches
+                .sortedByDescending { it.population }
+                .forEachIndexed { idx, swatch ->
+                    if (result.size >= 10) return@forEachIndexed
+                    if (seen.add(swatch.rgb)) {
+                        result.add(SongPaletteSwatch("Tone ${idx + 1}", swatch.rgb))
+                    }
+                }
+            result
+        }
+
+    suspend fun getSongDominantColorArgb(context: Context, song: Song): Int? =
+        withContext(Dispatchers.Default) {
+            if (song.customAccentArgb != 0L) return@withContext song.customAccentArgb.toInt()
+            val bundle = extractArtworkColorBundle(context, song)
+            if (bundle != null) {
+                val c = bundle.brightPair.first
+                return@withContext android.graphics.Color.argb(
+                    255,
+                    (c.red * 255f).toInt().coerceIn(0, 255),
+                    (c.green * 255f).toInt().coerceIn(0, 255),
+                    (c.blue * 255f).toInt().coerceIn(0, 255)
+                )
+            }
+            extractSongPaletteSwatches(context, song).firstOrNull()?.argb
+        }
+
     suspend fun extractArtworkColors(context: Context, song: Song): Pair<Color, Color>? =
         extractArtworkColorBundle(context, song)?.deepPair
 

@@ -278,7 +278,10 @@ fun SettingsScreen(
     isDrawerOpen: Boolean = false,
     initialCategoryName: String? = null,
     initialHighlightKey: String? = null,
-    onOpenCategory: ((String, String?) -> Unit)? = null
+    onOpenCategory: ((String, String?) -> Unit)? = null,
+    hiddenCount: Int = 0,
+    onOpenHiddenSongs: () -> Unit = {},
+    onSetAutoPurgeTrash30Days: (Boolean) -> Unit = {}
 ) {
     val routeCategory = remember(initialCategoryName) {
         resolveSettingsCategory(initialCategoryName)
@@ -737,7 +740,8 @@ fun SettingsScreen(
                         SettingsCategory.STORAGE -> mapOf(
                             "cache_breakdown" to 0,
                             "cache_viewer" to 0,
-                            "cache_history" to 1
+                            "cache_history" to 1,
+                            "trash_retention" to 2
                         )
                         SettingsCategory.ADVANCED -> mapOf(
                             "reset_options" to 0,
@@ -925,7 +929,9 @@ fun SettingsScreen(
                                     onSetMinFileSizeKb = onSetMinFileSizeKb,
                                     onSetShowLyricsBadges = onSetShowLyricsBadges,
                                     onScanDuplicates = onScanDuplicates,
-                                    onDeleteDuplicateSong = onDeleteDuplicateSong
+                                    onDeleteDuplicateSong = onDeleteDuplicateSong,
+                                    hiddenCount = hiddenCount,
+                                    onOpenHiddenSongs = onOpenHiddenSongs
                                 )
                                 SettingsCategory.VIDEO -> settingsVideoCategoryItems(
                                     settings = settings,
@@ -964,7 +970,9 @@ fun SettingsScreen(
                                     onClearYouTubeCache = onClearYouTubeCache,
                                     onClearMetadataCache = onClearMetadataCache,
                                     onClearCoilDiskCache = onClearCoilDiskCache,
-                                    onRequestClearAction = { pendingClearAction = it }
+                                    onRequestClearAction = { pendingClearAction = it },
+                                    autoPurgeTrash30Days = settings.autoPurgeTrash30Days,
+                                    onSetAutoPurgeTrash30Days = onSetAutoPurgeTrash30Days
                                 )
                                 SettingsCategory.ADVANCED -> settingsAdvancedCategoryItems(
                                     settings = settings,

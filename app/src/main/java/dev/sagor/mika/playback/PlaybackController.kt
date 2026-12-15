@@ -1119,17 +1119,25 @@ class PlaybackController(
     }
 
     fun playNext(song: Song) {
+        playNextSongs(listOf(song))
+    }
+
+    fun playNextSongs(songs: List<Song>) {
+        if (songs.isEmpty()) return
         val player = mediaController ?: return
         if (queueSongs.isEmpty() || player.mediaItemCount == 0) {
-            playSong(song)
+            playQueue(songs)
             return
         }
         scope.launch {
-            val mediaItem = withContext(Dispatchers.IO) { song.toMediaItem(artworkBytes = null) }
+            val items = withContext(Dispatchers.IO) {
+                val names = ArtworkManager.cacheDir(context).list()?.toHashSet().orEmpty()
+                songs.map { it.toMediaItem(artworkBytes = null, cachedFileNames = names) }
+            }
             val activePlayer = mediaController ?: return@launch
             val insertIdx = (activePlayer.currentMediaItemIndex + 1).coerceIn(0, queueSongs.size)
-            queueSongs.add(insertIdx, song)
-            activePlayer.addMediaItem(insertIdx, mediaItem)
+            queueSongs.addAll(insertIdx, songs)
+            activePlayer.addMediaItems(insertIdx, items)
             syncQueueSnapshot()
         }
     }

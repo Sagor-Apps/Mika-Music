@@ -148,6 +148,12 @@ data class PendingBackupPreview(
     val sourceLabel: String
 )
 
+data class SnackbarUndoEvent(
+    val message: String,
+    val actionLabel: String = "UNDO",
+    val onUndo: () -> Unit
+)
+
 data class SystemTrashRequest(
     val songs: List<Song>,
     val isTrash: Boolean
@@ -237,6 +243,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    private val _undoSnackbarEvents = MutableSharedFlow<SnackbarUndoEvent>(extraBufferCapacity = 4)
+    val undoSnackbarEvents: SharedFlow<SnackbarUndoEvent> = _undoSnackbarEvents.asSharedFlow()
 
     private val _openFullPlayerRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val openFullPlayerRequests: SharedFlow<Unit> = _openFullPlayerRequests.asSharedFlow()
@@ -899,6 +908,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { dev.sagor.mika.data.backup.BackupManager.ensureMikaStorageFolders(app) }
             PerTrackArtworkCache.ensureCacheVersionReady(app, app.database.mikaDao())
             dev.sagor.mika.cache.MikaPersistentCache.runStartupMaintenance(app)
+            runCatching { repository.purgeExpiredTrashIfEnabled() }
             refreshCacheMetrics()
             refreshLocalBackups()
             if (app.database.mikaDao().countTracksNeedingExtraction() > 0) {
@@ -929,7 +939,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 .distinctUntilChanged { old, new ->
                     old?.id == new?.id &&
                         old?.dateModifiedSec == new?.dateModifiedSec &&
-                        old?.tagRevision == new?.tagRevision
+                        old?.tagRevision == new?.tagRevision &&
+                        old?.customAccentArgb == new?.customAccentArgb
                 }
                 .collect { song ->
                     artJob?.cancel()
@@ -1147,6 +1158,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshTrash() {
         viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching { repository.purgeExpiredTrashIfEnabled() }
+            }
             val (trashedVids, externalAudios) = withContext(Dispatchers.IO) {
                 val vids = runCatching { VideoScanner.loadAllDeviceTrashedVideos(app) }
                     .getOrDefault(_trashedVideos.value)
@@ -1586,11 +1600,21 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveCustomLyricsForCurrentSong(rawText: String) {
         val activeSong = playbackState.value.currentSong ?: return
+        saveCustomLyricsForSong(activeSong, rawText)
+    }
+
+    fun saveCustomLyricsForSong(song: Song, rawText: String) {
         viewModelScope.launch {
-            val saved = repository.saveCustomLyrics(activeSong.id, rawText)
-            _currentLyrics.value = saved
+            val saved = repository.saveCustomLyrics(song.id, rawText)
+            if (playbackState.value.currentSong?.id == song.id) {
+                _currentLyrics.value = saved
+            }
             _statusMessage.value = if (saved != null) "Lyrics saved for track" else "Custom lyrics cleared"
         }
+    }
+
+    suspend fun loadEditableLyricsText(song: Song): String {
+        return repository.loadRawLyricsText(song)
     }
 
     fun clearCustomLyricsForCurrentSong() {
@@ -1615,8 +1639,78 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         playbackController.playNext(song)
     }
 
+    fun playNextSongs(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        playbackController.playNextSongs(songs)
+        _statusMessage.value = if (songs.size == 1) {
+            "Playing \"${songs.first().title}\" next"
+        } else {
+            "${songs.size} songs added to play next"
+        }
+    }
+
     fun addToQueue(songs: List<Song>) {
         playbackController.addToQueue(songs)
+    }
+
+    fun playLastSongs(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        playbackController.addToQueue(songs)
+        _statusMessage.value = if (songs.size == 1) {
+            "Added \"${songs.first().title}\" to end of queue"
+        } else {
+            "Added ${songs.size} songs to end of queue"
+        }
+    }
+
+    fun albumSongsFor(song: Song): List<Song> {
+        val all = librarySongs.value.ifEmpty { rawSongs.value }
+        val byId = if (song.albumId > 0L) all.filter { it.albumId == song.albumId } else emptyList()
+        val matched = byId.ifEmpty {
+            all.filter { it.album.equals(song.album, ignoreCase = true) }
+        }
+        return matched.ifEmpty { listOf(song) }.sortedWith(
+            compareBy<Song> { it.trackNumber }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        )
+    }
+
+    fun artistSongsFor(song: Song): List<Song> {
+        val all = librarySongs.value.ifEmpty { rawSongs.value }
+        val byId = if (song.artistId > 0L) all.filter { it.artistId == song.artistId } else emptyList()
+        val matched = byId.ifEmpty {
+            all.filter { it.artist.equals(song.artist, ignoreCase = true) }
+        }
+        return matched.ifEmpty { listOf(song) }.sortedWith(
+            compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.album }
+                .thenBy { it.trackNumber }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        )
+    }
+
+    fun folderSongsFor(song: Song): List<Song> {
+        val all = librarySongs.value.ifEmpty { rawSongs.value }
+        val matched = all.filter { it.folderPath == song.folderPath }
+        return matched.ifEmpty { listOf(song) }.sortedWith(
+            compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        )
+    }
+
+    fun addAlbumToQueueAfterCurrent(song: Song): Int {
+        val list = albumSongsFor(song)
+        playbackController.playNextSongs(list)
+        return list.size
+    }
+
+    fun addArtistToQueueAfterCurrent(song: Song): Int {
+        val list = artistSongsFor(song)
+        playbackController.playNextSongs(list)
+        return list.size
+    }
+
+    fun addFolderToQueueAfterCurrent(song: Song): Int {
+        val list = folderSongsFor(song)
+        playbackController.playNextSongs(list)
+        return list.size
     }
 
     fun toggleVideoFavorite(video: VideoItem) {
@@ -1954,7 +2048,64 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun moveSongToTrash(song: Song) {
-        requestMoveToTrash(listOf(song))
+        softMoveSongsToTrash(listOf(song))
+    }
+
+    /**
+     * Soft-moves tracks directly into the in-app Trash Bin with zero confirmation dialog
+     * and emits an UNDO Snackbar event to restore immediately.
+     */
+    fun softMoveSongsToTrash(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        val ids = songs.map { it.id }
+        playbackController.removeSongsFromQueue(ids.toSet())
+        val (videoTracks, audioTracks) = songs.partition { it.isVideoTrack() }
+        if (videoTracks.isNotEmpty()) {
+            val uris = videoTracks.map { it.contentUri }.toSet()
+            if (videoState.value.currentVideo?.contentUri in uris) {
+                videoPlaybackController.stopAndDismiss()
+            }
+            viewModelScope.launch {
+                val updated = settings.value.hiddenVideoUris + uris
+                repository.settingsDataStore.updateHiddenVideoUris(updated)
+            }
+        }
+        val audioIds = audioTracks.map { it.id }.filter { it > 0L }
+        viewModelScope.launch {
+            if (audioIds.isNotEmpty()) {
+                repository.moveSongsToTrash(audioIds)
+            }
+            clearSelection()
+            if (_duplicateGroups.value.isNotEmpty()) {
+                scanDuplicates()
+            }
+            val msg = if (songs.size == 1) {
+                "Moved \"${songs.first().title}\" to Trash"
+            } else {
+                "Moved ${songs.size} tracks to Trash"
+            }
+            _undoSnackbarEvents.tryEmit(
+                SnackbarUndoEvent(
+                    message = msg,
+                    actionLabel = "UNDO",
+                    onUndo = {
+                        if (audioIds.isNotEmpty()) {
+                            viewModelScope.launch {
+                                repository.restoreSongsFromTrash(audioIds)
+                                _statusMessage.value = if (audioIds.size == 1) {
+                                    "Restored \"${songs.first().title}\""
+                                } else {
+                                    "Restored ${audioIds.size} tracks"
+                                }
+                            }
+                        }
+                        if (videoTracks.isNotEmpty()) {
+                            unhideVideos(videoTracks.map { it.contentUri }.toSet())
+                        }
+                    }
+                )
+            )
+        }
     }
 
     fun hideSongs(songIds: List<Long>) {
@@ -3131,9 +3282,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun setAsRingtone(song: Song, onNeedWritePermission: () -> Unit) {
+    fun setAsRingtone(
+        song: Song,
+        ringtoneType: Int = android.media.RingtoneManager.TYPE_RINGTONE,
+        onNeedWritePermission: () -> Unit
+    ) {
         if (song.isVideoTrack()) {
-            _statusMessage.value = "Video files cannot be set as a ringtone"
+            _statusMessage.value = "Video files cannot be set as a system sound"
             return
         }
         val canWrite = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
@@ -3143,13 +3298,17 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             onNeedWritePermission()
             return
         }
+        val typeLabel = when (ringtoneType) {
+            android.media.RingtoneManager.TYPE_NOTIFICATION -> "notification sound"
+            android.media.RingtoneManager.TYPE_ALARM -> "alarm tone"
+            else -> "ringtone"
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val result = runCatching {
                 val parsed = runCatching { Uri.parse(song.contentUri) }.getOrNull()
                 val ringtoneUri = if (parsed != null && parsed.scheme == "content") {
                     parsed
                 } else {
-                    // Fallback MediaStore lookup by DATA path
                     val resolved = app.contentResolver.query(
                         android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                         arrayOf(android.provider.MediaStore.Audio.Media._ID),
@@ -3169,15 +3328,119 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 android.media.RingtoneManager.setActualDefaultRingtoneUri(
                     app,
-                    android.media.RingtoneManager.TYPE_RINGTONE,
+                    ringtoneType,
                     ringtoneUri
                 )
             }
             withContext(Dispatchers.Main) {
                 if (result.isSuccess) {
-                    _statusMessage.value = "Set \"${song.title}\" as ringtone"
+                    _statusMessage.value = "Set \"${song.title}\" as $typeLabel"
                 } else {
-                    _statusMessage.value = "Could not set ringtone on this device"
+                    _statusMessage.value = "Could not set $typeLabel on this device"
+                }
+            }
+        }
+    }
+
+    suspend fun getExistingFileNamesInFolder(song: Song): Set<String> {
+        return repository.getExistingFileNamesInFolder(song)
+    }
+
+    fun clearSongData(
+        song: Song,
+        clearArtworkCache: Boolean,
+        clearPlayHistory: Boolean,
+        clearListenCount: Boolean,
+        clearTagsCache: Boolean,
+        onUpdated: ((Song) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            val updated = repository.clearSongData(
+                songId = song.id,
+                clearArtworkCache = clearArtworkCache,
+                clearPlayHistory = clearPlayHistory,
+                clearListenCount = clearListenCount,
+                clearTagsCache = clearTagsCache
+            )
+            if (updated != null) {
+                playbackController.refreshUpdatedSongs(listOf(updated))
+                if (playbackState.value.currentSong?.id == updated.id && clearArtworkCache) {
+                    val bundle = ArtworkManager.extractArtworkColorBundle(app, updated)
+                    _currentArtworkColors.value = bundle?.deepPair
+                    _currentBrightArtworkColors.value = bundle?.brightPair
+                }
+                onUpdated?.invoke(updated)
+            }
+            _statusMessage.value = "Cleared selected data for \"${song.title}\""
+        }
+    }
+
+    fun reindexSong(
+        song: Song,
+        reindexArtwork: Boolean,
+        reindexMetadata: Boolean,
+        onUpdated: ((Song) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            val updated = repository.reindexSong(
+                songId = song.id,
+                reindexArtwork = reindexArtwork,
+                reindexMetadata = reindexMetadata
+            )
+            if (updated != null) {
+                playbackController.refreshUpdatedSongs(listOf(updated))
+                if (playbackState.value.currentSong?.id == updated.id) {
+                    if (reindexArtwork) {
+                        val bundle = ArtworkManager.extractArtworkColorBundle(app, updated)
+                        _currentArtworkColors.value = bundle?.deepPair
+                        _currentBrightArtworkColors.value = bundle?.brightPair
+                    }
+                    if (reindexMetadata) {
+                        _currentLyrics.value = repository.loadLyrics(updated)
+                    }
+                }
+                onUpdated?.invoke(updated)
+            }
+            _statusMessage.value = when {
+                reindexArtwork && reindexMetadata -> "Re-indexed artwork & metadata"
+                reindexArtwork -> "Re-indexed artwork"
+                reindexMetadata -> "Re-indexed metadata"
+                else -> "Re-index complete"
+            }
+        }
+    }
+
+    suspend fun extractSongPaletteSwatches(song: Song): List<ArtworkManager.SongPaletteSwatch> {
+        return ArtworkManager.extractSongPaletteSwatches(app, song)
+    }
+
+    suspend fun getSongDominantColorArgb(song: Song): Int? {
+        return ArtworkManager.getSongDominantColorArgb(app, song)
+    }
+
+    fun setSongCustomAccentArgb(song: Song, argb: Long, onUpdated: ((Song) -> Unit)? = null) {
+        viewModelScope.launch {
+            val updated = repository.setSongCustomAccentArgb(song.id, argb)
+            if (updated != null) {
+                playbackController.refreshUpdatedSongs(listOf(updated))
+                onUpdated?.invoke(updated)
+            }
+            _statusMessage.value = if (argb == 0L) {
+                "Reset player accent for \"${song.title}\""
+            } else {
+                "Applied custom player accent"
+            }
+        }
+    }
+
+    fun setAutoPurgeTrash30Days(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateAutoPurgeTrash30Days(enabled)
+            if (enabled) {
+                val purged = withContext(Dispatchers.IO) { repository.purgeExpiredTrashIfEnabled() }
+                if (purged > 0) {
+                    refreshTrash()
+                    _statusMessage.value = "Auto-purged $purged expired tracks from Trash"
                 }
             }
         }

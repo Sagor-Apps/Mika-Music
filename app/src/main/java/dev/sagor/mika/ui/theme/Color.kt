@@ -19,3 +19,12 @@ val MikaSurfaceHighLight = Color(0xFFE2E8F2)
 val MikaTextPrimaryLight = Color(0xFF0F172A)
 val MikaTextSecondaryLight = Color(0xFF526077)
 val MikaOutlineLight = Color(0xFFD5DCE8)
+
+// Song Action Window green-gray adaptive surfaces
+val MikaActionDialogSurfaceLight = Color(0xFFE9F0EB)
+val MikaActionDialogBorderLight = Color(0xFFCCDBD0)
+val MikaActionDialogSurfaceDark = Color(0xFF19221D)
+val MikaActionDialogBorderDark = Color(0xFF2B3A32)
+val MikaActionDialogSurfacePitchBlack = Color(0xFF121815)
+val MikaActionDialogBorderPitchBlack = Color(0xFF24302A)
+

@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SongStatsEntity::class,
         SongTextFtsEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class MikaDatabase : RoomDatabase() {
@@ -279,6 +279,12 @@ abstract class MikaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE songs ADD COLUMN customAccentArgb INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): MikaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -298,7 +304,8 @@ abstract class MikaDatabase : RoomDatabase() {
                         MIGRATION_9_10,
                         MIGRATION_10_11,
                         MIGRATION_11_12,
-                        MIGRATION_12_13
+                        MIGRATION_12_13,
+                        MIGRATION_13_14
                     )
                     .build()
                     .also { INSTANCE = it }

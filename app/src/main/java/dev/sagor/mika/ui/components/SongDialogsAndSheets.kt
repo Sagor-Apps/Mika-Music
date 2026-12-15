@@ -794,6 +794,7 @@ fun SortBottomSheet(
 @Composable
 fun RenameTrackDialog(
     song: Song,
+    existingFileNamesInFolder: Set<String> = emptySet(),
     onConfirmRename: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -820,9 +821,14 @@ fun RenameTrackDialog(
     var baseName by remember(song.id) { mutableStateOf(initialBase) }
     val illegalCharsRegex = remember { Regex("[/\\\\:*?\"<>|]") }
     val trimmed = baseName.trim()
+    val candidateFullName = if (extension.isNotEmpty()) "$trimmed.$extension" else trimmed
+    val isDuplicate = trimmed.isNotEmpty() &&
+        !trimmed.equals(initialBase, ignoreCase = true) &&
+        candidateFullName.lowercase() in existingFileNamesInFolder
     val errorText = when {
         trimmed.isEmpty() -> "File name cannot be empty"
         illegalCharsRegex.containsMatchIn(trimmed) -> "Avoid / \\ : * ? \" < > |"
+        isDuplicate -> "A file named \"$candidateFullName\" already exists"
         else -> null
     }
     val canSave = errorText == null && trimmed != initialBase

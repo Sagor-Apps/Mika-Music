@@ -781,7 +781,8 @@ class ExampleRobolectricTest {
                 MikaDatabase.MIGRATION_9_10,
                 MikaDatabase.MIGRATION_10_11,
                 MikaDatabase.MIGRATION_11_12,
-                MikaDatabase.MIGRATION_12_13
+                MikaDatabase.MIGRATION_12_13,
+                MikaDatabase.MIGRATION_13_14
             )
             .allowMainThreadQueries()
             .build()
@@ -1310,7 +1311,8 @@ class ExampleRobolectricTest {
                 MikaDatabase.MIGRATION_9_10,
                 MikaDatabase.MIGRATION_10_11,
                 MikaDatabase.MIGRATION_11_12,
-                MikaDatabase.MIGRATION_12_13
+                MikaDatabase.MIGRATION_12_13,
+                MikaDatabase.MIGRATION_13_14
             )
             .allowMainThreadQueries()
             .build()
@@ -4037,7 +4039,8 @@ class ExampleRobolectricTest {
             .addMigrations(
                 MikaDatabase.MIGRATION_10_11,
                 MikaDatabase.MIGRATION_11_12,
-                MikaDatabase.MIGRATION_12_13
+                MikaDatabase.MIGRATION_12_13,
+                MikaDatabase.MIGRATION_13_14
             )
             .allowMainThreadQueries()
             .build()

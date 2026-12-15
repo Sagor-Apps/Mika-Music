@@ -289,7 +289,8 @@ object MediaScanner {
                         bitrate = if (isUnchanged) existing?.bitrate ?: 0 else 0,
                         hasArtwork = if (isUnchanged) existing?.hasArtwork ?: false else false,
                         artworkExtracted = if (isUnchanged) existing?.artworkExtracted ?: false else false,
-                        extractedAt = if (isUnchanged) existing?.extractedAt ?: 0L else 0L
+                        extractedAt = if (isUnchanged) existing?.extractedAt ?: 0L else 0L,
+                        customAccentArgb = existing?.customAccentArgb ?: 0L
                     )
                 )
             }
@@ -936,7 +937,8 @@ object MediaScanner {
                         mood = existing?.mood ?: "",
                         rating = existing?.rating ?: 0,
                         lastPlaybackPositionMs = existing?.lastPlaybackPositionMs ?: 0L,
-                        trackKey = computeTrackKey("", docUriStr, stableId)
+                        trackKey = computeTrackKey("", docUriStr, stableId),
+                        customAccentArgb = existing?.customAccentArgb ?: 0L
                     )
                 }.also { runCatching { retriever.release() } }.getOrNull()
 

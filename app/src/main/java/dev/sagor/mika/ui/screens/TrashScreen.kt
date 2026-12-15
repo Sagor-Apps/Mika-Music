@@ -101,6 +101,7 @@ fun TrashScreen(
     currentVideoUri: String? = null,
     isPlayingVideo: Boolean = false,
     isRefreshing: Boolean = false,
+    autoPurge30Days: Boolean = false,
     onRefreshTrash: () -> Unit = {},
     onBack: () -> Unit,
     onPlayTrashedSong: (Song, List<Song>) -> Unit = { _, _ -> },
@@ -485,7 +486,11 @@ fun TrashScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            text = "Tap any item to preview in an isolated queue without affecting your main queue.",
+                                            text = if (autoPurge30Days) {
+                                                "Tap any item to preview safely. Auto-empty after 30 days is active."
+                                            } else {
+                                                "Tap any item to preview in an isolated queue without affecting your main queue."
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.weight(1f)

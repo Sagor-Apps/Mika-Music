@@ -69,7 +69,9 @@ data class MikaExtendedColors(
     val applyColorOnPlayer: Boolean = true,
     val playerAccent: Color = accent,
     val playerAccentSecondary: Color = accentSecondary,
-    val cornerRadiusDp: Int = 16
+    val cornerRadiusDp: Int = 16,
+    val actionDialogSurface: Color = MikaActionDialogSurfaceDark,
+    val actionDialogBorder: Color = MikaActionDialogBorderDark
 ) {
     fun surfaceBrush(
         baseColor: Color = surfaceCard,
@@ -123,7 +125,9 @@ val LocalMikaColors = compositionLocalOf {
         applyColorOnPlayer = true,
         playerAccent = Color(0xFF1E88FF),
         playerAccentSecondary = Color(0xFF38BDF8),
-        cornerRadiusDp = 16
+        cornerRadiusDp = 16,
+        actionDialogSurface = MikaActionDialogSurfaceDark,
+        actionDialogBorder = MikaActionDialogBorderDark
     )
 }
 
@@ -205,6 +209,7 @@ fun MikaTheme(
     settings: AppSettings,
     artworkAccentPair: Pair<Color, Color>? = null,
     autoAccentPair: Pair<Color, Color>? = null,
+    songPlayerAccentOverride: Color? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -231,7 +236,11 @@ fun MikaTheme(
     }
     val neutralSeed = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
     val appSeedColor = if (settings.applyColorOnApp) selectedSeed else neutralSeed
-    val playerSeedColor = if (settings.applyColorOnPlayer) selectedSeed else neutralSeed
+    val playerSeedColor = when {
+        songPlayerAccentOverride != null -> songPlayerAccentOverride
+        settings.applyColorOnPlayer -> selectedSeed
+        else -> neutralSeed
+    }
 
     val harmonicShades = AccentPalette.deriveHarmonicThemeColors(appSeedColor, isDark = isDark)
     val playerShades = AccentPalette.deriveHarmonicThemeColors(playerSeedColor, isDark = isDark)
@@ -348,7 +357,17 @@ fun MikaTheme(
         applyColorOnPlayer = settings.applyColorOnPlayer,
         playerAccent = playerShades.primary,
         playerAccentSecondary = playerShades.secondary,
-        cornerRadiusDp = radius
+        cornerRadiusDp = radius,
+        actionDialogSurface = when {
+            isDark && settings.usePitchBlack -> MikaActionDialogSurfacePitchBlack
+            isDark -> MikaActionDialogSurfaceDark
+            else -> MikaActionDialogSurfaceLight
+        },
+        actionDialogBorder = when {
+            isDark && settings.usePitchBlack -> MikaActionDialogBorderPitchBlack
+            isDark -> MikaActionDialogBorderDark
+            else -> MikaActionDialogBorderLight
+        }
     )
 
     val headingFontFamily = remember(settings.headingFont) {

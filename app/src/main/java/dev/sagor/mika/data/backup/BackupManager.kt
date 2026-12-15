@@ -237,7 +237,8 @@ data class BackupSettingsDto(
     val widgetConfig: WidgetConfig = WidgetConfig(),
     val miniPlayerConfig: MiniPlayerConfig = MiniPlayerConfig(),
     val fullPlayerConfig: FullPlayerConfig = FullPlayerConfig(),
-    val soundControl: SoundControlSettings = SoundControlSettings()
+    val soundControl: SoundControlSettings = SoundControlSettings(),
+    val autoPurgeTrash30Days: Boolean = false
 )
 
 @Serializable
@@ -1125,7 +1126,8 @@ object BackupManager {
         widgetConfig = widgetConfig,
         miniPlayerConfig = miniPlayerConfig,
         fullPlayerConfig = fullPlayerConfig,
-        soundControl = soundControl
+        soundControl = soundControl,
+        autoPurgeTrash30Days = autoPurgeTrash30Days
     )
 
     private fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
@@ -1342,7 +1344,8 @@ object BackupManager {
             widgetConfig = widgetConfig.sanitized(),
             miniPlayerConfig = miniPlayerConfig.sanitized(),
             fullPlayerConfig = fullPlayerConfig.sanitized(),
-            soundControl = soundControl.sanitized()
+            soundControl = soundControl.sanitized(),
+            autoPurgeTrash30Days = autoPurgeTrash30Days
         )
     }
 }

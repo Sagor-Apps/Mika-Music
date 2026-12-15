@@ -190,6 +190,7 @@ class SettingsDataStore(private val context: Context) {
         val APPLY_COLOR_ON_APP = booleanPreferencesKey("apply_color_on_app")
         val APPLY_COLOR_ON_PLAYER = booleanPreferencesKey("apply_color_on_player")
         val APP_ICON_PRESET = stringPreferencesKey("app_icon_preset")
+        val AUTO_PURGE_TRASH_30_DAYS = booleanPreferencesKey("auto_purge_trash_30_days")
 
         val AUTO_SCAN_AUDIO = booleanPreferencesKey("auto_scan_audio")
         val AUTO_SCAN_VIDEO = booleanPreferencesKey("auto_scan_video")
@@ -601,7 +602,8 @@ class SettingsDataStore(private val context: Context) {
             widgetConfig = parsedWidgetConfig,
             miniPlayerConfig = parsedMiniPlayerConfig,
             fullPlayerConfig = parsedFullPlayerConfig,
-            soundControl = parsedSoundControl
+            soundControl = parsedSoundControl,
+            autoPurgeTrash30Days = prefs[Keys.AUTO_PURGE_TRASH_30_DAYS] ?: false
         )
     }
 
@@ -1453,6 +1455,12 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateAutoPurgeTrash30Days(enabled: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.AUTO_PURGE_TRASH_30_DAYS] = enabled
+        }
+    }
+
     suspend fun resetAllSettings() {
         context.mikaDataStore.edit { it.clear() }
     }
@@ -1682,6 +1690,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.MINI_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(restored.miniPlayerConfig.sanitized())
             it[Keys.FULL_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(restored.fullPlayerConfig.sanitized())
             it[Keys.SOUND_CONTROL_JSON] = widgetJson.encodeToString(restored.soundControl.sanitized())
+            it[Keys.AUTO_PURGE_TRASH_30_DAYS] = restored.autoPurgeTrash30Days
         }
     }
 

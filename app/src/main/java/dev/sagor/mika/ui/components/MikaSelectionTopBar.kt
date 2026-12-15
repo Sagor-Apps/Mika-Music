@@ -74,6 +74,7 @@ fun MikaSelectionTopBar(
     onBulkHide: (() -> Unit)? = null,
     onBulkMoveToTrash: (() -> Unit)? = null,
     onBulkShare: (() -> Unit)? = null,
+    onBulkMoreActions: (() -> Unit)? = null,
     totalVisibleCount: Int? = null,
     dragSelectActive: Boolean = false,
     onToggleDragSelect: (() -> Unit)? = null,
@@ -268,6 +269,21 @@ fun MikaSelectionTopBar(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
+                    }
+                }
+                onBulkMoreActions?.let { action ->
+                    MikaTooltipIconButton(
+                        description = "More batch actions",
+                        onClick = action,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("bulk_more_actions_button")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.MoreVert,
+                            contentDescription = "More batch actions",
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }

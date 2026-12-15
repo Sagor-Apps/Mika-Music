@@ -151,6 +151,27 @@ object LyricsParser {
         }
     }
 
+    suspend fun loadRawLyricsText(context: Context, song: Song): String = withContext(Dispatchers.IO) {
+        val customFile = File(File(context.filesDir, CUSTOM_LYRICS_DIR), "${song.id}.lrc")
+        if (customFile.exists() && customFile.canRead()) {
+            val customContent = runCatching { decodeSmartTextBytes(customFile.readBytes()) }.getOrNull()
+            if (!customContent.isNullOrBlank()) return@withContext customContent
+        }
+        val lrcFile = resolveLrcFile(song.filePath)
+        if (lrcFile != null) {
+            val sidecar = runCatching { decodeSmartTextBytes(lrcFile.readBytes()) }.getOrNull()
+            if (!sidecar.isNullOrBlank()) return@withContext sidecar
+        }
+        val safLrc = readSafSiblingLrc(context, song)
+        if (!safLrc.isNullOrBlank()) return@withContext safLrc
+        val embedded = extractEmbeddedLyrics(context, song)
+        if (!embedded.isNullOrBlank()) return@withContext embedded
+        val parsed = loadLyrics(context, song) ?: return@withContext ""
+        parsed.lines.joinToString("\n") { line ->
+            if (parsed.isSynced) "${formatLrcTimestamp(line.timestampMs)}${line.text}" else line.text
+        }
+    }
+
     private fun loadCustomLyrics(context: Context, song: Song): LyricsData? {
         val customFile = File(File(context.filesDir, CUSTOM_LYRICS_DIR), "${song.id}.lrc")
         if (customFile.exists() && customFile.canRead()) {

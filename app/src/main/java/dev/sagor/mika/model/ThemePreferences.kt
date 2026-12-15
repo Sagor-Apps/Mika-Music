@@ -335,5 +335,7 @@ data class AppSettings(
     val widgetConfig: WidgetConfig = WidgetConfig(),
     // Mini Player & Full Screen Player Customization
     val miniPlayerConfig: MiniPlayerConfig = MiniPlayerConfig(),
-    val fullPlayerConfig: FullPlayerConfig = FullPlayerConfig()
+    val fullPlayerConfig: FullPlayerConfig = FullPlayerConfig(),
+    // Trash maintenance
+    val autoPurgeTrash30Days: Boolean = false
 )

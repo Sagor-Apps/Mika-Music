@@ -117,7 +117,8 @@ data class Song(
     val bitrate: Int = 0,
     val hasArtwork: Boolean = false,
     val artworkExtracted: Boolean = false,
-    val extractedAt: Long = 0L
+    val extractedAt: Long = 0L,
+    val customAccentArgb: Long = 0L
 ) {
     fun resolvedTrackKey(): String =
         trackKey.ifBlank { computeTrackKey(filePath = filePath, contentUri = contentUri, id = id) }
