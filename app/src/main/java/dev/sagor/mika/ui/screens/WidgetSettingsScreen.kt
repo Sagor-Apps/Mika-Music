@@ -68,6 +68,7 @@ import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import kotlin.math.roundToInt
 
 private data class WidgetQuickPreset(
@@ -168,15 +169,23 @@ fun WidgetSettingsScreen(
             )
         },
         bottomBar = {
+            val miniInset = LocalMikaMiniPlayerBottomInset.current
             Surface(
                 tonalElevation = 6.dp,
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                modifier = if (miniInset > 0.dp) {
+                    Modifier
+                        .padding(bottom = miniInset)
+                        .navigationBarsPadding()
+                } else {
+                    Modifier
+                }
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
+                        .then(if (miniInset == 0.dp) Modifier.navigationBarsPadding() else Modifier)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically

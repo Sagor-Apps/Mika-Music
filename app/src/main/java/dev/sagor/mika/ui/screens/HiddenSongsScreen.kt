@@ -23,8 +23,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import dev.sagor.mika.ui.components.MikaDropdownDivider
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -439,11 +440,11 @@ fun HiddenSongsScreen(
                                                                 modifier = Modifier.size(20.dp)
                                                             )
                                                         }
-                                                        DropdownMenu(
+                                                        MikaDropdownMenu(
                                                             expanded = menuExpanded,
                                                             onDismissRequest = { menuExpanded = false }
                                                         ) {
-                                                            DropdownMenuItem(
+                                                            MikaDropdownMenuItem(
                                                                 leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
                                                                 text = { Text("Play", fontWeight = FontWeight.Bold) },
                                                                 onClick = {
@@ -451,7 +452,7 @@ fun HiddenSongsScreen(
                                                                     onPlaySong(song, hiddenSongs)
                                                                 }
                                                             )
-                                                            DropdownMenuItem(
+                                                            MikaDropdownMenuItem(
                                                                 leadingIcon = { Icon(MikaIcons.Eye, null, modifier = Modifier.size(18.dp)) },
                                                                 text = { Text("Unhide", fontWeight = FontWeight.Bold) },
                                                                 onClick = {
@@ -459,7 +460,7 @@ fun HiddenSongsScreen(
                                                                     onUnhideSong(song.id)
                                                                 }
                                                             )
-                                                            DropdownMenuItem(
+                                                            MikaDropdownMenuItem(
                                                                 leadingIcon = { Icon(MikaIcons.Copy, null, modifier = Modifier.size(18.dp)) },
                                                                 text = { Text("Copy", fontWeight = FontWeight.Bold) },
                                                                 onClick = {
@@ -467,7 +468,7 @@ fun HiddenSongsScreen(
                                                                     onCopySongs(listOf(song))
                                                                 }
                                                             )
-                                                            DropdownMenuItem(
+                                                            MikaDropdownMenuItem(
                                                                 leadingIcon = { Icon(MikaIcons.FolderMove, null, modifier = Modifier.size(18.dp)) },
                                                                 text = { Text("Move", fontWeight = FontWeight.Bold) },
                                                                 onClick = {
@@ -475,7 +476,7 @@ fun HiddenSongsScreen(
                                                                     onMoveSongs(listOf(song))
                                                                 }
                                                             )
-                                                            DropdownMenuItem(
+                                                            MikaDropdownMenuItem(
                                                                 leadingIcon = { Icon(MikaIcons.InfoCircle, null, modifier = Modifier.size(18.dp)) },
                                                                 text = { Text("Track Info", fontWeight = FontWeight.Bold) },
                                                                 onClick = {
@@ -483,19 +484,19 @@ fun HiddenSongsScreen(
                                                                     onShowSongInfo(song)
                                                                 }
                                                             )
-                                                            DropdownMenuItem(
+                                                            MikaDropdownDivider()
+                                                            MikaDropdownMenuItem(
+                                                                destructive = true,
                                                                 leadingIcon = {
                                                                     Icon(
                                                                         MikaIcons.Trash,
                                                                         null,
-                                                                        tint = MaterialTheme.colorScheme.error,
                                                                         modifier = Modifier.size(18.dp)
                                                                     )
                                                                 },
                                                                 text = {
                                                                     Text(
                                                                         "Delete",
-                                                                        color = MaterialTheme.colorScheme.error,
                                                                         fontWeight = FontWeight.Bold
                                                                     )
                                                                 },

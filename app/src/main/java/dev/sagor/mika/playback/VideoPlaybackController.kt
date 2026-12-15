@@ -23,8 +23,10 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import dev.sagor.mika.data.repository.MusicRepository
@@ -343,10 +345,16 @@ class VideoPlaybackController(
         }
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 45_000, 600, 1_500)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
         return ExoPlayer.Builder(context, renderersFactory)
+            .setLoadControl(loadControl)
             .setAudioAttributes(videoAudioAttributes, !cachedAllowSimultaneous)
             .setHandleAudioBecomingNoisy(true)
             .build().also { player ->
+                player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
                 player.skipSilenceEnabled = cachedSkipSilence
                 player.addListener(object : Player.Listener {
                     override fun onAudioSessionIdChanged(audioSessionId: Int) {

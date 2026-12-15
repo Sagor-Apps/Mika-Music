@@ -32,8 +32,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -81,6 +79,8 @@ import dev.sagor.mika.model.SmartPlaylist
 import dev.sagor.mika.model.SmartSortOption
 import dev.sagor.mika.model.formatSmartRuleSummary
 import dev.sagor.mika.model.newSmartId
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.components.mikaGlassBorderBrush
 import dev.sagor.mika.ui.components.mikaGlassFillBrush
 import dev.sagor.mika.ui.icons.MikaIcons
@@ -264,15 +264,17 @@ fun SmartPlaylistBuilderContent(
                             )
                         }
                     }
-                    DropdownMenu(
+                    MikaDropdownMenu(
                         expanded = showSortMenu,
                         onDismissRequest = { showSortMenu = false }
                     ) {
                         SmartSortOption.entries.forEach { option ->
-                            DropdownMenuItem(
+                            val isSelected = option == draft.sortBy
+                            MikaDropdownMenuItem(
                                 text = { Text(option.displayName) },
-                                trailingIcon = {
-                                    if (option == draft.sortBy) {
+                                selected = isSelected,
+                                trailingIcon = if (isSelected) {
+                                    {
                                         Icon(
                                             imageVector = MikaIcons.Check,
                                             contentDescription = "Selected",
@@ -280,7 +282,7 @@ fun SmartPlaylistBuilderContent(
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
-                                },
+                                } else null,
                                 onClick = {
                                     onUpdateDraft(draft.copy(sortBy = option))
                                     showSortMenu = false

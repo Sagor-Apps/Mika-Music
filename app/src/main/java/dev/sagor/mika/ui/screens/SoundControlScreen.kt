@@ -81,6 +81,7 @@ import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.LocalMikaColors
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.util.Formatters
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -496,12 +497,13 @@ private fun SpeedAndPitchTab(
         round2(soundControl.pitchSemitones)
     }
 
+    val miniInset = LocalMikaMiniPlayerBottomInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .padding(bottom = 24.dp),
+            .padding(bottom = 24.dp + miniInset),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Sound Profiles / Presets (2 columns x 4 rows)
@@ -937,12 +939,13 @@ private fun EqualizerTab(
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
+    val miniInset = LocalMikaMiniPlayerBottomInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .padding(bottom = 24.dp),
+            .padding(bottom = 24.dp + miniInset),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Master Equalizer Header, Visualizer & Preset Dropdown
@@ -1262,12 +1265,13 @@ private fun EffectsAndMixTab(
     val onSurface = MaterialTheme.colorScheme.onSurface
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
+    val miniInset = LocalMikaMiniPlayerBottomInset.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .padding(bottom = 24.dp),
+            .padding(bottom = 24.dp + miniInset),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Output Stage: Volume, PreAmp & Mono

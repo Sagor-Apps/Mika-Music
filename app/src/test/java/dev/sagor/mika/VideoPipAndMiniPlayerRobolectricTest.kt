@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -307,7 +308,7 @@ class VideoPipAndMiniPlayerRobolectricTest {
     }
 
     @Test
-    fun fullVideoPlayerDockShowsFourRightButtonsFlankingTimeAndSoundOverlay() {
+    fun fullVideoPlayerDockShowsThreeQuickActionsFlankingTimeAndSoundOverlay() {
         val video = VideoItem("v1", "content://video/1", "Dock Test", 120_000L, 1920, 1080, 1000L, "video/mp4", "Movies", 1L)
         var pipClicked = false
         var loopClicked = false
@@ -348,7 +349,7 @@ class VideoPipAndMiniPlayerRobolectricTest {
 
         composeTestRule.waitForIdle()
 
-        // 4 dock quick-action buttons on right side directly above progress bar
+        // 3 dock quick-action buttons on right side directly above progress bar (PiP moved exclusively to overflow menu)
         val quickActionsBounds = composeTestRule.onNodeWithTag("video_dock_quick_actions")
             .assertIsDisplayed()
             .fetchSemanticsNode()
@@ -363,8 +364,15 @@ class VideoPipAndMiniPlayerRobolectricTest {
         composeTestRule.onNodeWithTag("video_dock_sound_control_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("video_dock_loop_button").assertIsDisplayed().performClick()
         assertTrue(loopClicked)
-        composeTestRule.onNodeWithTag("video_dock_pip_button").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("video_dock_pip_button").assertDoesNotExist()
+
+        // PiP remains available in the three-dot overflow menu
+        composeTestRule.onNodeWithTag("video_more_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("video_more_menu").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("video_pip_button").performScrollTo().assertIsDisplayed().performClick()
         assertTrue(pipClicked)
+        composeTestRule.waitForIdle()
 
         // Elapsed & total/remaining time buttons flank left and right of seekbar
         val elapsedBounds = composeTestRule.onNodeWithTag("video_time_elapsed")

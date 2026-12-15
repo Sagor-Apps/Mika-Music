@@ -252,6 +252,7 @@ import dev.sagor.mika.playback.MikaPlaybackService
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.LocalMikaOnListArtworkGesture
 import dev.sagor.mika.ui.theme.MikaTheme
 import dev.sagor.mika.ui.theme.mikaScaledIcon
@@ -1652,6 +1653,46 @@ fun MikaAppRoot(
                 }
             }
 
+            val showSongSelectionDock = !isInPipMode &&
+                selectedSongIds.isNotEmpty() &&
+                !isOnLyricsRoute &&
+                !isOnSoundControlRoute &&
+                !isOnWidgetSettingsRoute &&
+                !isOnPlayerStyleRoute &&
+                !isOnBackupRoute
+            val hasAudioOrShared = playbackState.currentSong != null
+            val hasLocalVideo = videoState.currentVideo != null && !videoState.isFullScreenOpen
+            val hasYouTube = youTubeSession != null
+            val resolvedMiniSource = resolveUnifiedMiniSource(
+                preferredSource = preferredMiniSource,
+                hasAudioOrShared = hasAudioOrShared,
+                isAudioPlaying = playbackState.isPlaying,
+                hasLocalVideo = hasLocalVideo,
+                isLocalVideoPlaying = videoState.isPlaying,
+                hasYouTube = hasYouTube,
+                isYouTubePlaying = youTubeSession?.isPlaying == true
+            )
+            LaunchedEffect(resolvedMiniSource) {
+                if (resolvedMiniSource != preferredMiniSource) {
+                    appInstance?.setActiveMiniMediaSource(resolvedMiniSource)
+                }
+            }
+
+            val showUnifiedMini = !isDesktopMode &&
+                !isInPipMode &&
+                selectedSongIds.isEmpty() &&
+                !isVideoSelectionActive &&
+                !isOnLyricsRoute &&
+                !isOnYouTubeWatchRoute &&
+                showMiniPlayer &&
+                resolvedMiniSource != ActiveMiniMediaSource.NONE
+
+            val miniPlayerBottomInset = if (showUnifiedMini && !showSongSelectionDock) {
+                if (settings.miniPlayerConfig.enableMicroMiniPlayer) 78.dp else 94.dp
+            } else {
+                0.dp
+            }
+
             val onNavigateBottomDest: (BottomNavDest) -> Unit = { dest ->
                 when (dest) {
                     BottomNavDest.HOME -> {
@@ -1924,6 +1965,9 @@ fun MikaAppRoot(
                                 .fillMaxHeight()
                                 .testTag(if (isDesktopMode) "desktop_content_pane" else "compact_content_pane")
                         ) {
+                            CompositionLocalProvider(
+                                LocalMikaMiniPlayerBottomInset provides miniPlayerBottomInset
+                            ) {
                             NavHost(
                                 navController = navController,
                                 startDestination = MikaRoute.Library,
@@ -3324,46 +3368,9 @@ fun MikaAppRoot(
                             )
                         }
                     }
+                            }
 
                     // Bottom dock: Unified Mini-Player (Audio, Local Video, YouTube) / Selection Bar / Bottom Navigation Bar
-                    val showSongSelectionDock = !isInPipMode &&
-                        selectedSongIds.isNotEmpty() &&
-                        !isOnLyricsRoute &&
-                        !isOnSoundControlRoute &&
-                        !isOnWidgetSettingsRoute &&
-                        !isOnPlayerStyleRoute &&
-                        !isOnBackupRoute
-                    val hasAudioOrShared = playbackState.currentSong != null
-                    val hasLocalVideo = videoState.currentVideo != null && !videoState.isFullScreenOpen
-                    val hasYouTube = youTubeSession != null
-                    val resolvedMiniSource = resolveUnifiedMiniSource(
-                        preferredSource = preferredMiniSource,
-                        hasAudioOrShared = hasAudioOrShared,
-                        isAudioPlaying = playbackState.isPlaying,
-                        hasLocalVideo = hasLocalVideo,
-                        isLocalVideoPlaying = videoState.isPlaying,
-                        hasYouTube = hasYouTube,
-                        isYouTubePlaying = youTubeSession?.isPlaying == true
-                    )
-                    LaunchedEffect(resolvedMiniSource) {
-                        if (resolvedMiniSource != preferredMiniSource) {
-                            appInstance?.setActiveMiniMediaSource(resolvedMiniSource)
-                        }
-                    }
-
-                    val showUnifiedMini = !isDesktopMode &&
-                        !isInPipMode &&
-                        selectedSongIds.isEmpty() &&
-                        !isVideoSelectionActive &&
-                        !isOnLyricsRoute &&
-                        !isOnSoundControlRoute &&
-                        !isOnWidgetSettingsRoute &&
-                        !isOnPlayerStyleRoute &&
-                        !isOnBackupRoute &&
-                        !isOnYouTubeWatchRoute &&
-                        showMiniPlayer &&
-                        resolvedMiniSource != ActiveMiniMediaSource.NONE
-
                     if (showUnifiedMini || showCompactBottomNav || showSongSelectionDock) {
                         Column(
                             modifier = Modifier
@@ -4043,21 +4050,23 @@ fun MikaAppRoot(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         BackHandler { showSoundControlFromPlayer = false }
-                        SoundControlScreen(
-                            currentSpeed = playbackState.playbackSpeed,
-                            skipSilence = settings.skipSilence,
-                            soundControl = activeSoundControl,
-                            equalizerState = equalizerState,
-                            onUpdateSoundControl = viewModel::setSoundControl,
-                            onToggleSkipSilence = viewModel::setSkipSilence,
-                            onEqToggle = viewModel::setEqEnabled,
-                            onEqSelectPreset = viewModel::applyEqPreset,
-                            onEqBandChange = viewModel::updateEqBand,
-                            onEqBassBoostChange = viewModel::updateBassBoost,
-                            onEqVirtualizerChange = viewModel::updateVirtualizer,
-                            onEqReset = viewModel::resetEqualizer,
-                            onBack = { showSoundControlFromPlayer = false }
-                        )
+                        CompositionLocalProvider(LocalMikaMiniPlayerBottomInset provides 0.dp) {
+                            SoundControlScreen(
+                                currentSpeed = playbackState.playbackSpeed,
+                                skipSilence = settings.skipSilence,
+                                soundControl = activeSoundControl,
+                                equalizerState = equalizerState,
+                                onUpdateSoundControl = viewModel::setSoundControl,
+                                onToggleSkipSilence = viewModel::setSkipSilence,
+                                onEqToggle = viewModel::setEqEnabled,
+                                onEqSelectPreset = viewModel::applyEqPreset,
+                                onEqBandChange = viewModel::updateEqBand,
+                                onEqBassBoostChange = viewModel::updateBassBoost,
+                                onEqVirtualizerChange = viewModel::updateVirtualizer,
+                                onEqReset = viewModel::resetEqualizer,
+                                onBack = { showSoundControlFromPlayer = false }
+                            )
+                        }
                     }
                 }
             }
@@ -4117,6 +4126,13 @@ fun MikaAppRoot(
                                 }
                             },
                             onDetachSurface = viewModel.videoPlaybackController::detachSurfaceView,
+                            onAttachTextureView = { tv ->
+                                if (isFullVideoActive && !isInPipMode) {
+                                    viewModel.videoPlaybackController.attachTextureView(tv)
+                                }
+                            },
+                            onDetachTextureView = viewModel.videoPlaybackController::detachTextureView,
+                            systemHideStatusBar = settings.hideStatusBar,
                             onTogglePlayPause = viewModel.videoPlaybackController::togglePlayPause,
                             onSeekTo = viewModel.videoPlaybackController::seekTo,
                             onSeekRelative = viewModel.videoPlaybackController::seekRelative,
@@ -4167,21 +4183,23 @@ fun MikaAppRoot(
                             onSelectSharedQueueIndex = viewModel::selectSharedQueueIndexFromFullVideo,
                             onSelectVideoQueueIndex = viewModel.videoPlaybackController::skipToIndex,
                             soundControlContent = { onClose ->
-                                SoundControlScreen(
-                                    currentSpeed = playbackState.playbackSpeed,
-                                    skipSilence = settings.skipSilence,
-                                    soundControl = activeSoundControl,
-                                    equalizerState = equalizerState,
-                                    onUpdateSoundControl = viewModel::setSoundControl,
-                                    onToggleSkipSilence = viewModel::setSkipSilence,
-                                    onEqToggle = viewModel::setEqEnabled,
-                                    onEqSelectPreset = viewModel::applyEqPreset,
-                                    onEqBandChange = viewModel::updateEqBand,
-                                    onEqBassBoostChange = viewModel::updateBassBoost,
-                                    onEqVirtualizerChange = viewModel::updateVirtualizer,
-                                    onEqReset = viewModel::resetEqualizer,
-                                    onBack = onClose
-                                )
+                                CompositionLocalProvider(LocalMikaMiniPlayerBottomInset provides 0.dp) {
+                                    SoundControlScreen(
+                                        currentSpeed = playbackState.playbackSpeed,
+                                        skipSilence = settings.skipSilence,
+                                        soundControl = activeSoundControl,
+                                        equalizerState = equalizerState,
+                                        onUpdateSoundControl = viewModel::setSoundControl,
+                                        onToggleSkipSilence = viewModel::setSkipSilence,
+                                        onEqToggle = viewModel::setEqEnabled,
+                                        onEqSelectPreset = viewModel::applyEqPreset,
+                                        onEqBandChange = viewModel::updateEqBand,
+                                        onEqBassBoostChange = viewModel::updateBassBoost,
+                                        onEqVirtualizerChange = viewModel::updateVirtualizer,
+                                        onEqReset = viewModel::resetEqualizer,
+                                        onBack = onClose
+                                    )
+                                }
                             },
                             onToggleFavorite = { viewModel.toggleVideoFavorite(liveActiveVideo) },
                             onOpenRateAndMood = { rateMoodVideo = liveActiveVideo },

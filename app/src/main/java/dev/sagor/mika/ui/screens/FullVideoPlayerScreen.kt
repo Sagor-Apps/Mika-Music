@@ -6,7 +6,10 @@ import android.content.pm.ActivityInfo
 import android.graphics.Rect
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.view.SurfaceView
+import android.view.TextureView
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -42,8 +45,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,11 +55,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemGestures
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -67,8 +65,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -115,7 +111,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -138,13 +138,18 @@ import dev.sagor.mika.model.VideoPositionState
 import dev.sagor.mika.model.VideoResizeMode
 import dev.sagor.mika.model.VideoTrackOption
 import dev.sagor.mika.model.isVideoTrack
-import dev.sagor.mika.ui.components.MikaIconTooltip
+import dev.sagor.mika.ui.components.MikaDropdownDivider
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.components.MikaSleekSlider
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.util.Formatters
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -245,6 +250,58 @@ internal fun resolveTargetVideoOrientation(
     }
 }
 
+internal fun resolveCurrentScreenBrightness(
+    context: Context,
+    activity: Activity?,
+    fallback: Float = 0.5f
+): Float {
+    val windowBrightness = activity?.window?.attributes?.screenBrightness
+    if (windowBrightness != null && windowBrightness in 0.01f..1f) {
+        return windowBrightness
+    }
+    val cr = context.contentResolver
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val sysFloat = runCatching {
+            Settings.System.getFloat(cr, "screen_brightness_float", -1f)
+        }.getOrDefault(-1f)
+        if (sysFloat in 0.0f..1f) {
+            return sysFloat.coerceIn(0.01f, 1f)
+        }
+    }
+    val sysInt = runCatching {
+        Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, -1)
+    }.getOrDefault(-1)
+    if (sysInt >= 0) {
+        val normalized = if (sysInt > 255) sysInt / 4095f else sysInt / 255f
+        return normalized.coerceIn(0.01f, 1f)
+    }
+    return fallback.coerceIn(0.01f, 1f)
+}
+
+internal fun computeBrightnessFromDrag(
+    startBrightness: Float,
+    pointerDeltaY: Float,
+    surfaceHeightPx: Float
+): Float {
+    val safeStart = startBrightness.coerceIn(0.01f, 1f)
+    val safeH = surfaceHeightPx.coerceAtLeast(1f)
+    return (safeStart - pointerDeltaY / (safeH * 0.65f)).coerceIn(0.01f, 1f)
+}
+
+internal fun computeVolumeFromDrag(
+    startVolumeFloat: Float,
+    pointerDeltaY: Float,
+    surfaceHeightPx: Float,
+    maxVolume: Int,
+    allowBoost: Boolean
+): Float {
+    val safeMax = maxVolume.coerceAtLeast(1)
+    val maxDraft = if (allowBoost) safeMax * 1.5f else safeMax.toFloat()
+    val safeStart = startVolumeFloat.coerceIn(0f, maxDraft)
+    val safeH = surfaceHeightPx.coerceAtLeast(1f)
+    return (safeStart - (pointerDeltaY / (safeH * 0.65f)) * safeMax).coerceIn(0f, maxDraft)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullVideoPlayerScreen(
@@ -309,6 +366,9 @@ fun FullVideoPlayerScreen(
     volumeBoostDb: Float = 0f,
     onSetVolumeBoostDb: ((Float) -> Unit)? = null,
     onLogSurfaceCount: ((String) -> Unit)? = null,
+    onAttachTextureView: ((TextureView) -> Unit)? = null,
+    onDetachTextureView: ((TextureView) -> Unit)? = null,
+    systemHideStatusBar: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val video = videoState.currentVideo ?: return
@@ -316,6 +376,7 @@ fun FullVideoPlayerScreen(
     val density = LocalDensity.current
     val context = LocalContext.current
     val activity = context as? Activity
+    val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val configuration = LocalConfiguration.current
     val audioManager = remember(context) {
@@ -325,7 +386,12 @@ fun FullVideoPlayerScreen(
     val gestureScope = rememberCoroutineScope()
 
     var controlsVisible by remember { mutableStateOf(true) }
-    var interactionTick by remember { mutableIntStateOf(0) }
+    val interactionEvents = remember {
+        MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    }
+    fun bumpInteraction() {
+        interactionEvents.tryEmit(Unit)
+    }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showSoundControlOverlay by remember { mutableStateOf(false) }
@@ -338,6 +404,7 @@ fun FullVideoPlayerScreen(
     val rememberedLastTapY = remember { mutableFloatStateOf(0f) }
     val rememberedSingleTapJob = remember { mutableStateOf<Job?>(null) }
     var attachedSurfaceView by remember(video.contentUri) { mutableStateOf<SurfaceView?>(null) }
+    var attachedTextureView by remember(video.contentUri) { mutableStateOf<TextureView?>(null) }
     val canAttachSurface = videoState.isFullScreenOpen && !isInPipMode
 
     var userZoomScale by remember(video.contentUri) { mutableFloatStateOf(1f) }
@@ -353,11 +420,15 @@ fun FullVideoPlayerScreen(
         }
     }
 
-    // Interactive gesture HUD state
+    // Interactive gesture HUD state (latched per-overlay so fading out never flickers/moves)
     var hudMode by remember { mutableStateOf(VideoHudMode.NONE) }
-    var hudFraction by remember { mutableFloatStateOf(0.5f) }
-    var hudLabel by remember { mutableStateOf("") }
     var hudClearToken by remember { mutableIntStateOf(0) }
+    var brightnessHudFraction by remember { mutableFloatStateOf(0.5f) }
+    var brightnessHudLabel by remember { mutableStateOf("50%") }
+    var volumeHudFraction by remember { mutableFloatStateOf(0.5f) }
+    var volumeHudLabel by remember { mutableStateOf("50%") }
+    var speedHudLabel by remember { mutableStateOf("2.0x Speed") }
+    var centerHudLabel by remember { mutableStateOf("") }
     var is2xFastForwardActive by remember { mutableStateOf(false) }
     var speedBefore2x by remember { mutableFloatStateOf(1.0f) }
 
@@ -367,7 +438,11 @@ fun FullVideoPlayerScreen(
     }
     var playerBrightness by remember(video.contentUri) {
         mutableFloatStateOf(
-            if (initialWindowBrightness in 0.01f..1f) initialWindowBrightness else 0.5f
+            resolveCurrentScreenBrightness(
+                context = context,
+                activity = activity,
+                fallback = 0.5f
+            )
         )
     }
 
@@ -385,6 +460,55 @@ fun FullVideoPlayerScreen(
         restoreWindowBrightness()
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         onMinimize()
+    }
+
+    DisposableEffect(view, isInPipMode, systemHideStatusBar) {
+        val window = activity?.window
+        if (window != null && !isInPipMode) {
+            val lp = window.attributes
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                if (lp.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS) {
+                    lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    window.attributes = lp
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                if (lp.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES) {
+                    lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    window.attributes = lp
+                }
+            }
+            if (view.isAttachedToWindow) {
+                runCatching {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.systemBarsBehavior =
+                        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    controller.hide(WindowInsetsCompat.Type.systemBars())
+                }
+            }
+        }
+        onDispose {
+            if (window != null && view.isAttachedToWindow) {
+                runCatching {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.show(WindowInsetsCompat.Type.navigationBars())
+                    if (!systemHideStatusBar) {
+                        controller.show(WindowInsetsCompat.Type.statusBars())
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(controlsVisible, isInPipMode) {
+        val window = activity?.window
+        if (window != null && !isInPipMode && view.isAttachedToWindow) {
+            runCatching {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
     }
 
     val autoLandscape = when (orientationMode) {
@@ -443,6 +567,8 @@ fun FullVideoPlayerScreen(
     val latestCanAttachSurface by rememberUpdatedState(canAttachSurface)
     val latestOnAttachSurface by rememberUpdatedState(onAttachSurface)
     val latestOnDetachSurface by rememberUpdatedState(onDetachSurface)
+    val latestOnAttachTextureView by rememberUpdatedState(onAttachTextureView)
+    val latestOnDetachTextureView by rememberUpdatedState(onDetachTextureView)
     val latestOnLogSurfaceCount by rememberUpdatedState(onLogSurfaceCount)
 
     fun clearTransientGestureAndHud() {
@@ -470,6 +596,11 @@ fun FullVideoPlayerScreen(
                 latestOnDetachSurface(sv)
             }
             attachedSurfaceView = null
+            attachedTextureView?.let { tv ->
+                tv.keepScreenOn = false
+                latestOnDetachTextureView?.invoke(tv)
+            }
+            attachedTextureView = null
             onVideoSurfaceBoundsChanged(null)
             restoreWindowBrightness()
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -487,12 +618,19 @@ fun FullVideoPlayerScreen(
                         sv.keepScreenOn = false
                         latestOnDetachSurface(sv)
                     }
+                    attachedTextureView?.let { tv ->
+                        tv.keepScreenOn = false
+                        latestOnDetachTextureView?.invoke(tv)
+                    }
                     latestOnLogSurfaceCount?.invoke("FullVideoPlayer:${event.name}")
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     if (latestCanAttachSurface) {
                         attachedSurfaceView?.let { sv ->
                             latestOnAttachSurface(sv)
+                        }
+                        attachedTextureView?.let { tv ->
+                            latestOnAttachTextureView?.invoke(tv)
                         }
                     }
                     latestOnLogSurfaceCount?.invoke("FullVideoPlayer:ON_RESUME")
@@ -511,21 +649,29 @@ fun FullVideoPlayerScreen(
         latestOnLogSurfaceCount?.invoke("FullVideoPlayer:orientation_${configuration.orientation}")
     }
 
-    LaunchedEffect(canAttachSurface, attachedSurfaceView) {
+    LaunchedEffect(canAttachSurface, attachedSurfaceView, attachedTextureView) {
         val sv = attachedSurfaceView
+        val tv = attachedTextureView
         if (!canAttachSurface) {
             clearTransientGestureAndHud()
             if (sv != null) {
                 sv.keepScreenOn = false
                 latestOnDetachSurface(sv)
             }
+            if (tv != null) {
+                tv.keepScreenOn = false
+                latestOnDetachTextureView?.invoke(tv)
+            }
             if (!videoState.isFullScreenOpen) {
                 restoreWindowBrightness()
             }
             latestOnLogSurfaceCount?.invoke("FullVideoPlayer:canAttach=false")
-        } else if (sv != null) {
-            latestOnAttachSurface(sv)
-            latestOnLogSurfaceCount?.invoke("FullVideoPlayer:canAttach=true")
+        } else {
+            if (sv != null) latestOnAttachSurface(sv)
+            if (tv != null) latestOnAttachTextureView?.invoke(tv)
+            if (sv != null || tv != null) {
+                latestOnLogSurfaceCount?.invoke("FullVideoPlayer:canAttach=true")
+            }
         }
     }
 
@@ -581,42 +727,54 @@ fun FullVideoPlayerScreen(
         }
     }
 
-    LaunchedEffect(
-        controlsVisible,
-        videoState.isPlaying,
-        videoState.isControlsLocked,
-        showMoreMenu,
-        showSpeedDialog,
-        showSoundControlOverlay,
-        showQueuePanel,
-        showAudioSheet,
-        showSubtitleSheet,
-        is2xFastForwardActive,
-        isGestureActive,
-        playbackError,
-        interactionTick
-    ) {
-        if (controlsVisible &&
-            videoState.isPlaying &&
-            !showMoreMenu &&
-            !showSpeedDialog &&
-            !showSoundControlOverlay &&
-            !showQueuePanel &&
-            !showAudioSheet &&
-            !showSubtitleSheet &&
-            !is2xFastForwardActive &&
-            !isGestureActive &&
-            playbackError == null
-        ) {
-            delay(3500L)
-            controlsVisible = false
+    val shouldAutoHideControls = controlsVisible &&
+        videoState.isPlaying &&
+        !showMoreMenu &&
+        !showSpeedDialog &&
+        !showSoundControlOverlay &&
+        !showQueuePanel &&
+        !showAudioSheet &&
+        !showSubtitleSheet &&
+        !is2xFastForwardActive &&
+        !isGestureActive &&
+        playbackError == null
+
+    LaunchedEffect(shouldAutoHideControls) {
+        if (!shouldAutoHideControls) return@LaunchedEffect
+        coroutineScope {
+            var hideJob: Job = launch {
+                delay(3500L)
+                controlsVisible = false
+            }
+            interactionEvents.collect {
+                hideJob.cancel()
+                hideJob = launch {
+                    delay(3500L)
+                    controlsVisible = false
+                }
+            }
         }
     }
 
-    fun showTransientHud(mode: VideoHudMode, label: String, fraction: Float = hudFraction) {
+    fun showTransientHud(mode: VideoHudMode, label: String, fraction: Float = 0.5f) {
+        when (mode) {
+            VideoHudMode.BRIGHTNESS -> {
+                brightnessHudFraction = fraction
+                brightnessHudLabel = label
+            }
+            VideoHudMode.VOLUME -> {
+                volumeHudFraction = fraction
+                volumeHudLabel = label
+            }
+            VideoHudMode.SPEED_2X -> {
+                speedHudLabel = label
+            }
+            VideoHudMode.SEEK, VideoHudMode.ACTION -> {
+                centerHudLabel = label
+            }
+            VideoHudMode.NONE -> Unit
+        }
         hudMode = mode
-        hudLabel = label
-        hudFraction = fraction
         hudClearToken++
     }
 
@@ -672,7 +830,7 @@ fun FullVideoPlayerScreen(
 
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
-                            interactionTick++
+                            bumpInteraction()
                             isGestureActive = true
                             rememberedSingleTapJob.value?.cancel()
                             rememberedSingleTapJob.value = null
@@ -703,6 +861,7 @@ fun FullVideoPlayerScreen(
                             var mode = 0
                             var activePointerId: PointerId = down.id
                             var anchorX = down.position.x
+                            var modeStartY = down.position.y
                             var totalX = 0f
                             var totalY = 0f
                             var lastPointerCount = 1
@@ -716,14 +875,8 @@ fun FullVideoPlayerScreen(
                                 .coerceAtLeast(1L)
                             var previewTargetMs = gestureStartPosMs
                             val maxVolume = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
-                            val baseSystemVol = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC)?.toFloat() ?: 5f
-                            val initialBoostRatio = if (latestVolumeBoostEnabled && latestVolumeBoostDb > 0.05f && baseSystemVol >= maxVolume - 0.5f) {
-                                (latestVolumeBoostDb / 15f).coerceIn(0f, 1f) * 0.5f
-                            } else {
-                                0f
-                            }
-                            var volumeDraftFloat = (baseSystemVol + initialBoostRatio * maxVolume)
-                            var brightnessDraft = playerBrightness
+                            var dragStartVolumeFloat = 0f
+                            var dragStartBrightness = playerBrightness
 
                             fun release2xSpeed() {
                                 if (longPressActivated) {
@@ -750,8 +903,8 @@ fun FullVideoPlayerScreen(
                                     is2xFastForwardActive = true
                                     (latestOnSetTemporarySpeed ?: latestOnSetSpeed)(2.0f)
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    speedHudLabel = "2.0x Speed"
                                     hudMode = VideoHudMode.SPEED_2X
-                                    hudLabel = "2.0x Speed"
                                     hudClearToken++
                                 }
                             }
@@ -927,6 +1080,22 @@ fun FullVideoPlayerScreen(
                                             }
                                             if (mode == 2 || mode == 3) {
                                                 controlsVisible = false
+                                                modeStartY = change.position.y
+                                                if (mode == 2) {
+                                                    dragStartBrightness = resolveCurrentScreenBrightness(
+                                                        context = context,
+                                                        activity = activity,
+                                                        fallback = playerBrightness
+                                                    )
+                                                } else {
+                                                    val curSysVol = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC)?.toFloat() ?: 5f
+                                                    val curBoost = if (latestVolumeBoostEnabled && latestVolumeBoostDb > 0.05f && curSysVol >= maxVolume - 0.5f) {
+                                                        (latestVolumeBoostDb / 15f).coerceIn(0f, 1f) * 0.5f * maxVolume
+                                                    } else {
+                                                        0f
+                                                    }
+                                                    dragStartVolumeFloat = curSysVol + curBoost
+                                                }
                                             }
                                         }
                                     }
@@ -939,36 +1108,44 @@ fun FullVideoPlayerScreen(
                                             val deltaMs = ((totalX / w) * spanMs).roundToInt().toLong()
                                             previewTargetMs = (gestureStartPosMs + deltaMs).coerceIn(0L, gestureDurationMs)
                                             val sign = if (deltaMs >= 0) "+" else "-"
+                                            centerHudLabel = "$sign${abs(deltaMs) / 1000}s  •  ${Formatters.formatDuration(previewTargetMs)}"
                                             hudMode = VideoHudMode.SEEK
-                                            hudLabel = "$sign${abs(deltaMs) / 1000}s  •  ${Formatters.formatDuration(previewTargetMs)}"
                                             hudClearToken++
                                         }
                                         2 -> {
                                             change.consume()
-                                            val h = size.height.toFloat().coerceAtLeast(1f)
-                                            brightnessDraft = (brightnessDraft - delta.y / (h * 0.65f)).coerceIn(0.01f, 1f)
-                                            playerBrightness = brightnessDraft
+                                            val nextBrightness = computeBrightnessFromDrag(
+                                                startBrightness = dragStartBrightness,
+                                                pointerDeltaY = change.position.y - modeStartY,
+                                                surfaceHeightPx = size.height.toFloat()
+                                            )
+                                            playerBrightness = nextBrightness
                                             activity?.window?.let { win ->
                                                 val lp = win.attributes
-                                                lp.screenBrightness = brightnessDraft
-                                                win.attributes = lp
+                                                if (lp.screenBrightness != nextBrightness) {
+                                                    lp.screenBrightness = nextBrightness
+                                                    win.attributes = lp
+                                                }
                                             }
+                                            brightnessHudFraction = nextBrightness
+                                            brightnessHudLabel = "${(nextBrightness * 100).roundToInt()}%"
                                             hudMode = VideoHudMode.BRIGHTNESS
-                                            hudFraction = brightnessDraft
-                                            hudLabel = "${(brightnessDraft * 100).roundToInt()}%"
                                             hudClearToken++
                                         }
                                         3 -> {
                                             change.consume()
-                                            val h = size.height.toFloat().coerceAtLeast(1f)
                                             val boostSetter = latestOnSetVolumeBoostDb
-                                            val maxDraft = if (boostSetter != null) maxVolume * 1.5f else maxVolume.toFloat()
-                                            volumeDraftFloat = (volumeDraftFloat - (delta.y / (h * 0.65f)) * maxVolume)
-                                                .coerceIn(0f, maxDraft)
-                                            val targetVol = volumeDraftFloat.roundToInt().coerceIn(0, maxVolume)
+                                            val nextVolFloat = computeVolumeFromDrag(
+                                                startVolumeFloat = dragStartVolumeFloat,
+                                                pointerDeltaY = change.position.y - modeStartY,
+                                                surfaceHeightPx = size.height.toFloat(),
+                                                maxVolume = maxVolume,
+                                                allowBoost = boostSetter != null
+                                            )
+                                            val targetVol = nextVolFloat.roundToInt().coerceIn(0, maxVolume)
                                             audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
-                                            val pct = if (volumeDraftFloat > maxVolume.toFloat() && boostSetter != null) {
-                                                val extraFrac = ((volumeDraftFloat - maxVolume) / (maxVolume * 0.5f)).coerceIn(0f, 1f)
+                                            val pct = if (nextVolFloat > maxVolume.toFloat() && boostSetter != null) {
+                                                val extraFrac = ((nextVolFloat - maxVolume) / (maxVolume * 0.5f)).coerceIn(0f, 1f)
                                                 val boostDb = (extraFrac * 15f).coerceIn(0f, 15f)
                                                 boostSetter(boostDb)
                                                 (1f + extraFrac * 0.5f).coerceIn(1f, 1.5f)
@@ -978,9 +1155,9 @@ fun FullVideoPlayerScreen(
                                                 }
                                                 (targetVol.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f)
                                             }
+                                            volumeHudFraction = pct
+                                            volumeHudLabel = "${(pct * 100).roundToInt()}%"
                                             hudMode = VideoHudMode.VOLUME
-                                            hudFraction = pct
-                                            hudLabel = "${(pct * 100).roundToInt()}%"
                                             hudClearToken++
                                         }
                                         5 -> {
@@ -1021,68 +1198,141 @@ fun FullVideoPlayerScreen(
                 contentAlignment = Alignment.Center
             ) {
                 key(video.contentUri) {
-                    AndroidView(
-                        factory = { ctx ->
-                            SurfaceView(ctx).apply {
-                                keepScreenOn = videoState.isPlaying && canAttachSurface
-                                attachedSurfaceView = this
-                                if (canAttachSurface) {
-                                    onAttachSurface(this)
+                    val useTextureView = onAttachTextureView != null && onDetachTextureView != null
+                    if (useTextureView) {
+                        AndroidView(
+                            factory = { ctx ->
+                                TextureView(ctx).apply {
+                                    isOpaque = true
+                                    keepScreenOn = videoState.isPlaying && canAttachSurface
+                                    attachedTextureView = this
+                                    if (canAttachSurface) {
+                                        onAttachTextureView?.invoke(this)
+                                    }
+                                    onLogSurfaceCount?.invoke("AndroidView:TextureView:factory")
                                 }
-                                onLogSurfaceCount?.invoke("AndroidView:factory")
-                            }
-                        },
-                        update = { sv ->
-                            sv.keepScreenOn = videoState.isPlaying && canAttachSurface
-                            if (attachedSurfaceView !== sv) {
-                                attachedSurfaceView = sv
-                            }
-                            if (canAttachSurface) {
-                                onAttachSurface(sv)
-                            } else {
-                                onDetachSurface(sv)
-                            }
-                        },
-                        onRelease = { sv ->
-                            sv.keepScreenOn = false
-                            if (attachedSurfaceView === sv) {
-                                attachedSurfaceView = null
-                            }
-                            onDetachSurface(sv)
-                            onLogSurfaceCount?.invoke("AndroidView:onRelease")
-                        },
-                        modifier = Modifier
-                            .size(width = wDp, height = hDp)
-                            .onGloballyPositioned { coords ->
-                                if (!isInPipMode) {
-                                    val bounds = coords.boundsInWindow()
-                                    if (bounds.width > 1f && bounds.height > 1f) {
-                                        onVideoSurfaceBoundsChanged(
-                                            Rect(
-                                                bounds.left.roundToInt(),
-                                                bounds.top.roundToInt(),
-                                                bounds.right.roundToInt(),
-                                                bounds.bottom.roundToInt()
-                                            )
-                                        )
+                            },
+                            update = { tv ->
+                                val desiredKeepOn = videoState.isPlaying && canAttachSurface
+                                if (tv.keepScreenOn != desiredKeepOn) {
+                                    tv.keepScreenOn = desiredKeepOn
+                                }
+                                if (attachedTextureView !== tv) {
+                                    attachedTextureView = tv
+                                    if (canAttachSurface) {
+                                        onAttachTextureView?.invoke(tv)
+                                    } else {
+                                        onDetachTextureView?.invoke(tv)
                                     }
                                 }
-                            }
-                            .graphicsLayer {
-                                if (isInPipMode) {
-                                    scaleX = 1f
-                                    scaleY = 1f
-                                    translationX = 0f
-                                    translationY = 0f
-                                } else {
-                                    transformOrigin = TransformOrigin.Center
-                                    scaleX = userZoomScale
-                                    scaleY = userZoomScale
-                                    translationX = userPanOffsetX
-                                    translationY = userPanOffsetY
+                            },
+                            onRelease = { tv ->
+                                tv.keepScreenOn = false
+                                if (attachedTextureView === tv) {
+                                    attachedTextureView = null
                                 }
-                            }
-                    )
+                                onDetachTextureView?.invoke(tv)
+                                onLogSurfaceCount?.invoke("AndroidView:TextureView:onRelease")
+                            },
+                            modifier = Modifier
+                                .size(width = wDp, height = hDp)
+                                .onGloballyPositioned { coords ->
+                                    if (!isInPipMode) {
+                                        val bounds = coords.boundsInWindow()
+                                        if (bounds.width > 1f && bounds.height > 1f) {
+                                            onVideoSurfaceBoundsChanged(
+                                                Rect(
+                                                    bounds.left.roundToInt(),
+                                                    bounds.top.roundToInt(),
+                                                    bounds.right.roundToInt(),
+                                                    bounds.bottom.roundToInt()
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                                .graphicsLayer {
+                                    if (isInPipMode) {
+                                        scaleX = 1f
+                                        scaleY = 1f
+                                        translationX = 0f
+                                        translationY = 0f
+                                    } else {
+                                        transformOrigin = TransformOrigin.Center
+                                        scaleX = userZoomScale
+                                        scaleY = userZoomScale
+                                        translationX = userPanOffsetX
+                                        translationY = userPanOffsetY
+                                    }
+                                }
+                        )
+                    } else {
+                        AndroidView(
+                            factory = { ctx ->
+                                SurfaceView(ctx).apply {
+                                    keepScreenOn = videoState.isPlaying && canAttachSurface
+                                    attachedSurfaceView = this
+                                    if (canAttachSurface) {
+                                        onAttachSurface(this)
+                                    }
+                                    onLogSurfaceCount?.invoke("AndroidView:factory")
+                                }
+                            },
+                            update = { sv ->
+                                val desiredKeepOn = videoState.isPlaying && canAttachSurface
+                                if (sv.keepScreenOn != desiredKeepOn) {
+                                    sv.keepScreenOn = desiredKeepOn
+                                }
+                                if (attachedSurfaceView !== sv) {
+                                    attachedSurfaceView = sv
+                                    if (canAttachSurface) {
+                                        onAttachSurface(sv)
+                                    } else {
+                                        onDetachSurface(sv)
+                                    }
+                                }
+                            },
+                            onRelease = { sv ->
+                                sv.keepScreenOn = false
+                                if (attachedSurfaceView === sv) {
+                                    attachedSurfaceView = null
+                                }
+                                onDetachSurface(sv)
+                                onLogSurfaceCount?.invoke("AndroidView:onRelease")
+                            },
+                            modifier = Modifier
+                                .size(width = wDp, height = hDp)
+                                .onGloballyPositioned { coords ->
+                                    if (!isInPipMode) {
+                                        val bounds = coords.boundsInWindow()
+                                        if (bounds.width > 1f && bounds.height > 1f) {
+                                            onVideoSurfaceBoundsChanged(
+                                                Rect(
+                                                    bounds.left.roundToInt(),
+                                                    bounds.top.roundToInt(),
+                                                    bounds.right.roundToInt(),
+                                                    bounds.bottom.roundToInt()
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                                .graphicsLayer {
+                                    if (isInPipMode) {
+                                        scaleX = 1f
+                                        scaleY = 1f
+                                        translationX = 0f
+                                        translationY = 0f
+                                    } else {
+                                        transformOrigin = TransformOrigin.Center
+                                        scaleX = userZoomScale
+                                        scaleY = userZoomScale
+                                        translationX = userPanOffsetX
+                                        translationY = userPanOffsetY
+                                    }
+                                }
+                        )
+                    }
                 }
             }
         }
@@ -1127,36 +1377,24 @@ fun FullVideoPlayerScreen(
             }
         }
 
-        // Gesture HUD Overlays (Opposite-side: Left swipe Brightness -> RIGHT; Right swipe Volume -> LEFT)
-        val isVolumeHudWarning = hudMode == VideoHudMode.VOLUME &&
-            (hudFraction > 1.005f || (volumeBoostEnabled && volumeBoostDb > 0.05f && hudFraction >= 0.995f))
-        val hudTint = when {
-            hudMode == VideoHudMode.VOLUME && hudFraction > 1.25f -> Color(0xFFEF4444)
-            isVolumeHudWarning -> Color(0xFFF59E0B)
-            else -> accent
-        }
-        val hudIconTint = if (isVolumeHudWarning) hudTint else Color.White
-        val hudDisplayFraction = when {
-            hudMode == VideoHudMode.VOLUME && hudFraction > 1f -> (hudFraction / 1.5f).coerceIn(0f, 1f)
-            else -> hudFraction.coerceIn(0f, 1f)
-        }
+        // Gesture HUD Overlays (4 independent latched overlays so fadeOut never flickers or shifts position)
+        // 1. Brightness HUD (Right edge)
         AnimatedVisibility(
-            visible = !isInPipMode && playbackError == null && (hudMode == VideoHudMode.BRIGHTNESS || hudMode == VideoHudMode.VOLUME),
+            visible = !isInPipMode && playbackError == null && hudMode == VideoHudMode.BRIGHTNESS,
             enter = fadeIn(animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(220)),
             modifier = Modifier
-                .align(if (hudMode == VideoHudMode.BRIGHTNESS) Alignment.CenterEnd else Alignment.CenterStart)
-                .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.systemGestures))
+                .align(Alignment.CenterEnd)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .displayCutoutPadding()
                 .padding(horizontal = 24.dp)
-                .testTag(if (hudMode == VideoHudMode.BRIGHTNESS) "video_brightness_hud" else "video_volume_hud")
+                .testTag("video_brightness_hud")
         ) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = Color.Black.copy(alpha = 0.72f),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isVolumeHudWarning) hudTint.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f)
-                )
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
@@ -1164,13 +1402,9 @@ fun FullVideoPlayerScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = when {
-                            hudMode == VideoHudMode.BRIGHTNESS -> MikaIcons.Sun
-                            hudFraction <= 0.005f -> MikaIcons.VolumeMute
-                            else -> MikaIcons.VolumeHigh
-                        },
+                        imageVector = MikaIcons.Sun,
                         contentDescription = null,
-                        tint = hudIconTint,
+                        tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )
                     Box(
@@ -1184,62 +1418,143 @@ fun FullVideoPlayerScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .fillMaxHeight(hudDisplayFraction)
+                                .fillMaxHeight(brightnessHudFraction.coerceIn(0f, 1f))
                                 .clip(CircleShape)
-                                .background(hudTint)
+                                .background(accent)
                         )
                     }
                     Text(
-                        text = hudLabel,
+                        text = brightnessHudLabel,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (isVolumeHudWarning) hudTint else Color.White
+                        color = Color.White
                     )
                 }
             }
         }
 
-        // Gesture HUD Pill (Seek / Double-Tap Action / 2x Speed)
+        // 2. Volume HUD (Left edge)
+        val isVolumeHudWarning = volumeHudFraction > 1.005f ||
+            (volumeBoostEnabled && volumeBoostDb > 0.05f && volumeHudFraction >= 0.995f)
+        val volumeHudTint = when {
+            volumeHudFraction > 1.25f -> Color(0xFFEF4444)
+            isVolumeHudWarning -> Color(0xFFF59E0B)
+            else -> accent
+        }
+        val volumeDisplayFraction = if (volumeHudFraction > 1f) {
+            (volumeHudFraction / 1.5f).coerceIn(0f, 1f)
+        } else {
+            volumeHudFraction.coerceIn(0f, 1f)
+        }
         AnimatedVisibility(
-            visible = !isInPipMode && playbackError == null &&
-                (hudMode == VideoHudMode.SEEK || hudMode == VideoHudMode.ACTION || hudMode == VideoHudMode.SPEED_2X),
-            enter = fadeIn(),
-            exit = fadeOut(),
+            visible = !isInPipMode && playbackError == null && hudMode == VideoHudMode.VOLUME,
+            enter = fadeIn(animationSpec = tween(150)),
+            exit = fadeOut(animationSpec = tween(220)),
             modifier = Modifier
-                .align(if (hudMode == VideoHudMode.SPEED_2X) Alignment.TopCenter else Alignment.Center)
-                .then(
-                    if (hudMode == VideoHudMode.SPEED_2X) {
-                        Modifier
-                            .statusBarsPadding()
-                            .padding(top = 64.dp)
-                    } else {
-                        Modifier
-                    }
+                .align(Alignment.CenterStart)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .displayCutoutPadding()
+                .padding(horizontal = 24.dp)
+                .testTag("video_volume_hud")
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.Black.copy(alpha = 0.72f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isVolumeHudWarning) volumeHudTint.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f)
                 )
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (volumeHudFraction <= 0.005f) MikaIcons.VolumeMute else MikaIcons.VolumeHigh,
+                        contentDescription = null,
+                        tint = if (isVolumeHudWarning) volumeHudTint else Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(8.dp)
+                            .height(116.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.24f)),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(volumeDisplayFraction)
+                                .clip(CircleShape)
+                                .background(volumeHudTint)
+                        )
+                    }
+                    Text(
+                        text = volumeHudLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (isVolumeHudWarning) volumeHudTint else Color.White
+                    )
+                }
+            }
+        }
+
+        // 3. Long-Press 2x Speed Pill (Top Center)
+        AnimatedVisibility(
+            visible = !isInPipMode && playbackError == null && hudMode == VideoHudMode.SPEED_2X,
+            enter = fadeIn(animationSpec = tween(140)),
+            exit = fadeOut(animationSpec = tween(180)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 64.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
                 color = Color.Black.copy(alpha = 0.76f),
-                modifier = if (hudMode == VideoHudMode.SPEED_2X) {
-                    Modifier.testTag("video_speed_2x_indicator")
-                } else {
-                    Modifier.testTag("video_hud_pill")
-                }
+                modifier = Modifier.testTag("video_speed_2x_indicator")
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (hudMode == VideoHudMode.SPEED_2X) {
-                        Icon(
-                            imageVector = MikaIcons.Speedometer,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = MikaIcons.Speedometer,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp)
+                    )
                     Text(
-                        text = hudLabel,
+                        text = speedHudLabel,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        // 4. Seek / Double-Tap Action Pill (Center)
+        AnimatedVisibility(
+            visible = !isInPipMode && playbackError == null && (hudMode == VideoHudMode.SEEK || hudMode == VideoHudMode.ACTION),
+            enter = fadeIn(animationSpec = tween(140)),
+            exit = fadeOut(animationSpec = tween(180)),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Black.copy(alpha = 0.76f),
+                modifier = Modifier.testTag("video_hud_pill")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = centerHudLabel,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = Color.White
                     )
@@ -1350,7 +1665,7 @@ fun FullVideoPlayerScreen(
         ) {
             Surface(
                 onClick = {
-                    interactionTick++
+                    bumpInteraction()
                     onToggleLock()
                     controlsVisible = true
                 },
@@ -1386,19 +1701,13 @@ fun FullVideoPlayerScreen(
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize()
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .displayCutoutPadding()
-            ) {
-                // Top gradient scrim (keeps center clear)
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Top gradient scrim (extends edge-to-edge behind status bar & cutout)
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
-                        .height(128.dp)
+                        .height(148.dp)
                         .background(
                             Brush.verticalGradient(
                                 listOf(
@@ -1409,11 +1718,13 @@ fun FullVideoPlayerScreen(
                         )
                 )
 
-                // Top Bar: Minimize + Title on left, Queue and More (⋮) on right (NO pointerInput on overlay)
+                // Top Bar: Minimize + Title on left, Queue and More (⋮) on right (insets padded on controls only)
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
+                        .statusBarsPadding()
+                        .displayCutoutPadding()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1463,7 +1774,7 @@ fun FullVideoPlayerScreen(
                             size = 48.dp,
                             iconSize = 22.dp,
                             onClick = {
-                                interactionTick++
+                                bumpInteraction()
                                 showQueuePanel = !showQueuePanel
                             },
                             modifier = Modifier.testTag("video_queue_button")
@@ -1479,18 +1790,19 @@ fun FullVideoPlayerScreen(
                                 size = 48.dp,
                                 iconSize = 22.dp,
                                 onClick = {
-                                    interactionTick++
+                                    bumpInteraction()
                                     showMoreMenu = true
                                 },
                                 modifier = Modifier.testTag("video_more_button")
                             )
 
-                        DropdownMenu(
+                        MikaDropdownMenu(
                             expanded = showMoreMenu,
                             onDismissRequest = { showMoreMenu = false },
                             modifier = Modifier.testTag("video_more_menu")
                         ) {
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
+                                selected = videoState.playbackSpeed != 1f,
                                 text = {
                                     Text(
                                         String.format(
@@ -1501,47 +1813,47 @@ fun FullVideoPlayerScreen(
                                     )
                                 },
                                 leadingIcon = {
-                                    Icon(MikaIcons.Speedometer, contentDescription = null)
+                                    Icon(MikaIcons.Speedometer, contentDescription = null, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     showMoreMenu = false
-                                    interactionTick++
+                                    bumpInteraction()
                                     showSpeedDialog = true
                                 },
                                 modifier = Modifier.testTag("video_more_speed")
                             )
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 text = { Text(stringResource(R.string.video_audio_tracks_title)) },
                                 leadingIcon = {
-                                    Icon(MikaIcons.Headphone, contentDescription = null)
+                                    Icon(MikaIcons.Headphone, contentDescription = null, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     showMoreMenu = false
-                                    interactionTick++
+                                    bumpInteraction()
                                     showAudioSheet = true
                                 },
                                 modifier = Modifier.testTag("video_audio_tracks_button")
                             )
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 text = { Text(stringResource(R.string.video_subtitle_tracks_title)) },
                                 leadingIcon = {
-                                    Icon(MikaIcons.Subtitles, contentDescription = null)
+                                    Icon(MikaIcons.Subtitles, contentDescription = null, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     showMoreMenu = false
-                                    interactionTick++
+                                    bumpInteraction()
                                     showSubtitleSheet = true
                                 },
                                 modifier = Modifier.testTag("video_subtitles_button")
                             )
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 text = { Text("Aspect Ratio (${videoState.resizeMode.label})") },
                                 leadingIcon = {
-                                    Icon(MikaIcons.AspectRatio, contentDescription = null)
+                                    Icon(MikaIcons.AspectRatio, contentDescription = null, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     showMoreMenu = false
-                                    interactionTick++
+                                    bumpInteraction()
                                     userZoomScale = 1f
                                     userPanOffsetX = 0f
                                     userPanOffsetY = 0f
@@ -1549,26 +1861,26 @@ fun FullVideoPlayerScreen(
                                 },
                                 modifier = Modifier.testTag("video_more_resize")
                             )
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 text = { Text("Rotate Screen") },
                                 leadingIcon = {
-                                    Icon(MikaIcons.RotateScreen, contentDescription = null)
+                                    Icon(MikaIcons.RotateScreen, contentDescription = null, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     showMoreMenu = false
-                                    interactionTick++
+                                    bumpInteraction()
                                     manualLandscapeOverride = !isLandscapeActive
                                 },
                                 modifier = Modifier.testTag("video_rotate_button")
                             )
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 text = { Text("Lock Controls") },
                                 leadingIcon = {
-                                    Icon(MikaIcons.Lock, contentDescription = null)
+                                    Icon(MikaIcons.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                                 },
                                 onClick = {
                                     showMoreMenu = false
-                                    interactionTick++
+                                    bumpInteraction()
                                     onToggleLock()
                                 },
                                 modifier = Modifier.testTag("video_more_lock")
@@ -1579,7 +1891,8 @@ fun FullVideoPlayerScreen(
                                 RepeatMode.ALL -> "Repeat: All"
                                 RepeatMode.ONE -> "Repeat: One"
                             }
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
+                                selected = videoState.repeatMode != RepeatMode.OFF,
                                 text = { Text(repeatLabel) },
                                 leadingIcon = {
                                     Icon(
@@ -1593,54 +1906,57 @@ fun FullVideoPlayerScreen(
                                             accent
                                         } else {
                                             MaterialTheme.colorScheme.onSurface
-                                        }
+                                        },
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 },
                                 onClick = {
                                     showMoreMenu = false
-                                    interactionTick++
+                                    bumpInteraction()
                                     handleRepeatCycle()
                                 },
                                 modifier = Modifier.testTag("video_more_loop")
                             )
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
+                                selected = videoState.isMuted,
                                 text = { Text(if (videoState.isMuted) "Unmute Audio" else "Mute Audio") },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = if (videoState.isMuted) MikaIcons.VolumeMute else MikaIcons.VolumeHigh,
-                                        contentDescription = null
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 },
                                 onClick = {
                                     showMoreMenu = false
-                                    interactionTick++
+                                    bumpInteraction()
                                     onToggleMute()
                                 },
                                 modifier = Modifier.testTag("video_more_mute")
                             )
                             if (soundControlContent != null) {
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     text = { Text(stringResource(R.string.video_sound_control_desc)) },
                                     leadingIcon = {
-                                        Icon(MikaIcons.SoundControl, contentDescription = null)
+                                        Icon(MikaIcons.SoundControl, contentDescription = null, modifier = Modifier.size(18.dp))
                                     },
                                     onClick = {
                                         showMoreMenu = false
-                                        interactionTick++
+                                        bumpInteraction()
                                         showSoundControlOverlay = true
                                     },
                                     modifier = Modifier.testTag("video_more_sound_control")
                                 )
                             }
                             if (onEnterPip != null) {
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     text = { Text(stringResource(R.string.video_pip_desc)) },
                                     leadingIcon = {
-                                        Icon(MikaIcons.PictureInPicture, contentDescription = null)
+                                        Icon(MikaIcons.PictureInPicture, contentDescription = null, modifier = Modifier.size(18.dp))
                                     },
                                     onClick = {
                                         showMoreMenu = false
-                                        interactionTick++
+                                        bumpInteraction()
                                         onEnterPip()
                                     },
                                     modifier = Modifier.testTag("video_pip_button")
@@ -1650,114 +1966,112 @@ fun FullVideoPlayerScreen(
                                 onShowVideoInfo != null || onCopyVideo != null ||
                                 onMoveVideo != null || onShareVideo != null || onDeleteVideo != null
                             ) {
-                                HorizontalDivider()
+                                MikaDropdownDivider()
                             }
                             if (onToggleFavorite != null) {
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
+                                    selected = video.isFavorite,
                                     text = { Text(if (video.isFavorite) "Remove Favorite" else "Add to Favorites") },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = if (video.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
                                             contentDescription = null,
-                                            tint = if (video.isFavorite) accent else MaterialTheme.colorScheme.onSurface
+                                            tint = if (video.isFavorite) accent else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     },
                                     onClick = {
                                         showMoreMenu = false
-                                        interactionTick++
+                                        bumpInteraction()
                                         onToggleFavorite()
                                     },
                                     modifier = Modifier.testTag("video_more_favorite")
                                 )
                             }
                             if (onOpenRateAndMood != null) {
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     text = { Text("Mood & Rating") },
                                     leadingIcon = {
-                                        Icon(MikaIcons.Mood, contentDescription = null)
+                                        Icon(MikaIcons.Mood, contentDescription = null, modifier = Modifier.size(18.dp))
                                     },
                                     onClick = {
                                         showMoreMenu = false
-                                        interactionTick++
+                                        bumpInteraction()
                                         onOpenRateAndMood()
                                     },
                                     modifier = Modifier.testTag("video_more_rate_mood")
                                 )
                             }
                             if (onShowVideoInfo != null) {
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     text = { Text("Video Info") },
                                     leadingIcon = {
-                                        Icon(MikaIcons.InfoCircle, contentDescription = null)
+                                        Icon(MikaIcons.InfoCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                                     },
                                     onClick = {
                                         showMoreMenu = false
-                                        interactionTick++
+                                        bumpInteraction()
                                         onShowVideoInfo()
                                     },
                                     modifier = Modifier.testTag("video_more_info")
                                 )
                             }
                             if (onCopyVideo != null) {
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     text = { Text("Copy") },
                                     leadingIcon = {
-                                        Icon(MikaIcons.Copy, contentDescription = null)
+                                        Icon(MikaIcons.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
                                     },
                                     onClick = {
                                         showMoreMenu = false
-                                        interactionTick++
+                                        bumpInteraction()
                                         onCopyVideo()
                                     },
                                     modifier = Modifier.testTag("video_more_copy")
                                 )
                             }
                             if (onMoveVideo != null) {
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     text = { Text("Move") },
                                     leadingIcon = {
-                                        Icon(MikaIcons.FolderMove, contentDescription = null)
+                                        Icon(MikaIcons.FolderMove, contentDescription = null, modifier = Modifier.size(18.dp))
                                     },
                                     onClick = {
                                         showMoreMenu = false
-                                        interactionTick++
+                                        bumpInteraction()
                                         onMoveVideo()
                                     },
                                     modifier = Modifier.testTag("video_more_move")
                                 )
                             }
                             if (onShareVideo != null) {
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     text = { Text("Share") },
                                     leadingIcon = {
-                                        Icon(MikaIcons.Share, contentDescription = null)
+                                        Icon(MikaIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                     },
                                     onClick = {
                                         showMoreMenu = false
-                                        interactionTick++
+                                        bumpInteraction()
                                         onShareVideo()
                                     },
                                     modifier = Modifier.testTag("video_more_share")
                                 )
                             }
                             if (onDeleteVideo != null) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "Delete",
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    },
+                                MikaDropdownMenuItem(
+                                    destructive = true,
+                                    text = { Text("Delete", fontWeight = FontWeight.Bold) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = MikaIcons.Trash,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     },
                                     onClick = {
                                         showMoreMenu = false
-                                        interactionTick++
+                                        bumpInteraction()
                                         onDeleteVideo()
                                     },
                                     modifier = Modifier.testTag("video_more_delete")
@@ -1773,8 +2087,9 @@ fun FullVideoPlayerScreen(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .fillMaxWidth()
+                        .displayCutoutPadding()
                         .testTag("video_transport_row"),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     VideoOverlayCircleButton(
@@ -1785,7 +2100,7 @@ fun FullVideoPlayerScreen(
                         size = 48.dp,
                         iconSize = 32.dp,
                         onClick = {
-                            interactionTick++
+                            bumpInteraction()
                             onSkipPrevious()
                         },
                         modifier = Modifier.testTag("video_full_prev")
@@ -1798,40 +2113,38 @@ fun FullVideoPlayerScreen(
                         animationSpec = tween(110),
                         label = "playPauseScale"
                     )
-                    MikaIconTooltip(description = if (videoState.isPlaying) "Pause" else "Play") {
-                        Surface(
-                            onClick = {
-                                interactionTick++
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onTogglePlayPause()
-                            },
-                            interactionSource = playPauseInteraction,
-                            shape = CircleShape,
-                            color = accent,
-                            modifier = Modifier
-                                .size(72.dp)
-                                .graphicsLayer {
-                                    scaleX = playPauseScale
-                                    scaleY = playPauseScale
-                                }
-                                .testTag("video_full_play_pause")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                AnimatedContent(
-                                    targetState = videoState.isPlaying,
-                                    transitionSpec = {
-                                        (fadeIn(tween(140)) + scaleIn(initialScale = 0.8f, animationSpec = tween(140))) togetherWith
-                                            (fadeOut(tween(110)) + scaleOut(targetScale = 0.8f, animationSpec = tween(110)))
-                                    },
-                                    label = "videoPlayPauseIcon"
-                                ) { playing ->
-                                    Icon(
-                                        imageVector = if (playing) MikaIcons.PauseLinear else MikaIcons.PlayLinear,
-                                        contentDescription = if (playing) "Pause" else "Play",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(34.dp)
-                                    )
-                                }
+                    Surface(
+                        onClick = {
+                            bumpInteraction()
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTogglePlayPause()
+                        },
+                        interactionSource = playPauseInteraction,
+                        shape = CircleShape,
+                        color = accent,
+                        modifier = Modifier
+                            .size(72.dp)
+                            .graphicsLayer {
+                                scaleX = playPauseScale
+                                scaleY = playPauseScale
+                            }
+                            .testTag("video_full_play_pause")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            AnimatedContent(
+                                targetState = videoState.isPlaying,
+                                transitionSpec = {
+                                    (fadeIn(tween(140)) + scaleIn(initialScale = 0.8f, animationSpec = tween(140))) togetherWith
+                                        (fadeOut(tween(110)) + scaleOut(targetScale = 0.8f, animationSpec = tween(110)))
+                                },
+                                label = "videoPlayPauseIcon"
+                            ) { playing ->
+                                Icon(
+                                    imageVector = if (playing) MikaIcons.PauseLinear else MikaIcons.PlayLinear,
+                                    contentDescription = if (playing) "Pause" else "Play",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(34.dp)
+                                )
                             }
                         }
                     }
@@ -1844,14 +2157,14 @@ fun FullVideoPlayerScreen(
                         size = 48.dp,
                         iconSize = 32.dp,
                         onClick = {
-                            interactionTick++
+                            bumpInteraction()
                             onSkipNext()
                         },
                         modifier = Modifier.testTag("video_full_next")
                     )
                 }
 
-                // Bottom Dock: Quick Actions (Rotate, Sound Control, Loop, PiP) above Seekbar with flanking time buttons
+                // Bottom Dock: Quick Actions (Rotate, Sound Control, Loop) above Seekbar with flanking time buttons
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1861,6 +2174,8 @@ fun FullVideoPlayerScreen(
                                 listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
                             )
                         )
+                        .navigationBarsPadding()
+                        .displayCutoutPadding()
                         .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 18.dp)
                         .testTag("video_bottom_controls_dock"),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1873,7 +2188,7 @@ fun FullVideoPlayerScreen(
                         if (userZoomScale > 1.05f) {
                             Surface(
                                 onClick = {
-                                    interactionTick++
+                                    bumpInteraction()
                                     userZoomScale = 1f
                                     userPanOffsetX = 0f
                                     userPanOffsetY = 0f
@@ -1904,7 +2219,7 @@ fun FullVideoPlayerScreen(
                                 active = manualLandscapeOverride != null,
                                 accent = accent,
                                 onClick = {
-                                    interactionTick++
+                                    bumpInteraction()
                                     manualLandscapeOverride = !isLandscapeActive
                                 },
                                 modifier = Modifier.testTag("video_dock_rotate_button")
@@ -1915,7 +2230,7 @@ fun FullVideoPlayerScreen(
                                 active = showSoundControlOverlay,
                                 accent = accent,
                                 onClick = {
-                                    interactionTick++
+                                    bumpInteraction()
                                     if (soundControlContent != null) {
                                         showSoundControlOverlay = true
                                     } else {
@@ -1939,22 +2254,10 @@ fun FullVideoPlayerScreen(
                                 active = videoState.repeatMode != RepeatMode.OFF,
                                 accent = accent,
                                 onClick = {
-                                    interactionTick++
+                                    bumpInteraction()
                                     handleRepeatCycle()
                                 },
                                 modifier = Modifier.testTag("video_dock_loop_button")
-                            )
-                            VideoDockQuickActionButton(
-                                icon = MikaIcons.PictureInPicture,
-                                contentDescription = "PiP",
-                                active = false,
-                                enabled = onEnterPip != null,
-                                accent = accent,
-                                onClick = {
-                                    interactionTick++
-                                    onEnterPip?.invoke()
-                                },
-                                modifier = Modifier.testTag("video_dock_pip_button")
                             )
                         }
                     }
@@ -1963,7 +2266,7 @@ fun FullVideoPlayerScreen(
                         positionStateFlow = positionStateFlow,
                         fallbackDurationMs = video.durationMs,
                         accent = accent,
-                        onInteraction = { interactionTick++ },
+                        onInteraction = { bumpInteraction() },
                         onSeekTo = onSeekTo
                     )
                 }
@@ -2000,11 +2303,11 @@ fun FullVideoPlayerScreen(
                 videoState = videoState,
                 accent = accent,
                 onSelectSharedIndex = { idx ->
-                    interactionTick++
+                    bumpInteraction()
                     onSelectSharedQueueIndex(idx)
                 },
                 onSelectVideoIndex = { idx ->
-                    interactionTick++
+                    bumpInteraction()
                     onSelectVideoQueueIndex(idx)
                 },
                 onClose = { showQueuePanel = false }
@@ -2028,7 +2331,7 @@ fun FullVideoPlayerScreen(
         ) {
             soundControlContent?.invoke {
                 showSoundControlOverlay = false
-                interactionTick++
+                bumpInteraction()
             }
         }
 
@@ -2047,7 +2350,7 @@ fun FullVideoPlayerScreen(
                                 accent = accent,
                                 onClick = {
                                     showSpeedDialog = false
-                                    interactionTick++
+                                    bumpInteraction()
                                     onSetSpeed(spd)
                                 }
                             )
@@ -2410,47 +2713,45 @@ private fun VideoOverlayCircleButton(
         animationSpec = tween(110),
         label = "videoOverlayButtonScale"
     )
-    MikaIconTooltip(description = contentDescription) {
-        Surface(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
-            enabled = enabled,
-            interactionSource = interactionSource,
-            shape = CircleShape,
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        enabled = enabled,
+        interactionSource = interactionSource,
+        shape = CircleShape,
+        color = when {
+            !enabled -> Color.Black.copy(alpha = 0.25f)
+            active -> accent.copy(alpha = 0.25f)
+            else -> Color.Black.copy(alpha = 0.45f)
+        },
+        border = BorderStroke(
+            width = 1.dp,
             color = when {
-                !enabled -> Color.Black.copy(alpha = 0.25f)
-                active -> accent.copy(alpha = 0.25f)
-                else -> Color.Black.copy(alpha = 0.45f)
-            },
-            border = BorderStroke(
-                width = 1.dp,
-                color = when {
-                    !enabled -> Color.White.copy(alpha = 0.10f)
-                    active -> accent.copy(alpha = 0.85f)
-                    else -> Color.White.copy(alpha = 0.15f)
-                }
-            ),
-            modifier = modifier
-                .size(size)
-                .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
-                }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = contentDescription,
-                    tint = when {
-                        !enabled -> Color.White.copy(alpha = 0.35f)
-                        active -> accent
-                        else -> Color.White
-                    },
-                    modifier = Modifier.size(iconSize)
-                )
+                !enabled -> Color.White.copy(alpha = 0.10f)
+                active -> accent.copy(alpha = 0.85f)
+                else -> Color.White.copy(alpha = 0.15f)
             }
+        ),
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = when {
+                    !enabled -> Color.White.copy(alpha = 0.35f)
+                    active -> accent
+                    else -> Color.White
+                },
+                modifier = Modifier.size(iconSize)
+            )
         }
     }
 }
@@ -2510,28 +2811,26 @@ private fun VideoFullBottomSeekbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        MikaIconTooltip(description = stringResource(R.string.video_elapsed_time_desc)) {
-            Surface(
-                onClick = { onInteraction() },
-                shape = RoundedCornerShape(50),
-                color = Color.White.copy(alpha = 0.14f),
-                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
-                modifier = Modifier
-                    .heightIn(min = 34.dp)
-                    .minimumInteractiveComponentSize()
-                    .testTag("video_time_elapsed")
+        Surface(
+            onClick = { onInteraction() },
+            shape = RoundedCornerShape(50),
+            color = Color.White.copy(alpha = 0.14f),
+            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
+            modifier = Modifier
+                .heightIn(min = 34.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("video_time_elapsed")
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = Formatters.formatDuration(shownPos),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    text = Formatters.formatDuration(shownPos),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    maxLines = 1
+                )
             }
         }
 
@@ -2559,31 +2858,29 @@ private fun VideoFullBottomSeekbar(
                 .testTag("video_full_seekbar")
         )
 
-        MikaIconTooltip(description = stringResource(R.string.video_remaining_time_desc)) {
-            Surface(
-                onClick = {
-                    onInteraction()
-                    showRemainingTime = !showRemainingTime
-                },
-                shape = RoundedCornerShape(50),
-                color = Color.White.copy(alpha = 0.14f),
-                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
-                modifier = Modifier
-                    .heightIn(min = 34.dp)
-                    .minimumInteractiveComponentSize()
-                    .testTag("video_time_total")
+        Surface(
+            onClick = {
+                onInteraction()
+                showRemainingTime = !showRemainingTime
+            },
+            shape = RoundedCornerShape(50),
+            color = Color.White.copy(alpha = 0.14f),
+            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.18f)),
+            modifier = Modifier
+                .heightIn(min = 34.dp)
+                .minimumInteractiveComponentSize()
+                .testTag("video_time_total")
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = rightTimeLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    text = rightTimeLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    maxLines = 1
+                )
             }
         }
     }

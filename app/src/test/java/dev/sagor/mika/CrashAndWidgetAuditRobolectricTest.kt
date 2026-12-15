@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.sagor.mika.model.Album
 import dev.sagor.mika.model.AppSettings
@@ -1027,7 +1028,7 @@ class CrashAndWidgetAuditRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("video_more_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("video_pip_button").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("video_pip_button").performScrollTo().assertIsDisplayed().performClick()
         assertTrue(pipClicked)
     }
 }

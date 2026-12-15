@@ -1,6 +1,8 @@
 package dev.sagor.mika.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -51,19 +54,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Size
+import dev.sagor.mika.media.VideoScanner
+import dev.sagor.mika.media.toArtworkRequest
 import dev.sagor.mika.model.MoodPresets
 import dev.sagor.mika.model.Playlist
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.SortDirection
 import dev.sagor.mika.model.SortField
+import dev.sagor.mika.model.VideoItem
+import dev.sagor.mika.model.toLibrarySong
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.util.Formatters
+import dev.sagor.mika.util.MediaPathFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -332,18 +350,68 @@ private fun ActionDialogRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+sealed interface MediaInfoTarget {
+    data class Audio(val song: Song) : MediaInfoTarget
+    data class Video(val video: VideoItem) : MediaInfoTarget
+}
+
 @Composable
 fun SongInfoDialog(
     song: Song,
     onDismiss: () -> Unit
 ) {
+    MediaInfoDialog(
+        target = MediaInfoTarget.Audio(song),
+        onDismiss = onDismiss
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MediaInfoDialog(
+    target: MediaInfoTarget,
+    onDismiss: () -> Unit
+) {
     val accent = MaterialTheme.colorScheme.primary
-    val hasValidAlbum = song.album.isNotBlank() &&
-        !song.album.equals("<unknown>", ignoreCase = true) &&
-        !song.album.equals("unknown", ignoreCase = true) &&
-        !song.album.equals("unknown album", ignoreCase = true) &&
-        !song.album.equals(song.artist, ignoreCase = true)
+    val mikaColors = LocalMikaColors.current
+    val context = LocalContext.current
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    var copiedPath by remember(target) { mutableStateOf(false) }
+
+    val isVideo = target is MediaInfoTarget.Video
+    val dialogTag = if (isVideo) "video_info_dialog" else "song_info_dialog"
+    val headerTitle = if (isVideo) "Video Information" else "Audio Information"
+    val mediaBadge = if (isVideo) "VIDEO" else "AUDIO"
+
+    val rawPath = when (target) {
+        is MediaInfoTarget.Audio -> target.song.filePath.ifBlank { target.song.contentUri }
+        is MediaInfoTarget.Video -> target.video.contentUri.ifBlank { target.video.folderPath }
+    }
+    val rawFolder = when (target) {
+        is MediaInfoTarget.Audio -> target.song.folderName.ifBlank { target.song.folderPath }
+        is MediaInfoTarget.Video -> target.video.folderName.ifBlank { target.video.folderPath }
+    }
+    val mediaTitle = when (target) {
+        is MediaInfoTarget.Audio -> target.song.title
+        is MediaInfoTarget.Video -> target.video.title
+    }
+    val decodedPath = remember(rawPath, rawFolder, mediaTitle) {
+        MediaPathFormatter.decodeMediaPath(
+            rawPath = rawPath,
+            folderName = rawFolder,
+            fileNameFallback = mediaTitle
+        )
+    }
+    val decodedFolder = remember(rawFolder, decodedPath) {
+        MediaPathFormatter.formatFolderDisplay(rawFolder, decodedPath)
+    }
+
+    val containerBg = when {
+        mikaColors.isDark && mikaColors.usePitchBlack -> Color(0xFF0E1017)
+        mikaColors.isDark -> mikaColors.surfaceElevated
+        else -> MaterialTheme.colorScheme.surface
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -354,9 +422,10 @@ fun SongInfoDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp)
                 .widthIn(max = 460.dp)
-                .testTag("song_info_dialog"),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface,
+                .testTag(dialogTag),
+            shape = RoundedCornerShape(22.dp),
+            color = containerBg,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
             tonalElevation = 8.dp
         ) {
             Column(
@@ -365,7 +434,7 @@ fun SongInfoDialog(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header
+                // Header with icon, title, media badge, close
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -373,31 +442,47 @@ fun SongInfoDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(accent.copy(alpha = 0.14f)),
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(accent.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = MikaIcons.InfoCircle,
+                                imageVector = if (isVideo) MikaIcons.VideoLinear else MikaIcons.MusicNote,
                                 contentDescription = null,
                                 tint = accent,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
-                        Text(
-                            text = "Audio Information",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = headerTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = accent.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = mediaBadge,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp
+                                    ),
+                                    color = accent,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                     }
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = MikaIcons.Close,
@@ -408,10 +493,11 @@ fun SongInfoDialog(
                     }
                 }
 
-                // Artwork + Track Headline Card
+                // Hero Media Preview Card
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.75.dp, mikaColors.glassBorder.copy(alpha = 0.45f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -420,75 +506,279 @@ fun SongInfoDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        TrackArtwork(
-                            song = song,
-                            cornerRadius = 12.dp,
-                            bitmapSizePx = 160,
-                            modifier = Modifier.size(62.dp)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = song.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = song.artist,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = accent,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (hasValidAlbum) {
-                                Text(
-                                    text = song.album,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                        when (target) {
+                            is MediaInfoTarget.Audio -> {
+                                val song = target.song
+                                val hasValidAlbum = song.album.isNotBlank() &&
+                                    !song.album.equals("<unknown>", ignoreCase = true) &&
+                                    !song.album.equals("unknown", ignoreCase = true) &&
+                                    !song.album.equals("unknown album", ignoreCase = true) &&
+                                    !song.album.equals(song.artist, ignoreCase = true)
+
+                                TrackArtwork(
+                                    song = song,
+                                    cornerRadius = 12.dp,
+                                    bitmapSizePx = 180,
+                                    modifier = Modifier.size(66.dp)
                                 )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = song.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = song.artist.ifBlank { "Unknown Artist" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = accent,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (hasValidAlbum) {
+                                        Text(
+                                            text = song.album,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            is MediaInfoTarget.Video -> {
+                                val video = target.video
+                                val thumbRequest = remember(video.contentUri, video.thumbnailPath, video.dateAddedSec) {
+                                    val diskThumb = VideoScanner.getValidCachedThumbnailFile(context, video.contentUri)
+                                    if (diskThumb != null) {
+                                        ImageRequest.Builder(context)
+                                            .data(diskThumb)
+                                            .allowHardware(false)
+                                            .memoryCachePolicy(CachePolicy.ENABLED)
+                                            .diskCachePolicy(CachePolicy.DISABLED)
+                                            .size(Size(360, 220))
+                                            .build()
+                                    } else {
+                                        ImageRequest.Builder(context)
+                                            .data(video.toLibrarySong().toArtworkRequest())
+                                            .allowHardware(false)
+                                            .memoryCachePolicy(CachePolicy.ENABLED)
+                                            .diskCachePolicy(CachePolicy.DISABLED)
+                                            .size(Size(360, 220))
+                                            .build()
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(96.dp)
+                                        .height(60.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.VideoLinear,
+                                        contentDescription = null,
+                                        tint = accent.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                    AsyncImage(
+                                        model = thumbRequest,
+                                        contentDescription = video.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = video.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (decodedFolder.isNotBlank()) {
+                                        Text(
+                                            text = decodedFolder,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = accent,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (video.width > 0 && video.height > 0) {
+                                        Text(
+                                            text = "${video.width} × ${video.height}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // Quick Metric Pills
+                // Quick Metric Strip
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AudioMetricChip("Duration", Formatters.formatDuration(song.durationMs), accent)
-                    AudioMetricChip("Format", song.mimeType.substringAfter("/").uppercase(), accent)
-                    AudioMetricChip("Size", Formatters.formatFileSize(song.sizeBytes), accent)
-                    AudioMetricChip("Plays", "${song.playCount}", accent)
+                    when (target) {
+                        is MediaInfoTarget.Audio -> {
+                            val song = target.song
+                            MediaMetricChip("Duration", Formatters.formatDuration(song.durationMs), accent)
+                            val fmt = song.mimeType.substringAfter("/", song.mimeType).uppercase().ifBlank { "AUDIO" }
+                            MediaMetricChip("Format", fmt, accent)
+                            if (song.sizeBytes > 0L) {
+                                MediaMetricChip("Size", Formatters.formatFileSize(song.sizeBytes), accent)
+                            }
+                            MediaMetricChip("Plays", "${song.playCount}", accent)
+                        }
+
+                        is MediaInfoTarget.Video -> {
+                            val video = target.video
+                            MediaMetricChip("Duration", Formatters.formatDuration(video.durationMs), accent)
+                            if (video.width > 0 && video.height > 0) {
+                                MediaMetricChip("Resolution", "${video.width} × ${video.height}", accent)
+                            }
+                            if (video.sizeBytes > 0L) {
+                                MediaMetricChip("Size", Formatters.formatFileSize(video.sizeBytes), accent)
+                            }
+                            val fmt = video.mimeType.substringAfter("/", video.mimeType).uppercase()
+                            if (fmt.isNotBlank()) {
+                                MediaMetricChip("Format", fmt, accent)
+                            }
+                        }
+                    }
                 }
 
-                // Grouped Details Card
+                // Location & Decoded File Path Card (placed prominently below metrics)
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.75.dp, mikaColors.glassBorder.copy(alpha = 0.45f))
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (song.genre.isNotBlank()) InfoRow("Genre", song.genre)
-                        if (song.year > 0) InfoRow("Release Year", "${song.year}")
-                        InfoRow("MIME Type", song.mimeType)
-                        if (song.lastPlayedAt > 0L) {
-                            InfoRow("Last Played", Formatters.formatTimestamp(song.lastPlayedAt))
+                        if (decodedFolder.isNotBlank()) {
+                            InfoRow("Folder", decodedFolder)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                         }
-                        InfoRow("Folder", song.folderName)
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        InfoRow("File Path", song.filePath.ifBlank { song.contentUri })
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "File Path",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = decodedPath.ifBlank { "Unavailable" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.testTag("media_info_file_path")
+                                )
+                            }
+                            if (decodedPath.isNotBlank()) {
+                                Surface(
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(decodedPath))
+                                        copiedPath = true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = accent.copy(alpha = if (copiedPath) 0.22f else 0.12f),
+                                    modifier = Modifier.testTag("media_info_copy_path_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (copiedPath) MikaIcons.Check else MikaIcons.Copy,
+                                            contentDescription = if (copiedPath) "Path copied" else "Copy path",
+                                            tint = accent,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = if (copiedPath) "Copied" else "Copy",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = accent
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Metadata Details Card
+                val detailEntries = buildList {
+                    when (target) {
+                        is MediaInfoTarget.Audio -> {
+                            val song = target.song
+                            if (song.genre.isNotBlank()) add("Genre" to song.genre)
+                            if (song.year > 0) add("Release Year" to "${song.year}")
+                            if (song.bitrate > 0) add("Bitrate" to "${song.bitrate / 1000} kbps")
+                            if (song.mimeType.isNotBlank()) add("MIME Type" to song.mimeType)
+                            if (song.mood.isNotBlank()) add("Mood" to song.mood)
+                            if (song.rating > 0) add("Rating" to "★ ${song.rating}/5")
+                            if (song.dateAddedSec > 0L) add("Date Added" to Formatters.formatTimestamp(song.dateAddedSec * 1000L))
+                            if (song.lastPlayedAt > 0L) add("Last Played" to Formatters.formatTimestamp(song.lastPlayedAt))
+                        }
+
+                        is MediaInfoTarget.Video -> {
+                            val video = target.video
+                            if (video.mimeType.isNotBlank()) add("MIME Type" to video.mimeType)
+                            if (video.mood.isNotBlank()) add("Mood" to video.mood)
+                            if (video.rating > 0) add("Rating" to "★ ${video.rating}/5")
+                            if (video.lastPositionMs > 0L) add("Resume Position" to Formatters.formatDuration(video.lastPositionMs))
+                            if (video.dateAddedSec > 0L) add("Date Added" to Formatters.formatTimestamp(video.dateAddedSec * 1000L))
+                        }
+                    }
+                }
+                if (detailEntries.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.75.dp, mikaColors.glassBorder.copy(alpha = 0.45f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            detailEntries.forEachIndexed { idx, (label, value) ->
+                                if (idx > 0) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                }
+                                InfoRow(label, value)
+                            }
+                        }
                     }
                 }
 
@@ -500,7 +790,7 @@ fun SongInfoDialog(
                         onClick = onDismiss,
                         shape = RoundedCornerShape(50)
                     ) {
-                        Text("Done", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp))
+                        Text("Done", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp))
                     }
                 }
             }
@@ -509,10 +799,11 @@ fun SongInfoDialog(
 }
 
 @Composable
-private fun AudioMetricChip(label: String, value: String, accent: Color) {
+private fun MediaMetricChip(label: String, value: String, accent: Color) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = accent.copy(alpha = 0.11f)
+        color = accent.copy(alpha = 0.11f),
+        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.22f))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),

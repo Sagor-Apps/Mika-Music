@@ -42,8 +42,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import dev.sagor.mika.ui.components.MikaDropdownDivider
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -77,6 +78,8 @@ import androidx.compose.ui.unit.sp
 import dev.sagor.mika.model.SortDirection
 import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.VideoSortField
+import dev.sagor.mika.ui.components.MediaInfoDialog
+import dev.sagor.mika.ui.components.MediaInfoTarget
 import dev.sagor.mika.ui.components.MikaGlassSurface
 import dev.sagor.mika.ui.components.MikaSelectionAction
 import dev.sagor.mika.ui.components.MikaSelectionBottomBar
@@ -446,11 +449,11 @@ fun VideosScreen(
                                 modifier = Modifier.size(mikaScaledIcon(24.dp))
                             )
                         }
-                        DropdownMenu(
+                        MikaDropdownMenu(
                             expanded = showOverflowMenu,
                             onDismissRequest = { showOverflowMenu = false }
                         ) {
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 text = { Text("Refresh") },
                                 leadingIcon = {
                                     Icon(MikaIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -461,7 +464,7 @@ fun VideosScreen(
                                 },
                                 modifier = Modifier.testTag("videos_refresh_action")
                             )
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 text = { Text("Deep scan") },
                                 leadingIcon = {
                                     Icon(MikaIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -472,7 +475,7 @@ fun VideosScreen(
                                 },
                                 modifier = Modifier.testTag("videos_deep_scan_action")
                             )
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 text = { Text("Add Folder") },
                                 leadingIcon = {
                                     Icon(MikaIcons.FolderAdd, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -482,7 +485,7 @@ fun VideosScreen(
                                     onPickVideoFolder()
                                 }
                             )
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 text = { Text("Pick Videos") },
                                 leadingIcon = {
                                     Icon(MikaIcons.VideoLinear, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1387,17 +1390,18 @@ fun VideoItemDropdownMenu(
     onInfo: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null
 ) {
-    DropdownMenu(
+    MikaDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss
     ) {
-        DropdownMenuItem(
+        MikaDropdownMenuItem(
             leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
             text = { Text("Play", fontWeight = FontWeight.Bold) },
             onClick = { onDismiss(); onPlay() }
         )
         if (onToggleFavorite != null) {
-            DropdownMenuItem(
+            MikaDropdownMenuItem(
+                selected = isFavorite,
                 leadingIcon = {
                     Icon(
                         imageVector = if (isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
@@ -1411,68 +1415,68 @@ fun VideoItemDropdownMenu(
             )
         }
         if (onAddToPlaylist != null) {
-            DropdownMenuItem(
+            MikaDropdownMenuItem(
                 leadingIcon = { Icon(MikaIcons.PlaylistAdd, null, modifier = Modifier.size(18.dp)) },
                 text = { Text("Add to Playlist", fontWeight = FontWeight.Bold) },
                 onClick = { onDismiss(); onAddToPlaylist() }
             )
         }
         if (onRateAndMood != null) {
-            DropdownMenuItem(
+            MikaDropdownMenuItem(
                 leadingIcon = { Icon(MikaIcons.Mood, null, modifier = Modifier.size(18.dp)) },
                 text = { Text("Mood & Rating", fontWeight = FontWeight.Bold) },
                 onClick = { onDismiss(); onRateAndMood() }
             )
         }
         if (onCopy != null) {
-            DropdownMenuItem(
+            MikaDropdownMenuItem(
                 leadingIcon = { Icon(MikaIcons.Copy, null, modifier = Modifier.size(18.dp)) },
                 text = { Text("Copy to Folder", fontWeight = FontWeight.Bold) },
                 onClick = { onDismiss(); onCopy() }
             )
         }
         if (onMove != null) {
-            DropdownMenuItem(
+            MikaDropdownMenuItem(
                 leadingIcon = { Icon(MikaIcons.FolderMove, null, modifier = Modifier.size(18.dp)) },
                 text = { Text("Move to Folder", fontWeight = FontWeight.Bold) },
                 onClick = { onDismiss(); onMove() }
             )
         }
         if (onHide != null) {
-            DropdownMenuItem(
+            MikaDropdownMenuItem(
                 leadingIcon = { Icon(MikaIcons.EyeSlash, null, modifier = Modifier.size(18.dp)) },
                 text = { Text(hideLabel, fontWeight = FontWeight.Bold) },
                 onClick = { onDismiss(); onHide() }
             )
         }
         if (onShare != null) {
-            DropdownMenuItem(
+            MikaDropdownMenuItem(
                 leadingIcon = { Icon(MikaIcons.Share, null, modifier = Modifier.size(18.dp)) },
                 text = { Text("Share", fontWeight = FontWeight.Bold) },
                 onClick = { onDismiss(); onShare() }
             )
         }
         if (onInfo != null) {
-            DropdownMenuItem(
+            MikaDropdownMenuItem(
                 leadingIcon = { Icon(MikaIcons.InfoCircle, null, modifier = Modifier.size(18.dp)) },
                 text = { Text("Video Info", fontWeight = FontWeight.Bold) },
                 onClick = { onDismiss(); onInfo() }
             )
         }
         if (onRemove != null) {
-            DropdownMenuItem(
+            MikaDropdownDivider()
+            MikaDropdownMenuItem(
+                destructive = true,
                 leadingIcon = {
                     Icon(
                         MikaIcons.Trash,
                         null,
-                        tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(18.dp)
                     )
                 },
                 text = {
                     Text(
                         "Delete",
-                        color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.Bold
                     )
                 },
@@ -1487,69 +1491,8 @@ fun VideoInfoDialog(
     video: VideoItem,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                imageVector = MikaIcons.VideoLinear,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-        },
-        title = {
-            Text(
-                text = video.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.widthIn(min = 240.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                VideoInfoRow("Duration", Formatters.formatDuration(video.durationMs))
-                if (video.width > 0 && video.height > 0) {
-                    VideoInfoRow("Resolution", "${video.width} × ${video.height}")
-                }
-                if (video.sizeBytes > 0L) {
-                    VideoInfoRow("Size", Formatters.formatFileSize(video.sizeBytes))
-                }
-                if (video.mimeType.isNotBlank()) {
-                    VideoInfoRow("Format", video.mimeType)
-                }
-                if (video.folderName.isNotBlank()) {
-                    VideoInfoRow("Folder", video.folderName)
-                }
-                VideoInfoRow("Source", video.contentUri)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", fontWeight = FontWeight.Bold)
-            }
-        }
+    MediaInfoDialog(
+        target = MediaInfoTarget.Video(video),
+        onDismiss = onDismiss
     )
-}
-
-@Composable
-private fun VideoInfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = "$label:",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(78.dp)
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-    }
 }

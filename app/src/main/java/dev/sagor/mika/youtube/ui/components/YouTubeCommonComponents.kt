@@ -35,8 +35,6 @@ import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -62,6 +60,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.youtube.model.Account
 import dev.sagor.mika.youtube.model.Playlist
@@ -230,11 +230,11 @@ fun YouTubeVideoCard(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    DropdownMenu(
+                    MikaDropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             leadingIcon = { Icon(Icons.Rounded.WatchLater, null, modifier = Modifier.size(18.dp)) },
                             text = { Text("Save to Watch later") },
                             onClick = {
@@ -242,7 +242,7 @@ fun YouTubeVideoCard(
                                 onWatchLaterClick()
                             }
                         )
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null, modifier = Modifier.size(18.dp)) },
                             text = { Text("Add to playlist") },
                             onClick = {
@@ -250,7 +250,7 @@ fun YouTubeVideoCard(
                                 onAddToPlaylistClick()
                             }
                         )
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             leadingIcon = { Icon(MikaIcons.User, null, modifier = Modifier.size(18.dp)) },
                             text = { Text("Go to channel") },
                             onClick = {
@@ -258,7 +258,7 @@ fun YouTubeVideoCard(
                                 onChannelClick()
                             }
                         )
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             leadingIcon = { Icon(MikaIcons.Share, null, modifier = Modifier.size(18.dp)) },
                             text = { Text("Share link") },
                             onClick = {
@@ -267,9 +267,10 @@ fun YouTubeVideoCard(
                             }
                         )
                         if (extraMenuActionLabel != null && onExtraMenuAction != null) {
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 leadingIcon = { Icon(MikaIcons.Trash, null, modifier = Modifier.size(18.dp)) },
                                 text = { Text(extraMenuActionLabel) },
+                                destructive = true,
                                 onClick = {
                                     menuExpanded = false
                                     onExtraMenuAction()

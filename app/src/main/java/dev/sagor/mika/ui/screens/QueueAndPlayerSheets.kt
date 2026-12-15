@@ -125,8 +125,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.TrackSwipeAction
@@ -662,8 +662,8 @@ fun QueueSheet(
                                                 modifier = Modifier.size(mikaScaledIcon(21.dp))
                                             )
                                         }
-                                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                                            DropdownMenuItem(
+                                        MikaDropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                                            MikaDropdownMenuItem(
                                                 leadingIcon = { Icon(MikaIcons.LocateCurrent, null, modifier = Modifier.size(18.dp)) },
                                                 text = { Text("Locate current track") },
                                                 onClick = {
@@ -675,7 +675,7 @@ fun QueueSheet(
                                                     }
                                                 }
                                             )
-                                            DropdownMenuItem(
+                                            MikaDropdownMenuItem(
                                                 leadingIcon = { Icon(MikaIcons.Cleaning, null, modifier = Modifier.size(18.dp)) },
                                                 text = { Text("Clear Queue") },
                                                 enabled = playbackState.queue.isNotEmpty(),

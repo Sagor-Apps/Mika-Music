@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -64,6 +62,8 @@ import com.example.R
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoItem
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.PlaylistCollageArtwork
@@ -462,11 +462,11 @@ fun SearchScreen(
                                         )
                                     }
                                 }
-                                DropdownMenu(
+                                MikaDropdownMenu(
                                     expanded = showSearchActionsMenu,
                                     onDismissRequest = { showSearchActionsMenu = false }
                                 ) {
-                                    DropdownMenuItem(
+                                    MikaDropdownMenuItem(
                                         leadingIcon = { Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp)) },
                                         text = { Text("Play All", fontWeight = FontWeight.SemiBold) },
                                         onClick = {
@@ -475,7 +475,7 @@ fun SearchScreen(
                                             results.songs.firstOrNull()?.let { onPlaySong(it, results.songs) }
                                         }
                                     )
-                                    DropdownMenuItem(
+                                    MikaDropdownMenuItem(
                                         leadingIcon = { Icon(MikaIcons.Shuffle, null, modifier = Modifier.size(18.dp)) },
                                         text = { Text("Shuffle All", fontWeight = FontWeight.SemiBold) },
                                         onClick = {
@@ -489,7 +489,7 @@ fun SearchScreen(
                                             }
                                         }
                                     )
-                                    DropdownMenuItem(
+                                    MikaDropdownMenuItem(
                                         leadingIcon = { Icon(MikaIcons.Queue, null, modifier = Modifier.size(18.dp)) },
                                         text = { Text("Add All to Queue", fontWeight = FontWeight.SemiBold) },
                                         onClick = {
@@ -503,7 +503,7 @@ fun SearchScreen(
                                             }
                                         }
                                     )
-                                    DropdownMenuItem(
+                                    MikaDropdownMenuItem(
                                         leadingIcon = { Icon(MikaIcons.SelectAll, null, modifier = Modifier.size(18.dp)) },
                                         text = { Text("Select All (${results.songs.size})", fontWeight = FontWeight.SemiBold) },
                                         onClick = {

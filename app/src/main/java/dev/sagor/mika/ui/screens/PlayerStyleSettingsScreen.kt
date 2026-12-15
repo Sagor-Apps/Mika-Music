@@ -57,6 +57,7 @@ import dev.sagor.mika.ui.screens.settings.SettingsActionRow
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.LocalMikaColors
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import kotlin.math.roundToInt
 
@@ -100,12 +101,18 @@ fun MiniPlayerSettingsScreen(
             )
         }
     ) { padding ->
+        val miniInset = LocalMikaMiniPlayerBottomInset.current
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .testTag("mini_player_settings_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 14.dp,
+                bottom = 28.dp + miniInset
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -364,12 +371,18 @@ fun PlayerSettingsScreen(
             )
         }
     ) { padding ->
+        val miniInset = LocalMikaMiniPlayerBottomInset.current
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .testTag("player_settings_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 14.dp,
+                bottom = 28.dp + miniInset
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
 

@@ -23,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.youtube.model.Channel
 import dev.sagor.mika.youtube.model.Playlist
@@ -191,10 +191,15 @@ fun YouTubePlaylistsTab(
                             Text(sortOrder.label, style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                    MikaDropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
                         PlaylistsTabSortOrder.entries.forEach { order ->
-                            DropdownMenuItem(
+                            val isSelected = sortOrder == order
+                            MikaDropdownMenuItem(
                                 text = { Text(order.label) },
+                                selected = isSelected,
+                                trailingIcon = if (isSelected) {
+                                    { Icon(MikaIcons.Check, contentDescription = "Selected", modifier = Modifier.size(16.dp)) }
+                                } else null,
                                 onClick = {
                                     sortMenuOpen = false
                                     onChangeSortOrder(order)
@@ -300,9 +305,9 @@ fun YouTubePlaylistRowCard(
                     ) {
                         Icon(MikaIcons.MoreVert, contentDescription = "Playlist options", modifier = Modifier.size(18.dp))
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    MikaDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         if (onDuplicate != null) {
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 leadingIcon = { Icon(MikaIcons.Copy, null, modifier = Modifier.size(18.dp)) },
                                 text = { Text("Duplicate") },
                                 onClick = {
@@ -312,9 +317,10 @@ fun YouTubePlaylistRowCard(
                             )
                         }
                         if (onDelete != null) {
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 leadingIcon = { Icon(MikaIcons.Trash, null, modifier = Modifier.size(18.dp)) },
                                 text = { Text("Delete") },
+                                destructive = true,
                                 onClick = {
                                     menuOpen = false
                                     onDelete()

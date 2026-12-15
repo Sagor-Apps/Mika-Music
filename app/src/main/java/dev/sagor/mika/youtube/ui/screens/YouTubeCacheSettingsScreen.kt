@@ -46,6 +46,7 @@ import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.util.Formatters
 import dev.sagor.mika.youtube.model.AutoClearOption
 import dev.sagor.mika.youtube.model.CacheLimitOption
@@ -113,8 +114,14 @@ fun YouTubeCacheSettingsScreen(
             .fillMaxSize()
             .testTag("youtube_cache_settings_screen")
     ) { padding ->
+        val miniInset = LocalMikaMiniPlayerBottomInset.current
         LazyColumn(
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 100.dp),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = 8.dp,
+                bottom = 28.dp + miniInset
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxSize()

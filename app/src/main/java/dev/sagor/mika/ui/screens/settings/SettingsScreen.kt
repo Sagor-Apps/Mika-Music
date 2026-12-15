@@ -110,6 +110,7 @@ import dev.sagor.mika.ui.screens.settings.sections.settingsNotificationCategoryI
 import dev.sagor.mika.ui.screens.settings.sections.settingsStorageCategoryItems
 import dev.sagor.mika.ui.screens.settings.sections.settingsThemeCategoryItems
 import dev.sagor.mika.ui.screens.settings.sections.settingsVideoCategoryItems
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import kotlinx.coroutines.delay
 
@@ -505,6 +506,7 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.TopCenter
                         ) {
+                            val miniInset = LocalMikaMiniPlayerBottomInset.current
                             LazyColumn(
                                 state = searchListState,
                                 modifier = Modifier
@@ -512,7 +514,7 @@ fun SettingsScreen(
                                     .widthIn(max = 600.dp)
                                     .fillMaxHeight()
                                     .testTag("settings_search_page"),
-                                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 120.dp),
+                                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 28.dp + miniInset),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 item(key = "quick_chips") {
@@ -611,6 +613,7 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.TopCenter
                         ) {
+                            val miniInset = LocalMikaMiniPlayerBottomInset.current
                             LazyColumn(
                                 state = hubListState,
                                 modifier = Modifier
@@ -618,7 +621,7 @@ fun SettingsScreen(
                                     .widthIn(max = 600.dp)
                                     .fillMaxHeight()
                                     .testTag("settings_hub_list"),
-                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+                                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp + miniInset),
                                 verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 item(key = "hub_group_main") {
@@ -779,6 +782,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.TopCenter
                     ) {
+                        val miniInset = LocalMikaMiniPlayerBottomInset.current
                         LazyColumn(
                             state = detailListState,
                             modifier = Modifier
@@ -786,7 +790,7 @@ fun SettingsScreen(
                                 .widthIn(max = 600.dp)
                                 .fillMaxHeight()
                                 .testTag("settings_category_detail"),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 120.dp),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 28.dp + miniInset),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             when (activeCategory) {

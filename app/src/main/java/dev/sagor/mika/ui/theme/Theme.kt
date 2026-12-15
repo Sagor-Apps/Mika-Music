@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.WallpaperManager
 import android.content.Context
 import android.os.Build
+import android.view.WindowManager
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -395,6 +396,18 @@ fun MikaTheme(
             runCatching {
                 val window = (view.context as? Activity)?.window
                 if (window != null && view.isAttachedToWindow) {
+                    val lp = window.attributes
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        if (lp.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS) {
+                            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                            window.attributes = lp
+                        }
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        if (lp.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES) {
+                            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                            window.attributes = lp
+                        }
+                    }
                     val controller = WindowCompat.getInsetsController(window, view)
                     controller.isAppearanceLightStatusBars = !isDark
                     controller.isAppearanceLightNavigationBars = !isDark
@@ -434,7 +447,8 @@ fun MikaTheme(
         LocalMikaPlayingHighlightStyle provides settings.playingTrackHighlightStyle,
         LocalMikaSongTileStyle provides settings.songTileStyle,
         LocalMikaHeadingFontFamily provides headingFontFamily,
-        LocalMikaListArtworkGestures provides listArtworkGestures
+        LocalMikaListArtworkGestures provides listArtworkGestures,
+        LocalMikaMiniPlayerBottomInset provides 0.dp
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -444,3 +458,5 @@ fun MikaTheme(
         )
     }
 }
+
+val LocalMikaMiniPlayerBottomInset = compositionLocalOf { 0.dp }

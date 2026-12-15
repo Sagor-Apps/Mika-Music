@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -60,6 +58,8 @@ import dev.sagor.mika.model.SmartPlaylist
 import dev.sagor.mika.model.SmartPlaylistWithSongs
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.formatSmartRuleSummary
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
@@ -206,11 +206,11 @@ fun SmartPlaylistDetailScreen(
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
-                            DropdownMenu(
+                            MikaDropdownMenu(
                                 expanded = showMoreMenu,
                                 onDismissRequest = { showMoreMenu = false }
                             ) {
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     leadingIcon = {
                                         Icon(MikaIcons.MagicPen, contentDescription = null, modifier = Modifier.size(20.dp))
                                     },
@@ -220,7 +220,7 @@ fun SmartPlaylistDetailScreen(
                                         onEditRules(smartPlaylist)
                                     }
                                 )
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     leadingIcon = {
                                         Icon(MikaIcons.Copy, contentDescription = null, modifier = Modifier.size(20.dp))
                                     },
@@ -230,7 +230,7 @@ fun SmartPlaylistDetailScreen(
                                         onDuplicate(smartPlaylist)
                                     }
                                 )
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     leadingIcon = {
                                         Icon(
                                             MikaIcons.Trash,
@@ -245,6 +245,7 @@ fun SmartPlaylistDetailScreen(
                                             color = MaterialTheme.colorScheme.error
                                         )
                                     },
+                                    destructive = true,
                                     onClick = {
                                         showMoreMenu = false
                                         showDeleteConfirm = true

@@ -27,8 +27,6 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
@@ -277,8 +277,8 @@ fun YouTubePlaylistDetailScreen(
                                 ) {
                                     Icon(MikaIcons.MoreVert, contentDescription = "Playlist options", modifier = Modifier.size(22.dp))
                                 }
-                                DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                                    DropdownMenuItem(
+                                MikaDropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                                    MikaDropdownMenuItem(
                                         leadingIcon = { Icon(MikaIcons.Edit, null, modifier = Modifier.size(18.dp)) },
                                         text = { Text("Rename / Edit & Privacy") },
                                         onClick = {
@@ -286,7 +286,7 @@ fun YouTubePlaylistDetailScreen(
                                             showEditDialog = true
                                         }
                                     )
-                                    DropdownMenuItem(
+                                    MikaDropdownMenuItem(
                                         leadingIcon = { Icon(MikaIcons.Copy, null, modifier = Modifier.size(18.dp)) },
                                         text = { Text("Duplicate playlist") },
                                         onClick = {
@@ -294,7 +294,7 @@ fun YouTubePlaylistDetailScreen(
                                             viewModel.duplicate()
                                         }
                                     )
-                                    DropdownMenuItem(
+                                    MikaDropdownMenuItem(
                                         leadingIcon = { Icon(MikaIcons.PlaylistAdd, null, modifier = Modifier.size(18.dp)) },
                                         text = { Text("Merge from playlist") },
                                         onClick = {
@@ -302,9 +302,10 @@ fun YouTubePlaylistDetailScreen(
                                             showMergeDialog = true
                                         }
                                     )
-                                    DropdownMenuItem(
+                                    MikaDropdownMenuItem(
                                         leadingIcon = { Icon(MikaIcons.Trash, null, modifier = Modifier.size(18.dp)) },
                                         text = { Text("Delete playlist") },
+                                        destructive = true,
                                         onClick = {
                                             showMoreMenu = false
                                             showDeleteConfirm = true
@@ -388,10 +389,15 @@ fun YouTubePlaylistDetailScreen(
                                     leadingIcon = { Icon(MikaIcons.Sort, null, modifier = Modifier.size(16.dp)) },
                                     modifier = Modifier.testTag("yt_pl_sort_chip")
                                 )
-                                DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                MikaDropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                                     PlaylistSortOrder.entries.forEach { order ->
-                                        DropdownMenuItem(
+                                        val isSelected = sortOrder == order
+                                        MikaDropdownMenuItem(
                                             text = { Text(order.label) },
+                                            selected = isSelected,
+                                            trailingIcon = if (isSelected) {
+                                                { Icon(MikaIcons.Check, contentDescription = "Selected", modifier = Modifier.size(16.dp)) }
+                                            } else null,
                                             onClick = {
                                                 showSortMenu = false
                                                 viewModel.setSortOrder(order)

@@ -61,8 +61,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -144,6 +142,9 @@ import dev.sagor.mika.model.VisualizerStyle
 import dev.sagor.mika.model.isVideoTrack
 import dev.sagor.mika.playback.AudioSpectrumAnalyzer
 import dev.sagor.mika.ui.components.FullscreenArtworkViewer
+import dev.sagor.mika.ui.components.MikaDropdownDivider
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.components.MikaFavoriteHeartIcon
 import dev.sagor.mika.ui.components.MikaIconTooltip
 import dev.sagor.mika.ui.components.MikaSeekBar
@@ -648,17 +649,17 @@ fun FullPlayerScreen(
                         }
                     }
 
-                    DropdownMenu(
+                    MikaDropdownMenu(
                         expanded = showOverflowMenu,
                         onDismissRequest = { showOverflowMenu = false }
                     ) {
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             leadingIcon = {
                                 Icon(
                                     MikaIcons.Palette,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             },
                             text = { Text("Player Background", fontWeight = FontWeight.Bold) },
@@ -669,13 +670,14 @@ fun FullPlayerScreen(
                             modifier = Modifier.testTag("menu_player_background")
                         )
 
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
+                            selected = sleepTimerState.isActive,
                             leadingIcon = {
                                 Icon(
                                     MikaIcons.SleepTimer,
                                     contentDescription = null,
                                     tint = if (sleepTimerState.isActive) accent else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             },
                             text = {
@@ -705,13 +707,14 @@ fun FullPlayerScreen(
                             modifier = Modifier.testTag("menu_sleep_timer")
                         )
 
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
+                            selected = isCustomSpeedOrPitch,
                             leadingIcon = {
                                 Icon(
                                     MikaIcons.Speedometer,
                                     contentDescription = null,
                                     tint = if (isCustomSpeedOrPitch) accent else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             },
                             text = {
@@ -731,13 +734,14 @@ fun FullPlayerScreen(
                             modifier = Modifier.testTag("menu_speed_pitch")
                         )
 
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
+                            selected = isFavorite,
                             leadingIcon = {
                                 Icon(
                                     if (isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
                                     contentDescription = null,
                                     tint = if (isFavorite) accent else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             },
                             text = {
@@ -753,9 +757,9 @@ fun FullPlayerScreen(
                             modifier = Modifier.testTag("menu_toggle_favorite")
                         )
 
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             leadingIcon = {
-                                Icon(MikaIcons.Lyrics, contentDescription = null, modifier = Modifier.size(22.dp))
+                                Icon(MikaIcons.Lyrics, contentDescription = null, modifier = Modifier.size(20.dp))
                             },
                             text = { Text("Full Lyrics Page", fontWeight = FontWeight.Bold) },
                             onClick = {
@@ -765,9 +769,9 @@ fun FullPlayerScreen(
                             modifier = Modifier.testTag("menu_full_lyrics")
                         )
 
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             leadingIcon = {
-                                Icon(MikaIcons.Equalizer, contentDescription = null, modifier = Modifier.size(22.dp))
+                                Icon(MikaIcons.Equalizer, contentDescription = null, modifier = Modifier.size(20.dp))
                             },
                             text = { Text("Equalizer & FX", fontWeight = FontWeight.Bold) },
                             onClick = {
@@ -776,11 +780,11 @@ fun FullPlayerScreen(
                             }
                         )
 
-                        HorizontalDivider()
+                        MikaDropdownDivider()
 
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             leadingIcon = {
-                                Icon(MikaIcons.TagEdit, contentDescription = null, modifier = Modifier.size(22.dp))
+                                Icon(MikaIcons.TagEdit, contentDescription = null, modifier = Modifier.size(20.dp))
                             },
                             text = { Text("Edit Tags & Cover", fontWeight = FontWeight.Bold) },
                             onClick = {
@@ -790,9 +794,9 @@ fun FullPlayerScreen(
                             modifier = Modifier.testTag("menu_edit_tags")
                         )
 
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             leadingIcon = {
-                                Icon(MikaIcons.Mood, contentDescription = null, modifier = Modifier.size(22.dp))
+                                Icon(MikaIcons.Mood, contentDescription = null, modifier = Modifier.size(20.dp))
                             },
                             text = { Text("Mood & Rating", fontWeight = FontWeight.Bold) },
                             onClick = {
@@ -802,9 +806,9 @@ fun FullPlayerScreen(
                             modifier = Modifier.testTag("menu_rate_mood")
                         )
 
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             leadingIcon = {
-                                Icon(MikaIcons.InfoCircle, contentDescription = null, modifier = Modifier.size(22.dp))
+                                Icon(MikaIcons.InfoCircle, contentDescription = null, modifier = Modifier.size(20.dp))
                             },
                             text = { Text("Song Actions & Info", fontWeight = FontWeight.Bold) },
                             onClick = {
@@ -1623,17 +1627,19 @@ fun FullPlayerScreen(
                                 }
                             }
 
-                            DropdownMenu(
+                            MikaDropdownMenu(
                                 expanded = showRepeatPopup,
                                 onDismissRequest = { showRepeatPopup = false },
+                                minWidth = 286.dp,
+                                maxWidth = 316.dp,
                                 shape = RoundedCornerShape(24.dp),
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 border = BorderStroke(
                                     1.dp,
                                     mikaColors.glassBorder.copy(alpha = 0.85f)
                                 ),
-                                tonalElevation = 6.dp,
-                                shadowElevation = 20.dp
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier.testTag("repeat_popup_menu")
                             ) {
                                 val activeContainer = accent.copy(alpha = 0.14f)
                                 val activeBorder = accent.copy(alpha = 0.45f)
@@ -1746,10 +1752,7 @@ fun FullPlayerScreen(
                                 }
 
                                 Column(
-                                    modifier = Modifier
-                                        .widthIn(min = 286.dp, max = 312.dp)
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                        .testTag("repeat_popup_menu"),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Row(
@@ -2362,19 +2365,18 @@ fun FullPlayerScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            DropdownMenu(
+                            MikaDropdownMenu(
                                 expanded = showVisualizerMenu,
                                 onDismissRequest = { showVisualizerMenu = false }
                             ) {
                                 VisualizerStyle.entries.forEach { vStyle ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = vStyle.label,
-                                                fontWeight = if (fpConfig.visualizerStyle == vStyle && !fpConfig.showSimpleLyricsInVisualizer) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (fpConfig.visualizerStyle == vStyle && !fpConfig.showSimpleLyricsInVisualizer) accent else MaterialTheme.colorScheme.onSurface
-                                            )
-                                        },
+                                    val isSelectedStyle = fpConfig.visualizerStyle == vStyle && !fpConfig.showSimpleLyricsInVisualizer
+                                    MikaDropdownMenuItem(
+                                        selected = isSelectedStyle,
+                                        text = { Text(text = vStyle.label) },
+                                        trailingIcon = if (isSelectedStyle) {
+                                            { Icon(MikaIcons.Check, null, tint = accent, modifier = Modifier.size(16.dp)) }
+                                        } else null,
                                         onClick = {
                                             showVisualizerMenu = false
                                             onUpdateFullPlayerConfig(
@@ -2387,13 +2389,13 @@ fun FullPlayerScreen(
                                         }
                                     )
                                 }
-                                HorizontalDivider()
-                                DropdownMenuItem(
+                                MikaDropdownDivider()
+                                MikaDropdownMenuItem(
+                                    selected = fpConfig.showSimpleLyricsInVisualizer,
                                     text = {
                                         Text(
                                             text = if (fpConfig.showSimpleLyricsInVisualizer) "Switch to Audio Visualizer" else "Simple Line Lyrics View",
-                                            fontWeight = FontWeight.Bold,
-                                            color = accent
+                                            fontWeight = FontWeight.Bold
                                         )
                                     },
                                     onClick = {
@@ -2403,8 +2405,8 @@ fun FullPlayerScreen(
                                         )
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Hide Visualizer", fontWeight = FontWeight.Medium) },
+                                MikaDropdownMenuItem(
+                                    text = { Text("Hide Visualizer") },
                                     onClick = {
                                         showVisualizerMenu = false
                                         onUpdateFullPlayerConfig(fpConfig.copy(showVisualizerPill = false))

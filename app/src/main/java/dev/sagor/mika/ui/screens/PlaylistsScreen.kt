@@ -31,8 +31,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -71,6 +69,8 @@ import dev.sagor.mika.model.SmartPlaylistWithSongs
 import dev.sagor.mika.model.Song
 import androidx.compose.foundation.layout.heightIn
 import dev.sagor.mika.ui.components.CreateOrRenamePlaylistDialog
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.components.MikaGlassSurface
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
@@ -501,11 +501,11 @@ fun PlaylistsScreen(
                             )
                         }
                     }
-                    DropdownMenu(
+                    MikaDropdownMenu(
                         expanded = showCreateMenu,
                         onDismissRequest = { showCreateMenu = false }
                     ) {
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             text = { Text("Random Playlist") },
                             leadingIcon = { Icon(MikaIcons.Shuffle, null, modifier = Modifier.size(20.dp)) },
                             onClick = {
@@ -514,7 +514,7 @@ fun PlaylistsScreen(
                             },
                             modifier = Modifier.testTag("create_menu_random")
                         )
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             text = { Text("Create Playlist") },
                             leadingIcon = { Icon(MikaIcons.Add, null, modifier = Modifier.size(20.dp)) },
                             onClick = {
@@ -523,7 +523,7 @@ fun PlaylistsScreen(
                             },
                             modifier = Modifier.testTag("create_menu_playlist")
                         )
-                        DropdownMenuItem(
+                        MikaDropdownMenuItem(
                             text = { Text("Create Smart Playlist") },
                             leadingIcon = { Icon(MikaIcons.MagicPen, null, modifier = Modifier.size(20.dp)) },
                             onClick = {
@@ -657,11 +657,11 @@ fun PlaylistsScreen(
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
-                            DropdownMenu(
+                            MikaDropdownMenu(
                                 expanded = menuExpanded,
                                 onDismissRequest = { menuExpanded = false }
                             ) {
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     text = { Text(stringResource(R.string.smart_playlist_edit_rules)) },
                                     leadingIcon = { Icon(MikaIcons.MagicPen, null, modifier = Modifier.size(20.dp)) },
                                     onClick = {
@@ -669,7 +669,7 @@ fun PlaylistsScreen(
                                         onEditSmartPlaylist(spl)
                                     }
                                 )
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     text = { Text(stringResource(R.string.smart_playlist_duplicate)) },
                                     leadingIcon = { Icon(MikaIcons.Copy, null, modifier = Modifier.size(20.dp)) },
                                     onClick = {
@@ -677,7 +677,7 @@ fun PlaylistsScreen(
                                         onDuplicateSmartPlaylist(spl)
                                     }
                                 )
-                                DropdownMenuItem(
+                                MikaDropdownMenuItem(
                                     text = {
                                         Text(
                                             text = stringResource(R.string.smart_playlist_delete_confirm),
@@ -692,6 +692,7 @@ fun PlaylistsScreen(
                                             modifier = Modifier.size(20.dp)
                                         )
                                     },
+                                    destructive = true,
                                     onClick = {
                                         menuExpanded = false
                                         deletingSmartPlaylist = spl
@@ -841,11 +842,11 @@ fun PlaylistsScreen(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
-                        DropdownMenu(
+                        MikaDropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }
                         ) {
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 text = { Text("Rename") },
                                 leadingIcon = { Icon(MikaIcons.Edit, null, modifier = Modifier.size(20.dp)) },
                                 onClick = {
@@ -853,9 +854,10 @@ fun PlaylistsScreen(
                                     renamingPlaylist = pl
                                 }
                             )
-                            DropdownMenuItem(
+                            MikaDropdownMenuItem(
                                 text = { Text("Delete") },
                                 leadingIcon = { Icon(MikaIcons.Trash, null, modifier = Modifier.size(20.dp)) },
+                                destructive = true,
                                 onClick = {
                                     menuExpanded = false
                                     deletingPlaylist = pl
