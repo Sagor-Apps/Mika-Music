@@ -4,14 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,7 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +44,8 @@ import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.util.Formatters
 import dev.sagor.mika.youtube.model.AutoClearOption
 import dev.sagor.mika.youtube.model.CacheLimitOption
@@ -61,7 +58,6 @@ private enum class ClearTarget(val title: String, val body: String) {
     EVERYTHING("Clear all YouTube data?", "Removes all cached images, metadata, playlists, and history under youtube/.")
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun YouTubeCacheSettingsScreen(
     viewModel: YouTubeSettingsViewModel,
@@ -172,29 +168,34 @@ fun YouTubeCacheSettingsScreen(
 
             item(key = "yt_cache_limits") {
                 SettingsSectionCard(title = "Cache Limits & Policy") {
-                    Text("Max cache size", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CacheLimitOption.entries.forEach { opt ->
-                            FilterChip(
-                                selected = settings.maxCacheSize == opt,
-                                onClick = { viewModel.setMaxCacheSize(opt) },
-                                label = { Text(opt.label) },
-                                modifier = Modifier.testTag("yt_limit_${opt.name.lowercase()}")
+                    SettingsDropdownRow(
+                        title = "Max cache size",
+                        selectedValue = settings.maxCacheSize,
+                        options = CacheLimitOption.entries.map { opt ->
+                            SettingsDropdownOption(
+                                value = opt,
+                                label = opt.label,
+                                testTag = "yt_limit_${opt.name.lowercase()}"
                             )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text("Auto-clear unused cache after", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AutoClearOption.entries.forEach { opt ->
-                            FilterChip(
-                                selected = settings.autoClearOption == opt,
-                                onClick = { viewModel.setAutoClearOption(opt) },
-                                label = { Text(opt.label) },
-                                modifier = Modifier.testTag("yt_autoclear_${opt.name.lowercase()}")
+                        },
+                        onSelect = viewModel::setMaxCacheSize,
+                        rowTestTag = "yt_limit_dropdown",
+                        popupTestTag = "yt_limit_popup"
+                    )
+                    SettingsDropdownRow(
+                        title = "Auto-clear unused cache after",
+                        selectedValue = settings.autoClearOption,
+                        options = AutoClearOption.entries.map { opt ->
+                            SettingsDropdownOption(
+                                value = opt,
+                                label = opt.label,
+                                testTag = "yt_autoclear_${opt.name.lowercase()}"
                             )
-                        }
-                    }
+                        },
+                        onSelect = viewModel::setAutoClearOption,
+                        rowTestTag = "yt_autoclear_dropdown",
+                        popupTestTag = "yt_autoclear_popup"
+                    )
                     SettingsSwitchRowWithSubtitle(
                         title = "Cache images only on Wi-Fi",
                         subtitle = "Skip downloading uncached thumbnails on metered connections",

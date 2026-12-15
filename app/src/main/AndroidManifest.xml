@@ -97,19 +97,6 @@
         </activity-alias>
 
         <activity-alias
-            android:name="dev.sagor.mika.MainLauncherBlue"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_blue"
-            android:roundIcon="@mipmap/ic_launcher_blue"
-            android:targetActivity="dev.sagor.mika.MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
             android:name="dev.sagor.mika.MainLauncherMi"
             android:enabled="false"
             android:exported="true"

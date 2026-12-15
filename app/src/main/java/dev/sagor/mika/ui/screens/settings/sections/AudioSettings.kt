@@ -2,16 +2,15 @@ package dev.sagor.mika.ui.screens.settings.sections
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,10 +27,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -51,6 +44,8 @@ import dev.sagor.mika.ui.screens.settings.SettingsBackgroundPlaybackCard
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRow
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import kotlin.math.roundToInt
 
 internal fun LazyListScope.settingsAudioCategoryItems(
@@ -152,8 +147,6 @@ fun PlaybackAudioAndQueueExtras(
     onRestoreMinDurationMin: (Int) -> Unit,
     onToggleAutoPlayOnNextPrevious: (Boolean) -> Unit = {}
 ) {
-    var showStyleMenu by remember { mutableStateOf(false) }
-
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
             shape = RoundedCornerShape(12.dp),
@@ -272,37 +265,22 @@ fun PlaybackAudioAndQueueExtras(
                                 }
                             }
 
-                            Box {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 40.dp)
-                                        .clickable { showStyleMenu = true }
-                                        .padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(MikaIcons.Palette, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Style", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    Text(
-                                        text = settings.crossfadeStyle.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Bold
+                            SettingsDropdownRow(
+                                title = "Style",
+                                selectedValue = settings.crossfadeStyle,
+                                options = CrossfadeStyle.entries.map { st ->
+                                    SettingsDropdownOption(
+                                        value = st,
+                                        label = st.label,
+                                        testTag = "crossfade_style_${st.name.lowercase()}"
                                     )
-                                }
-                                DropdownMenu(expanded = showStyleMenu, onDismissRequest = { showStyleMenu = false }) {
-                                    CrossfadeStyle.entries.forEach { st ->
-                                        DropdownMenuItem(
-                                            text = { Text(st.label) },
-                                            onClick = {
-                                                showStyleMenu = false
-                                                onCrossfadeStyle(st)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
+                                },
+                                onSelect = onCrossfadeStyle,
+                                leadingIcon = MikaIcons.Palette,
+                                rowTestTag = "crossfade_style_dropdown",
+                                popupTestTag = "crossfade_style_popup",
+                                contentPadding = PaddingValues(vertical = 4.dp)
+                            )
                         }
                     }
                 }

@@ -1974,8 +1974,15 @@ class MusicRepository(
         }
     }
 
+    val repeatModeFlow: Flow<RepeatMode>
+        get() = settingsDataStore.repeatModeFlow
+
     suspend fun getPlaybackSnapshot(): PersistedPlaybackSnapshot =
         settingsDataStore.getPlaybackSnapshot()
+
+    suspend fun updateRepeatMode(repeatMode: RepeatMode) {
+        settingsDataStore.updateRepeatMode(repeatMode)
+    }
 
     suspend fun savePlaybackSnapshot(
         songId: Long,

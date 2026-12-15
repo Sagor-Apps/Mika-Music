@@ -57,6 +57,7 @@ import dev.sagor.mika.model.VideoOrientationMode
 import dev.sagor.mika.model.VideoSortField
 import dev.sagor.mika.model.WidgetConfig
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
@@ -593,7 +594,7 @@ class SettingsDataStore(private val context: Context) {
                 when (raw) {
                     "MIKA_GIRL" -> AppIconPreset.GIRL
                     "VIOLET_LINE" -> AppIconPreset.HEADPHONE_M
-                    "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM" -> AppIconPreset.BOY
+                    "BLUE", "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM" -> AppIconPreset.BOY
                     else -> runCatching { AppIconPreset.valueOf(raw) }.getOrNull()
                 }
             } ?: AppIconPreset.BOY,
@@ -618,6 +619,13 @@ class SettingsDataStore(private val context: Context) {
         )
     }
 
+    val repeatModeFlow: Flow<RepeatMode> = context.mikaDataStore.data
+        .map { prefs ->
+            prefs[Keys.REPEAT_MODE]?.let { runCatching { RepeatMode.valueOf(it) }.getOrNull() }
+                ?: RepeatMode.OFF
+        }
+        .distinctUntilChanged()
+
     suspend fun getPlaybackSnapshot(): PersistedPlaybackSnapshot {
         val prefs = context.mikaDataStore.data.first()
         return PersistedPlaybackSnapshot(
@@ -627,6 +635,10 @@ class SettingsDataStore(private val context: Context) {
             repeatMode = prefs[Keys.REPEAT_MODE]?.let { runCatching { RepeatMode.valueOf(it) }.getOrNull() }
                 ?: RepeatMode.OFF
         )
+    }
+
+    suspend fun updateRepeatMode(mode: RepeatMode) {
+        context.mikaDataStore.edit { it[Keys.REPEAT_MODE] = mode.name }
     }
 
     suspend fun updateThemeMode(mode: ThemeMode) {

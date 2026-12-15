@@ -169,6 +169,7 @@ fun MikaNavigationDrawerContent(
     historyCount: Int = 0,
     recentlyAddedCount: Int,
     trashedCount: Int,
+    videosCount: Int = 0,
     sleepTimerState: SleepTimerState,
     onSelectTab: (MainTab) -> Unit,
     onOpenHome: () -> Unit = {},
@@ -250,7 +251,6 @@ fun MikaNavigationDrawerContent(
                                 AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
                                 AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
                                 AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
-                                AppIconPreset.BLUE -> R.drawable.ic_app_preset_blue
                                 AppIconPreset.MI -> R.drawable.ic_app_preset_mi
                                 AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
                             }
@@ -311,7 +311,7 @@ fun MikaNavigationDrawerContent(
                     label = "Videos",
                     icon = MikaIcons.VideoLinear,
                     selected = false,
-                    badgeText = null,
+                    badgeText = videosCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
                         onOpenVideos()
@@ -342,17 +342,6 @@ fun MikaNavigationDrawerContent(
                         onCloseDrawer()
                     },
                     testTag = "drawer_tab_songs"
-                )
-                DrawerMenuRow(
-                    label = "Playlists",
-                    icon = MikaIcons.Playlist,
-                    selected = isPlaylistsSelected,
-                    badgeText = playlistsCount.takeIf { it > 0 }?.toString(),
-                    onClick = {
-                        onCloseDrawer()
-                        onOpenPlaylists()
-                    },
-                    testTag = "drawer_tab_playlists"
                 )
                 DrawerMenuRow(
                     label = "Albums",
@@ -393,6 +382,18 @@ fun MikaNavigationDrawerContent(
                     color = MaterialTheme.colorScheme.outlineVariant
                 )
                 DrawerSectionLabel("COLLECTIONS")
+
+                DrawerMenuRow(
+                    label = "Playlists",
+                    icon = MikaIcons.Playlist,
+                    selected = isPlaylistsSelected,
+                    badgeText = playlistsCount.takeIf { it > 0 }?.toString(),
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenPlaylists()
+                    },
+                    testTag = "drawer_tab_playlists"
+                )
 
                 DrawerMenuRow(
                     label = "Favorites",

@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import dev.sagor.mika.model.RepeatMode
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -159,7 +160,15 @@ class VideoPlaybackController(
                     .distinctUntilChanged()
                     .collect { autoPlayNext ->
                         cachedAutoPlayNextVideo = autoPlayNext
-                        exoPlayer?.pauseAtEndOfMediaItems = !autoPlayNext
+                        exoPlayer?.pauseAtEndOfMediaItems =
+                            (!autoPlayNext && _state.value.repeatMode == RepeatMode.OFF)
+                    }
+            }
+            scope.launch {
+                repo.repeatModeFlow
+                    .distinctUntilChanged()
+                    .collect { mode ->
+                        applyRepeatMode(mode, persist = false)
                     }
             }
             scope.launch {
@@ -370,7 +379,7 @@ class VideoPlaybackController(
                         flushActiveVideoProgress(forceDb = true)
                         if (!cachedAutoPlayNextVideo &&
                             reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
-                            !_state.value.isLooping
+                            _state.value.repeatMode == RepeatMode.OFF
                         ) {
                             player.pause()
                         }
@@ -804,8 +813,8 @@ class VideoPlaybackController(
         player.playbackParameters = PlaybackParameters(activeSpeed, activePitch)
         player.skipSilenceEnabled = cachedSkipSilence
         player.volume = if (_state.value.isMuted) 0f else (cachedSoundControl.playerVolumePct / 100f).coerceIn(0f, 1f)
-        player.repeatMode = if (_state.value.isLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        player.pauseAtEndOfMediaItems = !cachedAutoPlayNextVideo
+        player.repeatMode = _state.value.repeatMode.toMedia3Repeat()
+        player.pauseAtEndOfMediaItems = (!cachedAutoPlayNextVideo && _state.value.repeatMode == RepeatMode.OFF)
         player.prepare()
         if (autoPlay) {
             onBeforeVideoPlay?.invoke()
@@ -950,10 +959,44 @@ class VideoPlaybackController(
         _state.value = _state.value.copy(isMuted = next)
     }
 
-    fun toggleLoop() {
-        val next = !_state.value.isLooping
-        exoPlayer?.repeatMode = if (next) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        _state.value = _state.value.copy(isLooping = next)
+    private fun RepeatMode.toMedia3Repeat(): Int = when (this) {
+        RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+        RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+        RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+    }
+
+    private fun applyRepeatMode(mode: RepeatMode, persist: Boolean) {
+        val prev = _state.value.repeatMode
+        exoPlayer?.let { player ->
+            val targetRepeat = mode.toMedia3Repeat()
+            if (player.repeatMode != targetRepeat) {
+                player.repeatMode = targetRepeat
+            }
+            player.pauseAtEndOfMediaItems = (!cachedAutoPlayNextVideo && mode == RepeatMode.OFF)
+        }
+        if (prev != mode) {
+            _state.value = _state.value.copy(repeatMode = mode)
+        }
+        if (persist && prev != mode) {
+            repository?.let { repo ->
+                scope.launch(Dispatchers.IO + NonCancellable) {
+                    repo.updateRepeatMode(mode)
+                }
+            }
+        }
+    }
+
+    fun cycleRepeatMode() {
+        val next = when (_state.value.repeatMode) {
+            RepeatMode.OFF -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.OFF
+        }
+        applyRepeatMode(next, persist = true)
+    }
+
+    fun setRepeatMode(mode: RepeatMode) {
+        applyRepeatMode(mode, persist = true)
     }
 
     fun skipToIndex(index: Int) {

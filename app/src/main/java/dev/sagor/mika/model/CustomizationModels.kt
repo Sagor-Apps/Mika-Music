@@ -331,7 +331,6 @@ enum class AppIconPreset(val label: String, val subtitle: String) {
     BOY("Mika Boy", "Main anime boy"),
     GIRL("Mika Girl", "Anime headphones"),
     BLACK("Mika Dark", "Dark M crest"),
-    BLUE("Sky Blue", "Blue gradient M"),
     MI("Ice Line", "Soft ice-blue M"),
     HEADPHONE_M("Mika Violet", "Neon purple M")
 }

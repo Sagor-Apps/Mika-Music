@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,12 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,6 +40,8 @@ import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.HighlightableSectionWrapper
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 
 internal fun LazyListScope.settingsGesturesCategoryItems(
     settings: AppSettings,
@@ -122,15 +118,15 @@ internal fun LazyListScope.settingsGesturesCategoryItems(
                 modifier = Modifier.testTag("track_swipe_enabled_switch")
             )
             AnimatedVisibility(visible = settings.trackSwipeEnabled) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SwipeActionChipSelector(
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SwipeActionDropdownSelector(
                         title = "Swipe Track Right Action",
                         selectedAction = settings.swipeRightAction,
                         onSelectAction = { onSetTrackSwipeActions(null, it) },
                         isQueueContext = false,
                         tagPrefix = "track_swipe_right"
                     )
-                    SwipeActionChipSelector(
+                    SwipeActionDropdownSelector(
                         title = "Swipe Track Left Action",
                         selectedAction = settings.swipeLeftAction,
                         onSelectAction = { onSetTrackSwipeActions(it, null) },
@@ -155,15 +151,15 @@ internal fun LazyListScope.settingsGesturesCategoryItems(
                 modifier = Modifier.testTag("queue_swipe_enabled_switch")
             )
             AnimatedVisibility(visible = settings.queueSwipeEnabled) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SwipeActionChipSelector(
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SwipeActionDropdownSelector(
                         title = "Swipe Queue Right Action",
                         selectedAction = settings.queueSwipeRightAction,
                         onSelectAction = { onSetQueueSwipeActions(null, it) },
                         isQueueContext = true,
                         tagPrefix = "queue_swipe_right"
                     )
-                    SwipeActionChipSelector(
+                    SwipeActionDropdownSelector(
                         title = "Swipe Queue Left Action",
                         selectedAction = settings.queueSwipeLeftAction,
                         onSelectAction = { onSetQueueSwipeActions(it, null) },
@@ -362,81 +358,52 @@ private fun ArtworkGestureDropdownRow(
     onSelect: (ArtworkGestureAction) -> Unit,
     testTag: String
 ) {
-    var showMenu by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { showMenu = true }
-                .padding(vertical = 10.dp)
-                .testTag(testTag),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f)
+    SettingsDropdownRow(
+        title = label,
+        selectedValue = currentAction,
+        options = ArtworkGestureAction.entries.map { action ->
+            SettingsDropdownOption(
+                value = action,
+                label = action.label,
+                testTag = "${testTag}_${action.name.lowercase()}"
             )
-            Text(
-                text = currentAction.label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            ArtworkGestureAction.entries.forEach { action ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = action.label,
-                            fontWeight = if (action == currentAction) FontWeight.Bold else FontWeight.Normal
-                        )
-                    },
-                    onClick = {
-                        showMenu = false
-                        onSelect(action)
-                    }
-                )
-            }
-        }
-    }
+        },
+        onSelect = onSelect,
+        leadingIcon = icon,
+        rowTestTag = testTag,
+        popupTestTag = "${testTag}_popup",
+        contentPadding = PaddingValues(vertical = 8.dp)
+    )
 }
 
 @Composable
-private fun SwipeActionChipSelector(
+private fun SwipeActionDropdownSelector(
     title: String,
     selectedAction: TrackSwipeAction,
     onSelectAction: (TrackSwipeAction) -> Unit,
     isQueueContext: Boolean,
     tagPrefix: String
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold
-        )
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 2.dp)
-        ) {
-            items(TrackSwipeAction.entries, key = { "${tagPrefix}_${it.name}" }) { action ->
-                val displayLabel = if (isQueueContext && action == TrackSwipeAction.TRASH) {
-                    "Remove from Queue"
-                } else {
-                    action.label
-                }
-                FilterChip(
-                    selected = selectedAction == action,
-                    onClick = { onSelectAction(action) },
-                    label = { Text(displayLabel, fontWeight = FontWeight.Bold) },
-                    modifier = Modifier.testTag("${tagPrefix}_${action.name.lowercase()}")
-                )
+    val options = remember(isQueueContext, tagPrefix) {
+        TrackSwipeAction.entries.map { action ->
+            val displayLabel = if (isQueueContext && action == TrackSwipeAction.TRASH) {
+                "Remove from Queue"
+            } else {
+                action.label
             }
+            SettingsDropdownOption(
+                value = action,
+                label = displayLabel,
+                testTag = "${tagPrefix}_${action.name.lowercase()}"
+            )
         }
     }
+    SettingsDropdownRow(
+        title = title,
+        selectedValue = selectedAction,
+        options = options,
+        onSelect = onSelectAction,
+        rowTestTag = "${tagPrefix}_dropdown",
+        popupTestTag = "${tagPrefix}_popup"
+    )
 }

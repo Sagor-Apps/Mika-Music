@@ -37,9 +37,9 @@ val NunitoFontFamily = FontFamily(
 
 val MeriendaFontFamily = FontFamily(
     Font(R.font.merienda_regular, FontWeight.Normal),
-    Font(R.font.merienda_medium, FontWeight.Medium),
-    Font(R.font.merienda_semibold, FontWeight.SemiBold),
-    Font(R.font.merienda_bold, FontWeight.Bold)
+    Font(R.font.merienda_regular, FontWeight.Medium),
+    Font(R.font.merienda_regular, FontWeight.SemiBold),
+    Font(R.font.merienda_regular, FontWeight.Bold)
 )
 
 fun resolveMikaFontFamily(option: MikaFontOption): FontFamily = when (option) {

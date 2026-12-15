@@ -1126,7 +1126,6 @@ internal fun VideoGridCard(
                     video = video,
                     isSelected = isSelected,
                     isSelectionMode = isSelectionMode,
-                    showResolutionBadge = true,
                     modifier = Modifier.fillMaxSize()
                 )
                 if (video.rating > 0 || video.mood.isNotBlank()) {
@@ -1276,7 +1275,6 @@ internal fun VideoListCard(
                 video = video,
                 isSelected = isSelected,
                 isSelectionMode = false,
-                showResolutionBadge = false,
                 modifier = Modifier
                     .width(120.dp)
                     .height(70.dp)
@@ -1300,24 +1298,6 @@ internal fun VideoListCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val resLabel = when {
-                        video.height >= 2160 -> "4K"
-                        video.height > 0 -> "${video.height}p"
-                        else -> null
-                    }
-                    if (resLabel != null) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = accent.copy(alpha = 0.15f)
-                        ) {
-                            Text(
-                                text = resLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = accent,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
                     if (video.rating > 0) {
                         Text(
                             text = "★${video.rating}",

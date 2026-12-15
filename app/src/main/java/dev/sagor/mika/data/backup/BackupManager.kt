@@ -1336,7 +1336,7 @@ object BackupManager {
             appIconPreset = when (appIconPreset) {
                 "MIKA_GIRL" -> AppIconPreset.GIRL
                 "VIOLET_LINE" -> AppIconPreset.HEADPHONE_M
-                "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM" -> AppIconPreset.BOY
+                "BLUE", "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM" -> AppIconPreset.BOY
                 else -> runCatching { AppIconPreset.valueOf(appIconPreset) }.getOrDefault(AppIconPreset.BOY)
             },
             widgetConfig = widgetConfig.sanitized(),

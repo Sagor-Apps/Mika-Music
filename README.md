@@ -1,6 +1,6 @@
 # Mika Player
 
-Mika Player (`v1.0.7`) is a modern, offline-first Android audio and video player built with Kotlin, Jetpack Compose, Material 3, and AndroidX Media3. It pairs a customizable multi-style player interface with fast persistent artwork/metadata caching, rich library management, and real-time audio controls.
+Mika Player (`v1.0.8`) is a modern, offline-first Android audio and video player built with Kotlin, Jetpack Compose, Material 3, and AndroidX Media3. It pairs a customizable multi-style player interface with fast persistent artwork/metadata caching, rich library management, and real-time audio controls.
 
 ## Features
 

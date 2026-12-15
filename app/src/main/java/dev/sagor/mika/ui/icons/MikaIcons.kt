@@ -36,6 +36,21 @@ object MikaIcons {
             }
         }.build()
 
+    private fun filledIcon(name: String, pathData: String): ImageVector =
+        ImageVector.Builder(
+            name = "IconsaxBold.$name",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            addPath(
+                pathData = addPathNodes(pathData),
+                fill = SolidColor(Color.Black),
+                pathFillType = PathFillType.NonZero
+            )
+        }.build()
+
     val Menu: ImageVector by lazy { brokenIcon("Menu", listOf("M14 4.5h7m-7 5h7m-18 5h18M9.5 8.43V5.57C9.5 4.45 9.05 4 7.92 4H5.07C3.95 4 3.5 4.45 3.5 5.57v2.85c0 1.13.45 1.58 1.57 1.58h2.85c1.13 0 1.58-.45 1.58-1.57m.55 11.07H21m-18 0h2.98")) }
     val HomeLinear: ImageVector by lazy { brokenIcon("HomeLinear", listOf("M22 10.5c0-1.21-.81-2.76-1.8-3.45l-6.18-4.33c-1.4-.98-3.65-.93-5 .12l-5.39 4.2C2.73 7.74 2 9.23 2 10.36v7.41c0 2.32 1.89 4.22 4.21 4.22h11.58c2.32 0 4.21-1.9 4.21-4.21v-3.1m-10 3.31v-3")) }
     val Search: ImageVector by lazy { brokenIcon("Search", listOf("M11.5 2c5.25 0 9.5 4.25 9.5 9.5S16.75 21 11.5 21 2 16.75 2 11.5c0-3.7 2.11-6.9 5.2-8.47M22 22l-2-2")) }
@@ -193,13 +208,9 @@ object MikaIcons {
     val Sound: ImageVector by lazy { brokenIcon("Sound", listOf("M3 8.25v7.5m4.5-10v12.5M12 9.96v10.79m0-17.5v2.72m4.5-.22v12.5m4.5-10v7.5")) }
 
     val HeartBold: ImageVector by lazy {
-        brokenIcon(
+        filledIcon(
             "HeartBold",
-            listOf(
-                "M20.59 4.97c.88.99 1.41 2.29 1.41 3.72 0 7-6.48 11.13-9.38 12.13-.34.12-.9.12-1.24 0C8.48 19.82 2 15.69 2 8.69 2 5.6 4.49 3.1 7.56 3.1c1.82 0 3.43.88 4.44 2.24a5.53 5.53 0 0 1 4.44-2.24",
-                "M6.2 8.9c0-1.45.95-2.65 2.2-3.05"
-            ),
-            strokeWidth = 2.35f
+            "M12.62 20.81C12.28 20.93 11.72 20.93 11.38 20.81C8.48 19.82 2 15.69 2 8.69C2 5.6 4.49 3.1 7.56 3.1C9.38 3.1 10.99 3.98 12 5.34C13.01 3.98 14.63 3.1 16.44 3.1C19.51 3.1 22 5.6 22 8.69C22 15.69 15.52 19.82 12.62 20.81Z"
         )
     }
 
@@ -563,8 +574,8 @@ object MikaIcons {
         brokenIcon(
             "Youtube",
             listOf(
-                "M2 9c0-3 2-5 5-5h10c3 0 5 2 5 5v6c0 3-2 5-5 5H7c-3 0-5-2-5-5v-1.41",
-                "m11.42 9.49 2.47 1.48c.94.57.94 1.49 0 2.06l-2.47 1.48c-1 .6-1.82.14-1.82-1.03v-2.97c0-1.16.82-1.62 1.82-1.02"
+                "M2 12.95V15c0 5 2 7 7 7h6c5 0 7-2 7-7V9c0-5-2-7-7-7H9C4 2 2 4 2 9",
+                "M12.1 15.21c-1.65.95-3 .17-3-1.73v-2.96c0-1.91 1.35-2.68 3-1.73l1.28.74 1.28.74c1.65.95 1.65 2.51 0 3.46"
             )
         )
     }
@@ -573,8 +584,8 @@ object MikaIcons {
         brokenIcon(
             "YoutubeBold",
             listOf(
-                "M2 9c0-3 2-5 5-5h10c3 0 5 2 5 5v6c0 3-2 5-5 5H7c-3 0-5-2-5-5v-1.41",
-                "m11.42 9.49 2.47 1.48c.94.57.94 1.49 0 2.06l-2.47 1.48c-1 .6-1.82.14-1.82-1.03v-2.97c0-1.16.82-1.62 1.82-1.02"
+                "M2 12.95V15c0 5 2 7 7 7h6c5 0 7-2 7-7V9c0-5-2-7-7-7H9C4 2 2 4 2 9",
+                "M12.1 15.21c-1.65.95-3 .17-3-1.73v-2.96c0-1.91 1.35-2.68 3-1.73l1.28.74 1.28.74c1.65.95 1.65 2.51 0 3.46"
             ),
             strokeWidth = 2.35f
         )

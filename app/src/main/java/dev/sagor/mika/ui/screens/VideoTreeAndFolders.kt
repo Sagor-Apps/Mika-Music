@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -219,7 +220,6 @@ fun VideoThumbnailBox(
     video: VideoItem,
     isSelected: Boolean,
     isSelectionMode: Boolean,
-    showResolutionBadge: Boolean,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -327,21 +327,6 @@ fun VideoThumbnailBox(
                     )
                 }
             }
-        } else if (showResolutionBadge && video.height > 0) {
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = accent.copy(alpha = 0.88f),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(5.dp)
-            ) {
-                Text(
-                    text = if (video.height >= 2160) "4K" else "${video.height}p",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                )
-            }
         }
 
         if (video.durationMs > 0L) {
@@ -373,6 +358,7 @@ fun VideoThumbnailBox(
                     .fillMaxWidth()
                     .height(3.dp)
                     .background(Color.Black.copy(alpha = 0.45f))
+                    .semantics(mergeDescendants = true) {}
                     .testTag("video_progress_${video.id}")
             ) {
                 Box(

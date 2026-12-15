@@ -63,6 +63,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import dev.sagor.mika.model.EqPreset
 import dev.sagor.mika.model.EqualizerState
 import dev.sagor.mika.model.SoundControlSettings
@@ -72,6 +78,8 @@ import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaSleekSlider
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.util.Formatters
 import kotlinx.coroutines.launch
@@ -79,6 +87,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.log2
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 private data class SoundControlPreset(
     val id: String,
@@ -936,7 +945,17 @@ private fun EqualizerTab(
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Master Equalizer Header & Visualizer
+        // Master Equalizer Header, Visualizer & Preset Dropdown
+        val eqStatusBg by animateColorAsState(
+            targetValue = (if (equalizerState.enabled) accent else onSurfaceVariant).copy(alpha = 0.14f),
+            animationSpec = tween(220),
+            label = "master_eq_icon_bg"
+        )
+        val eqStatusTint by animateColorAsState(
+            targetValue = if (equalizerState.enabled) accent else onSurfaceVariant,
+            animationSpec = tween(220),
+            label = "master_eq_icon_tint"
+        )
         SoundPanelCard {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
@@ -951,15 +970,15 @@ private fun EqualizerTab(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background((if (equalizerState.enabled) accent else onSurfaceVariant).copy(alpha = 0.14f)),
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(eqStatusBg),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = MikaIcons.Equalizer,
                                 contentDescription = null,
-                                tint = if (equalizerState.enabled) accent else onSurfaceVariant,
+                                tint = eqStatusTint,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -971,45 +990,47 @@ private fun EqualizerTab(
                                 color = onSurface
                             )
                             Text(
-                                text = if (equalizerState.enabled) "${equalizerState.preset.label} active" else "Bypassed",
+                                text = if (equalizerState.enabled) {
+                                    "${equalizerState.preset.label} · ${if (equalizerState.isSupported) "Hardware DSP" else "Software DSP"}"
+                                } else {
+                                    "Bypassed · Tap switch to enable"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (equalizerState.enabled) accent else onSurfaceVariant
+                                color = eqStatusTint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
-                            selected = eqCurveMode,
-                            onClick = onToggleCurveMode,
-                            label = {
-                                Text(
-                                    text = if (eqCurveMode) "Curve" else "Bars",
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (eqCurveMode) accent else onSurface
-                                )
-                            },
-                            colors = chipColors,
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = eqCurveMode,
-                                borderColor = mikaColors.glassBorder,
-                                selectedBorderColor = accent.copy(alpha = 0.65f)
-                            )
-                        )
-                        MikaTooltipIconButton(
-                            description = "Reset equalizer",
+                        Surface(
                             onClick = onEqReset,
-                            modifier = Modifier.size(36.dp)
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, mikaColors.glassBorder),
+                            modifier = Modifier.testTag("sound_control_eq_reset_button")
                         ) {
-                            Icon(
-                                imageVector = MikaIcons.Refresh,
-                                contentDescription = "Reset equalizer",
-                                tint = onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Reset equalizer",
+                                    tint = onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Reset",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = onSurface
+                                )
+                            }
                         }
                         Switch(
                             checked = equalizerState.enabled,
@@ -1036,72 +1057,120 @@ private fun EqualizerTab(
                         .testTag("sound_control_eq_preview")
                 )
 
-                // Preset Chips
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(EqPreset.entries) { preset ->
-                        val isPresetSelected = equalizerState.preset == preset
+                HorizontalDivider(color = mikaColors.glassBorder.copy(alpha = 0.6f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         FilterChip(
-                            selected = isPresetSelected,
-                            onClick = { onEqSelectPreset(preset) },
-                            label = {
-                                Text(
-                                    text = preset.label,
-                                    color = if (isPresetSelected) accent else onSurface,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            },
+                            selected = eqCurveMode,
+                            onClick = { if (!eqCurveMode) onToggleCurveMode() },
+                            label = { Text("Curve", fontWeight = FontWeight.Bold) },
                             colors = chipColors,
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
-                                selected = isPresetSelected,
+                                selected = eqCurveMode,
+                                borderColor = chipBorderColor,
+                                selectedBorderColor = accent.copy(alpha = 0.65f)
+                            )
+                        )
+                        FilterChip(
+                            selected = !eqCurveMode,
+                            onClick = { if (eqCurveMode) onToggleCurveMode() },
+                            label = { Text("Bars", fontWeight = FontWeight.Bold) },
+                            colors = chipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = !eqCurveMode,
                                 borderColor = chipBorderColor,
                                 selectedBorderColor = accent.copy(alpha = 0.65f)
                             )
                         )
                     }
                 }
+
+                SettingsDropdownRow(
+                    title = "Equalizer Preset",
+                    selectedValue = equalizerState.preset,
+                    options = EqPreset.entries.map { preset ->
+                        SettingsDropdownOption(
+                            value = preset,
+                            label = preset.label,
+                            icon = MikaIcons.Equalizer,
+                            testTag = "sound_control_eq_preset_${preset.name.lowercase()}"
+                        )
+                    },
+                    onSelect = onEqSelectPreset,
+                    leadingIcon = MikaIcons.MagicPen,
+                    rowTestTag = "sound_control_eq_preset_dropdown",
+                    popupTestTag = "sound_control_eq_preset_popup"
+                )
             }
         }
 
-        // Frequency Bands
+        // Frequency Bands — Side-by-Side Vertical Faders
         SoundPanelCard {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Frequency Bands",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = onSurface
-                )
-                equalizerState.bandLevelsMb.forEachIndexed { idx, lvl ->
-                    val hz = equalizerState.bandFrequenciesHz.getOrElse(idx) { 1000 }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Frequency Bands",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = onSurface
+                    )
+                    Text(
+                        text = "${Formatters.formatFrequencyHz(equalizerState.minBandLevelMb / 100)}".let {
+                            if (equalizerState.enabled) "Drag faders · 0 dB center" else "Bypassed"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (equalizerState.enabled) accent else onSurfaceVariant
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                        alpha = if (mikaColors.isDark) 0.55f else 0.72f
+                    ),
+                    border = BorderStroke(1.dp, mikaColors.glassBorder.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sound_control_frequency_bands")
+                ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = Formatters.formatFrequencyHz(hz),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = onSurfaceVariant,
-                            modifier = Modifier.width(54.dp)
-                        )
-                        MikaSleekSlider(
-                            value = lvl.toFloat(),
-                            onValueChange = { onEqBandChange(idx, it.toInt()) },
-                            valueRange = equalizerState.minBandLevelMb.toFloat()..equalizerState.maxBandLevelMb.toFloat(),
-                            accentColor = accent,
-                            secondaryColor = secondary,
-                            trackHeight = 5.dp,
-                            thumbRadius = 7.dp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = String.format(Locale.US, "%+.1fdB", lvl / 100f),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (equalizerState.enabled) accent else onSurfaceVariant,
-                            modifier = Modifier.width(52.dp)
-                        )
+                        equalizerState.bandLevelsMb.forEachIndexed { idx, lvl ->
+                            val hz = equalizerState.bandFrequenciesHz.getOrElse(idx) { 1000 }
+                            SoundControlVerticalBandFader(
+                                frequencyLabel = Formatters.formatFrequencyHz(hz),
+                                levelMb = lvl,
+                                minMb = equalizerState.minBandLevelMb,
+                                maxMb = equalizerState.maxBandLevelMb,
+                                enabled = equalizerState.enabled,
+                                accent = accent,
+                                secondary = secondary,
+                                onLevelChange = { onEqBandChange(idx, it) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("sound_control_eq_fader_$idx")
+                            )
+                        }
                     }
                 }
             }
@@ -1805,5 +1874,168 @@ private fun EqFullVisualizerGraph(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SoundControlVerticalBandFader(
+    frequencyLabel: String,
+    levelMb: Int,
+    minMb: Int,
+    maxMb: Int,
+    enabled: Boolean,
+    accent: Color,
+    secondary: Color,
+    onLevelChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val range = (maxMb - minMb).coerceAtLeast(1).toFloat()
+    val fraction = ((levelMb - minMb) / range).coerceIn(0f, 1f)
+    val trackBg = onSurface.copy(alpha = 0.14f)
+    val activeColor by animateColorAsState(
+        targetValue = if (enabled) accent else onSurfaceVariant.copy(alpha = 0.65f),
+        animationSpec = tween(180),
+        label = "eq_fader_color"
+    )
+    val activeSecondary by animateColorAsState(
+        targetValue = if (enabled) secondary else onSurfaceVariant.copy(alpha = 0.45f),
+        animationSpec = tween(180),
+        label = "eq_fader_secondary_color"
+    )
+    var isDragging by remember { mutableStateOf(false) }
+    var trackHeightPx by remember { mutableFloatStateOf(1f) }
+    val latestOnLevelChange by rememberUpdatedState(onLevelChange)
+
+    fun valueFromY(y: Float): Int {
+        val norm = (1f - (y / trackHeightPx.coerceAtLeast(1f))).coerceIn(0f, 1f)
+        return (minMb + norm * range).roundToInt().coerceIn(minMb, maxMb)
+    }
+
+    val dbValue = levelMb / 100f
+    val dbLabel = if (abs(dbValue) < 0.05f) {
+        "0dB"
+    } else if (abs(dbValue - dbValue.roundToInt()) < 0.05f) {
+        String.format(Locale.US, "%+.0fdB", dbValue)
+    } else {
+        String.format(Locale.US, "%+.1fdB", dbValue)
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = when {
+                isDragging -> activeColor.copy(alpha = 0.22f)
+                enabled && levelMb != 0 -> activeColor.copy(alpha = 0.12f)
+                else -> Color.Transparent
+            }
+        ) {
+            Text(
+                text = dbLabel,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (isDragging || (enabled && levelMb != 0)) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (isDragging || (enabled && levelMb != 0)) activeColor else onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(166.dp)
+                .onSizeChanged { trackHeightPx = it.height.toFloat().coerceAtLeast(1f) }
+                .pointerInput(minMb, maxMb) {
+                    detectTapGestures { offset ->
+                        latestOnLevelChange(valueFromY(offset.y))
+                    }
+                }
+                .pointerInput(minMb, maxMb) {
+                    detectVerticalDragGestures(
+                        onDragStart = { startOffset ->
+                            isDragging = true
+                            latestOnLevelChange(valueFromY(startOffset.y))
+                        },
+                        onDragEnd = { isDragging = false },
+                        onDragCancel = { isDragging = false },
+                        onVerticalDrag = { change, _ ->
+                            change.consume()
+                            latestOnLevelChange(valueFromY(change.position.y))
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val trackW = 6.dp.toPx()
+                val centerX = size.width / 2f
+                val pad = 10.dp.toPx()
+                val usableH = (size.height - pad * 2).coerceAtLeast(1f)
+                val zeroY = pad + usableH * 0.5f
+                val thumbY = pad + usableH * (1f - fraction)
+
+                // Background rail
+                drawRoundRect(
+                    color = trackBg,
+                    topLeft = Offset(centerX - trackW / 2f, pad),
+                    size = Size(trackW, usableH),
+                    cornerRadius = CornerRadius(trackW / 2f, trackW / 2f)
+                )
+
+                // 0 dB center tick line
+                drawLine(
+                    color = onSurface.copy(alpha = 0.28f),
+                    start = Offset(centerX - 11.dp.toPx(), zeroY),
+                    end = Offset(centerX + 11.dp.toPx(), zeroY),
+                    strokeWidth = 1.5.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+
+                // Active gain/cut fill from 0 dB center
+                val fillTop = minOf(thumbY, zeroY)
+                val fillHeight = abs(zeroY - thumbY).coerceAtLeast(2.dp.toPx())
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(activeColor, activeSecondary)),
+                    topLeft = Offset(centerX - trackW / 2f, fillTop),
+                    size = Size(trackW, fillHeight),
+                    cornerRadius = CornerRadius(trackW / 2f, trackW / 2f)
+                )
+
+                // Thumb halo & knob
+                val thumbRadius = if (isDragging) 9.5.dp.toPx() else 8.dp.toPx()
+                if (isDragging) {
+                    drawCircle(
+                        color = activeColor.copy(alpha = 0.24f),
+                        radius = 15.dp.toPx(),
+                        center = Offset(centerX, thumbY)
+                    )
+                }
+                drawCircle(
+                    color = Color.White,
+                    radius = thumbRadius,
+                    center = Offset(centerX, thumbY)
+                )
+                drawCircle(
+                    color = activeColor,
+                    radius = thumbRadius * 0.62f,
+                    center = Offset(centerX, thumbY)
+                )
+            }
+        }
+
+        Text(
+            text = frequencyLabel,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = onSurface,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }

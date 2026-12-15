@@ -41,6 +41,8 @@ import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsCollapsibleGroupCard
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 
 internal fun LazyListScope.settingsNavigationCategoryItems(
     settings: AppSettings,
@@ -102,26 +104,26 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
                     )
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    Text("Navigation Bar Style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        items(BottomNavStyle.entries, key = { it.name }) { style ->
-                            FilterChip(
-                                selected = settings.bottomNavStyle == style,
-                                onClick = { onSetBottomNavStyle(style) },
-                                label = { Text(style.label, fontWeight = FontWeight.Bold) },
-                                modifier = Modifier.testTag("bottom_nav_style_${style.name.lowercase()}")
-                            )
-                        }
+                    val styleDesc = when (settings.bottomNavStyle) {
+                        BottomNavStyle.CAPSULE_DOCK -> "Docked frosted pill bar anchored above the navigation bar."
+                        BottomNavStyle.FLOATING_PILL -> "Compact floating glass capsule hovering over content."
+                        BottomNavStyle.CLASSIC_BAR -> "Full-width classic Material navigation bar."
+                        BottomNavStyle.MINIMAL_LINE -> "Sleek borderless icon dock with crisp active indicators."
                     }
-                    Text(
-                        text = when (settings.bottomNavStyle) {
-                            BottomNavStyle.CAPSULE_DOCK -> "Docked frosted pill bar anchored above the navigation bar."
-                            BottomNavStyle.FLOATING_PILL -> "Compact floating glass capsule hovering over content."
-                            BottomNavStyle.CLASSIC_BAR -> "Full-width classic Material navigation bar."
-                            BottomNavStyle.MINIMAL_LINE -> "Sleek borderless icon dock with crisp active indicators."
+                    SettingsDropdownRow(
+                        title = "Navigation Bar Style",
+                        subtitle = styleDesc,
+                        selectedValue = settings.bottomNavStyle,
+                        options = BottomNavStyle.entries.map { style ->
+                            SettingsDropdownOption(
+                                value = style,
+                                label = style.label,
+                                testTag = "bottom_nav_style_${style.name.lowercase()}"
+                            )
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        onSelect = onSetBottomNavStyle,
+                        rowTestTag = "bottom_nav_style_dropdown",
+                        popupTestTag = "bottom_nav_style_popup"
                     )
 
                     if (settings.bottomNavMode == BottomNavMode.DESTINATIONS) {
@@ -316,18 +318,20 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
             }
 
             Spacer(Modifier.height(4.dp))
-            Text("Default Startup Tab", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                items(settings.enabledTabs, key = { it.name }) { tab ->
-                    val isDefault = settings.defaultTab == tab
-                    FilterChip(
-                        selected = isDefault,
-                        onClick = { onSetDefaultTab(tab) },
-                        label = { Text(tab.label, fontWeight = FontWeight.Bold) },
-                        modifier = Modifier.testTag("setting_default_tab_${tab.name.lowercase()}")
+            SettingsDropdownRow(
+                title = "Default Startup Tab",
+                selectedValue = settings.defaultTab,
+                options = settings.enabledTabs.map { tab ->
+                    SettingsDropdownOption(
+                        value = tab,
+                        label = tab.label,
+                        testTag = "setting_default_tab_${tab.name.lowercase()}"
                     )
-                }
-            }
+                },
+                onSelect = onSetDefaultTab,
+                rowTestTag = "setting_default_tab_dropdown",
+                popupTestTag = "setting_default_tab_popup"
+            )
         }
     }
 
@@ -347,16 +351,20 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            Text("Tab Long-Press Action", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(TabLongPressAction.entries, key = { it.name }) { action ->
-                    FilterChip(
-                        selected = settings.tabLongPressAction == action,
-                        onClick = { onSetTabActions(null, action) },
-                        label = { Text(action.label, fontWeight = FontWeight.Bold) }
+            SettingsDropdownRow(
+                title = "Tab Long-Press Action",
+                selectedValue = settings.tabLongPressAction,
+                options = TabLongPressAction.entries.map { action ->
+                    SettingsDropdownOption(
+                        value = action,
+                        label = action.label,
+                        testTag = "tab_long_press_action_${action.name.lowercase()}"
                     )
-                }
-            }
+                },
+                onSelect = { onSetTabActions(null, it) },
+                rowTestTag = "tab_long_press_action_dropdown",
+                popupTestTag = "tab_long_press_action_popup"
+            )
         }
     }
 }

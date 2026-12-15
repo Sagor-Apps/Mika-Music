@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -76,6 +77,8 @@ import dev.sagor.mika.model.BackgroundEffect
 import dev.sagor.mika.model.PlayerBackgroundMode
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.theme.rememberIsAppForeground
 import java.util.Calendar
@@ -652,8 +655,6 @@ fun PlayerBackgroundDialog(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
-    val modes = PlayerBackgroundMode.entries
-    val modeRows = remember(modes) { modes.chunked(3) }
     val showFineTuning = settings.playerBackgroundMode != PlayerBackgroundMode.NONE
     val showBlurControl = settings.playerBackgroundMode == PlayerBackgroundMode.ARTWORK ||
         settings.playerBackgroundMode == PlayerBackgroundMode.CUSTOM
@@ -800,79 +801,37 @@ fun PlayerBackgroundDialog(
                     }
                 }
 
-                // Compact 3x2 Grid of Background Modes
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    modeRows.forEach { rowModes ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            rowModes.forEach { mode ->
-                                val selected = settings.playerBackgroundMode == mode
-                                val modeIcon = when (mode) {
-                                    PlayerBackgroundMode.NONE -> MikaIcons.Close
-                                    PlayerBackgroundMode.ARTWORK -> MikaIcons.MusicNote
-                                    PlayerBackgroundMode.CUSTOM -> MikaIcons.Palette
-                                    PlayerBackgroundMode.MESH_GRADIENT -> MikaIcons.Disc
-                                    PlayerBackgroundMode.AMBIENT_LIGHTS -> MikaIcons.Sun
-                                    PlayerBackgroundMode.BOKEH -> MikaIcons.Star
-                                }
-                                Surface(
-                                    onClick = {
-                                        onSelectMode(mode)
-                                        if (mode == PlayerBackgroundMode.CUSTOM && settings.playerBackgroundCustomUri.isBlank()) {
-                                            onPickCustomImage()
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (selected) {
-                                        accent.copy(alpha = 0.18f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
-                                    },
-                                    border = BorderStroke(
-                                        width = if (selected) 1.5.dp else 1.dp,
-                                        color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("player_bg_mode_${mode.name.lowercase()}")
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = modeIcon,
-                                            contentDescription = mode.label,
-                                            tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(mikaScaledIcon(16.dp))
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = mode.label,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
-                                            ),
-                                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                            if (rowModes.size < 3) {
-                                repeat(3 - rowModes.size) {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
+                // Background Style Picker (6 modes)
+                SettingsDropdownRow(
+                    title = "Background Style",
+                    selectedValue = settings.playerBackgroundMode,
+                    options = PlayerBackgroundMode.entries.map { mode ->
+                        val modeIcon = when (mode) {
+                            PlayerBackgroundMode.NONE -> MikaIcons.Close
+                            PlayerBackgroundMode.ARTWORK -> MikaIcons.MusicNote
+                            PlayerBackgroundMode.CUSTOM -> MikaIcons.Palette
+                            PlayerBackgroundMode.MESH_GRADIENT -> MikaIcons.Disc
+                            PlayerBackgroundMode.AMBIENT_LIGHTS -> MikaIcons.Sun
+                            PlayerBackgroundMode.BOKEH -> MikaIcons.Star
                         }
-                    }
-                }
+                        SettingsDropdownOption(
+                            value = mode,
+                            label = mode.label,
+                            icon = modeIcon,
+                            testTag = "player_bg_mode_${mode.name.lowercase()}"
+                        )
+                    },
+                    onSelect = { mode ->
+                        onSelectMode(mode)
+                        if (mode == PlayerBackgroundMode.CUSTOM && settings.playerBackgroundCustomUri.isBlank()) {
+                            onPickCustomImage()
+                        }
+                    },
+                    leadingIcon = MikaIcons.Palette,
+                    rowTestTag = "player_bg_mode_dropdown",
+                    popupTestTag = "player_bg_mode_popup",
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                )
 
                 AnimatedVisibility(visible = showFineTuning) {
                     Column(

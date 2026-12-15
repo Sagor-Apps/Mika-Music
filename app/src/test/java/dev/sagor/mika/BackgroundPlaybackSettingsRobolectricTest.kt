@@ -88,25 +88,29 @@ class BackgroundPlaybackSettingsRobolectricTest {
         assertTrue(defaults.autoPlayOnNextPrevious)
         assertEquals(DEFAULT_AUTO_KILL_IDLE_MINUTES, defaults.autoKillIdleMinutes)
 
-        dataStore.updateKillPlayerOnDismiss(KillPlayerOnDismissMode.ALWAYS)
-        dataStore.updateOnNotificationTap(NotificationTapAction.OPEN_QUEUE)
-        dataStore.updateDismissibleMiniplayer(false)
-        dataStore.updateAutoPlayOnNextPrevious(false)
-        dataStore.updateAutoKillIdleMinutes(150)
+        try {
+            dataStore.updateKillPlayerOnDismiss(KillPlayerOnDismissMode.ALWAYS)
+            dataStore.updateOnNotificationTap(NotificationTapAction.OPEN_QUEUE)
+            dataStore.updateDismissibleMiniplayer(false)
+            dataStore.updateAutoPlayOnNextPrevious(false)
+            dataStore.updateAutoKillIdleMinutes(150)
 
-        val updated = dataStore.settingsFlow.first()
-        assertEquals(KillPlayerOnDismissMode.ALWAYS, updated.killPlayerOnDismiss)
-        assertEquals(NotificationTapAction.OPEN_QUEUE, updated.onNotificationTap)
-        assertFalse(updated.dismissibleMiniplayer)
-        assertFalse(updated.autoPlayOnNextPrevious)
-        assertEquals(MAX_AUTO_KILL_IDLE_MINUTES, updated.autoKillIdleMinutes)
+            val updated = dataStore.settingsFlow.first()
+            assertEquals(KillPlayerOnDismissMode.ALWAYS, updated.killPlayerOnDismiss)
+            assertEquals(NotificationTapAction.OPEN_QUEUE, updated.onNotificationTap)
+            assertFalse(updated.dismissibleMiniplayer)
+            assertFalse(updated.autoPlayOnNextPrevious)
+            assertEquals(MAX_AUTO_KILL_IDLE_MINUTES, updated.autoKillIdleMinutes)
 
-        dataStore.updateAutoKillIdleMinutes(0)
-        assertEquals(0, dataStore.settingsFlow.first().autoKillIdleMinutes)
+            dataStore.updateAutoKillIdleMinutes(0)
+            assertEquals(0, dataStore.settingsFlow.first().autoKillIdleMinutes)
 
-        assertEquals(0, clampAutoKillIdleMinutes(-5))
-        assertEquals(MIN_AUTO_KILL_IDLE_MINUTES, clampAutoKillIdleMinutes(1))
-        assertEquals(MAX_AUTO_KILL_IDLE_MINUTES, clampAutoKillIdleMinutes(999))
+            assertEquals(0, clampAutoKillIdleMinutes(-5))
+            assertEquals(MIN_AUTO_KILL_IDLE_MINUTES, clampAutoKillIdleMinutes(1))
+            assertEquals(MAX_AUTO_KILL_IDLE_MINUTES, clampAutoKillIdleMinutes(999))
+        } finally {
+            dataStore.restoreSettings(AppSettings())
+        }
     }
 
     @Test

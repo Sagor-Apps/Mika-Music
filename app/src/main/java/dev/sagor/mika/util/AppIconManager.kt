@@ -11,7 +11,6 @@ object AppIconManager {
         AppIconPreset.BOY to "dev.sagor.mika.MainLauncherBoy",
         AppIconPreset.GIRL to "dev.sagor.mika.MainLauncherGirl",
         AppIconPreset.BLACK to "dev.sagor.mika.MainLauncherBlack",
-        AppIconPreset.BLUE to "dev.sagor.mika.MainLauncherBlue",
         AppIconPreset.MI to "dev.sagor.mika.MainLauncherMi",
         AppIconPreset.HEADPHONE_M to "dev.sagor.mika.MainLauncherHeadphone"
     )

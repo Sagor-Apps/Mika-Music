@@ -656,10 +656,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `application id matches dev sagor mika and version is 1_0_7`() {
+    fun `application id matches dev sagor mika and version is 1_0_8`() {
         assertEquals("dev.sagor.mika", BuildConfig.APPLICATION_ID)
-        assertEquals("1.0.7", BuildConfig.VERSION_NAME)
-        assertEquals(7, BuildConfig.VERSION_CODE)
+        assertEquals("1.0.8", BuildConfig.VERSION_NAME)
+        assertEquals(8, BuildConfig.VERSION_CODE)
     }
 
     @Test
@@ -1581,14 +1581,14 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `app icon presets include Boy Girl Black Blue Mi and Headphone without Custom and bottom nav library tabs default cleanly`() = runBlocking {
+    fun `app icon presets include Boy Girl Black Mi and Headphone without Blue or Custom and bottom nav library tabs default cleanly`() = runBlocking {
         assertEquals("Mika Boy", dev.sagor.mika.model.AppIconPreset.BOY.label)
         assertEquals("Mika Girl", dev.sagor.mika.model.AppIconPreset.GIRL.label)
         assertEquals("Mika Dark", dev.sagor.mika.model.AppIconPreset.BLACK.label)
-        assertEquals("Sky Blue", dev.sagor.mika.model.AppIconPreset.BLUE.label)
         assertEquals("Ice Line", dev.sagor.mika.model.AppIconPreset.MI.label)
         assertEquals("Mika Violet", dev.sagor.mika.model.AppIconPreset.HEADPHONE_M.label)
-        assertEquals(6, dev.sagor.mika.model.AppIconPreset.entries.size)
+        assertEquals(5, dev.sagor.mika.model.AppIconPreset.entries.size)
+        assertFalse(dev.sagor.mika.model.AppIconPreset.entries.any { it.name == "BLUE" })
 
         val defaults = AppSettings()
         assertEquals(dev.sagor.mika.model.BottomNavMode.DESTINATIONS, defaults.bottomNavMode)

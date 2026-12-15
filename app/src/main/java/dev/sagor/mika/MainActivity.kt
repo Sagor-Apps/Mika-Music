@@ -1741,6 +1741,7 @@ fun MikaAppRoot(
                         historyCount = playHistorySongs.size,
                         recentlyAddedCount = recentlyAdded.size,
                         trashedCount = trashedSongs.size + trashedVideos.size,
+                        videosCount = videos.size,
                         sleepTimerState = sleepTimerState,
                         onSelectTab = { tab ->
                             if (!isOnLibraryRoute) {
@@ -2648,6 +2649,7 @@ fun MikaAppRoot(
                                 onResetFullPlayerConfig = viewModel::resetFullPlayerConfig,
                                 onOpenPlayerBackground = { showPlayerBackgroundDialog = true },
                                 onOpenWidgetSettings = { navController.navigate(MikaRoute.WidgetSettings) },
+                                onOpenMiniPlayerSettings = { navController.navigate(MikaRoute.MiniPlayerSettings) },
                                 onSetVisualEffects = viewModel::setVisualEffects,
                                 onSetHideStatusBar = viewModel::setHideStatusBar,
                                 onSetSeekBarStyle = viewModel::setSeekBarStyle
@@ -4065,7 +4067,7 @@ fun MikaAppRoot(
                             onCycleResizeMode = viewModel.videoPlaybackController::cycleResizeMode,
                             onToggleLock = viewModel.videoPlaybackController::toggleControlsLocked,
                             onToggleMute = viewModel.videoPlaybackController::toggleMute,
-                            onToggleLoop = viewModel.videoPlaybackController::toggleLoop,
+                            onCycleRepeatMode = viewModel.videoPlaybackController::cycleRepeatMode,
                             isInPipMode = false,
                             onEnterPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) onEnterPip else null,
                             onVideoSurfaceBoundsChanged = onFullScreenVideoBoundsChanged,

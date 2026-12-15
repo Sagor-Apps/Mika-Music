@@ -129,6 +129,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.text.Cue
 import com.example.R
+import dev.sagor.mika.model.RepeatMode
 import dev.sagor.mika.model.ResumedVideoBanner
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.VideoOrientationMode
@@ -262,6 +263,7 @@ fun FullVideoPlayerScreen(
     onToggleLock: () -> Unit,
     onToggleMute: () -> Unit = {},
     onToggleLoop: () -> Unit = {},
+    onCycleRepeatMode: (() -> Unit)? = null,
     isInPipMode: Boolean = false,
     onEnterPip: (() -> Unit)? = null,
     onVideoSurfaceBoundsChanged: (Rect?) -> Unit = {},
@@ -1571,15 +1573,33 @@ fun FullVideoPlayerScreen(
                                 },
                                 modifier = Modifier.testTag("video_more_lock")
                             )
+                            val handleRepeatCycle = onCycleRepeatMode ?: onToggleLoop
+                            val repeatLabel = when (videoState.repeatMode) {
+                                RepeatMode.OFF -> "Repeat: Off"
+                                RepeatMode.ALL -> "Repeat: All"
+                                RepeatMode.ONE -> "Repeat: One"
+                            }
                             DropdownMenuItem(
-                                text = { Text(if (videoState.isLooping) "Loop: On" else "Loop: Off") },
+                                text = { Text(repeatLabel) },
                                 leadingIcon = {
-                                    Icon(MikaIcons.RepeatOne, contentDescription = null)
+                                    Icon(
+                                        imageVector = if (videoState.repeatMode == RepeatMode.ONE) {
+                                            MikaIcons.RepeatOne
+                                        } else {
+                                            MikaIcons.Repeat
+                                        },
+                                        contentDescription = null,
+                                        tint = if (videoState.repeatMode != RepeatMode.OFF) {
+                                            accent
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
                                 },
                                 onClick = {
                                     showMoreMenu = false
                                     interactionTick++
-                                    onToggleLoop()
+                                    handleRepeatCycle()
                                 },
                                 modifier = Modifier.testTag("video_more_loop")
                             )
@@ -1637,7 +1657,7 @@ fun FullVideoPlayerScreen(
                                     text = { Text(if (video.isFavorite) "Remove Favorite" else "Add to Favorites") },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = MikaIcons.HeartLinear,
+                                            imageVector = if (video.isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
                                             contentDescription = null,
                                             tint = if (video.isFavorite) accent else MaterialTheme.colorScheme.onSurface
                                         )
@@ -1904,14 +1924,23 @@ fun FullVideoPlayerScreen(
                                 },
                                 modifier = Modifier.testTag("video_dock_sound_control_button")
                             )
+                            val handleRepeatCycle = onCycleRepeatMode ?: onToggleLoop
                             VideoDockQuickActionButton(
-                                icon = MikaIcons.RepeatOne,
-                                contentDescription = "Loop",
-                                active = videoState.isLooping,
+                                icon = if (videoState.repeatMode == RepeatMode.ONE) {
+                                    MikaIcons.RepeatOne
+                                } else {
+                                    MikaIcons.Repeat
+                                },
+                                contentDescription = when (videoState.repeatMode) {
+                                    RepeatMode.OFF -> "Repeat off"
+                                    RepeatMode.ALL -> "Repeat all"
+                                    RepeatMode.ONE -> "Repeat one"
+                                },
+                                active = videoState.repeatMode != RepeatMode.OFF,
                                 accent = accent,
                                 onClick = {
                                     interactionTick++
-                                    onToggleLoop()
+                                    handleRepeatCycle()
                                 },
                                 modifier = Modifier.testTag("video_dock_loop_button")
                             )

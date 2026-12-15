@@ -142,6 +142,34 @@ class PlaybackController(
         scope.launch {
             repository.settingsFlow.collect { cachedSettings = it }
         }
+        scope.launch {
+            repository.repeatModeFlow.collect { mode ->
+                if (_playbackState.value.remainingTrackRepeats > 0 && mode == RepeatMode.ONE) {
+                    return@collect
+                }
+                val player = mediaController
+                val playerRepeat = player?.repeatMode?.toDomainRepeat()
+                if (_playbackState.value.repeatMode != mode || (playerRepeat != null && playerRepeat != mode)) {
+                    player?.let { p ->
+                        val target = mode.toMedia3Repeat()
+                        if (p.repeatMode != target) {
+                            p.repeatMode = target
+                        }
+                    }
+                    _playbackState.value = _playbackState.value.copy(
+                        repeatMode = mode,
+                        remainingTrackRepeats = 0
+                    )
+                    MikaMusicWidgetProvider.requestWidgetUpdate(context)
+                }
+            }
+        }
+    }
+
+    private fun persistRepeatModeAsync(mode: RepeatMode) {
+        scope.launch(Dispatchers.IO + NonCancellable) {
+            repository.updateRepeatMode(mode)
+        }
     }
 
     private fun Song.meetsPositionMemoryThreshold(
@@ -644,7 +672,11 @@ class PlaybackController(
             }
 
             override fun onRepeatModeChanged(repeatMode: Int) {
-                _playbackState.value = _playbackState.value.copy(repeatMode = repeatMode.toDomainRepeat())
+                val domain = repeatMode.toDomainRepeat()
+                _playbackState.value = _playbackState.value.copy(repeatMode = domain)
+                if (_playbackState.value.remainingTrackRepeats == 0) {
+                    persistRepeatModeAsync(domain)
+                }
                 MikaMusicWidgetProvider.requestWidgetUpdate(context)
             }
 
@@ -1566,18 +1598,12 @@ class PlaybackController(
     }
 
     fun cycleRepeatMode() {
-        val player = mediaController ?: return
         val next = when (_playbackState.value.repeatMode) {
             RepeatMode.OFF -> RepeatMode.ALL
             RepeatMode.ALL -> RepeatMode.ONE
             RepeatMode.ONE -> RepeatMode.OFF
         }
-        player.repeatMode = next.toMedia3Repeat()
-        _playbackState.value = _playbackState.value.copy(
-            repeatMode = next,
-            remainingTrackRepeats = 0
-        )
-        persistCurrentSnapshot()
+        setRepeatMode(next)
     }
 
     fun cyclePlayMode(): PlayMode {
@@ -1593,14 +1619,16 @@ class PlaybackController(
 
     fun setRepeatMode(mode: RepeatMode) {
         val player = mediaController
-        if (player != null) {
-            player.repeatMode = mode.toMedia3Repeat()
-            persistCurrentSnapshot()
-        }
         _playbackState.value = _playbackState.value.copy(
             repeatMode = mode,
             remainingTrackRepeats = 0
         )
+        persistRepeatModeAsync(mode)
+        if (player != null) {
+            player.repeatMode = mode.toMedia3Repeat()
+            persistCurrentSnapshot()
+        }
+        MikaMusicWidgetProvider.requestWidgetUpdate(context)
     }
 
     fun setRepeatStopOnLastTrack() {
@@ -1610,6 +1638,7 @@ class PlaybackController(
             shuffleEnabled = false,
             remainingTrackRepeats = 0
         )
+        persistRepeatModeAsync(RepeatMode.OFF)
         if (player != null) {
             player.repeatMode = Player.REPEAT_MODE_OFF
             player.shuffleModeEnabled = false
@@ -1625,6 +1654,7 @@ class PlaybackController(
             shuffleEnabled = false,
             remainingTrackRepeats = 0
         )
+        persistRepeatModeAsync(RepeatMode.ONE)
         if (player != null) {
             player.repeatMode = Player.REPEAT_MODE_ONE
             player.shuffleModeEnabled = false
@@ -1654,6 +1684,7 @@ class PlaybackController(
             shuffleEnabled = shuffle,
             remainingTrackRepeats = 0
         )
+        persistRepeatModeAsync(RepeatMode.ALL)
         if (player != null) {
             player.repeatMode = Player.REPEAT_MODE_ALL
             player.shuffleModeEnabled = shuffle

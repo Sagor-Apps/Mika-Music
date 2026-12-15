@@ -6,7 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -182,6 +183,13 @@ private fun FastScrollerContainer(
     var hoveredIndex by remember { mutableIntStateOf(0) }
     var recentlyScrolled by remember { mutableStateOf(false) }
 
+    LaunchedEffect(canScroll) {
+        if (!canScroll) {
+            isDragging = false
+            recentlyScrolled = false
+        }
+    }
+
     LaunchedEffect(isScrollInProgress, isDragging) {
         if (isScrollInProgress || isDragging) {
             recentlyScrolled = true
@@ -195,6 +203,16 @@ private fun FastScrollerContainer(
         targetValue = if (canScroll && (recentlyScrolled || isDragging)) 1f else 0f,
         animationSpec = tween(durationMillis = 220),
         label = "fast_scrollbar_alpha"
+    )
+    val thumbScaleX by animateFloatAsState(
+        targetValue = if (isDragging) 1.33f else 1f,
+        animationSpec = tween(durationMillis = 120),
+        label = "fast_scrollbar_scale_x"
+    )
+    val thumbScaleY by animateFloatAsState(
+        targetValue = if (isDragging) 1.18f else 1f,
+        animationSpec = tween(durationMillis = 120),
+        label = "fast_scrollbar_scale_y"
     )
 
     val activePopupLabel = if (isDragging) {
@@ -212,8 +230,8 @@ private fun FastScrollerContainer(
                     .padding(top = 8.dp, bottom = 8.dp, end = 2.dp)
             ) {
                 val density = LocalDensity.current
-                val thumbHeightDp = if (isDragging) 52.dp else 44.dp
-                val thumbWidthDp = if (isDragging) 8.dp else 6.dp
+                val thumbHeightDp = 44.dp
+                val thumbWidthDp = 6.dp
                 val thumbTouchWidthDp = 30.dp
                 val thumbTouchPaddingDp = 10.dp
                 val maxHeightPx = with(density) { maxHeight.toPx() }
@@ -270,9 +288,13 @@ private fun FastScrollerContainer(
                     }
                 }
 
-                // Thumb hit-target + pill: ONLY intercepts drags directly on the visible thumb while active
-                var dragStartThumbY by remember { mutableFloatStateOf(0f) }
-                var dragAccumulatedY by remember { mutableFloatStateOf(0f) }
+                val latestCanScroll by androidx.compose.runtime.rememberUpdatedState(canScroll)
+                val latestIsInteractive by androidx.compose.runtime.rememberUpdatedState(isInteractive)
+                val latestTotalItems by androidx.compose.runtime.rememberUpdatedState(totalItems)
+                val latestTrackRangePx by androidx.compose.runtime.rememberUpdatedState(trackRangePx)
+                val latestScrollFractionProvider by androidx.compose.runtime.rememberUpdatedState(scrollFractionProvider)
+                val latestOnScrubFraction by androidx.compose.runtime.rememberUpdatedState(onScrubFraction)
+
                 Box(
                     contentAlignment = Alignment.CenterEnd,
                     modifier = Modifier
@@ -284,35 +306,69 @@ private fun FastScrollerContainer(
                         .width(thumbTouchWidthDp)
                         .height(thumbHeightDp + thumbTouchPaddingDp * 2)
                         .graphicsLayer { alpha = if (isDragging) 1f else barAlpha }
-                        .then(
-                            if (isInteractive) {
-                                Modifier.pointerInput(totalItems, trackRangePx) {
-                                    detectVerticalDragGestures(
-                                        onDragStart = {
-                                            isDragging = true
-                                            val curFraction = scrollFractionProvider().coerceIn(0f, 1f)
-                                            dragStartThumbY = curFraction * trackRangePx
-                                            dragAccumulatedY = 0f
-                                            dragFraction = curFraction
-                                            hoveredIndex = (curFraction * (totalItems - 1)).roundToInt()
-                                                .coerceIn(0, (totalItems - 1).coerceAtLeast(0))
-                                        },
-                                        onDragEnd = { isDragging = false },
-                                        onDragCancel = { isDragging = false },
-                                        onVerticalDrag = { change, dragAmount ->
-                                            change.consume()
-                                            dragAccumulatedY += dragAmount
-                                            val newFraction = ((dragStartThumbY + dragAccumulatedY) / trackRangePx)
-                                                .coerceIn(0f, 1f)
-                                            dragFraction = newFraction
-                                            hoveredIndex = (newFraction * (totalItems - 1)).roundToInt()
-                                                .coerceIn(0, (totalItems - 1).coerceAtLeast(0))
-                                            onScrubFraction(newFraction)
-                                        }
-                                    )
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                if (!latestCanScroll || !latestIsInteractive) return@awaitEachGesture
+                                val activeId = down.id
+                                var engaged = false
+                                var startThumbY = 0f
+                                var accumulatedY = 0f
+
+                                fun engageScrub() {
+                                    if (engaged) return
+                                    engaged = true
+                                    isDragging = true
+                                    val curFraction = latestScrollFractionProvider().coerceIn(0f, 1f)
+                                    startThumbY = curFraction * latestTrackRangePx
+                                    accumulatedY = 0f
+                                    dragFraction = curFraction
+                                    val maxIdx = (latestTotalItems - 1).coerceAtLeast(0)
+                                    hoveredIndex = (curFraction * maxIdx).roundToInt().coerceIn(0, maxIdx)
                                 }
-                            } else Modifier
-                        )
+
+                                try {
+                                    var overSlop = false
+                                    val touchSlop = viewConfiguration.touchSlop
+                                    while (true) {
+                                        val elapsed = down.uptimeMillis
+                                        val event = withTimeoutOrNull(if (engaged) 5_000L else 140L) {
+                                            awaitPointerEvent()
+                                        }
+                                        if (event == null) {
+                                            // Stationary hold reached long-press threshold: activate thumb cleanly
+                                            engageScrub()
+                                            @Suppress("UNUSED_VARIABLE")
+                                            val _t = elapsed
+                                            continue
+                                        }
+                                        val change = event.changes.firstOrNull { it.id == activeId }
+                                            ?: event.changes.firstOrNull()
+                                            ?: break
+                                        if (!change.pressed) {
+                                            break
+                                        }
+                                        val dy = change.position.y - change.previousPosition.y
+                                        if (!overSlop && kotlin.math.abs(change.position.y - down.position.y) > touchSlop) {
+                                            overSlop = true
+                                            engageScrub()
+                                        }
+                                        if (engaged && dy != 0f) {
+                                            change.consume()
+                                            accumulatedY += dy
+                                            val range = latestTrackRangePx.coerceAtLeast(1f)
+                                            val newFraction = ((startThumbY + accumulatedY) / range).coerceIn(0f, 1f)
+                                            dragFraction = newFraction
+                                            val maxIdx = (latestTotalItems - 1).coerceAtLeast(0)
+                                            hoveredIndex = (newFraction * maxIdx).roundToInt().coerceIn(0, maxIdx)
+                                            latestOnScrubFraction(newFraction)
+                                        }
+                                    }
+                                } finally {
+                                    isDragging = false
+                                }
+                            }
+                        }
                         .testTag("fast_scrollbar_thumb")
                 ) {
                     Box(
@@ -320,6 +376,10 @@ private fun FastScrollerContainer(
                             .padding(end = 2.dp)
                             .width(thumbWidthDp)
                             .height(thumbHeightDp)
+                            .graphicsLayer {
+                                scaleX = thumbScaleX
+                                scaleY = thumbScaleY
+                            }
                             .clip(RoundedCornerShape(50))
                             .background(
                                 if (isDragging) MaterialTheme.colorScheme.primary

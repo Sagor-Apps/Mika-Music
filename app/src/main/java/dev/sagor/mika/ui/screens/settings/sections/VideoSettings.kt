@@ -1,33 +1,23 @@
 package dev.sagor.mika.ui.screens.settings.sections
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +33,8 @@ import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import java.util.Locale
 import kotlin.math.abs
@@ -135,41 +127,25 @@ internal fun LazyListScope.settingsVideoCategoryItems(
                 testTag = "auto_play_next_video_switch"
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Default Playback Speed",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+            val speedOptions = remember { listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f) }
+            val matchedSpeed = speedOptions.minByOrNull { abs(it - settings.defaultVideoSpeed) } ?: 1.0f
+            val speedLabel = "${String.format(Locale.US, "%.2f", settings.defaultVideoSpeed).trimEnd('0').trimEnd('.')}x"
+            SettingsDropdownRow(
+                title = "Default Playback Speed",
+                selectedValue = matchedSpeed,
+                options = speedOptions.map { speed ->
+                    SettingsDropdownOption(
+                        value = speed,
+                        label = "${speed}x",
+                        testTag = "video_speed_chip_${speed}"
                     )
-                    Text(
-                        text = "${String.format(Locale.US, "%.2f", settings.defaultVideoSpeed).trimEnd('0').trimEnd('.')}x",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = accent,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)) { speed ->
-                        val selected = abs(settings.defaultVideoSpeed - speed) < 0.03f
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSetDefaultVideoSpeed(speed) },
-                            label = {
-                                Text(
-                                    text = "${speed}x",
-                                    fontWeight = FontWeight.Bold
-                                )
-                            },
-                            modifier = Modifier.testTag("video_speed_chip_${speed}")
-                        )
-                    }
-                }
-            }
+                },
+                onSelect = onSetDefaultVideoSpeed,
+                leadingIcon = MikaIcons.Speedometer,
+                selectedLabelOverride = speedLabel,
+                rowTestTag = "video_default_speed_dropdown",
+                popupTestTag = "video_default_speed_popup"
+            )
         }
     }
 
@@ -188,7 +164,6 @@ internal fun LazyListScope.settingsVideoCategoryItems(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             VideoSkipDurationSelectorRow(
                 selectedSec = settings.videoSeekStepSec,
-                accent = accent,
                 onSelectSec = onSetVideoSeekStepSec
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -254,31 +229,22 @@ internal fun LazyListScope.settingsVideoCategoryItems(
                 testTag = "video_pip_on_minimize_switch"
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = MikaIcons.RotateScreen,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(mikaScaledIcon(22.dp))
+            SettingsDropdownRow(
+                title = "Force screen orientation",
+                selectedValue = settings.videoOrientationMode,
+                options = VideoOrientationMode.entries.map { mode ->
+                    SettingsDropdownOption(
+                        value = mode,
+                        label = mode.label,
+                        testTag = "video_orientation_mode_${mode.name.lowercase()}"
                     )
-                    Text(
-                        text = "Force screen orientation",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                VideoOrientationSegmentedBar(
-                    selectedMode = settings.videoOrientationMode,
-                    accent = accent,
-                    onSelectMode = onSetVideoOrientationMode
-                )
-            }
+                },
+                onSelect = onSetVideoOrientationMode,
+                leadingIcon = MikaIcons.RotateScreen,
+                rowTestTag = "video_orientation_mode_dropdown",
+                popupTestTag = "video_orientation_mode_popup",
+                contentPadding = PaddingValues(vertical = 4.dp)
+            )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             SettingsSwitchRowWithSubtitle(
                 title = "Auto-Rotate Fullscreen Video",
@@ -338,139 +304,24 @@ private fun VideoSettingSwitchRow(
 @Composable
 private fun VideoSkipDurationSelectorRow(
     selectedSec: Int,
-    accent: Color,
     onSelectSec: (Int) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
     val options = remember { listOf(5, 10, 15, 30) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { expanded = true }
-                    .padding(vertical = 4.dp)
-                    .testTag("video_skip_duration_dropdown"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(
-                    imageVector = MikaIcons.Forward,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(mikaScaledIcon(22.dp))
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Skip duration",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "$selectedSec sec",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Icon(
-                    imageVector = MikaIcons.ArrowDown,
-                    contentDescription = "Select skip duration",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(mikaScaledIcon(18.dp))
-                )
-            }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false }
-            ) {
-                options.forEach { sec ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "$sec sec",
-                                fontWeight = if (sec == selectedSec) FontWeight.Bold else FontWeight.Medium,
-                                color = if (sec == selectedSec) accent else MaterialTheme.colorScheme.onSurface
-                            )
-                        },
-                        onClick = {
-                            expanded = false
-                            onSelectSec(sec)
-                        },
-                        modifier = Modifier.testTag("video_skip_duration_option_${sec}")
-                    )
-                }
-            }
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(options) { sec ->
-                FilterChip(
-                    selected = selectedSec == sec,
-                    onClick = { onSelectSec(sec) },
-                    label = {
-                        Text(
-                            text = "${sec}s",
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    modifier = Modifier.testTag("video_seek_step_chip_${sec}")
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun VideoOrientationSegmentedBar(
-    selectedMode: VideoOrientationMode,
-    accent: Color,
-    onSelectMode: (VideoOrientationMode) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        VideoOrientationMode.entries.forEach { mode ->
-            val selected = mode == selectedMode
-            val shape = if (selected) RoundedCornerShape(50) else RoundedCornerShape(12.dp)
-            Surface(
-                onClick = { onSelectMode(mode) },
-                shape = shape,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                },
-                border = if (selected) {
-                    BorderStroke(1.dp, accent.copy(alpha = 0.4f))
-                } else {
-                    null
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .testTag("video_orientation_mode_${mode.name.lowercase()}")
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        text = mode.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
+    SettingsDropdownRow(
+        title = "Skip duration",
+        selectedValue = selectedSec,
+        options = options.map { sec ->
+            SettingsDropdownOption(
+                value = sec,
+                label = "$sec sec",
+                testTag = "video_skip_duration_option_${sec}"
+            )
+        },
+        onSelect = onSelectSec,
+        leadingIcon = MikaIcons.Forward,
+        selectedLabelOverride = "$selectedSec sec",
+        rowTestTag = "video_skip_duration_dropdown",
+        popupTestTag = "video_skip_duration_popup",
+        contentPadding = PaddingValues(vertical = 4.dp)
+    )
 }

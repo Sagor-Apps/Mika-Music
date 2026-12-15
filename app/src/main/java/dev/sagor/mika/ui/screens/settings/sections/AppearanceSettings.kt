@@ -121,7 +121,6 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                         AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
                         AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
                         AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
-                        AppIconPreset.BLUE -> R.drawable.ic_app_preset_blue
                         AppIconPreset.MI -> R.drawable.ic_app_preset_mi
                         AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
                     }

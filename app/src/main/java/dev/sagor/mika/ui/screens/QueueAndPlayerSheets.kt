@@ -93,6 +93,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1192,15 +1194,21 @@ fun EqualizerSheet(
             }
 
             // 9 Preset Profiles
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(EqPreset.entries) { preset ->
-                    FilterChip(
-                        selected = state.preset == preset,
-                        onClick = { onSelectPreset(preset) },
-                        label = { Text(preset.label, fontWeight = FontWeight.Bold) }
+            SettingsDropdownRow(
+                title = "Equalizer Preset",
+                selectedValue = state.preset,
+                options = EqPreset.entries.map { preset ->
+                    SettingsDropdownOption(
+                        value = preset,
+                        label = preset.label,
+                        icon = MikaIcons.Equalizer,
+                        testTag = "equalizer_sheet_preset_${preset.name.lowercase()}"
                     )
-                }
-            }
+                },
+                onSelect = onSelectPreset,
+                rowTestTag = "equalizer_sheet_preset_dropdown",
+                popupTestTag = "equalizer_sheet_preset_popup"
+            )
 
             // Compact Vertical Band Faders Side-by-Side
             Surface(

@@ -2,8 +2,6 @@ package dev.sagor.mika.youtube.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -42,13 +39,14 @@ import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.util.Formatters
 import dev.sagor.mika.youtube.model.YouTubeVideoQuality
 import dev.sagor.mika.youtube.ui.components.YouTubeAccountSheet
 import dev.sagor.mika.youtube.ui.components.YouTubeImage
 import dev.sagor.mika.youtube.viewmodel.YouTubeSettingsViewModel
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun YouTubeSettingsScreen(
     viewModel: YouTubeSettingsViewModel,
@@ -163,20 +161,20 @@ fun YouTubeSettingsScreen(
 
             item(key = "yt_set_playback") {
                 SettingsSectionCard(title = "Playback & Quality") {
-                    Text(
-                        text = "Default Video Quality",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        YouTubeVideoQuality.entries.forEach { quality ->
-                            FilterChip(
-                                selected = settings.defaultQuality == quality,
-                                onClick = { viewModel.setDefaultQuality(quality) },
-                                label = { Text(quality.label) },
-                                modifier = Modifier.testTag("yt_quality_${quality.name.lowercase()}")
+                    SettingsDropdownRow(
+                        title = "Default Video Quality",
+                        selectedValue = settings.defaultQuality,
+                        options = YouTubeVideoQuality.entries.map { quality ->
+                            SettingsDropdownOption(
+                                value = quality,
+                                label = quality.label,
+                                testTag = "yt_quality_${quality.name.lowercase()}"
                             )
-                        }
-                    }
+                        },
+                        onSelect = viewModel::setDefaultQuality,
+                        rowTestTag = "yt_quality_dropdown",
+                        popupTestTag = "yt_quality_popup"
+                    )
                     SettingsSwitchRowWithSubtitle(
                         title = "Autoplay next video",
                         subtitle = "Automatically queue related videos after playback",

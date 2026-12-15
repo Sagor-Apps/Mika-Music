@@ -66,6 +66,8 @@ import dev.sagor.mika.model.WidgetThemeMode
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import kotlin.math.roundToInt
 
 private data class WidgetQuickPreset(
@@ -386,13 +388,27 @@ fun WidgetSettingsScreen(
                     WidgetSectionHeader("LAYOUT", accent)
                 }
                 item {
-                    WidgetEnumSelectorCard(
-                        title = "Arrangement",
-                        options = WidgetArrangement.entries,
-                        selected = draft.arrangement,
-                        labelOf = { it.label },
-                        onSelect = { draft = draft.copy(arrangement = it) }
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    ) {
+                        SettingsDropdownRow(
+                            title = "Arrangement",
+                            selectedValue = draft.arrangement,
+                            options = WidgetArrangement.entries.map { item ->
+                                SettingsDropdownOption(
+                                    value = item,
+                                    label = item.label,
+                                    testTag = "widget_arrangement_${item.name.lowercase()}"
+                                )
+                            },
+                            onSelect = { draft = draft.copy(arrangement = it) },
+                            rowTestTag = "widget_arrangement_dropdown",
+                            popupTestTag = "widget_arrangement_popup",
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
                 }
                 item {
                     WidgetSliderCard(

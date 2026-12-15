@@ -72,6 +72,8 @@ import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.TabLongPressAction
 import dev.sagor.mika.model.TabTapAction
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import kotlinx.coroutines.delay
@@ -247,38 +249,21 @@ fun LibraryTabsCustomizationSheet(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Tab Long-Press Action",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                SettingsDropdownRow(
+                    title = "Tab Long-Press Action",
+                    selectedValue = settings.tabLongPressAction,
+                    options = TabLongPressAction.entries.map { action ->
+                        SettingsDropdownOption(
+                            value = action,
+                            label = action.label,
+                            testTag = "customizer_tab_long_press_${action.name.lowercase()}"
+                        )
+                    },
+                    onSelect = { onSetTabActions(null, it) },
+                    rowTestTag = "customizer_tab_long_press_dropdown",
+                    popupTestTag = "customizer_tab_long_press_popup",
+                    contentPadding = PaddingValues(vertical = 4.dp)
                 )
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TabLongPressAction.entries.forEach { action ->
-                        val selected = settings.tabLongPressAction == action
-                        Surface(
-                            onClick = { onSetTabActions(null, action) },
-                            shape = RoundedCornerShape(50),
-                            color = if (selected) accent else mikaColors.surfaceElevated,
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) accent else MaterialTheme.colorScheme.outlineVariant
-                            )
-                        ) {
-                            Text(
-                                text = action.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
             }
 
             Spacer(Modifier.height(10.dp))

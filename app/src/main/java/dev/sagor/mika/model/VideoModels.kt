@@ -97,7 +97,7 @@ data class VideoPlaybackUiState(
     val isFullScreenOpen: Boolean = false,
     val isControlsLocked: Boolean = false,
     val isMuted: Boolean = false,
-    val isLooping: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
     val isIsolatedQueue: Boolean = false
 )
 
