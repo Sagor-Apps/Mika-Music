@@ -142,9 +142,9 @@ fun <T> SettingsDropdownRow(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             offset = DpOffset(0.dp, 4.dp),
-            minWidth = 172.dp,
-            maxWidth = 300.dp,
-            contentPadding = PaddingValues(8.dp),
+            minWidth = 144.dp,
+            maxWidth = 288.dp,
+            contentPadding = PaddingValues(6.dp),
             modifier = Modifier.let { if (popupTestTag != null) it.testTag(popupTestTag) else it }
         ) {
             options.forEach { option ->

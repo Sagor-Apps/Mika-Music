@@ -166,18 +166,9 @@ internal fun buildSettingsHubRegistry(
             group = SettingsHubGroup.SYSTEM,
             icon = MikaIcons.Chart,
             title = "Statistics",
-            subtitle = "Your listening numbers",
+            subtitle = "Listening stats, pulse & leaderboards",
             actionKey = "stats",
             testTag = "settings_hub_stats"
-        ),
-        SettingsHubEntry(
-            id = "analytics",
-            group = SettingsHubGroup.SYSTEM,
-            icon = MikaIcons.PresentionChart,
-            title = "Analytics",
-            subtitle = "7-day pulse, codec efficiency & leaderboards",
-            actionKey = "listening_analytics",
-            testTag = "settings_hub_listening_analytics"
         ),
         SettingsHubEntry(
             id = "advanced",

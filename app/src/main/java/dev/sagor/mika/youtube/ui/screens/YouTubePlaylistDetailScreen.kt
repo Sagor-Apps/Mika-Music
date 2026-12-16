@@ -88,7 +88,6 @@ fun YouTubePlaylistDetailScreen(
     onOpenWatch: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val state by viewModel.playlistState.collectAsStateWithLifecycle()
     val visibleItems by viewModel.visibleItems.collectAsStateWithLifecycle()

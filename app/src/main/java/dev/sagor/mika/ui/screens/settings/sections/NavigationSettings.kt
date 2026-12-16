@@ -476,16 +476,20 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
             title = "Tab Interaction Actions",
             highlighted = activeHighlightKey == "tab_actions"
         ) {
-            Text("Tab Tap Action", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(TabTapAction.entries, key = { it.name }) { action ->
-                    FilterChip(
-                        selected = settings.tabTapAction == action,
-                        onClick = { onSetTabActions(action, null) },
-                        label = { Text(action.label, fontWeight = FontWeight.Bold) }
+            SettingsDropdownRow(
+                title = "Tab Tap Action",
+                selectedValue = settings.tabTapAction,
+                options = TabTapAction.entries.map { action ->
+                    SettingsDropdownOption(
+                        value = action,
+                        label = action.label,
+                        testTag = "tab_tap_action_${action.name.lowercase()}"
                     )
-                }
-            }
+                },
+                onSelect = { onSetTabActions(it, null) },
+                rowTestTag = "tab_tap_action_dropdown",
+                popupTestTag = "tab_tap_action_popup"
+            )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             SettingsDropdownRow(
                 title = "Tab Long-Press Action",

@@ -2,17 +2,9 @@ package dev.sagor.mika.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -88,6 +80,7 @@ import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.SongTileStyle
 import dev.sagor.mika.model.StatsSectionId
+import dev.sagor.mika.model.SubpageHeaderStyle
 import dev.sagor.mika.model.TabLongPressAction
 import dev.sagor.mika.model.TabTapAction
 import dev.sagor.mika.model.ThemeMode
@@ -117,6 +110,7 @@ import dev.sagor.mika.ui.screens.settings.sections.settingsStorageCategoryItems
 import dev.sagor.mika.ui.screens.settings.sections.settingsThemeCategoryItems
 import dev.sagor.mika.ui.screens.settings.sections.settingsVideoCategoryItems
 import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
+import dev.sagor.mika.ui.theme.MikaMotion
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import kotlinx.coroutines.delay
 
@@ -248,7 +242,6 @@ fun SettingsScreen(
     onResetHomeSectionLayout: () -> Unit = {},
     onSetFoldersHierarchy: (Boolean, Boolean) -> Unit = { _, _ -> },
     onSetShowStatisticsFeature: (Boolean) -> Unit = {},
-    onOpenListeningAnalytics: () -> Unit = {},
     onSetIncludeVideosInLibrary: (Boolean) -> Unit = {},
     onSetQueueSwipeEnabled: (Boolean) -> Unit = {},
     onSetQueueSwipeActions: (TrackSwipeAction?, TrackSwipeAction?) -> Unit = { _, _ -> },
@@ -291,7 +284,13 @@ fun SettingsScreen(
     onOpenCategory: ((String, String?) -> Unit)? = null,
     hiddenCount: Int = 0,
     onOpenHiddenSongs: () -> Unit = {},
-    onSetAutoPurgeTrash30Days: (Boolean) -> Unit = {}
+    onSetAutoPurgeTrash30Days: (Boolean) -> Unit = {},
+    onSetSubpageHeaderStyles: (SubpageHeaderStyle?, SubpageHeaderStyle?, SubpageHeaderStyle?, SubpageHeaderStyle?) -> Unit = { _, _, _, _ -> },
+    onSetForceSquaredTrackThumbnail: (Boolean) -> Unit = {},
+    onSetTrackThumbnailSizeDp: (Int) -> Unit = {},
+    onSetTrackTileHeightDp: (Int) -> Unit = {},
+    onSetEnableArtworkCache: (Boolean) -> Unit = {},
+    onSetUniqueArtworkHash: (Boolean) -> Unit = {}
 ) {
     val routeCategory = remember(initialCategoryName) {
         resolveSettingsCategory(initialCategoryName)
@@ -456,26 +455,7 @@ fun SettingsScreen(
         AnimatedContent(
             targetState = viewStateKey,
             transitionSpec = {
-                val emphasizedEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                if (targetState != "hub") {
-                    (slideInHorizontally(tween(260, easing = emphasizedEasing)) { (it * 0.24f).toInt() } +
-                        fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                        scaleIn(tween(260, easing = emphasizedEasing), initialScale = 0.97f))
-                        .togetherWith(
-                            slideOutHorizontally(tween(220, easing = emphasizedEasing)) { -(it * 0.14f).toInt() } +
-                                fadeOut(tween(170)) +
-                                scaleOut(tween(220), targetScale = 0.96f)
-                        )
-                } else {
-                    (slideInHorizontally(tween(260, easing = emphasizedEasing)) { -(it * 0.20f).toInt() } +
-                        fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                        scaleIn(tween(260, easing = emphasizedEasing), initialScale = 0.97f))
-                        .togetherWith(
-                            slideOutHorizontally(tween(220, easing = emphasizedEasing)) { (it * 0.22f).toInt() } +
-                                fadeOut(tween(170)) +
-                                scaleOut(tween(220), targetScale = 0.96f)
-                        )
-                }
+                MikaMotion.settingsTransition(isForward = targetState != "hub")
             },
             label = "settings_navigation",
             modifier = Modifier
@@ -509,7 +489,6 @@ fun SettingsScreen(
                         entry.actionKey == "widget" -> onOpenWidgetSettings()
                         entry.actionKey == "backup" -> onOpenBackup()
                         entry.actionKey == "stats" -> onOpenStatistics()
-                        entry.actionKey == "listening_analytics" -> onOpenListeningAnalytics()
                         entry.actionKey == "about" -> onOpenAbout()
                     }
                 }
@@ -590,7 +569,6 @@ fun SettingsScreen(
                                                             entry.actionKey == "player_bg" -> onOpenPlayerBackground()
                                                             entry.actionKey == "backup" -> onOpenBackup()
                                                             entry.actionKey == "stats" -> onOpenStatistics()
-                                                            entry.actionKey == "listening_analytics" -> onOpenListeningAnalytics()
                                                             entry.actionKey == "about" -> onOpenAbout()
                                                             entry.actionKey == "youtube" -> onOpenYouTubeSettings()
                                                         }
@@ -720,10 +698,11 @@ fun SettingsScreen(
                             "song_tile_style" to 4,
                             "playback_icons" to 5,
                             "list_display" to 6,
-                            "home_customization" to 7,
-                            "home_sections" to 7,
-                            "statistics_layout" to 8,
-                            "stats_sections" to 8
+                            "track_tile_customization" to 7,
+                            "home_customization" to 8,
+                            "home_sections" to 8,
+                            "statistics_layout" to 9,
+                            "stats_sections" to 9
                         )
                         SettingsCategory.NAVIGATION -> mapOf(
                             "bottom_nav" to 0,
@@ -765,10 +744,11 @@ fun SettingsScreen(
                             "video_other" to 5
                         )
                         SettingsCategory.STORAGE -> mapOf(
-                            "cache_breakdown" to 0,
-                            "cache_viewer" to 0,
-                            "cache_history" to 1,
-                            "trash_retention" to 2
+                            "artwork_cache" to 0,
+                            "cache_breakdown" to 1,
+                            "cache_viewer" to 1,
+                            "cache_history" to 2,
+                            "trash_retention" to 3
                         )
                         SettingsCategory.ADVANCED -> mapOf(
                             "reset_options" to 0,
@@ -863,11 +843,16 @@ fun SettingsScreen(
                                     onToggleHomeSectionHidden = onToggleHomeSectionHidden,
                                     onMoveHomeSection = onMoveHomeSection,
                                     onSetShowStatisticsFeature = onSetShowStatisticsFeature,
-                                    onOpenListeningAnalytics = onOpenListeningAnalytics,
                                     onResetStatsSectionLayout = onResetStatsSectionLayout,
                                     onToggleStatsSectionHidden = onToggleStatsSectionHidden,
                                     onMoveStatsSection = onMoveStatsSection,
-                                    onReorderStatsSections = onReorderStatsSections
+                                    onReorderStatsSections = onReorderStatsSections,
+                                    onSetSubpageHeaderStyles = onSetSubpageHeaderStyles,
+                                    onSetForceSquaredTrackThumbnail = onSetForceSquaredTrackThumbnail,
+                                    onSetTrackThumbnailSizeDp = onSetTrackThumbnailSizeDp,
+                                    onSetTrackTileHeightDp = onSetTrackTileHeightDp,
+                                    onSetTrackSwipeActions = onSetTrackSwipeActions,
+                                    onSetListArtworkGestures = onSetListArtworkGestures
                                 )
                                 SettingsCategory.NAVIGATION -> settingsNavigationCategoryItems(
                                     settings = settings,
@@ -1003,7 +988,13 @@ fun SettingsScreen(
                                     onClearCoilDiskCache = onClearCoilDiskCache,
                                     onRequestClearAction = { pendingClearAction = it },
                                     autoPurgeTrash30Days = settings.autoPurgeTrash30Days,
-                                    onSetAutoPurgeTrash30Days = onSetAutoPurgeTrash30Days
+                                    onSetAutoPurgeTrash30Days = onSetAutoPurgeTrash30Days,
+                                    enableArtworkCache = settings.enableArtworkCache,
+                                    groupArtworkByAlbum = settings.groupArtworkByAlbum,
+                                    uniqueArtworkHash = settings.uniqueArtworkHash,
+                                    onSetEnableArtworkCache = onSetEnableArtworkCache,
+                                    onSetGroupArtworkByAlbum = onSetGroupArtworkByAlbum,
+                                    onSetUniqueArtworkHash = onSetUniqueArtworkHash
                                 )
                                 SettingsCategory.ADVANCED -> settingsAdvancedCategoryItems(
                                     settings = settings,

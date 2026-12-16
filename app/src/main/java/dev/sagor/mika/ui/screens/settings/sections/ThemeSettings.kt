@@ -50,6 +50,8 @@ import dev.sagor.mika.ui.screens.settings.ExtrasSwitchRow
 import dev.sagor.mika.ui.screens.settings.HighlightableSectionWrapper
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRow
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 
@@ -307,16 +309,21 @@ internal fun LazyListScope.settingsThemeCategoryItems(
             title = "Gradients",
             highlighted = activeHighlightKey == "gradients"
         ) {
-            Text("Gradient Style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(GradientStyle.entries) { style ->
-                    FilterChip(
-                        selected = settings.gradientStyle == style,
-                        onClick = { onSetGradientStyle(style) },
-                        label = { Text(style.label, fontWeight = FontWeight.Bold) }
+            SettingsDropdownRow(
+                title = "Gradient Style",
+                selectedValue = settings.gradientStyle,
+                options = GradientStyle.entries.map { style ->
+                    SettingsDropdownOption(
+                        value = style,
+                        label = style.label,
+                        testTag = "gradient_style_${style.name.lowercase()}"
                     )
-                }
-            }
+                },
+                onSelect = onSetGradientStyle,
+                leadingIcon = MikaIcons.Brush,
+                rowTestTag = "gradient_style_dropdown",
+                popupTestTag = "gradient_style_popup"
+            )
             Text(
                 text = when (settings.gradientStyle) {
                     GradientStyle.NONE -> "Flat crisp M3 surfaces without gradient overlays."

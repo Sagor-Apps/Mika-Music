@@ -23,7 +23,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.CrossfadeStyle
 import dev.sagor.mika.model.KillPlayerOnDismissMode
 import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.ui.components.MikaSlimSlider
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.ExtrasSwitchRow
 import dev.sagor.mika.ui.screens.settings.HighlightableSectionWrapper
@@ -207,7 +207,7 @@ fun PlaybackAudioAndQueueExtras(
                                         testTag = "crossfade_duration_dial"
                                     )
                                 }
-                                Slider(
+                                MikaSlimSlider(
                                     value = settings.crossfadeDurationMs.toFloat(),
                                     onValueChange = { raw ->
                                         val snapped = ((raw / 100f).roundToInt() * 100).coerceIn(200, 12000)
@@ -247,7 +247,7 @@ fun PlaybackAudioAndQueueExtras(
                                         testTag = "crossfade_trigger_dial"
                                     )
                                 }
-                                Slider(
+                                MikaSlimSlider(
                                     value = settings.crossfadeTriggerLastSec.toFloat(),
                                     onValueChange = { raw ->
                                         onCrossfadeTriggerSec(raw.roundToInt().coerceIn(1, 15))
@@ -328,7 +328,7 @@ fun PlaybackAudioAndQueueExtras(
                                         testTag = "play_fade_dial"
                                     )
                                 }
-                                Slider(
+                                MikaSlimSlider(
                                     value = settings.playFadeDurationMs.toFloat(),
                                     onValueChange = { raw ->
                                         val snapped = ((raw / 50f).roundToInt() * 50).coerceIn(0, 3000)
@@ -363,7 +363,7 @@ fun PlaybackAudioAndQueueExtras(
                                         testTag = "pause_fade_dial"
                                     )
                                 }
-                                Slider(
+                                MikaSlimSlider(
                                     value = settings.pauseFadeDurationMs.toFloat(),
                                     onValueChange = { raw ->
                                         val snapped = ((raw / 50f).roundToInt() * 50).coerceIn(0, 3000)
@@ -447,7 +447,7 @@ fun PlaybackAudioAndQueueExtras(
                             testTag = "seek_duration_dial"
                         )
                     }
-                    Slider(
+                    MikaSlimSlider(
                         value = settings.skipIntervalSec.toFloat(),
                         onValueChange = { raw ->
                             onSkipIntervalSec(raw.roundToInt().coerceIn(3, 60))
@@ -480,7 +480,7 @@ fun PlaybackAudioAndQueueExtras(
                             testTag = "restore_min_duration_dial"
                         )
                     }
-                    Slider(
+                    MikaSlimSlider(
                         value = settings.restorePositionMinDurationMin.toFloat(),
                         onValueChange = { raw ->
                             onRestoreMinDurationMin(raw.roundToInt().coerceIn(0, 60))

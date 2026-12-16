@@ -86,7 +86,7 @@ import dev.sagor.mika.ui.components.MikaSelectionBottomBar
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
-import dev.sagor.mika.ui.components.TypedSortBottomSheet
+import dev.sagor.mika.ui.components.MikaSortDropdownMenu
 import dev.sagor.mika.ui.components.VideoLibraryHeader
 import dev.sagor.mika.ui.components.mikaDragSelectVertical
 import dev.sagor.mika.ui.icons.MikaIcons
@@ -289,36 +289,7 @@ fun VideosScreen(
         )
     }
 
-    if (showSortMenu) {
-        val effectiveField = if (sortField in sortFields) sortField else VideoSortField.DATE_ADDED
-        TypedSortBottomSheet(
-            title = "Sort Videos",
-            fields = sortFields,
-            currentField = effectiveField,
-            currentDirection = sortDirection,
-            labelProvider = { field ->
-                when (field) {
-                    VideoSortField.TITLE -> "Name"
-                    VideoSortField.DATE_ADDED -> "Date added"
-                    VideoSortField.SIZE -> "Size"
-                    VideoSortField.DURATION -> "Duration"
-                    else -> field.label
-                }
-            },
-            iconProvider = { field ->
-                when (field) {
-                    VideoSortField.TITLE -> MikaIcons.VideoLinear
-                    VideoSortField.DURATION -> MikaIcons.Clock
-                    VideoSortField.DATE_ADDED -> MikaIcons.Calendar
-                    VideoSortField.SIZE -> MikaIcons.AudioSquare
-                    VideoSortField.FOLDER -> MikaIcons.Folder
-                    VideoSortField.RESOLUTION -> MikaIcons.AspectRatio
-                }
-            },
-            onSelect = onSetSort,
-            onDismiss = { showSortMenu = false }
-        )
-    }
+    val effectiveSortField = if (sortField in sortFields) sortField else VideoSortField.DATE_ADDED
 
     Box(
         modifier = modifier
@@ -565,7 +536,36 @@ fun VideosScreen(
                 countLabel = countLabel,
                 isGridView = isGridView,
                 onToggleGridView = { onToggleGridView(!isGridView) },
-                onOpenSort = { showSortMenu = true }
+                onOpenSort = { showSortMenu = true },
+                sortMenu = {
+                    MikaSortDropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                        fields = sortFields,
+                        currentField = effectiveSortField,
+                        currentDirection = sortDirection,
+                        labelProvider = { field ->
+                            when (field) {
+                                VideoSortField.TITLE -> "Name"
+                                VideoSortField.DATE_ADDED -> "Date added"
+                                VideoSortField.SIZE -> "Size"
+                                VideoSortField.DURATION -> "Duration"
+                                else -> field.label
+                            }
+                        },
+                        iconProvider = { field ->
+                            when (field) {
+                                VideoSortField.TITLE -> MikaIcons.VideoLinear
+                                VideoSortField.DURATION -> MikaIcons.Clock
+                                VideoSortField.DATE_ADDED -> MikaIcons.Calendar
+                                VideoSortField.SIZE -> MikaIcons.AudioSquare
+                                VideoSortField.FOLDER -> MikaIcons.Folder
+                                VideoSortField.RESOLUTION -> MikaIcons.AspectRatio
+                            }
+                        },
+                        onSelect = onSetSort
+                    )
+                }
             )
 
             if (isLoading && videos.isNotEmpty()) {

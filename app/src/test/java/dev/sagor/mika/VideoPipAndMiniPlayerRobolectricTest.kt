@@ -423,7 +423,7 @@ class VideoPipAndMiniPlayerRobolectricTest {
             dateModifiedSec = 10L
         )
         val playlist = Playlist(id = 7L, name = "Night Drive", songs = listOf(song), createdAt = 1L, lastPlayedAt = 1L)
-        var playedPlaylist: Playlist? = null
+        var openedPlaylistId: Long? = null
 
         composeTestRule.setContent {
             MikaTheme(settings = AppSettings()) {
@@ -436,23 +436,26 @@ class VideoPipAndMiniPlayerRobolectricTest {
                     onCreatePlaylist = {},
                     onRenamePlaylist = { _, _ -> },
                     onDeletePlaylist = {},
-                    onOpenPlaylist = {},
-                    onOpenCollection = {},
-                    onPlayPlaylist = { playedPlaylist = it }
+                    onOpenPlaylist = { openedPlaylistId = it },
+                    onOpenCollection = {}
                 )
             }
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("playlists_overview_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("playlists_overview_card").assertDoesNotExist()
         composeTestRule.onNodeWithTag("playlists_screen")
             .performScrollToNode(hasTestTag("playlists_tabs_row"))
         composeTestRule.onNodeWithTag("playlists_tabs_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("playlists_tab_all").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("playlists_tab_normal").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("playlists_tab_smart").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("playlist_play_7").assertDoesNotExist()
         composeTestRule.onNodeWithTag("playlists_screen")
-            .performScrollToNode(hasTestTag("playlist_play_7"))
-        composeTestRule.onNodeWithTag("playlist_play_7").assertIsDisplayed().performClick()
+            .performScrollToNode(hasTestTag("playlist_card_7"))
+        composeTestRule.onNodeWithTag("playlist_card_7").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
-        assertEquals(7L, playedPlaylist?.id)
+        assertEquals(7L, openedPlaylistId)
     }
 
     @Test

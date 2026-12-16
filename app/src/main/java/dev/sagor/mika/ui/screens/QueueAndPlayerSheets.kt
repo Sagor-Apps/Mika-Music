@@ -1938,9 +1938,9 @@ fun CompactSlimSlider(
         onValueChange = onValueChange,
         valueRange = valueRange,
         accentColor = accentColor,
-        secondaryColor = LocalMikaColors.current.accentSecondary,
-        trackHeight = 4.5.dp,
-        thumbRadius = 7.dp,
+        secondaryColor = accentColor,
+        trackHeight = 3.dp,
+        thumbRadius = 6.dp,
         touchHeight = 34.dp,
         modifier = modifier
     )

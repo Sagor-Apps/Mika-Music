@@ -54,6 +54,7 @@ import dev.sagor.mika.model.SortDirection
 import dev.sagor.mika.model.SortField
 import dev.sagor.mika.model.SoundControlSettings
 import dev.sagor.mika.model.StatsSectionId
+import dev.sagor.mika.model.SubpageHeaderStyle
 import dev.sagor.mika.model.TabLongPressAction
 import dev.sagor.mika.model.TabTapAction
 import dev.sagor.mika.model.ThemeMode
@@ -179,6 +180,15 @@ class SettingsDataStore(private val context: Context) {
         val AUTO_SCAN_STARTUP = booleanPreferencesKey("auto_scan_startup")
         val EXTENSION_BLACKLIST = stringSetPreferencesKey("extension_blacklist")
         val GROUP_ARTWORK_BY_ALBUM = booleanPreferencesKey("group_artwork_by_album")
+        val ENABLE_ARTWORK_CACHE = booleanPreferencesKey("enable_artwork_cache")
+        val UNIQUE_ARTWORK_HASH = booleanPreferencesKey("unique_artwork_hash")
+        val FORCE_SQUARED_TRACK_THUMBNAIL = booleanPreferencesKey("force_squared_track_thumbnail")
+        val TRACK_THUMBNAIL_SIZE_DP = intPreferencesKey("track_thumbnail_size_dp")
+        val TRACK_TILE_HEIGHT_DP = intPreferencesKey("track_tile_height_dp")
+        val ALBUM_HEADER_STYLE = stringPreferencesKey("album_header_style")
+        val ARTIST_HEADER_STYLE = stringPreferencesKey("artist_header_style")
+        val GENRE_HEADER_STYLE = stringPreferencesKey("genre_header_style")
+        val PLAYLIST_HEADER_STYLE = stringPreferencesKey("playlist_header_style")
         val SHOW_ACTUAL_ARTWORK_RATIO = booleanPreferencesKey("show_actual_artwork_ratio")
         val SHOW_ACTUAL_ARTWORK_LISTS = booleanPreferencesKey("show_actual_artwork_lists")
         val SHOW_LIKE_BUTTON_IN_LIST = booleanPreferencesKey("show_like_button_in_list")
@@ -494,6 +504,19 @@ class SettingsDataStore(private val context: Context) {
             autoScanOnStartup = prefs[Keys.AUTO_SCAN_STARTUP] ?: true,
             extensionBlacklist = prefs[Keys.EXTENSION_BLACKLIST] ?: emptySet(),
             groupArtworkByAlbum = prefs[Keys.GROUP_ARTWORK_BY_ALBUM] ?: false,
+            enableArtworkCache = prefs[Keys.ENABLE_ARTWORK_CACHE] ?: true,
+            uniqueArtworkHash = prefs[Keys.UNIQUE_ARTWORK_HASH] ?: false,
+            forceSquaredTrackThumbnail = prefs[Keys.FORCE_SQUARED_TRACK_THUMBNAIL] ?: false,
+            trackThumbnailSizeDp = (prefs[Keys.TRACK_THUMBNAIL_SIZE_DP] ?: 0).let { if (it <= 0) 0 else it.coerceIn(36, 80) },
+            trackTileHeightDp = (prefs[Keys.TRACK_TILE_HEIGHT_DP] ?: 0).let { if (it <= 0) 0 else it.coerceIn(48, 96) },
+            albumHeaderStyle = prefs[Keys.ALBUM_HEADER_STYLE]?.let { runCatching { SubpageHeaderStyle.valueOf(it) }.getOrNull() }
+                ?: SubpageHeaderStyle.COMPACT,
+            artistHeaderStyle = prefs[Keys.ARTIST_HEADER_STYLE]?.let { runCatching { SubpageHeaderStyle.valueOf(it) }.getOrNull() }
+                ?: SubpageHeaderStyle.COMPACT,
+            genreHeaderStyle = prefs[Keys.GENRE_HEADER_STYLE]?.let { runCatching { SubpageHeaderStyle.valueOf(it) }.getOrNull() }
+                ?: SubpageHeaderStyle.COMPACT,
+            playlistHeaderStyle = prefs[Keys.PLAYLIST_HEADER_STYLE]?.let { runCatching { SubpageHeaderStyle.valueOf(it) }.getOrNull() }
+                ?: SubpageHeaderStyle.COMPACT,
             showActualArtworkRatio = prefs[Keys.SHOW_ACTUAL_ARTWORK_RATIO] ?: false,
             showActualArtworkInLists = prefs[Keys.SHOW_ACTUAL_ARTWORK_LISTS] ?: false,
             showLikeButtonInList = prefs[Keys.SHOW_LIKE_BUTTON_IN_LIST] ?: false,
@@ -1269,6 +1292,44 @@ class SettingsDataStore(private val context: Context) {
         context.mikaDataStore.edit { it[Keys.GROUP_ARTWORK_BY_ALBUM] = enabled }
     }
 
+    suspend fun updateEnableArtworkCache(enabled: Boolean) {
+        context.mikaDataStore.edit { it[Keys.ENABLE_ARTWORK_CACHE] = enabled }
+    }
+
+    suspend fun updateUniqueArtworkHash(enabled: Boolean) {
+        context.mikaDataStore.edit { it[Keys.UNIQUE_ARTWORK_HASH] = enabled }
+    }
+
+    suspend fun updateForceSquaredTrackThumbnail(enabled: Boolean) {
+        context.mikaDataStore.edit { it[Keys.FORCE_SQUARED_TRACK_THUMBNAIL] = enabled }
+    }
+
+    suspend fun updateTrackThumbnailSizeDp(sizeDp: Int) {
+        context.mikaDataStore.edit {
+            it[Keys.TRACK_THUMBNAIL_SIZE_DP] = if (sizeDp <= 0) 0 else sizeDp.coerceIn(36, 80)
+        }
+    }
+
+    suspend fun updateTrackTileHeightDp(heightDp: Int) {
+        context.mikaDataStore.edit {
+            it[Keys.TRACK_TILE_HEIGHT_DP] = if (heightDp <= 0) 0 else heightDp.coerceIn(48, 96)
+        }
+    }
+
+    suspend fun updateSubpageHeaderStyles(
+        album: SubpageHeaderStyle? = null,
+        artist: SubpageHeaderStyle? = null,
+        genre: SubpageHeaderStyle? = null,
+        playlist: SubpageHeaderStyle? = null
+    ) {
+        context.mikaDataStore.edit {
+            if (album != null) it[Keys.ALBUM_HEADER_STYLE] = album.name
+            if (artist != null) it[Keys.ARTIST_HEADER_STYLE] = artist.name
+            if (genre != null) it[Keys.GENRE_HEADER_STYLE] = genre.name
+            if (playlist != null) it[Keys.PLAYLIST_HEADER_STYLE] = playlist.name
+        }
+    }
+
     suspend fun updateShowActualArtworkRatio(enabled: Boolean) {
         context.mikaDataStore.edit { it[Keys.SHOW_ACTUAL_ARTWORK_RATIO] = enabled }
     }
@@ -1721,6 +1782,15 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.AUTO_SCAN_STARTUP] = restored.autoScanOnStartup
             it[Keys.EXTENSION_BLACKLIST] = restored.extensionBlacklist
             it[Keys.GROUP_ARTWORK_BY_ALBUM] = restored.groupArtworkByAlbum
+            it[Keys.ENABLE_ARTWORK_CACHE] = restored.enableArtworkCache
+            it[Keys.UNIQUE_ARTWORK_HASH] = restored.uniqueArtworkHash
+            it[Keys.FORCE_SQUARED_TRACK_THUMBNAIL] = restored.forceSquaredTrackThumbnail
+            it[Keys.TRACK_THUMBNAIL_SIZE_DP] = if (restored.trackThumbnailSizeDp <= 0) 0 else restored.trackThumbnailSizeDp.coerceIn(36, 80)
+            it[Keys.TRACK_TILE_HEIGHT_DP] = if (restored.trackTileHeightDp <= 0) 0 else restored.trackTileHeightDp.coerceIn(48, 96)
+            it[Keys.ALBUM_HEADER_STYLE] = restored.albumHeaderStyle.name
+            it[Keys.ARTIST_HEADER_STYLE] = restored.artistHeaderStyle.name
+            it[Keys.GENRE_HEADER_STYLE] = restored.genreHeaderStyle.name
+            it[Keys.PLAYLIST_HEADER_STYLE] = restored.playlistHeaderStyle.name
             it[Keys.SHOW_ACTUAL_ARTWORK_RATIO] = restored.showActualArtworkRatio
             it[Keys.SHOW_ACTUAL_ARTWORK_LISTS] = restored.showActualArtworkInLists
             it[Keys.SHOW_LIKE_BUTTON_IN_LIST] = restored.showLikeButtonInList

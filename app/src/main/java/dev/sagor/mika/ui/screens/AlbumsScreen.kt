@@ -50,8 +50,10 @@ import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.MikaVerticalGridFastScroller
 import dev.sagor.mika.ui.components.SongRow
+import dev.sagor.mika.ui.components.SubpageHeader
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaSubpageHeaderStyles
 
 @Composable
 fun AlbumsScreen(
@@ -217,41 +219,22 @@ fun AlbumDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 item(key = "album_header", contentType = "album_header") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        TrackArtwork(
-                            song = album.representativeSong,
-                            cornerRadius = 22.dp,
-                            modifier = Modifier.size(180.dp)
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            text = album.name,
-                            style = MaterialTheme.typography.headlineSmall
-                        )
-                        Text(
-                            text = "${album.artist} · ${albumSongs.size} tracks",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { onPlayAll(albumSongs, false) }) {
-                                Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Play Album", fontWeight = FontWeight.Bold)
-                            }
-                            FilledTonalButton(onClick = { onPlayAll(albumSongs, true) }) {
-                                Icon(MikaIcons.Shuffle, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Shuffle", fontWeight = FontWeight.Bold)
-                            }
+                    SubpageHeader(
+                        style = LocalMikaSubpageHeaderStyles.current.album,
+                        title = album.name,
+                        subtitle = "${album.artist} · ${albumSongs.size} tracks",
+                        backdropSong = album.representativeSong,
+                        onPlayAll = { onPlayAll(albumSongs, false) },
+                        onShuffle = { onPlayAll(albumSongs, true) },
+                        primaryActionLabel = "Play Album",
+                        artworkContent = { artModifier, radius ->
+                            TrackArtwork(
+                                song = album.representativeSong,
+                                cornerRadius = radius,
+                                modifier = artModifier
+                            )
                         }
-                    }
+                    )
                 }
 
                 items(albumSongs, key = { it.id }, contentType = { "song_row" }) { song ->

@@ -45,8 +45,10 @@ import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.SongRow
+import dev.sagor.mika.ui.components.SubpageHeader
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaSubpageHeaderStyles
 
 @Composable
 fun ArtistsScreen(
@@ -220,38 +222,22 @@ fun ArtistDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        TrackArtwork(
-                            song = artist.representativeSong,
-                            cornerRadius = 64.dp,
-                            modifier = Modifier.size(128.dp)
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(text = artist.name, style = MaterialTheme.typography.headlineSmall)
-                        Text(
-                            text = "${artist.songCount} songs · ${artist.albumCount} albums",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(onClick = { onPlayAll(artistSongs, false) }) {
-                                Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Play All", fontWeight = FontWeight.Bold)
-                            }
-                            FilledTonalButton(onClick = { onPlayAll(artistSongs, true) }) {
-                                Icon(MikaIcons.Shuffle, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Shuffle", fontWeight = FontWeight.Bold)
-                            }
+                    SubpageHeader(
+                        style = LocalMikaSubpageHeaderStyles.current.artist,
+                        title = artist.name,
+                        subtitle = "${artist.songCount} songs · ${artist.albumCount} albums",
+                        backdropSong = artist.representativeSong,
+                        onPlayAll = { onPlayAll(artistSongs, false) },
+                        onShuffle = { onPlayAll(artistSongs, true) },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        artworkContent = { artModifier, _ ->
+                            TrackArtwork(
+                                song = artist.representativeSong,
+                                cornerRadius = 999.dp,
+                                modifier = artModifier
+                            )
                         }
-                    }
+                    )
                 }
 
                 if (artistAlbums.isNotEmpty()) {

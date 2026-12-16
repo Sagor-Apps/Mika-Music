@@ -140,7 +140,9 @@ fun TrackArtwork(
                 targetDim,
                 useThumb
             ) {
+                val cacheEnabled = ArtworkManager.artworkCacheEnabled
                 val cachedFile = when {
+                    !cacheEnabled -> null
                     song.isVideoTrack() -> VideoScanner.getValidCachedThumbnailFile(context, song.contentUri)
                     shouldGroupByAlbum -> ArtworkManager.getCachedFileForAlbum(context, song.albumId)
                         .takeIf { it.exists() && it.length() > 0L }
@@ -174,7 +176,9 @@ fun TrackArtwork(
                     ImageRequest.Builder(context)
                         .data(song.toArtworkRequest(groupByAlbum = shouldGroupByAlbum))
                         .allowHardware(false)
-                        .diskCachePolicy(if (song.isVideoTrack()) CachePolicy.DISABLED else CachePolicy.ENABLED)
+                        .diskCachePolicy(
+                            if (song.isVideoTrack() || !cacheEnabled) CachePolicy.DISABLED else CachePolicy.ENABLED
+                        )
                         .size(Size(targetDim, targetDim))
                         .crossfade(crossfade)
                         .build()

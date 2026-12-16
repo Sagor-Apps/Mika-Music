@@ -52,6 +52,7 @@ import dev.sagor.mika.model.SortDirection
 import dev.sagor.mika.model.SortField
 import dev.sagor.mika.model.SoundControlSettings
 import dev.sagor.mika.model.StatsSectionId
+import dev.sagor.mika.model.SubpageHeaderStyle
 import dev.sagor.mika.model.TabLongPressAction
 import dev.sagor.mika.model.TabTapAction
 import dev.sagor.mika.model.ThemeMode
@@ -128,6 +129,15 @@ data class BackupSettingsDto(
     val autoScanOnStartup: Boolean = true,
     val extensionBlacklist: List<String> = emptyList(),
     val groupArtworkByAlbum: Boolean = false,
+    val enableArtworkCache: Boolean = true,
+    val uniqueArtworkHash: Boolean = false,
+    val forceSquaredTrackThumbnail: Boolean = false,
+    val trackThumbnailSizeDp: Int = 0,
+    val trackTileHeightDp: Int = 0,
+    val albumHeaderStyle: String = SubpageHeaderStyle.COMPACT.name,
+    val artistHeaderStyle: String = SubpageHeaderStyle.COMPACT.name,
+    val genreHeaderStyle: String = SubpageHeaderStyle.COMPACT.name,
+    val playlistHeaderStyle: String = SubpageHeaderStyle.COMPACT.name,
     val showActualArtworkRatio: Boolean = false,
     val showActualArtworkInLists: Boolean = false,
     val showLikeButtonInList: Boolean = false,
@@ -1020,6 +1030,15 @@ object BackupManager {
         autoScanOnStartup = autoScanOnStartup,
         extensionBlacklist = extensionBlacklist.toList(),
         groupArtworkByAlbum = groupArtworkByAlbum,
+        enableArtworkCache = enableArtworkCache,
+        uniqueArtworkHash = uniqueArtworkHash,
+        forceSquaredTrackThumbnail = forceSquaredTrackThumbnail,
+        trackThumbnailSizeDp = trackThumbnailSizeDp,
+        trackTileHeightDp = trackTileHeightDp,
+        albumHeaderStyle = albumHeaderStyle.name,
+        artistHeaderStyle = artistHeaderStyle.name,
+        genreHeaderStyle = genreHeaderStyle.name,
+        playlistHeaderStyle = playlistHeaderStyle.name,
         showActualArtworkRatio = showActualArtworkRatio,
         showActualArtworkInLists = showActualArtworkInLists,
         showLikeButtonInList = showLikeButtonInList,
@@ -1222,6 +1241,15 @@ object BackupManager {
             autoScanOnStartup = autoScanOnStartup,
             extensionBlacklist = extensionBlacklist.toSet(),
             groupArtworkByAlbum = groupArtworkByAlbum,
+            enableArtworkCache = enableArtworkCache,
+            uniqueArtworkHash = uniqueArtworkHash,
+            forceSquaredTrackThumbnail = forceSquaredTrackThumbnail,
+            trackThumbnailSizeDp = if (trackThumbnailSizeDp <= 0) 0 else trackThumbnailSizeDp.coerceIn(36, 80),
+            trackTileHeightDp = if (trackTileHeightDp <= 0) 0 else trackTileHeightDp.coerceIn(48, 96),
+            albumHeaderStyle = runCatching { SubpageHeaderStyle.valueOf(albumHeaderStyle) }.getOrDefault(SubpageHeaderStyle.COMPACT),
+            artistHeaderStyle = runCatching { SubpageHeaderStyle.valueOf(artistHeaderStyle) }.getOrDefault(SubpageHeaderStyle.COMPACT),
+            genreHeaderStyle = runCatching { SubpageHeaderStyle.valueOf(genreHeaderStyle) }.getOrDefault(SubpageHeaderStyle.COMPACT),
+            playlistHeaderStyle = runCatching { SubpageHeaderStyle.valueOf(playlistHeaderStyle) }.getOrDefault(SubpageHeaderStyle.COMPACT),
             showActualArtworkRatio = showActualArtworkRatio,
             showActualArtworkInLists = showActualArtworkInLists,
             showLikeButtonInList = showLikeButtonInList,

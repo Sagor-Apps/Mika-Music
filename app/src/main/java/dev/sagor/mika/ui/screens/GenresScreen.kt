@@ -2,6 +2,7 @@ package dev.sagor.mika.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,9 +50,11 @@ import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.SongRow
+import dev.sagor.mika.ui.components.MikaSortDropdownMenu
+import dev.sagor.mika.ui.components.SubpageHeader
 import dev.sagor.mika.ui.components.TrackArtwork
-import dev.sagor.mika.ui.components.TypedSortBottomSheet
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaSubpageHeaderStyles
 import dev.sagor.mika.util.Formatters
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,28 +67,7 @@ fun GenresScreen(
     onBack: () -> Unit,
     onGenreClick: (String) -> Unit
 ) {
-    var showSortSheet by remember { mutableStateOf(false) }
-
-    if (showSortSheet) {
-        TypedSortBottomSheet(
-            title = "Sort Genres",
-            fields = GenreSortField.entries,
-            currentField = sortField,
-            currentDirection = sortDirection,
-            labelProvider = { it.label },
-            iconProvider = { field ->
-                when (field) {
-                    GenreSortField.NAME -> MikaIcons.Category
-                    GenreSortField.TRACK_COUNT -> MikaIcons.MusicNote
-                    GenreSortField.DURATION -> MikaIcons.Clock
-                    GenreSortField.MOST_PLAYED -> MikaIcons.StatusUp
-                    GenreSortField.AVERAGE_DURATION -> MikaIcons.SliderHorizontal
-                }
-            },
-            onSelect = onUpdateSort,
-            onDismiss = { showSortSheet = false }
-        )
-    }
+    var showSortMenu by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -94,10 +76,33 @@ fun GenresScreen(
                 title = "Genres",
                 onNavigationClick = onBack,
                 actions = {
-                    TextButton(onClick = { showSortSheet = true }) {
-                        Icon(MikaIcons.Sort, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(sortField.label, fontWeight = FontWeight.Bold)
+                    Box {
+                        TextButton(
+                            onClick = { showSortMenu = true },
+                            modifier = Modifier.testTag("genres_sort_button")
+                        ) {
+                            Icon(MikaIcons.Sort, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(sortField.label, fontWeight = FontWeight.Bold)
+                        }
+                        MikaSortDropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false },
+                            fields = GenreSortField.entries,
+                            currentField = sortField,
+                            currentDirection = sortDirection,
+                            labelProvider = { it.label },
+                            iconProvider = { field ->
+                                when (field) {
+                                    GenreSortField.NAME -> MikaIcons.Category
+                                    GenreSortField.TRACK_COUNT -> MikaIcons.MusicNote
+                                    GenreSortField.DURATION -> MikaIcons.Clock
+                                    GenreSortField.MOST_PLAYED -> MikaIcons.StatusUp
+                                    GenreSortField.AVERAGE_DURATION -> MikaIcons.SliderHorizontal
+                                }
+                            },
+                            onSelect = onUpdateSort
+                        )
                     }
                 }
             )
@@ -265,30 +270,23 @@ fun GenreDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
             if (songs.isNotEmpty()) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Button(
-                            onClick = { onPlayAll(songs, false) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(MikaIcons.PlayBold, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Play All", fontWeight = FontWeight.Bold)
+                item(key = "genre_header", contentType = "genre_header") {
+                    val representative = songs.firstOrNull { it.hasArtwork } ?: songs.firstOrNull()
+                    SubpageHeader(
+                        style = LocalMikaSubpageHeaderStyles.current.genre,
+                        title = genreName,
+                        subtitle = "${songs.size} ${if (songs.size == 1) "track" else "tracks"}",
+                        backdropSong = representative,
+                        onPlayAll = { onPlayAll(songs, false) },
+                        onShuffle = { onPlayAll(songs, true) },
+                        artworkContent = { artModifier, radius ->
+                            TrackArtwork(
+                                song = representative,
+                                cornerRadius = radius,
+                                modifier = artModifier
+                            )
                         }
-                        FilledTonalButton(
-                            onClick = { onPlayAll(songs, true) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(MikaIcons.Shuffle, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Shuffle", fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    )
                 }
             }
 

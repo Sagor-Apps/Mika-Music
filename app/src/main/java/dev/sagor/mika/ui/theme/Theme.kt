@@ -47,6 +47,7 @@ import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.SongTileStyle
+import dev.sagor.mika.model.SubpageHeaderStyle
 import dev.sagor.mika.model.ThemeMode
 
 @Immutable
@@ -71,8 +72,8 @@ data class MikaExtendedColors(
     val playerAccent: Color = accent,
     val playerAccentSecondary: Color = accentSecondary,
     val cornerRadiusDp: Int = 16,
-    val actionDialogSurface: Color = MikaActionDialogSurfaceDark,
-    val actionDialogBorder: Color = MikaActionDialogBorderDark
+    val actionDialogSurface: Color = MikaCharcoalElevated,
+    val actionDialogBorder: Color = MikaOutlineDark
 ) {
     fun surfaceBrush(
         baseColor: Color = surfaceCard,
@@ -127,8 +128,8 @@ val LocalMikaColors = compositionLocalOf {
         playerAccent = Color(0xFF1E88FF),
         playerAccentSecondary = Color(0xFF38BDF8),
         cornerRadiusDp = 16,
-        actionDialogSurface = MikaActionDialogSurfaceDark,
-        actionDialogBorder = MikaActionDialogBorderDark
+        actionDialogSurface = MikaCharcoalElevated,
+        actionDialogBorder = Color.White.copy(alpha = 0.16f)
     )
 }
 
@@ -157,6 +158,25 @@ data class MikaListArtworkGestures(
 val LocalMikaListArtworkGestures = compositionLocalOf { MikaListArtworkGestures() }
 
 val LocalMikaOnListArtworkGesture = compositionLocalOf<(Song, ArtworkGestureAction, Int) -> Unit> { { _, _, _ -> } }
+
+@Immutable
+data class MikaTrackTileConfig(
+    val forceSquared: Boolean = false,
+    val thumbnailSizeDp: Int = 0,
+    val tileHeightDp: Int = 0
+)
+
+val LocalMikaTrackTileConfig = compositionLocalOf { MikaTrackTileConfig() }
+
+@Immutable
+data class MikaSubpageHeaderStyles(
+    val album: SubpageHeaderStyle = SubpageHeaderStyle.COMPACT,
+    val artist: SubpageHeaderStyle = SubpageHeaderStyle.COMPACT,
+    val genre: SubpageHeaderStyle = SubpageHeaderStyle.COMPACT,
+    val playlist: SubpageHeaderStyle = SubpageHeaderStyle.COMPACT
+)
+
+val LocalMikaSubpageHeaderStyles = compositionLocalOf { MikaSubpageHeaderStyles() }
 
 @Composable
 fun rememberIsAppForeground(): Boolean {
@@ -360,14 +380,14 @@ fun MikaTheme(
         playerAccentSecondary = playerShades.secondary,
         cornerRadiusDp = radius,
         actionDialogSurface = when {
-            isDark && settings.usePitchBlack -> MikaActionDialogSurfacePitchBlack
-            isDark -> MikaActionDialogSurfaceDark
-            else -> MikaActionDialogSurfaceLight
+            isDark && settings.usePitchBlack -> lerp(Color(0xFF0A0B0F), harmonicShades.primary, 0.09f)
+            isDark -> lerp(darkSurface, harmonicShades.gradientEnd, 0.28f)
+            else -> lerp(MikaSurfaceLight, harmonicShades.container, 0.42f)
         },
         actionDialogBorder = when {
-            isDark && settings.usePitchBlack -> MikaActionDialogBorderPitchBlack
-            isDark -> MikaActionDialogBorderDark
-            else -> MikaActionDialogBorderLight
+            isDark && settings.usePitchBlack -> lerp(Color(0xFF1F2430), harmonicShades.primary, 0.34f)
+            isDark -> harmonicShades.primary.copy(alpha = 0.28f)
+            else -> harmonicShades.primary.copy(alpha = 0.24f)
         }
     )
 
@@ -437,6 +457,31 @@ fun MikaTheme(
         )
     }
 
+    val trackTileConfig = remember(
+        settings.forceSquaredTrackThumbnail,
+        settings.trackThumbnailSizeDp,
+        settings.trackTileHeightDp
+    ) {
+        MikaTrackTileConfig(
+            forceSquared = settings.forceSquaredTrackThumbnail,
+            thumbnailSizeDp = settings.trackThumbnailSizeDp,
+            tileHeightDp = settings.trackTileHeightDp
+        )
+    }
+    val subpageHeaderStyles = remember(
+        settings.albumHeaderStyle,
+        settings.artistHeaderStyle,
+        settings.genreHeaderStyle,
+        settings.playlistHeaderStyle
+    ) {
+        MikaSubpageHeaderStyles(
+            album = settings.albumHeaderStyle,
+            artist = settings.artistHeaderStyle,
+            genre = settings.genreHeaderStyle,
+            playlist = settings.playlistHeaderStyle
+        )
+    }
+
     CompositionLocalProvider(
         LocalDensity provides scaledDensity,
         LocalMikaColors provides extended,
@@ -448,6 +493,8 @@ fun MikaTheme(
         LocalMikaSongTileStyle provides settings.songTileStyle,
         LocalMikaHeadingFontFamily provides headingFontFamily,
         LocalMikaListArtworkGestures provides listArtworkGestures,
+        LocalMikaTrackTileConfig provides trackTileConfig,
+        LocalMikaSubpageHeaderStyles provides subpageHeaderStyles,
         LocalMikaMiniPlayerBottomInset provides 0.dp
     ) {
         MaterialTheme(

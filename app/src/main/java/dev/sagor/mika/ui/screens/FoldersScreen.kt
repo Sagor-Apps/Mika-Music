@@ -74,7 +74,7 @@ import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.SongRow
-import dev.sagor.mika.ui.components.SortBottomSheet
+import dev.sagor.mika.ui.components.SongSortDropdownMenu
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaColors
@@ -219,14 +219,7 @@ fun FoldersScreen(
         VideoInfoDialog(video = target, onDismiss = { infoVideo = null })
     }
 
-    if (showInnerSortSheet) {
-        SortBottomSheet(
-            currentField = sortField,
-            currentDirection = sortDirection,
-            onSelect = onUpdateFolderSort,
-            onDismiss = { showInnerSortSheet = false }
-        )
-    }
+
 
     val rawAudioFolders = if (!enableFoldersHierarchy) {
         if (browserState.currentPath == null) allFolders else emptyList()
@@ -552,6 +545,14 @@ fun FoldersScreen(
                             )
                         }
                     }
+
+                    SongSortDropdownMenu(
+                        expanded = showInnerSortSheet,
+                        onDismissRequest = { showInnerSortSheet = false },
+                        currentField = sortField,
+                        currentDirection = sortDirection,
+                        onSelect = onUpdateFolderSort
+                    )
                 }
 
                 // Filter & Actions Button

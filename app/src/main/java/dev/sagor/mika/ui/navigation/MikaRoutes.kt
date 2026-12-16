@@ -15,7 +15,6 @@ sealed interface MikaRoute {
     @Serializable data object YouTubeCacheStorage : MikaRoute
     @Serializable data class Settings(val category: String? = null, val highlightKey: String? = null) : MikaRoute
     @Serializable data object Statistics : MikaRoute
-    @Serializable data object ListeningAnalytics : MikaRoute
     @Serializable data object Trash : MikaRoute
     @Serializable data object Hidden : MikaRoute
     @Serializable data object About : MikaRoute

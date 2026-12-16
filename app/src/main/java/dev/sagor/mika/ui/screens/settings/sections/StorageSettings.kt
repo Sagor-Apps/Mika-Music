@@ -1,6 +1,8 @@
 package dev.sagor.mika.ui.screens.settings.sections
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +25,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -38,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import dev.sagor.mika.model.CacheBreakdown
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.screens.settings.HighlightableSectionWrapper
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
@@ -73,9 +79,27 @@ internal fun LazyListScope.settingsStorageCategoryItems(
     onClearCoilDiskCache: () -> Unit,
     onRequestClearAction: (ConfirmClearAction) -> Unit,
     autoPurgeTrash30Days: Boolean = false,
-    onSetAutoPurgeTrash30Days: (Boolean) -> Unit = {}
+    onSetAutoPurgeTrash30Days: (Boolean) -> Unit = {},
+    enableArtworkCache: Boolean = true,
+    groupArtworkByAlbum: Boolean = false,
+    uniqueArtworkHash: Boolean = false,
+    onSetEnableArtworkCache: (Boolean) -> Unit = {},
+    onSetGroupArtworkByAlbum: (Boolean) -> Unit = {},
+    onSetUniqueArtworkHash: (Boolean) -> Unit = {}
 ) {
     val totalCacheBytes = maxOf(cacheSizeBytes, cacheBreakdown.totalBytes).coerceAtLeast(0L)
+
+    item(key = "artwork_cache") {
+        ArtworkCacheSettingsCard(
+            enableArtworkCache = enableArtworkCache,
+            groupArtworkByAlbum = groupArtworkByAlbum,
+            uniqueArtworkHash = uniqueArtworkHash,
+            highlighted = activeHighlightKey == "artwork_cache",
+            onSetEnableArtworkCache = onSetEnableArtworkCache,
+            onSetGroupArtworkByAlbum = onSetGroupArtworkByAlbum,
+            onSetUniqueArtworkHash = onSetUniqueArtworkHash
+        )
+    }
 
     item {
         val mikaColors = LocalMikaColors.current
@@ -394,5 +418,119 @@ internal fun LazyListScope.settingsStorageCategoryItems(
                 modifier = Modifier.testTag("storage_auto_purge_trash_switch")
             )
         }
+    }
+}
+
+@Composable
+private fun ArtworkCacheSettingsCard(
+    enableArtworkCache: Boolean,
+    groupArtworkByAlbum: Boolean,
+    uniqueArtworkHash: Boolean,
+    highlighted: Boolean,
+    onSetEnableArtworkCache: (Boolean) -> Unit,
+    onSetGroupArtworkByAlbum: (Boolean) -> Unit,
+    onSetUniqueArtworkHash: (Boolean) -> Unit
+) {
+    val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+    HighlightableSectionWrapper(highlighted = highlighted) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("artwork_cache_settings_card")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ArtworkCacheToggleRow(
+                    icon = MikaIcons.GalleryCache,
+                    title = "Enable Artwork Cache",
+                    subtitle = "Faster loading and improved performance, but uses more storage",
+                    checked = enableArtworkCache,
+                    enabled = true,
+                    onCheckedChange = onSetEnableArtworkCache,
+                    switchTestTag = "enable_artwork_cache_switch"
+                )
+                IndentedGuideColumn(
+                    guideColor = guideColor,
+                    startIndentDp = 12f,
+                    contentGapDp = 14f,
+                    modifier = Modifier.alpha(if (enableArtworkCache) 1f else 0.45f)
+                ) {
+                    ArtworkCacheToggleRow(
+                        icon = MikaIcons.Hierarchy,
+                        title = "Group Artworks by Album",
+                        subtitle = "Requires clearing image cache and re indexing",
+                        checked = groupArtworkByAlbum,
+                        enabled = enableArtworkCache,
+                        onCheckedChange = onSetGroupArtworkByAlbum,
+                        switchTestTag = "storage_group_artwork_album_switch"
+                    )
+                    ArtworkCacheToggleRow(
+                        icon = MikaIcons.GalleryCache,
+                        title = "Unique Artwork Hash",
+                        subtitle = "Might affect performance. Requires clearing image cache and re indexing",
+                        checked = uniqueArtworkHash,
+                        enabled = enableArtworkCache,
+                        onCheckedChange = onSetUniqueArtworkHash,
+                        switchTestTag = "unique_artwork_hash_switch"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtworkCacheToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    switchTestTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(mikaScaledIcon(22.dp))
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(switchTestTag)
+        )
     }
 }

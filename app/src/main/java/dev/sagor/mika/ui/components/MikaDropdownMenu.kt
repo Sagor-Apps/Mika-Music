@@ -110,13 +110,13 @@ fun MikaDropdownMenu(
     modifier: Modifier = Modifier,
     offset: DpOffset = DpOffset(0.dp, 4.dp),
     alignEnd: Boolean = true,
-    minWidth: Dp = 156.dp,
-    maxWidth: Dp = 304.dp,
+    minWidth: Dp = 132.dp,
+    maxWidth: Dp = 296.dp,
     shape: Shape = RoundedCornerShape(16.dp),
     containerColor: Color? = null,
     border: BorderStroke? = null,
     scrollState: ScrollState = rememberScrollState(),
-    contentPadding: PaddingValues = PaddingValues(6.dp),
+    contentPadding: PaddingValues = PaddingValues(5.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val transitionState = remember { MutableTransitionState(false) }
@@ -233,8 +233,8 @@ fun MikaDropdownMenuItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 46.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .defaultMinSize(minHeight = 44.dp)
+            .clip(RoundedCornerShape(11.dp))
             .background(
                 if (selected) {
                     accent.copy(alpha = if (mikaColors.isDark) 0.20f else 0.13f)
@@ -243,9 +243,9 @@ fun MikaDropdownMenuItem(
                 }
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         if (leadingIcon != null) {
             CompositionLocalProvider(LocalContentColor provides baseIconColor) {

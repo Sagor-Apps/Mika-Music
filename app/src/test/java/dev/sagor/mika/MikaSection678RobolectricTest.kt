@@ -225,7 +225,7 @@ class MikaSection678RobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("cache_viewer_total").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cache_viewer_total").performScrollTo().assertIsDisplayed()
         listOf(
             "cache_row_artwork",
             "cache_row_video_thumbs",
@@ -674,8 +674,8 @@ class MikaSection678RobolectricTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("repeat_popup_menu").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Repeat Mode", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("OFF", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("repeat_option_stop_last").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Repeat 1×", useUnmergedTree = true).assertIsDisplayed()
 
         // All old subtitles are removed
         composeTestRule.onNodeWithText("Play queue once without looping", useUnmergedTree = true).assertDoesNotExist()

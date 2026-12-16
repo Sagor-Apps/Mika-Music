@@ -59,6 +59,7 @@ import dev.sagor.mika.data.db.PlayHistoryEntity
 import dev.sagor.mika.model.Album
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.LibraryStats
+import dev.sagor.mika.model.ListeningAnalyticsData
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.StatsSectionId
 import dev.sagor.mika.model.VideoItem
@@ -144,6 +145,7 @@ fun StatisticsScreen(
     playHistory: List<PlayHistoryEntity> = emptyList(),
     videos: List<VideoItem> = emptyList(),
     settings: AppSettings = AppSettings(),
+    analytics: ListeningAnalyticsData = ListeningAnalyticsData(),
     onBack: () -> Unit,
     onPlaySong: (Song, List<Song>) -> Unit,
     onPlayTopMix: () -> Unit,
@@ -959,6 +961,37 @@ fun StatisticsScreen(
                                 )
                             }
                         }
+                    }
+
+                    StatsSectionId.PULSE_STREAK_7D -> item(key = sectionId.name) {
+                        PulseStreakAnalyticsCard(
+                            analytics = analytics,
+                            accent = accent,
+                            secondaryAccent = secondaryAccent
+                        )
+                    }
+
+                    StatsSectionId.DISCOVERY_CURATION -> item(key = sectionId.name) {
+                        DiscoveryCurationAnalyticsCard(
+                            analytics = analytics,
+                            accent = accent,
+                            secondaryAccent = secondaryAccent
+                        )
+                    }
+
+                    StatsSectionId.CODEC_EFFICIENCY -> item(key = sectionId.name) {
+                        CodecEfficiencyAnalyticsCard(
+                            analytics = analytics,
+                            accent = accent
+                        )
+                    }
+
+                    StatsSectionId.LISTENING_LEADERBOARD -> item(key = sectionId.name) {
+                        ListeningLeaderboardAnalyticsCard(
+                            analytics = analytics,
+                            accent = accent,
+                            onPlaySong = { song -> onPlaySong(song, rawSongs) }
+                        )
                     }
                 }
             }

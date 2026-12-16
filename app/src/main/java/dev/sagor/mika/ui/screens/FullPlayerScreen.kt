@@ -1630,22 +1630,14 @@ fun FullPlayerScreen(
                             MikaDropdownMenu(
                                 expanded = showRepeatPopup,
                                 onDismissRequest = { showRepeatPopup = false },
-                                minWidth = 286.dp,
-                                maxWidth = 316.dp,
-                                shape = RoundedCornerShape(24.dp),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(
-                                    1.dp,
-                                    mikaColors.glassBorder.copy(alpha = 0.85f)
-                                ),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                minWidth = 216.dp,
+                                maxWidth = 262.dp,
+                                shape = RoundedCornerShape(18.dp),
+                                contentPadding = PaddingValues(6.dp),
                                 modifier = Modifier.testTag("repeat_popup_menu")
                             ) {
-                                val activeContainer = accent.copy(alpha = 0.14f)
-                                val activeBorder = accent.copy(alpha = 0.45f)
                                 val itemTextColor = MaterialTheme.colorScheme.onSurface
                                 val itemSubColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                val inactiveIconBg = MaterialTheme.colorScheme.surfaceContainerHighest
                                 val isStopLastActive = playbackState.repeatMode == RepeatMode.OFF &&
                                     playbackState.remainingTrackRepeats == 0
                                 val isCurrentTrackActive = playbackState.repeatMode == RepeatMode.ONE &&
@@ -1658,380 +1650,247 @@ fun FullPlayerScreen(
                                     playbackState.shuffleEnabled &&
                                     playbackState.remainingTrackRepeats == 0
 
-                                val activeBadgeText = when {
-                                    isMoreTimesActive -> "${playbackState.remainingTrackRepeats}×"
-                                    isCurrentTrackActive -> "1×"
-                                    isAllShuffleActive -> "SHUF"
-                                    isAllQueueActive -> "ALL"
-                                    else -> "OFF"
-                                }
-
                                 @Composable
-                                fun RepeatSelectionIndicator(selected: Boolean) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(CircleShape)
-                                            .background(if (selected) accent else Color.Transparent)
-                                            .then(
-                                                if (!selected) {
-                                                    Modifier.border(
-                                                        1.5.dp,
-                                                        itemSubColor.copy(alpha = 0.35f),
-                                                        CircleShape
-                                                    )
-                                                } else {
-                                                    Modifier
-                                                }
-                                            )
-                                    ) {
-                                        if (selected) {
+                                fun RepeatCheck(selected: Boolean): (@Composable () -> Unit)? = if (selected) {
+                                    {
+                                        Icon(
+                                            imageVector = MikaIcons.Check,
+                                            contentDescription = "Selected",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null
+
+                                MikaDropdownMenuItem(
+                                    selected = isStopLastActive,
+                                    leadingIcon = {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(18.dp)) {
                                             Icon(
-                                                imageVector = MikaIcons.Check,
-                                                contentDescription = "Selected",
-                                                tint = MaterialTheme.colorScheme.onPrimary,
-                                                modifier = Modifier.size(12.dp)
+                                                imageVector = MikaIcons.Repeat,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Icon(
+                                                imageVector = MikaIcons.Remove,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(7.dp)
                                             )
                                         }
-                                    }
-                                }
+                                    },
+                                    text = {
+                                        Text(
+                                            text = "Stop on Last Track",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    trailingIcon = RepeatCheck(isStopLastActive),
+                                    onClick = {
+                                        showRepeatPopup = false
+                                        onSetRepeatStopOnLastTrack()
+                                    },
+                                    modifier = Modifier.testTag("repeat_option_stop_last")
+                                )
 
-                                @Composable
-                                fun RepeatOptionCard(
-                                    label: String,
-                                    selected: Boolean,
-                                    testTagName: String,
-                                    onClick: () -> Unit,
-                                    leadingContent: @Composable () -> Unit
-                                ) {
-                                    Surface(
-                                        onClick = onClick,
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (selected) activeContainer else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (selected) activeBorder else mikaColors.glassBorder.copy(alpha = 0.35f)
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
-                                            .testTag(testTagName)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(34.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(
-                                                        if (selected) accent.copy(alpha = 0.22f) else inactiveIconBg
-                                                    )
-                                            ) {
-                                                leadingContent()
-                                            }
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
-                                                ),
-                                                color = if (selected) accent else itemTextColor,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            RepeatSelectionIndicator(selected = selected)
-                                        }
-                                    }
-                                }
+                                MikaDropdownMenuItem(
+                                    selected = isCurrentTrackActive,
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = MikaIcons.RepeatOne,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    },
+                                    text = {
+                                        Text(
+                                            text = "Repeat Current Track",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    trailingIcon = RepeatCheck(isCurrentTrackActive),
+                                    onClick = {
+                                        showRepeatPopup = false
+                                        onSetRepeatCurrentTrack()
+                                    },
+                                    modifier = Modifier.testTag("repeat_option_current_track")
+                                )
+
+                                MikaDropdownDivider()
 
                                 Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (isMoreTimesActive) accent.copy(alpha = 0.12f)
+                                            else Color.Transparent
+                                        )
+                                        .padding(bottom = 4.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(26.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(accent.copy(alpha = 0.16f))
-                                            ) {
-                                                Icon(
-                                                    imageVector = MikaIcons.Repeat,
-                                                    contentDescription = null,
-                                                    tint = accent,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
+                                            .heightIn(min = 42.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                showRepeatPopup = false
+                                                onSetRepeatForMoreTimes(repeatMoreCount)
                                             }
-                                            Text(
-                                                text = "Repeat Mode",
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = itemTextColor
-                                            )
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = activeContainer,
-                                            border = BorderStroke(1.dp, activeBorder)
-                                        ) {
-                                            Text(
-                                                text = activeBadgeText,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.sp
-                                                ),
-                                                color = accent,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                            )
-                                        }
-                                    }
-
-                                    HorizontalDivider(
-                                        color = mikaColors.glassBorder.copy(alpha = 0.55f),
-                                        modifier = Modifier.padding(bottom = 2.dp)
-                                    )
-
-                                    RepeatOptionCard(
-                                        label = "Stop on Last Track",
-                                        selected = isStopLastActive,
-                                        testTagName = "repeat_option_stop_last",
-                                        onClick = {
-                                            showRepeatPopup = false
-                                            onSetRepeatStopOnLastTrack()
-                                        }
+                                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                                            .testTag("repeat_option_more_times"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Icon(
                                             imageVector = MikaIcons.Repeat,
                                             contentDescription = null,
-                                            tint = if (isStopLastActive) accent else itemSubColor,
-                                            modifier = Modifier.size(18.dp)
+                                            tint = if (isMoreTimesActive) accent else itemSubColor,
+                                            modifier = Modifier.size(17.dp)
                                         )
-                                        Icon(
-                                            imageVector = MikaIcons.Remove,
-                                            contentDescription = null,
-                                            tint = if (isStopLastActive) accent else itemTextColor,
-                                            modifier = Modifier.size(8.dp)
+                                        Text(
+                                            text = "Repeat ${repeatMoreCount}×",
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = if (isMoreTimesActive) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = if (isMoreTimesActive) accent else itemTextColor,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.weight(1f)
                                         )
-                                    }
-
-                                    RepeatOptionCard(
-                                        label = "Repeat Current Track",
-                                        selected = isCurrentTrackActive,
-                                        testTagName = "repeat_option_current_track",
-                                        onClick = {
-                                            showRepeatPopup = false
-                                            onSetRepeatCurrentTrack()
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = MikaIcons.RepeatOne,
-                                            contentDescription = null,
-                                            tint = if (isCurrentTrackActive) accent else itemSubColor,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (isMoreTimesActive) activeContainer else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (isMoreTimesActive) activeBorder else mikaColors.glassBorder.copy(alpha = 0.35f)
-                                        ),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(modifier = Modifier.fillMaxWidth()) {
-                                            Row(
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Surface(
+                                                onClick = {
+                                                    repeatMoreCount = (repeatMoreCount - 1).coerceAtLeast(1)
+                                                },
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
                                                 modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .heightIn(min = 50.dp)
-                                                    .clickable {
-                                                        showRepeatPopup = false
-                                                        onSetRepeatForMoreTimes(repeatMoreCount)
-                                                    }
-                                                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                                                    .testTag("repeat_option_more_times"),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    .size(28.dp)
+                                                    .testTag("repeat_more_decrement")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.Remove,
+                                                        contentDescription = "Decrease repeat count",
+                                                        tint = itemTextColor,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                }
+                                            }
+                                            Surface(
+                                                onClick = {
+                                                    repeatMoreCount = (repeatMoreCount + 1).coerceAtMost(99)
+                                                },
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .testTag("repeat_more_increment")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.Add,
+                                                        contentDescription = "Increase repeat count",
+                                                        tint = itemTextColor,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        listOf(2, 3, 5, 10).forEach { preset ->
+                                            val presetSelected = repeatMoreCount == preset && isMoreTimesActive
+                                            Surface(
+                                                onClick = {
+                                                    repeatMoreCount = preset
+                                                    showRepeatPopup = false
+                                                    onSetRepeatForMoreTimes(preset)
+                                                },
+                                                shape = RoundedCornerShape(7.dp),
+                                                color = if (presetSelected) accent else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                                                modifier = Modifier.weight(1f)
                                             ) {
                                                 Box(
                                                     contentAlignment = Alignment.Center,
-                                                    modifier = Modifier
-                                                        .size(34.dp)
-                                                        .clip(RoundedCornerShape(10.dp))
-                                                        .background(if (isMoreTimesActive) accent.copy(alpha = 0.22f) else inactiveIconBg)
-                                                        .border(
-                                                            1.2.dp,
-                                                            if (isMoreTimesActive) accent else itemSubColor.copy(alpha = 0.45f),
-                                                            RoundedCornerShape(10.dp)
-                                                        )
+                                                    modifier = Modifier.padding(vertical = 4.dp)
                                                 ) {
                                                     Text(
-                                                        text = "${repeatMoreCount}×",
+                                                        text = "${preset}×",
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontSize = 11.sp
+                                                            fontWeight = FontWeight.Bold
                                                         ),
-                                                        color = if (isMoreTimesActive) accent else itemTextColor
+                                                        color = if (presetSelected) MaterialTheme.colorScheme.onPrimary else itemSubColor
                                                     )
-                                                }
-                                                Text(
-                                                    text = "Repeat for $repeatMoreCount more ${if (repeatMoreCount == 1) "time" else "times"}",
-                                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                                        fontWeight = if (isMoreTimesActive) FontWeight.Bold else FontWeight.SemiBold
-                                                    ),
-                                                    color = if (isMoreTimesActive) accent else itemTextColor,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                Surface(
-                                                    shape = RoundedCornerShape(50),
-                                                    color = inactiveIconBg,
-                                                    border = BorderStroke(1.dp, mikaColors.glassBorder.copy(alpha = 0.8f))
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Box(
-                                                            contentAlignment = Alignment.Center,
-                                                            modifier = Modifier
-                                                                .size(width = 34.dp, height = 32.dp)
-                                                                .clip(CircleShape)
-                                                                .clickable {
-                                                                    repeatMoreCount = (repeatMoreCount - 1).coerceAtLeast(1)
-                                                                }
-                                                                .testTag("repeat_more_decrement")
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = MikaIcons.Remove,
-                                                                contentDescription = "Decrease repeat count",
-                                                                tint = itemTextColor,
-                                                                modifier = Modifier.size(14.dp)
-                                                            )
-                                                        }
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .width(1.dp)
-                                                                .height(16.dp)
-                                                                .background(mikaColors.glassBorder.copy(alpha = 0.65f))
-                                                        )
-                                                        Box(
-                                                            contentAlignment = Alignment.Center,
-                                                            modifier = Modifier
-                                                                .size(width = 34.dp, height = 32.dp)
-                                                                .clip(CircleShape)
-                                                                .clickable {
-                                                                    repeatMoreCount = (repeatMoreCount + 1).coerceAtMost(99)
-                                                                }
-                                                                .testTag("repeat_more_increment")
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = MikaIcons.Add,
-                                                                contentDescription = "Increase repeat count",
-                                                                tint = itemTextColor,
-                                                                modifier = Modifier.size(14.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            HorizontalDivider(
-                                                color = mikaColors.glassBorder.copy(alpha = 0.28f),
-                                                modifier = Modifier.padding(horizontal = 10.dp)
-                                            )
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                listOf(2, 3, 5, 10).forEach { preset ->
-                                                    val presetSelected = repeatMoreCount == preset && isMoreTimesActive
-                                                    Surface(
-                                                        onClick = {
-                                                            repeatMoreCount = preset
-                                                            showRepeatPopup = false
-                                                            onSetRepeatForMoreTimes(preset)
-                                                        },
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        color = if (presetSelected) accent else inactiveIconBg,
-                                                        border = BorderStroke(
-                                                            1.dp,
-                                                            if (presetSelected) accent else mikaColors.glassBorder.copy(alpha = 0.55f)
-                                                        ),
-                                                        modifier = Modifier.weight(1f)
-                                                    ) {
-                                                        Box(
-                                                            contentAlignment = Alignment.Center,
-                                                            modifier = Modifier.padding(vertical = 5.dp)
-                                                        ) {
-                                                            Text(
-                                                                text = "${preset}×",
-                                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                                    fontWeight = FontWeight.Bold
-                                                                ),
-                                                                color = if (presetSelected) MaterialTheme.colorScheme.onPrimary else itemSubColor
-                                                            )
-                                                        }
-                                                    }
                                                 }
                                             }
                                         }
                                     }
+                                }
 
-                                    RepeatOptionCard(
-                                        label = "Repeat All Queue",
-                                        selected = isAllQueueActive,
-                                        testTagName = "repeat_option_all_queue",
-                                        onClick = {
-                                            showRepeatPopup = false
-                                            onSetRepeatAllQueue(false)
-                                        }
-                                    ) {
+                                MikaDropdownDivider()
+
+                                MikaDropdownMenuItem(
+                                    selected = isAllQueueActive,
+                                    leadingIcon = {
                                         Icon(
                                             imageVector = MikaIcons.Repeat,
                                             contentDescription = null,
-                                            tint = if (isAllQueueActive) accent else itemSubColor,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(17.dp)
                                         )
-                                    }
+                                    },
+                                    text = {
+                                        Text(
+                                            text = "Repeat All Queue",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    trailingIcon = RepeatCheck(isAllQueueActive),
+                                    onClick = {
+                                        showRepeatPopup = false
+                                        onSetRepeatAllQueue(false)
+                                    },
+                                    modifier = Modifier.testTag("repeat_option_all_queue")
+                                )
 
-                                    RepeatOptionCard(
-                                        label = "Repeat All (Shuffle)",
-                                        selected = isAllShuffleActive,
-                                        testTagName = "repeat_option_all_shuffle",
-                                        onClick = {
-                                            showRepeatPopup = false
-                                            onSetRepeatAllQueue(true)
-                                        }
-                                    ) {
+                                MikaDropdownMenuItem(
+                                    selected = isAllShuffleActive,
+                                    leadingIcon = {
                                         Icon(
                                             imageVector = MikaIcons.Shuffle,
                                             contentDescription = null,
-                                            tint = if (isAllShuffleActive) accent else itemSubColor,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(17.dp)
                                         )
-                                    }
-                                }
+                                    },
+                                    text = {
+                                        Text(
+                                            text = "Repeat All (Shuffle)",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    trailingIcon = RepeatCheck(isAllShuffleActive),
+                                    onClick = {
+                                        showRepeatPopup = false
+                                        onSetRepeatAllQueue(true)
+                                    },
+                                    modifier = Modifier.testTag("repeat_option_all_shuffle")
+                                )
                             }
                         }
                     }

@@ -216,38 +216,21 @@ fun LibraryTabsCustomizationSheet(
 
             if (onSetTabActions != null) {
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Tab Tap Action",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                SettingsDropdownRow(
+                    title = "Tab Tap Action",
+                    selectedValue = settings.tabTapAction,
+                    options = TabTapAction.entries.map { action ->
+                        SettingsDropdownOption(
+                            value = action,
+                            label = action.label,
+                            testTag = "customizer_tab_tap_${action.name.lowercase()}"
+                        )
+                    },
+                    onSelect = { onSetTabActions(it, null) },
+                    rowTestTag = "customizer_tab_tap_dropdown",
+                    popupTestTag = "customizer_tab_tap_popup",
+                    contentPadding = PaddingValues(vertical = 4.dp)
                 )
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    TabTapAction.entries.forEach { action ->
-                        val selected = settings.tabTapAction == action
-                        Surface(
-                            onClick = { onSetTabActions(action, null) },
-                            shape = RoundedCornerShape(50),
-                            color = if (selected) accent else mikaColors.surfaceElevated,
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) accent else MaterialTheme.colorScheme.outlineVariant
-                            )
-                        ) {
-                            Text(
-                                text = action.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
                 Spacer(Modifier.height(8.dp))
                 SettingsDropdownRow(
                     title = "Tab Long-Press Action",

@@ -149,6 +149,7 @@ import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
+import dev.sagor.mika.ui.theme.MikaMotion
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.FolderBrowserState
 import dev.sagor.mika.util.Formatters
@@ -200,7 +201,6 @@ fun MikaNavigationDrawerContent(
     onOpenHidden: () -> Unit = {},
     onOpenMiniPlayerSettings: () -> Unit = {},
     onOpenPlayerSettings: () -> Unit = {},
-    onOpenListeningAnalytics: () -> Unit = {},
     onOpenPlaylists: () -> Unit = {},
     isPlaylistsSelected: Boolean = false
 ) {
@@ -499,17 +499,6 @@ fun MikaNavigationDrawerContent(
                         onOpenStatistics()
                     },
                     testTag = "drawer_stats_item"
-                )
-                DrawerMenuRow(
-                    label = "Listening Analytics",
-                    icon = MikaIcons.PresentionChart,
-                    selected = false,
-                    badgeText = null,
-                    onClick = {
-                        onCloseDrawer()
-                        onOpenListeningAnalytics()
-                    },
-                    testTag = "drawer_listening_analytics_item"
                 )
                 DrawerMenuRow(
                     label = "Equalizer",
@@ -816,7 +805,8 @@ fun MainLibraryScreen(
     onCreateRandomPlaylist: (String) -> Unit = {},
     onFabPlayNext: () -> Unit = {},
     onFabPlayLast: () -> Unit = {},
-    externalTabRetapTrigger: Int = 0
+    externalTabRetapTrigger: Int = 0,
+    sortMenuContent: (@Composable () -> Unit)? = null
 ) {
     val tabs = if (visibleTabs.isEmpty()) MainTab.entries else visibleTabs
     val resolvedDefaultTab = if (settings.defaultTab in tabs) settings.defaultTab else tabs.first()
@@ -909,13 +899,10 @@ fun MainLibraryScreen(
         if (pagerState.currentPage != targetIndex) {
             programmaticTargetIndex = targetIndex
             try {
-                if (abs(pagerState.currentPage - targetIndex) <= 1) {
+                if (abs(pagerState.currentPage - targetIndex) <= 2) {
                     pagerState.animateScrollToPage(
                         page = targetIndex,
-                        animationSpec = tween(
-                            durationMillis = 260,
-                            easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                        )
+                        animationSpec = MikaMotion.PagerScrollSpec
                     )
                 } else {
                     pagerState.scrollToPage(targetIndex)
@@ -1242,7 +1229,7 @@ fun MainLibraryScreen(
                                 if (tabStyle == LibraryTabStyle.UNDERLINE) {
                                     val indicatorWidth by animateDpAsState(
                                         targetValue = if (isSelected) 28.dp else 0.dp,
-                                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                                        animationSpec = MikaMotion.TabIndicatorSpring,
                                         label = "tab_underline_width"
                                     )
                                     Column(
@@ -1319,7 +1306,8 @@ fun MainLibraryScreen(
                                 MainTab.ARTISTS -> onOpenArtistSort()
                                 MainTab.GENRES -> onOpenGenreSort()
                             }
-                        }
+                        },
+                        sortMenuContent = sortMenuContent
                     )
                 }
 
@@ -1351,13 +1339,11 @@ fun MainLibraryScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
-                                    .absoluteValue
-                                    .coerceIn(0f, 1f)
-                                val scale = lerp(0.95f, 1f, 1f - pageOffset)
-                                scaleX = scale
-                                scaleY = scale
-                                alpha = lerp(0.68f, 1f, 1f - pageOffset)
+                                val pageOffsetSigned = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                    .coerceIn(-1f, 1f)
+                                val pageOffset = pageOffsetSigned.absoluteValue
+                                alpha = lerp(0.78f, 1f, 1f - pageOffset)
+                                translationX = pageOffsetSigned * size.width * 0.04f
                             }
                     ) {
                         when (tabForPage) {
@@ -1536,7 +1522,8 @@ private fun UnifiedSubTabActionBar(
     historyCount: Int = recentlyPlayedCount,
     onShuffle: () -> Unit,
     onPlay: () -> Unit,
-    onOpenSort: () -> Unit
+    onOpenSort: () -> Unit,
+    sortMenuContent: (@Composable () -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val countLabel = when (selectedTab) {
@@ -1619,17 +1606,20 @@ private fun UnifiedSubTabActionBar(
                 val (sortLabel, sortDir) = sortMeta
                 val dirLabel = if (sortDir == SortDirection.ASCENDING) "Ascending" else "Descending"
                 val sortDescription = "Sort by $sortLabel ($dirLabel)"
-                MikaTooltipIconButton(
-                    description = sortDescription,
-                    onClick = onOpenSort,
-                    modifier = Modifier.testTag("unified_sort_button")
-                ) {
-                    Icon(
-                        imageVector = MikaIcons.Sort,
-                        contentDescription = sortDescription,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(mikaScaledIcon(20.dp))
-                    )
+                Box {
+                    MikaTooltipIconButton(
+                        description = sortDescription,
+                        onClick = onOpenSort,
+                        modifier = Modifier.testTag("unified_sort_button")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Sort,
+                            contentDescription = sortDescription,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(mikaScaledIcon(20.dp))
+                        )
+                    }
+                    sortMenuContent?.invoke()
                 }
             }
         }

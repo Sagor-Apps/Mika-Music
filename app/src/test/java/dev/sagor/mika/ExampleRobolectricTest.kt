@@ -2168,7 +2168,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("repeat_more_increment").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("repeat_popup_menu").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Repeat for 2 more times", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Repeat 2×", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("repeat_option_more_times").performClick()
         composeTestRule.waitForIdle()
         assertEquals(2, repeatMorePicked)
@@ -4418,7 +4418,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("cache_viewer_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("cache_viewer_total").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("cache_viewer_total").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("cache_row_artwork").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("cache_row_video_thumbs").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("cache_row_waveforms").performScrollTo().assertIsDisplayed()
@@ -4740,27 +4740,33 @@ class ExampleRobolectricTest {
         )
         composeTestRule.setContent {
             dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
-                dev.sagor.mika.ui.screens.AnalyticsStatisticsScreen(
+                dev.sagor.mika.ui.screens.StatisticsScreen(
+                    stats = dev.sagor.mika.model.LibraryStats(),
+                    rawSongs = listOf(sampleSong),
                     analytics = analytics,
                     onBack = {},
-                    onOpenClassicStatistics = {},
-                    onPlaySong = {}
+                    onPlaySong = { _, _ -> },
+                    onPlayTopMix = {},
+                    onOpenGenres = {},
+                    onOpenGenre = {},
+                    onOpenBackup = {},
+                    onOpenTrash = {}
                 )
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("listening_analytics_screen")
+        composeTestRule.onNodeWithTag("statistics_screen")
             .performScrollToNode(hasText("Listening Leaderboard"))
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("analytics_tab_genres").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("listening_analytics_screen")
+        composeTestRule.onNodeWithTag("statistics_screen")
             .performScrollToNode(hasText("Synthwave"))
         composeTestRule.onNodeWithText("Synthwave").assertIsDisplayed()
     }
 
     @Test
-    fun `redesigned settings hub renders all 18 entries in exact two-group order and dynamic subtitles`() {
+    fun `redesigned settings hub renders all 17 entries in exact two-group order and dynamic subtitles`() {
         composeTestRule.setContent {
             dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
                 dev.sagor.mika.ui.screens.settings.SettingsScreen(
@@ -4823,11 +4829,10 @@ class ExampleRobolectricTest {
             "settings_cat_storage" to "Storage",
             "settings_hub_backup" to "Backup",
             "settings_hub_stats" to "Statistics",
-            "settings_hub_listening_analytics" to "Analytics",
             "settings_cat_advanced" to "Advanced",
             "settings_hub_about" to "About"
         )
-        assertEquals(18, expectedTags.size)
+        assertEquals(17, expectedTags.size)
 
         val registry = dev.sagor.mika.ui.screens.settings.buildSettingsHubRegistry(
             settings = AppSettings(),
@@ -4840,7 +4845,7 @@ class ExampleRobolectricTest {
             registry.mainGroup.map { it.title }
         )
         assertEquals(
-            listOf("Widget", "Storage", "Backup", "Statistics", "Analytics", "Advanced", "About"),
+            listOf("Widget", "Storage", "Backup", "Statistics", "Advanced", "About"),
             registry.systemGroup.map { it.title }
         )
 
@@ -4849,6 +4854,7 @@ class ExampleRobolectricTest {
             composeTestRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
             composeTestRule.onNodeWithText(label, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         }
+        composeTestRule.onNodeWithTag("settings_hub_listening_analytics").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_hub_list").performScrollToNode(hasTestTag("settings_hub_divider"))
         composeTestRule.onNodeWithTag("settings_hub_divider").assertExists()
         composeTestRule.onNodeWithText("Cache Viewer").assertDoesNotExist()

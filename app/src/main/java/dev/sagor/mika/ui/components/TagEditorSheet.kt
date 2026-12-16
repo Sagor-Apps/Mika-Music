@@ -1,67 +1,82 @@
 package dev.sagor.mika.ui.components
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import coil.compose.AsyncImage
+import dev.sagor.mika.media.ArtworkManager
+import dev.sagor.mika.model.MoodPresets
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.ui.icons.MikaIcons
-
-import android.graphics.Bitmap
-import androidx.compose.foundation.Image
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
-import dev.sagor.mika.media.ArtworkManager
-import java.io.File
+import dev.sagor.mika.ui.theme.mikaScaledIcon
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +93,19 @@ fun TagEditorSheet(
         clearArtwork: Boolean
     ) -> Unit,
     onRenameFile: (() -> Unit)? = null,
+    onSaveWithExtras: ((
+        title: String?,
+        artist: String?,
+        album: String?,
+        genre: String?,
+        year: Int?,
+        trackNumber: Int?,
+        artworkUri: Uri?,
+        clearArtwork: Boolean,
+        preserveDateModified: Boolean,
+        mood: String?,
+        rating: Int?
+    ) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     if (songs.isEmpty()) return
@@ -85,6 +113,8 @@ fun TagEditorSheet(
     val singleSong = songs.first()
     val accent = MaterialTheme.colorScheme.primary
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     fun commonValue(selector: (Song) -> String): String {
         val values = songs.map { selector(it).trim() }.distinct()
@@ -109,10 +139,30 @@ fun TagEditorSheet(
         mutableStateOf(if (!isBatch && singleSong.trackNumber > 0) singleSong.trackNumber.toString() else "")
     }
 
-    val context = LocalContext.current
+    val initialMood = remember(songs) { if (isBatch) commonValue { it.mood } else singleSong.mood }
+    var mood by remember(songs) { mutableStateOf(initialMood) }
+    var moodModified by remember(songs) { mutableStateOf(false) }
+
+    val initialRating = remember(songs) {
+        if (isBatch) {
+            val distinct = songs.map { it.rating }.distinct()
+            if (distinct.size == 1) distinct.first() else null
+        } else {
+            singleSong.rating
+        }
+    }
+    var rating by remember(songs) { mutableStateOf(initialRating) }
+    var ratingModified by remember(songs) { mutableStateOf(false) }
+
+    var preserveDateModified by remember(songs) { mutableStateOf(true) }
     var pickedArtworkUri by remember(songs) { mutableStateOf<Uri?>(null) }
     var clearCustomArtwork by remember(songs) { mutableStateOf(false) }
     var resetPreviewBitmap by remember(singleSong.id) { mutableStateOf<Bitmap?>(null) }
+
+    var showArtworkMenu by remember { mutableStateOf(false) }
+    var showMoodMenu by remember { mutableStateOf(false) }
+    var showRatingMenu by remember { mutableStateOf(false) }
+    var cropBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     LaunchedEffect(singleSong.id, clearCustomArtwork) {
         if (clearCustomArtwork && resetPreviewBitmap == null) {
@@ -133,10 +183,33 @@ fun TagEditorSheet(
         }
     }
 
+    cropBitmap?.let { bmp ->
+        ArtworkCropDialog(
+            bitmap = bmp,
+            onConfirm = { croppedUri ->
+                pickedArtworkUri = croppedUri
+                clearCustomArtwork = false
+                cropBitmap = null
+            },
+            onDismiss = { cropBitmap = null }
+        )
+    }
+
+    val pillShape = RoundedCornerShape(26.dp)
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = accent,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+        focusedLabelColor = accent,
+        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        focusedContainerColor = Color.Transparent,
+        unfocusedContainerColor = Color.Transparent
+    )
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
             modifier = Modifier
@@ -148,6 +221,7 @@ fun TagEditorSheet(
                 .testTag("tag_editor_sheet"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Top bar: Edit icon + title, right preserve-date-modified toggle + file rename icon
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -155,69 +229,91 @@ fun TagEditorSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(accent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.TagEdit,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = if (isBatch) "Batch Tag Editor" else "Edit Tags & Cover",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (isBatch) {
-                                "${songs.size} tracks selected · Blank fields stay unchanged"
-                            } else {
-                                singleSong.title
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Icon(
+                        imageVector = MikaIcons.Edit,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(mikaScaledIcon(24.dp))
+                    )
+                    Text(
+                        text = if (isBatch) "Edit ${songs.size} Tracks" else "Edit Tags",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                MikaTooltipIconButton(description = "Close tag editor", onClick = onDismiss, modifier = Modifier.size(44.dp)) {
-                    Icon(MikaIcons.Close, contentDescription = "Close tag editor")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        onClick = { preserveDateModified = !preserveDateModified },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (preserveDateModified) {
+                            accent.copy(alpha = 0.18f)
+                        } else {
+                            Color.Transparent
+                        },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("tag_editor_preserve_date")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = MikaIcons.CalendarTick,
+                                contentDescription = if (preserveDateModified) {
+                                    "Preserve date modified enabled"
+                                } else {
+                                    "Preserve date modified disabled"
+                                },
+                                tint = if (preserveDateModified) {
+                                    accent
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(mikaScaledIcon(21.dp))
+                            )
+                        }
+                    }
+                    if (!isBatch && onRenameFile != null) {
+                        IconButton(
+                            onClick = {
+                                onDismiss()
+                                onRenameFile()
+                            },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("tag_rename_file_button")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.EditTwo,
+                                contentDescription = "Rename file",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(mikaScaledIcon(21.dp))
+                            )
+                        }
+                    }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // Artwork Preview & Picker Card
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            // Artwork thumbnail (with edit badge & caret popover) + stacked Mood & Rating pill fields
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+                Box(modifier = Modifier.padding(top = 6.dp)) {
                     Box(
                         modifier = Modifier
-                            .size(84.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.5.dp, accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
+                            .width(120.dp)
+                            .height(106.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable { showArtworkMenu = true }
                     ) {
                         when {
                             pickedArtworkUri != null -> {
@@ -238,118 +334,228 @@ fun TagEditorSheet(
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
-                                    Icon(
-                                        imageVector = MikaIcons.MusicNote,
-                                        contentDescription = "Default embedded artwork",
-                                        tint = accent,
-                                        modifier = Modifier.size(32.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = MikaIcons.MusicNote,
+                                            contentDescription = "Default artwork",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(30.dp)
+                                        )
+                                    }
                                 }
                             }
                             else -> {
                                 TrackArtwork(
                                     song = singleSong,
-                                    cornerRadius = 12.dp,
-                                    bitmapSizePx = 240,
+                                    cornerRadius = 14.dp,
+                                    bitmapSizePx = 280,
                                     modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+
+                        // Bottom-right edit badge
+                        Surface(
+                            onClick = { showArtworkMenu = true },
+                            shape = RoundedCornerShape(topStart = 12.dp, bottomEnd = 12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(38.dp)
+                                .testTag("tag_artwork_edit_badge")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = MikaIcons.EditTwo,
+                                    contentDescription = "Edit cover artwork",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
 
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = if (isBatch) "Batch Cover Artwork" else "Track Cover Artwork",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = when {
-                                pickedArtworkUri != null -> "New photo ready to apply"
-                                clearCustomArtwork -> "Will revert to original audio cover"
-                                else -> "Pick any image offline via Photo Picker"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(
-                                onClick = {
+                    if (showArtworkMenu) {
+                        val density = LocalDensity.current
+                        val yOffsetPx = with(density) { 108.dp.roundToPx() }
+                        Popup(
+                            alignment = Alignment.TopStart,
+                            offset = IntOffset(0, yOffsetPx),
+                            onDismissRequest = { showArtworkMenu = false },
+                            properties = PopupProperties(focusable = true)
+                        ) {
+                            ArtworkActionCaretPopover(
+                                accent = accent,
+                                onPickFromStorage = {
+                                    showArtworkMenu = false
                                     artworkPicker.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
                                 },
-                                modifier = Modifier.testTag("tag_pick_artwork_button")
-                            ) {
-                                Text("Change Cover", fontWeight = FontWeight.Bold)
-                            }
-                            TextButton(
-                                onClick = {
+                                onCrop = {
+                                    showArtworkMenu = false
+                                    val uriSnapshot = if (clearCustomArtwork) null else pickedArtworkUri
+                                    scope.launch {
+                                        cropBitmap = loadBitmapForCrop(context, singleSong, uriSnapshot)
+                                    }
+                                },
+                                onRemove = {
+                                    showArtworkMenu = false
                                     pickedArtworkUri = null
                                     clearCustomArtwork = true
-                                },
-                                modifier = Modifier.testTag("tag_reset_artwork_button")
-                            ) {
-                                Text("Reset", fontWeight = FontWeight.Bold)
-                            }
+                                }
+                            )
                         }
                     }
                 }
-            }
 
-            if (!isBatch) {
-                val displayFileName = remember(singleSong.filePath, singleSong.title) {
-                    if (singleSong.filePath.isNotBlank()) File(singleSong.filePath).name
-                    else singleSong.title
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.AudioFile,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(18.dp)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = mood,
+                            onValueChange = {
+                                mood = it
+                                moodModified = true
+                            },
+                            label = { Text("Mood") },
+                            singleLine = true,
+                            shape = pillShape,
+                            colors = fieldColors,
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showMoodMenu = true },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.Mood,
+                                        contentDescription = "Pick mood preset",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tag_mood_input")
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "TRACK FILE",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = displayFileName,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        MikaDropdownMenu(
+                            expanded = showMoodMenu,
+                            onDismissRequest = { showMoodMenu = false },
+                            alignEnd = true,
+                            minWidth = 160.dp,
+                            maxWidth = 220.dp
+                        ) {
+                            MoodPresets.entries.forEach { preset ->
+                                MikaDropdownMenuItem(
+                                    selected = mood.equals(preset, ignoreCase = true),
+                                    text = { Text(preset, maxLines = 1, softWrap = false) },
+                                    trailingIcon = if (mood.equals(preset, ignoreCase = true)) {
+                                        { Icon(MikaIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        mood = preset
+                                        moodModified = true
+                                        showMoodMenu = false
+                                    }
+                                )
+                            }
+                            if (mood.isNotEmpty()) {
+                                MikaDropdownDivider()
+                                MikaDropdownMenuItem(
+                                    text = { Text("Clear mood", maxLines = 1, softWrap = false) },
+                                    onClick = {
+                                        mood = ""
+                                        moodModified = true
+                                        showMoodMenu = false
+                                    }
+                                )
+                            }
                         }
-                        if (onRenameFile != null) {
-                            FilledTonalButton(
-                                onClick = {
-                                    onDismiss()
-                                    onRenameFile()
-                                },
-                                modifier = Modifier.testTag("tag_rename_file_button")
-                            ) {
-                                Icon(MikaIcons.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Rename", fontWeight = FontWeight.Bold)
+                    }
+
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        val ratingLabel = when (val r = rating) {
+                            null, 0 -> ""
+                            else -> "$r / 5"
+                        }
+                        OutlinedTextField(
+                            value = ratingLabel,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Rating") },
+                            singleLine = true,
+                            shape = pillShape,
+                            colors = fieldColors,
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showRatingMenu = true },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.SmileRating,
+                                        contentDescription = "Select rating",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tag_rating_input")
+                        )
+                        // Transparent click overlay so tapping anywhere on the read-only field opens the dropdown
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .padding(top = 8.dp)
+                                .clip(pillShape)
+                                .clickable { showRatingMenu = true }
+                        )
+                        MikaDropdownMenu(
+                            expanded = showRatingMenu,
+                            onDismissRequest = { showRatingMenu = false },
+                            alignEnd = true,
+                            minWidth = 152.dp,
+                            maxWidth = 200.dp
+                        ) {
+                            (1..5).forEach { value ->
+                                val selected = rating == value
+                                MikaDropdownMenuItem(
+                                    selected = selected,
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = MikaIcons.Star,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    },
+                                    text = { Text("$value / 5", maxLines = 1, softWrap = false) },
+                                    trailingIcon = if (selected) {
+                                        { Icon(MikaIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        rating = value
+                                        ratingModified = true
+                                        showRatingMenu = false
+                                    }
+                                )
+                            }
+                            if ((rating ?: 0) > 0) {
+                                MikaDropdownDivider()
+                                MikaDropdownMenuItem(
+                                    text = { Text("Clear rating", maxLines = 1, softWrap = false) },
+                                    onClick = {
+                                        rating = 0
+                                        ratingModified = true
+                                        showRatingMenu = false
+                                    }
+                                )
                             }
                         }
                     }
@@ -358,24 +564,32 @@ fun TagEditorSheet(
 
             if (isBatch) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = accent.copy(alpha = 0.12f)
                 ) {
                     Text(
-                        text = "Individual song titles stay preserved during batch updates. Fill in any field below to apply it across all ${songs.size} tracks.",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Blank fields stay unchanged across all ${songs.size} selected tracks.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                         color = accent,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                     )
                 }
             } else {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Track Title") },
+                    label = { Text("Title") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = pillShape,
+                    colors = fieldColors,
+                    trailingIcon = {
+                        Icon(
+                            imageVector = MikaIcons.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("tag_title_input")
@@ -383,31 +597,66 @@ fun TagEditorSheet(
             }
 
             OutlinedTextField(
+                value = album,
+                onValueChange = { album = it },
+                label = { Text("Album") },
+                placeholder = if (isBatch) { { Text("Keep existing") } } else null,
+                singleLine = true,
+                shape = pillShape,
+                colors = fieldColors,
+                trailingIcon = {
+                    Icon(
+                        imageVector = MikaIcons.MusicPlay,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("tag_album_input")
+            )
+
+            OutlinedTextField(
                 value = artist,
                 onValueChange = { artist = it },
                 label = { Text("Artist") },
-                placeholder = if (isBatch) {
-                    { Text("Leave blank to keep per-song artist") }
-                } else null,
+                placeholder = if (isBatch) { { Text("Keep existing") } } else null,
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = pillShape,
+                colors = fieldColors,
+                trailingIcon = {
+                    Icon(
+                        imageVector = MikaIcons.User,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("tag_artist_input")
             )
 
             OutlinedTextField(
-                value = album,
-                onValueChange = { album = it },
-                label = { Text("Album") },
-                placeholder = if (isBatch) {
-                    { Text("Leave blank to keep per-song album") }
-                } else null,
+                value = genre,
+                onValueChange = { genre = it },
+                label = { Text("Genre") },
+                placeholder = if (isBatch) { { Text("Keep existing") } } else null,
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = pillShape,
+                colors = fieldColors,
+                trailingIcon = {
+                    Icon(
+                        imageVector = MikaIcons.Category,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("tag_album_input")
+                    .testTag("tag_genre_input")
             )
 
             Row(
@@ -415,48 +664,23 @@ fun TagEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
-                    value = genre,
-                    onValueChange = { genre = it },
-                    label = { Text("Genre") },
-                    placeholder = if (isBatch) {
-                        { Text("Keep existing") }
-                    } else null,
-                    singleLine = true,
-                    trailingIcon = if (genre.isNotEmpty()) {
-                        {
-                            IconButton(
-                                onClick = { genre = "" },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(MikaIcons.Close, contentDescription = "Clear genre", modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    } else null,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .testTag("tag_genre_input")
-                )
-
-                OutlinedTextField(
                     value = yearText,
                     onValueChange = { input ->
                         yearText = input.filter { it.isDigit() }.take(4)
                     },
                     label = { Text("Year") },
                     singleLine = true,
+                    shape = pillShape,
+                    colors = fieldColors,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    trailingIcon = if (yearText.isNotEmpty()) {
-                        {
-                            IconButton(
-                                onClick = { yearText = "" },
-                                modifier = Modifier.size(30.dp)
-                            ) {
-                                Icon(MikaIcons.Close, contentDescription = "Clear year", modifier = Modifier.size(15.dp))
-                            }
-                        }
-                    } else null,
-                    shape = RoundedCornerShape(12.dp),
+                    trailingIcon = {
+                        Icon(
+                            imageVector = MikaIcons.Calendar,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("tag_year_input")
@@ -470,10 +694,19 @@ fun TagEditorSheet(
                         },
                         label = { Text("Track #") },
                         singleLine = true,
+                        shape = pillShape,
+                        colors = fieldColors,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(12.dp),
+                        trailingIcon = {
+                            Icon(
+                                imageVector = MikaIcons.Sort,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
                         modifier = Modifier
-                            .weight(0.9f)
+                            .weight(1f)
                             .testTag("tag_track_input")
                     )
                 }
@@ -487,6 +720,7 @@ fun TagEditorSheet(
             ) {
                 OutlinedButton(
                     onClick = onDismiss,
+                    shape = RoundedCornerShape(50),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Cancel", fontWeight = FontWeight.Bold)
@@ -505,30 +739,150 @@ fun TagEditorSheet(
                         val safeTrack = if (!isBatch) {
                             trackNumberText.trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
                         } else null
-                        onSave(
-                            safeTitle,
-                            safeArtist,
-                            safeAlbum,
-                            safeGenre,
-                            safeYear,
-                            safeTrack,
-                            pickedArtworkUri,
-                            clearCustomArtwork
-                        )
+                        val safeMood = if (moodModified) mood.trim() else null
+                        val safeRating = if (ratingModified) rating else null
+                        if (onSaveWithExtras != null) {
+                            onSaveWithExtras(
+                                safeTitle,
+                                safeArtist,
+                                safeAlbum,
+                                safeGenre,
+                                safeYear,
+                                safeTrack,
+                                pickedArtworkUri,
+                                clearCustomArtwork,
+                                preserveDateModified,
+                                safeMood,
+                                safeRating
+                            )
+                        } else {
+                            onSave(
+                                safeTitle,
+                                safeArtist,
+                                safeAlbum,
+                                safeGenre,
+                                safeYear,
+                                safeTrack,
+                                pickedArtworkUri,
+                                clearCustomArtwork
+                            )
+                        }
                         onDismiss()
                     },
+                    shape = RoundedCornerShape(50),
                     modifier = Modifier
-                        .weight(1.4f)
+                        .weight(1.35f)
                         .testTag("tag_save_button")
                 ) {
                     Icon(MikaIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (isBatch) "Apply to ${songs.size} Tracks" else "Save Changes",
+                        text = if (isBatch) "Apply to ${songs.size} Tracks" else "Save",
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ArtworkActionCaretPopover(
+    accent: Color,
+    onPickFromStorage: () -> Unit,
+    onCrop: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val outlineColor = accent.copy(alpha = 0.72f)
+    val containerColor = lerp(
+        MaterialTheme.colorScheme.surfaceContainerHigh,
+        MaterialTheme.colorScheme.primaryContainer,
+        0.24f
+    )
+    Column(
+        modifier = Modifier
+            .width(IntrinsicSize.Max)
+            .widthIn(min = 200.dp, max = 248.dp)
+            .testTag("tag_artwork_popover")
+    ) {
+        // Upward pointer caret aligned under the artwork's bottom-right edit badge
+        Canvas(
+            modifier = Modifier
+                .padding(start = 94.dp)
+                .size(width = 16.dp, height = 8.dp)
+        ) {
+            val path = Path().apply {
+                moveTo(size.width / 2f, 0f)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(path = path, color = outlineColor)
+        }
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = containerColor,
+            border = BorderStroke(1.2.dp, outlineColor),
+            modifier = Modifier
+                .offset(y = (-0.5).dp)
+                .shadow(8.dp, RoundedCornerShape(16.dp))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp)
+            ) {
+                ArtworkPopoverItem(
+                    icon = MikaIcons.GalleryAdd,
+                    label = "Pick from storage",
+                    onClick = onPickFromStorage,
+                    modifier = Modifier.testTag("tag_pick_artwork_button")
+                )
+                ArtworkPopoverItem(
+                    icon = MikaIcons.Crop,
+                    label = "Crop",
+                    onClick = onCrop,
+                    modifier = Modifier.testTag("tag_crop_artwork_button")
+                )
+                ArtworkPopoverItem(
+                    icon = MikaIcons.GalleryRemove,
+                    label = "Remove",
+                    onClick = onRemove,
+                    modifier = Modifier.testTag("tag_reset_artwork_button")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtworkPopoverItem(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(mikaScaledIcon(20.dp))
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }

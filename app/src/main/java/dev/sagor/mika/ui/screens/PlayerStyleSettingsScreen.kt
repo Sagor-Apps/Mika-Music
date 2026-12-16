@@ -21,7 +21,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -52,6 +51,7 @@ import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.VisualizerStyle
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaSeekBar
+import dev.sagor.mika.ui.components.MikaSlimSlider
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
@@ -764,7 +764,7 @@ private fun StudioSliderCard(
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(valueLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
-            Slider(value = value, onValueChange = onValueChange, valueRange = valueRange)
+            MikaSlimSlider(value = value, onValueChange = onValueChange, valueRange = valueRange)
         }
     }
 }

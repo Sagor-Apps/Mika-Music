@@ -364,6 +364,8 @@ class MusicRepository(
     suspend fun scanLibrary(): Int {
         val settings = settingsFlow.first()
         ArtworkManager.groupByAlbumEnabled = settings.groupArtworkByAlbum && !settings.showActualArtworkInLists
+        ArtworkManager.artworkCacheEnabled = settings.enableArtworkCache
+        ArtworkManager.uniqueArtworkHashEnabled = settings.uniqueArtworkHash
         val hasPerm = MediaScanner.hasAudioPermission(context)
         if (!hasPerm && settings.includedFolderUris.isEmpty()) return 0
 
@@ -620,7 +622,8 @@ class MusicRepository(
         year: Int? = null,
         trackNumber: Int? = null,
         artworkUri: Uri? = null,
-        clearArtwork: Boolean = false
+        clearArtwork: Boolean = false,
+        preserveDateModified: Boolean = false
     ): List<Song> = withContext(Dispatchers.IO) {
         if (songIds.isEmpty()) return@withContext emptyList()
         val nowMs = System.currentTimeMillis()
@@ -685,7 +688,11 @@ class MusicRepository(
                 val finalGenre = resolvedGenre ?: entity.genre
                 val finalYear = resolvedYear ?: entity.year
                 val finalTrack = resolvedTrack ?: entity.trackNumber
-                val finalModified = maxOf(entity.dateModifiedSec + 1L, nowSec)
+                val finalModified = if (preserveDateModified) {
+                    entity.dateModifiedSec
+                } else {
+                    maxOf(entity.dateModifiedSec + 1L, nowSec)
+                }
 
                 dao.updateSongTags(
                     songId = id,
@@ -726,7 +733,7 @@ class MusicRepository(
                     dao.markTrackExtractionState(
                         songId = id,
                         trackKey = resolvedTrackKey,
-                        hasArtwork = wroteCustom,
+                        hasArtwork = wroteCustom || (!isVideo && !dev.sagor.mika.media.ArtworkManager.artworkCacheEnabled),
                         artworkExtracted = true,
                         extractedAt = nowMs
                     )
@@ -742,6 +749,8 @@ class MusicRepository(
                     artworkJpegBytes = if (savedArtworkPaths.containsKey(id)) sharedArtBytes else null,
                     removeArtwork = clearArtwork
                 )
+                val targetFile = entity.filePath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
+                val origLastMod = if (preserveDateModified) targetFile?.lastModified() ?: 0L else 0L
                 AudioTagWriter.writeTagsBestEffort(
                     context = context,
                     filePath = entity.filePath,
@@ -749,7 +758,10 @@ class MusicRepository(
                     mimeType = entity.mimeType,
                     request = tagRequest
                 )
-                if (entity.filePath.isNotBlank() && File(entity.filePath).exists()) {
+                if (targetFile != null) {
+                    if (preserveDateModified && origLastMod > 0L) {
+                        runCatching { targetFile.setLastModified(origLastMod) }
+                    }
                     runCatching {
                         MediaScannerConnection.scanFile(context, arrayOf(entity.filePath), null, null)
                     }

@@ -68,6 +68,7 @@ import dev.sagor.mika.model.PlaybackUiState
 import dev.sagor.mika.model.PlayerBackgroundMode
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.Playlist
+import dev.sagor.mika.model.SubpageHeaderStyle
 import dev.sagor.mika.model.PlaylistSortField
 import dev.sagor.mika.model.SleepTimerState
 import dev.sagor.mika.model.SmartPlaylist
@@ -834,6 +835,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             _videoSortField.value = initial.videoSortField
             _videoSortDirection.value = initial.videoSortDirection
             ArtworkManager.groupByAlbumEnabled = initial.groupArtworkByAlbum && !initial.showActualArtworkInLists
+            ArtworkManager.artworkCacheEnabled = initial.enableArtworkCache
+            ArtworkManager.uniqueArtworkHashEnabled = initial.uniqueArtworkHash
             refreshTrash()
             if (!hasAppliedInitialDefaultTab) {
                 hasAppliedInitialDefaultTab = true
@@ -887,6 +890,16 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 groupAlbum && !showPerTrackInList
             }.distinctUntilChanged().collect { effectiveGroupByAlbum ->
                 ArtworkManager.groupByAlbumEnabled = effectiveGroupByAlbum
+            }
+        }
+        viewModelScope.launch {
+            settings.map { it.enableArtworkCache }.distinctUntilChanged().collect { enabled ->
+                ArtworkManager.artworkCacheEnabled = enabled
+            }
+        }
+        viewModelScope.launch {
+            settings.map { it.uniqueArtworkHash }.distinctUntilChanged().collect { enabled ->
+                ArtworkManager.uniqueArtworkHashEnabled = enabled
             }
         }
         observeCurrentTrackArtAndLyrics()
@@ -2673,7 +2686,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         year: Int? = null,
         trackNumber: Int? = null,
         artworkUri: Uri? = null,
-        clearArtwork: Boolean = false
+        clearArtwork: Boolean = false,
+        preserveDateModified: Boolean = false,
+        mood: String? = null,
+        rating: Int? = null
     ) {
         if (songIds.isEmpty()) return
         viewModelScope.launch {
@@ -2686,9 +2702,16 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 year = year,
                 trackNumber = trackNumber,
                 artworkUri = artworkUri,
-                clearArtwork = clearArtwork
+                clearArtwork = clearArtwork,
+                preserveDateModified = preserveDateModified
             )
             playbackController.refreshUpdatedSongs(updated)
+            if (mood != null) {
+                songIds.forEach { setSongMood(it, mood) }
+            }
+            if (rating != null) {
+                songIds.forEach { setSongRating(it, rating) }
+            }
             val currentId = playbackState.value.currentSong?.id
             if (currentId != null) {
                 val activeUpdated = updated.firstOrNull { it.id == currentId }
@@ -2804,9 +2827,51 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setGroupArtworkByAlbum(enabled: Boolean) {
-        ArtworkManager.groupByAlbumEnabled = enabled
+        ArtworkManager.groupByAlbumEnabled = enabled && !settings.value.showActualArtworkInLists
         viewModelScope.launch {
             repository.settingsDataStore.updateGroupArtworkByAlbum(enabled)
+        }
+    }
+
+    fun setEnableArtworkCache(enabled: Boolean) {
+        ArtworkManager.artworkCacheEnabled = enabled
+        viewModelScope.launch {
+            repository.settingsDataStore.updateEnableArtworkCache(enabled)
+        }
+    }
+
+    fun setUniqueArtworkHash(enabled: Boolean) {
+        ArtworkManager.uniqueArtworkHashEnabled = enabled
+        viewModelScope.launch {
+            repository.settingsDataStore.updateUniqueArtworkHash(enabled)
+        }
+    }
+
+    fun setForceSquaredTrackThumbnail(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateForceSquaredTrackThumbnail(enabled) }
+    }
+
+    fun setTrackThumbnailSizeDp(sizeDp: Int) {
+        viewModelScope.launch { repository.settingsDataStore.updateTrackThumbnailSizeDp(sizeDp) }
+    }
+
+    fun setTrackTileHeightDp(heightDp: Int) {
+        viewModelScope.launch { repository.settingsDataStore.updateTrackTileHeightDp(heightDp) }
+    }
+
+    fun setSubpageHeaderStyles(
+        album: SubpageHeaderStyle? = null,
+        artist: SubpageHeaderStyle? = null,
+        genre: SubpageHeaderStyle? = null,
+        playlist: SubpageHeaderStyle? = null
+    ) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateSubpageHeaderStyles(
+                album = album,
+                artist = artist,
+                genre = genre,
+                playlist = playlist
+            )
         }
     }
 

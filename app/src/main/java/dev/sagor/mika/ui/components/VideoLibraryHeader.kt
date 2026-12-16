@@ -52,7 +52,8 @@ fun VideoLibraryHeader(
     isGridView: Boolean,
     onToggleGridView: () -> Unit,
     onOpenSort: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sortMenu: @Composable () -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val safeTabCount = tabs.size.coerceAtLeast(1)
@@ -165,18 +166,21 @@ fun VideoLibraryHeader(
                         modifier = Modifier.size(21.dp)
                     )
                 }
-                IconButton(
-                    onClick = onOpenSort,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("videos_sort_button")
-                ) {
-                    Icon(
-                        imageVector = MikaIcons.Sort,
-                        contentDescription = "Sort videos",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(21.dp)
-                    )
+                Box {
+                    IconButton(
+                        onClick = onOpenSort,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("videos_sort_button")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Sort,
+                            contentDescription = "Sort videos",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    sortMenu()
                 }
             }
         }

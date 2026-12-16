@@ -26,7 +26,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import dev.sagor.mika.model.AppIconPreset
 import dev.sagor.mika.model.AppSettings
+import dev.sagor.mika.model.ArtworkGestureAction
 import dev.sagor.mika.model.HomeSectionId
 import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MikaFontOption
@@ -48,6 +52,9 @@ import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.SongTileStyle
 import dev.sagor.mika.model.StatsSectionId
+import dev.sagor.mika.model.SubpageHeaderStyle
+import dev.sagor.mika.model.TrackSwipeAction
+import dev.sagor.mika.ui.components.SubpageHeaderStyleDialog
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.CompactSlimSlider
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
@@ -95,11 +102,26 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
     onToggleHomeSectionHidden: (HomeSectionId) -> Unit,
     onMoveHomeSection: (HomeSectionId, Int) -> Unit,
     onSetShowStatisticsFeature: (Boolean) -> Unit,
-    onOpenListeningAnalytics: () -> Unit,
     onResetStatsSectionLayout: () -> Unit,
     onToggleStatsSectionHidden: (StatsSectionId) -> Unit,
     onMoveStatsSection: (StatsSectionId, Int) -> Unit,
-    onReorderStatsSections: (List<StatsSectionId>) -> Unit = {}
+    onReorderStatsSections: (List<StatsSectionId>) -> Unit = {},
+    onSetSubpageHeaderStyles: (
+        SubpageHeaderStyle?,
+        SubpageHeaderStyle?,
+        SubpageHeaderStyle?,
+        SubpageHeaderStyle?
+    ) -> Unit = { _, _, _, _ -> },
+    onSetForceSquaredTrackThumbnail: (Boolean) -> Unit = {},
+    onSetTrackThumbnailSizeDp: (Int) -> Unit = {},
+    onSetTrackTileHeightDp: (Int) -> Unit = {},
+    onSetTrackSwipeActions: (TrackSwipeAction?, TrackSwipeAction?) -> Unit = { _, _ -> },
+    onSetListArtworkGestures: (
+        ArtworkGestureAction?,
+        ArtworkGestureAction?,
+        ArtworkGestureAction?,
+        ArtworkGestureAction?
+    ) -> Unit = { _, _, _, _ -> }
 ) {
     item {
         SettingsSectionCard(
@@ -449,7 +471,41 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                 onCheckedChange = onSetShowActualArtworkRatio,
                 modifier = Modifier.testTag("actual_artwork_ratio_switch")
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            var showHeaderStyleDialog by remember { mutableStateOf(false) }
+            if (showHeaderStyleDialog) {
+                SubpageHeaderStyleDialog(
+                    albumStyle = settings.albumHeaderStyle,
+                    artistStyle = settings.artistHeaderStyle,
+                    genreStyle = settings.genreHeaderStyle,
+                    playlistStyle = settings.playlistHeaderStyle,
+                    onSelect = onSetSubpageHeaderStyles,
+                    onDismiss = { showHeaderStyleDialog = false }
+                )
+            }
+            SettingsActionRow(
+                icon = MikaIcons.ArtworkImage,
+                title = "Subpage Header Style",
+                subtitle = "${settings.albumHeaderStyle.label} · ${settings.artistHeaderStyle.label} · ${settings.genreHeaderStyle.label} · ${settings.playlistHeaderStyle.label}",
+                onClick = { showHeaderStyleDialog = true },
+                modifier = Modifier.testTag("subpage_header_style_row")
+            )
         }
+    }
+
+    item(key = "track_tile_customization") {
+        TrackTileCustomizationCard(
+            settings = settings,
+            accent = accent,
+            highlighted = activeHighlightKey == "track_tile_customization",
+            pendingExpandGroupKey = pendingExpandGroupKey,
+            onConsumedExpandKey = onConsumedExpandKey,
+            onSetForceSquaredTrackThumbnail = onSetForceSquaredTrackThumbnail,
+            onSetTrackThumbnailSizeDp = onSetTrackThumbnailSizeDp,
+            onSetTrackTileHeightDp = onSetTrackTileHeightDp,
+            onSetTrackSwipeActions = onSetTrackSwipeActions,
+            onSetListArtworkGestures = onSetListArtworkGestures
+        )
     }
 
     item {
@@ -560,12 +616,6 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                 checked = settings.showStatisticsFeature,
                 onCheckedChange = onSetShowStatisticsFeature,
                 modifier = Modifier.testTag("setting_show_statistics_switch")
-            )
-            SettingsActionRow(
-                icon = MikaIcons.PresentionChart,
-                title = "Open Listening Analytics",
-                subtitle = "Dedicated 7-day insights, codec breakdown & leaderboards",
-                onClick = onOpenListeningAnalytics
             )
             SettingsCollapsibleGroupCard(
                 title = "Statistics Cards",

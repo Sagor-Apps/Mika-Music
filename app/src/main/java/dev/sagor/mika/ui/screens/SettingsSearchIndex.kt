@@ -712,18 +712,47 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "qa_stats",
         title = "Statistics",
-        subtitle = "Your listening numbers",
-        keywords = "statistics stats top tracks",
+        subtitle = "Listening stats, pulse, codec efficiency & leaderboards",
+        keywords = "statistics stats analytics listening pulse 7 day streak codec efficiency leaderboard top tracks",
         icon = MikaIcons.Chart,
         actionKey = "stats"
     ),
     SettingsSearchItem(
-        id = "qa_listening_analytics",
-        title = "Analytics",
-        subtitle = "7-day pulse, codec efficiency & leaderboards",
-        keywords = "listening analytics 7 day streak codec efficiency leaderboard",
-        icon = MikaIcons.PresentionChart,
-        actionKey = "listening_analytics"
+        id = "app_subpage_header_style",
+        title = "Subpage Header Style",
+        subtitle = "Compact, banner, hero, layered or blur backdrop headers",
+        keywords = "subpage header style album artist genre playlist banner hero layered blur backdrop",
+        icon = MikaIcons.ArtworkImage,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "list_display"
+    ),
+    SettingsSearchItem(
+        id = "app_track_tile_customization",
+        title = "Track Tile Customization",
+        subtitle = "Squared thumbnail, thumbnail size, tile height, swipe & artwork gestures",
+        keywords = "track tile customization squared thumbnail size height swipe artwork gestures",
+        icon = MikaIcons.TrackTile,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "track_tile_customization",
+        collapsibleGroupKey = "track_tile_customization"
+    ),
+    SettingsSearchItem(
+        id = "storage_enable_artwork_cache",
+        title = "Enable Artwork Cache",
+        subtitle = "Faster loading and improved performance using cached covers",
+        keywords = "artwork cache enable cover image storage group album",
+        icon = MikaIcons.GalleryCache,
+        category = SettingsCategory.STORAGE,
+        sectionKey = "artwork_cache"
+    ),
+    SettingsSearchItem(
+        id = "storage_unique_artwork_hash",
+        title = "Unique Artwork Hash",
+        subtitle = "Deduplicate cached artworks by content hash",
+        keywords = "unique artwork hash deduplicate cache cover image storage",
+        icon = MikaIcons.GalleryCache,
+        category = SettingsCategory.STORAGE,
+        sectionKey = "artwork_cache"
     ),
     SettingsSearchItem(
         id = "qa_about",

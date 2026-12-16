@@ -9,12 +9,14 @@ import android.os.Build
 import android.util.Size
 import dev.sagor.mika.data.db.MikaDao
 import dev.sagor.mika.data.db.TrackExtractionResult
+import dev.sagor.mika.media.ArtworkManager
 import dev.sagor.mika.media.LyricsParser
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.computeTrackKey
 import dev.sagor.mika.model.isVideoTrack
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 
 object PerTrackArtworkCache {
     const val CURRENT_CACHE_VERSION = 2
@@ -24,6 +26,7 @@ object PerTrackArtworkCache {
 
     private const val DIR_FULL = "artwork_full"
     private const val DIR_THUMB = "artwork_thumb"
+    private const val DIR_HASH_MAP = "artwork_hash_map"
     private const val FILE_VERSION = "cache_version.txt"
 
     private val versionLock = Any()
@@ -32,7 +35,32 @@ object PerTrackArtworkCache {
 
     fun thumbDir(context: Context): File = File(CacheStorage.baseDir(context), DIR_THUMB)
 
+    fun hashMapDir(context: Context): File = File(CacheStorage.baseDir(context), DIR_HASH_MAP)
+
     fun versionFile(context: Context): File = File(CacheStorage.baseDir(context), FILE_VERSION)
+
+    private fun hashLinkFile(context: Context, trackKey: String): File =
+        File(hashMapDir(context), "${sanitizeKey(trackKey)}.txt")
+
+    fun computeShortContentHash(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val sb = StringBuilder(16)
+        for (i in 0 until minOf(8, digest.size)) {
+            val v = digest[i].toInt() and 0xFF
+            if (v < 16) sb.append('0')
+            sb.append(Integer.toHexString(v))
+        }
+        return sb.toString()
+    }
+
+    private fun resolveStorageKey(context: Context, trackKey: String): String {
+        val link = hashLinkFile(context, trackKey)
+        if (link.isFile && link.length() > 0L) {
+            val target = runCatching { link.readText().trim() }.getOrNull()
+            if (!target.isNullOrBlank()) return target
+        }
+        return trackKey
+    }
 
     fun fullArtworkFile(context: Context, trackKey: String): File =
         File(fullDir(context), "${sanitizeKey(trackKey)}.webp")
@@ -41,14 +69,14 @@ object PerTrackArtworkCache {
         File(thumbDir(context), "${sanitizeKey(trackKey)}.webp")
 
     fun fullArtworkFileIfExists(context: Context, trackKey: String): File? {
-        if (trackKey.isBlank()) return null
-        val f = fullArtworkFile(context, trackKey)
+        if (!ArtworkManager.artworkCacheEnabled || trackKey.isBlank()) return null
+        val f = fullArtworkFile(context, resolveStorageKey(context, trackKey))
         return if (f.isFile && f.length() > 0L) f else null
     }
 
     fun thumbArtworkFileIfExists(context: Context, trackKey: String): File? {
-        if (trackKey.isBlank()) return null
-        val f = thumbArtworkFile(context, trackKey)
+        if (!ArtworkManager.artworkCacheEnabled || trackKey.isBlank()) return null
+        val f = thumbArtworkFile(context, resolveStorageKey(context, trackKey))
         return if (f.isFile && f.length() > 0L) f else null
     }
 
@@ -63,6 +91,7 @@ object PerTrackArtworkCache {
             if (existingVersion != CURRENT_CACHE_VERSION) {
                 fullDir(context).deleteRecursively()
                 thumbDir(context).deleteRecursively()
+                hashMapDir(context).deleteRecursively()
                 fullDir(context).mkdirs()
                 thumbDir(context).mkdirs()
                 writeAtomicText(vFile, CURRENT_CACHE_VERSION.toString())
@@ -89,6 +118,7 @@ object PerTrackArtworkCache {
             if (existingVersion != CURRENT_CACHE_VERSION) {
                 fullDir(context).deleteRecursively()
                 thumbDir(context).deleteRecursively()
+                hashMapDir(context).deleteRecursively()
                 fullDir(context).mkdirs()
                 thumbDir(context).mkdirs()
                 writeAtomicText(vFile, CURRENT_CACHE_VERSION.toString())
@@ -103,6 +133,7 @@ object PerTrackArtworkCache {
 
     fun deleteTrackArtwork(context: Context, trackKey: String) {
         if (trackKey.isBlank()) return
+        runCatching { hashLinkFile(context, trackKey).delete() }
         runCatching { fullArtworkFile(context, trackKey).delete() }
         runCatching { thumbArtworkFile(context, trackKey).delete() }
     }
@@ -133,6 +164,7 @@ object PerTrackArtworkCache {
         synchronized(versionLock) {
             fullDir(context).deleteRecursively()
             thumbDir(context).deleteRecursively()
+            hashMapDir(context).deleteRecursively()
             fullDir(context).mkdirs()
             thumbDir(context).mkdirs()
             writeAtomicText(versionFile(context), CURRENT_CACHE_VERSION.toString())
@@ -144,26 +176,58 @@ object PerTrackArtworkCache {
         trackKey: String,
         imageBytes: ByteArray
     ): Boolean {
-        if (trackKey.isBlank() || imageBytes.isEmpty()) return false
+        if (!ArtworkManager.artworkCacheEnabled || trackKey.isBlank() || imageBytes.isEmpty()) return false
         ensureCacheVersionSync(context)
         val fullBmp = decodeSampledBitmap(imageBytes, FULL_MAX_DIM_PX) ?: return false
-        return persistFullAndThumb(context, trackKey, fullBmp)
+        return persistWithOptionalHash(context, trackKey, fullBmp, imageBytes, recycleFull = true)
     }
 
     fun writeBitmapForTrack(
         context: Context,
         trackKey: String,
-        sourceBitmap: Bitmap
+        sourceBitmap: Bitmap,
+        contentBytes: ByteArray? = null
     ): Boolean {
-        if (trackKey.isBlank() || sourceBitmap.isRecycled) return false
+        if (!ArtworkManager.artworkCacheEnabled || trackKey.isBlank() || sourceBitmap.isRecycled) return false
         ensureCacheVersionSync(context)
         val fullBmp = ensureSoftwareScaled(sourceBitmap, FULL_MAX_DIM_PX) ?: return false
-        return persistFullAndThumb(
+        return persistWithOptionalHash(
             context = context,
             trackKey = trackKey,
             fullBitmap = fullBmp,
+            contentBytes = contentBytes,
             recycleFull = fullBmp !== sourceBitmap
         )
+    }
+
+    private fun persistWithOptionalHash(
+        context: Context,
+        trackKey: String,
+        fullBitmap: Bitmap,
+        contentBytes: ByteArray?,
+        recycleFull: Boolean
+    ): Boolean {
+        if (ArtworkManager.uniqueArtworkHashEnabled && contentBytes != null && contentBytes.isNotEmpty()) {
+            val hashKey = runCatching { "hash_${computeShortContentHash(contentBytes)}" }.getOrNull()
+            if (hashKey != null) {
+                val existingFull = fullArtworkFile(context, hashKey)
+                val existingThumb = thumbArtworkFile(context, hashKey)
+                if (existingFull.isFile && existingFull.length() > 0L &&
+                    existingThumb.isFile && existingThumb.length() > 0L
+                ) {
+                    runCatching { writeAtomicText(hashLinkFile(context, trackKey), hashKey) }
+                    if (recycleFull && !fullBitmap.isRecycled) fullBitmap.recycle()
+                    return true
+                }
+                val wrote = persistFullAndThumb(context, hashKey, fullBitmap, recycleFull)
+                if (wrote) {
+                    runCatching { writeAtomicText(hashLinkFile(context, trackKey), hashKey) }
+                }
+                return wrote
+            }
+        }
+        runCatching { hashLinkFile(context, trackKey).delete() }
+        return persistFullAndThumb(context, trackKey, fullBitmap, recycleFull)
     }
 
     fun extractTrackAndPersist(
@@ -221,10 +285,14 @@ object PerTrackArtworkCache {
         var composer = ""
         var resolvedFormat = derivedFormat
         var candidateBitmap: Bitmap? = null
+        var candidateBytes: ByteArray? = null
 
         // Priority 1: User-assigned custom artwork per track
         val customArtFile = File(File(context.filesDir, "custom_artwork"), "cover_${song.id}.jpg")
         if (customArtFile.isFile && customArtFile.length() > 0L) {
+            if (ArtworkManager.uniqueArtworkHashEnabled) {
+                candidateBytes = runCatching { customArtFile.readBytes() }.getOrNull()
+            }
             candidateBitmap = decodeSampledBitmapFromFile(customArtFile, FULL_MAX_DIM_PX)
         }
 
@@ -309,6 +377,7 @@ object PerTrackArtworkCache {
                 if (candidateBitmap == null && !song.isVideoTrack()) {
                     val embeddedBytes = runCatching { retriever.embeddedPicture }.getOrNull()
                     if (embeddedBytes != null && embeddedBytes.isNotEmpty()) {
+                        candidateBytes = embeddedBytes
                         candidateBitmap = decodeSampledBitmap(embeddedBytes, FULL_MAX_DIM_PX)
                     }
                 }
@@ -402,9 +471,14 @@ object PerTrackArtworkCache {
             }
         }
 
-        // Priority 4: Persist strictly per-track WebPs, or record hasArtwork = false with NO placeholder file
+        // Priority 4: Persist strictly per-track (or hash-deduplicated) WebPs when cache is enabled
         val saved = if (candidateBitmap != null) {
-            persistFullAndThumb(context, trackKey, candidateBitmap)
+            if (ArtworkManager.artworkCacheEnabled) {
+                persistWithOptionalHash(context, trackKey, candidateBitmap, candidateBytes, recycleFull = true)
+            } else {
+                if (!candidateBitmap.isRecycled) candidateBitmap.recycle()
+                true
+            }
         } else {
             deleteTrackArtwork(context, trackKey)
             false

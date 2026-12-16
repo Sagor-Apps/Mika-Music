@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,6 +73,7 @@ import dev.sagor.mika.ui.theme.LocalMikaOnListArtworkGesture
 import dev.sagor.mika.ui.theme.LocalMikaPlayingHighlightStyle
 import dev.sagor.mika.ui.theme.LocalMikaSongTileStyle
 import dev.sagor.mika.ui.theme.LocalMikaTrackSwipeEnabled
+import dev.sagor.mika.ui.theme.LocalMikaTrackTileConfig
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.util.Formatters
 import kotlinx.coroutines.launch
@@ -116,6 +118,7 @@ fun SongRow(
     val swipeEnabled = LocalMikaTrackSwipeEnabled.current
     val highlightStyle = LocalMikaPlayingHighlightStyle.current
     val tileStyle = LocalMikaSongTileStyle.current
+    val tileConfig = LocalMikaTrackTileConfig.current
     val tileShape = remember(mikaColors.cornerRadiusDp, tileStyle) {
         when (tileStyle) {
             SongTileStyle.COMPACT_DENSE -> RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(8, 12).dp)
@@ -241,11 +244,12 @@ fun SongRow(
             SongTileStyle.SHOWCASE_META -> 10.dp
             SongTileStyle.CLASSIC_ROW -> 8.dp
         }
-        val artSize = when (tileStyle) {
+        val baseArtSize = when (tileStyle) {
             SongTileStyle.COMPACT_DENSE -> 44.dp
             SongTileStyle.SHOWCASE_META -> 62.dp
             else -> 54.dp
         }
+        val artSize = if (tileConfig.thumbnailSizeDp > 0) tileConfig.thumbnailSizeDp.dp else baseArtSize
         val artCorner = when (tileStyle) {
             SongTileStyle.COMPACT_DENSE -> 9.dp
             SongTileStyle.SHOWCASE_META -> 13.dp
@@ -255,6 +259,11 @@ fun SongRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (tileConfig.tileHeightDp > 0) {
+                        Modifier.heightIn(min = tileConfig.tileHeightDp.dp)
+                    } else Modifier
+                )
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .clip(tileShape)
                 .then(rowBackground)
@@ -418,7 +427,7 @@ fun SongRow(
                     cornerRadius = artCorner,
                     isCurrentTrack = isCurrentTrack,
                     isPlaying = isPlaying,
-                    preserveAspectRatio = LocalMikaActualArtworkRatio.current,
+                    preserveAspectRatio = !tileConfig.forceSquared && LocalMikaActualArtworkRatio.current,
                     modifier = Modifier.fillMaxSize()
                 )
             }

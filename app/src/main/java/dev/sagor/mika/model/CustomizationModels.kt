@@ -291,7 +291,19 @@ enum class StatsSectionId(val label: String) {
     TOP_ARTISTS("Top Artists"),
     COMPLETED_ALBUMS("Completed Albums"),
     GENRE_BREAKDOWN("Genre Breakdown"),
-    YEAR_DISTRIBUTION("Release Year Span")
+    YEAR_DISTRIBUTION("Release Year Span"),
+    PULSE_STREAK_7D("7-Day Pulse & Streak"),
+    DISCOVERY_CURATION("Discovery & Curation"),
+    CODEC_EFFICIENCY("Codec & Storage"),
+    LISTENING_LEADERBOARD("Listening Leaderboard")
+}
+
+enum class SubpageHeaderStyle(val label: String) {
+    COMPACT("Compact"),
+    BANNER("Banner"),
+    HERO_BANNER("Hero Banner"),
+    LAYERED("Layered"),
+    BLUR_BACKDROP("Blur Backdrop")
 }
 
 enum class TrackSwipeAction(val label: String) {

@@ -32,8 +32,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +56,7 @@ import coil.ImageLoader
 import coil.compose.SubcomposeAsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
+import dev.sagor.mika.ui.components.MikaSlimSlider
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.util.Formatters
 import dev.sagor.mika.youtube.data.YouTubeSessionController
@@ -376,7 +375,7 @@ fun YouTubePlayerHost(
                     var isDragging by remember { mutableStateOf(false) }
                     var dragFraction by remember { mutableFloatStateOf(0f) }
                     val currentFraction = (resumePositionMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
-                    Slider(
+                    MikaSlimSlider(
                         value = if (isDragging) dragFraction else currentFraction,
                         onValueChange = { frac ->
                             isDragging = true
@@ -386,14 +385,14 @@ fun YouTubePlayerHost(
                             isDragging = false
                             onSeekTo((dragFraction * totalDurationMs).toLong())
                         },
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.32f)
-                        ),
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.32f),
+                        trackHeight = 3.dp,
+                        thumbRadius = 5.5.dp,
+                        touchHeight = 26.dp,
+                        throttleMs = 0L,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(22.dp)
                             .testTag("yt_player_seek_slider")
                     )
                 }
