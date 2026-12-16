@@ -50,14 +50,18 @@ import dev.sagor.mika.model.GenreSortField
 import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.HomeSectionId
 import dev.sagor.mika.model.KillPlayerOnDismissMode
+import dev.sagor.mika.model.AudioBookmark
+import dev.sagor.mika.model.LibraryFabAction
 import dev.sagor.mika.model.LibraryStats
 import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.ListeningAnalyticsData
 import dev.sagor.mika.model.LyricsData
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.MikaFontOption
+import dev.sagor.mika.model.NotificationActionButton
 import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.model.PipContentMode
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.PlaybackProgressState
 import dev.sagor.mika.model.PlaybackUiState
@@ -286,6 +290,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     val settings: StateFlow<AppSettings> = repository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
+
+    val audioBookmarks: StateFlow<List<AudioBookmark>> = repository.settingsDataStore.audioBookmarksFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val activeSoundControl: StateFlow<SoundControlSettings> = combine(settings, _liveSoundControl) { s, live ->
         live ?: s.soundControl
@@ -2390,6 +2397,16 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.settingsDataStore.updateShowBottomNavBar(show) }
     }
 
+    fun setLibraryFabAction(action: LibraryFabAction) {
+        viewModelScope.launch { repository.settingsDataStore.updateLibraryFabAction(action) }
+    }
+
+    fun togglePipContentMode(mode: PipContentMode) {
+        val current = settings.value.enabledPipModes
+        val next = if (mode in current) current - mode else current + mode
+        viewModelScope.launch { repository.settingsDataStore.updateEnabledPipModes(next) }
+    }
+
     fun setBottomNavMode(mode: BottomNavMode) {
         viewModelScope.launch { repository.settingsDataStore.updateBottomNavMode(mode) }
     }
@@ -3612,6 +3629,27 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 showFavorite = showFavorite,
                 showClose = showClose
             )
+        }
+    }
+
+    fun setNotificationCustomButtons(buttons: List<NotificationActionButton>) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateNotificationCustomButtons(buttons)
+        }
+    }
+
+    fun addAudioBookmarkForCurrentSong() {
+        val song = playbackState.value.currentSong ?: return
+        val posMs = playbackProgress.value.positionMs.coerceAtLeast(0L)
+        viewModelScope.launch {
+            repository.settingsDataStore.addAudioBookmark(song.id, song.title, posMs)
+            _statusMessage.value = "Bookmark added at ${dev.sagor.mika.util.Formatters.formatDuration(posMs)}"
+        }
+    }
+
+    fun removeAudioBookmark(createdAtMs: Long) {
+        viewModelScope.launch {
+            repository.settingsDataStore.removeAudioBookmark(createdAtMs)
         }
     }
 

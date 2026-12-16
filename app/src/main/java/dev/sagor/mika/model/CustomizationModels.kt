@@ -404,3 +404,47 @@ data class CacheBreakdown(
     val totalBytes: Long
         get() = artworkBytes + videoThumbBytes + waveformBytes + lyricsBytes + youtubeBytes + metadataBytes + coilDiskBytes
 }
+
+enum class NotificationActionButton(val label: String) {
+    FAVORITE("Favourite"),
+    STOP("Stop"),
+    STOP_AFTER_THIS_TRACK("Stop after this track"),
+    SHUFFLE("Shuffle"),
+    REPEAT_MODE("Repeat mode"),
+    SEEK_BACKWARD("Seek backward"),
+    SEEK_FORWARD("Seek forward"),
+    PREVIOUS_CHAPTER("Previous chapter"),
+    NEXT_CHAPTER("Next chapter"),
+    SLEEP_TIMER("Sleep timer"),
+    ADD_TO_PLAYLIST("Add to Playlist"),
+    ADD_BOOKMARK("Add bookmark")
+}
+
+val defaultNotificationCustomButtons: List<NotificationActionButton> = listOf(
+    NotificationActionButton.FAVORITE,
+    NotificationActionButton.STOP
+)
+
+enum class PipContentMode(val label: String) {
+    VIDEO("Video"),
+    LYRICS("Lyrics"),
+    ARTWORK("Artwork")
+}
+
+enum class LibraryFabAction(val label: String) {
+    NONE("None"),
+    PLAY("Play"),
+    SHUFFLE("Shuffle"),
+    PLAY_NEXT("Play Next"),
+    PLAY_LAST("Play Last"),
+    SEARCH("Search")
+}
+
+@Serializable
+@Immutable
+data class AudioBookmark(
+    val songId: Long,
+    val songTitle: String = "",
+    val positionMs: Long,
+    val createdAtMs: Long
+)

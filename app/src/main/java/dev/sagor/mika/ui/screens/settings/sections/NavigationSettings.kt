@@ -4,9 +4,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,26 +26,37 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.BottomNavDest
 import dev.sagor.mika.model.BottomNavMode
 import dev.sagor.mika.model.BottomNavStyle
+import dev.sagor.mika.model.LibraryFabAction
 import dev.sagor.mika.model.MainTab
+import dev.sagor.mika.model.PipContentMode
 import dev.sagor.mika.model.TabLongPressAction
 import dev.sagor.mika.model.TabTapAction
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsCollapsibleGroupCard
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
+import dev.sagor.mika.ui.theme.mikaScaledIcon
 
 internal fun LazyListScope.settingsNavigationCategoryItems(
     settings: AppSettings,
@@ -59,19 +73,141 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
     onToggleTabEnabled: (MainTab) -> Unit,
     onMoveTab: (MainTab, Int) -> Unit,
     onSetDefaultTab: (MainTab) -> Unit,
-    onSetTabActions: (TabTapAction?, TabLongPressAction?) -> Unit
+    onSetTabActions: (TabTapAction?, TabLongPressAction?) -> Unit,
+    onSetLibraryFabAction: (LibraryFabAction) -> Unit = {},
+    onTogglePipContentMode: (PipContentMode) -> Unit = {}
 ) {
     item {
         SettingsSectionCard(
-            title = "Bottom Navigation",
-            highlighted = activeHighlightKey == "bottom_nav"
+            title = "Navigation & Controls",
+            highlighted = activeHighlightKey == "bottom_nav" ||
+                activeHighlightKey == "pip_modes" ||
+                activeHighlightKey == "floating_action_button"
         ) {
             SettingsSwitchRowWithSubtitle(
-                title = "Bottom Navigation Bar",
-                subtitle = settings.bottomNavMode.description,
+                title = "Enable Bottom Navigation Bar",
+                subtitle = "Items are inside the drawer bothways",
                 checked = settings.showBottomNavBar,
                 onCheckedChange = onSetShowBottomNavBar,
                 modifier = Modifier.testTag("bottom_nav_bar_switch")
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            var pipExpanded by remember { mutableStateOf(false) }
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { pipExpanded = !pipExpanded }
+                        .padding(horizontal = 2.dp, vertical = 8.dp)
+                        .testTag("pip_modes_dropdown"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.PictureInPicture,
+                        contentDescription = null,
+                        tint = if (settings.enabledPipModes.isNotEmpty()) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(mikaScaledIcon(21.dp))
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Enable Picture-in-Picture",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (settings.enabledPipModes.isNotEmpty()) {
+                            Text(
+                                text = settings.enabledPipModes.joinToString(", ") { it.label },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Text(
+                        text = "${settings.enabledPipModes.size}/${PipContentMode.entries.size}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = if (settings.enabledPipModes.isNotEmpty()) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                MikaDropdownMenu(
+                    expanded = pipExpanded,
+                    onDismissRequest = { pipExpanded = false },
+                    offset = DpOffset(0.dp, 4.dp),
+                    minWidth = 176.dp,
+                    maxWidth = 260.dp,
+                    contentPadding = PaddingValues(8.dp),
+                    modifier = Modifier.testTag("pip_modes_popup")
+                ) {
+                    PipContentMode.entries.forEach { mode ->
+                        val isEnabled = mode in settings.enabledPipModes
+                        val modeIcon = when (mode) {
+                            PipContentMode.VIDEO -> MikaIcons.VideoLinear
+                            PipContentMode.LYRICS -> MikaIcons.Lyrics
+                            PipContentMode.ARTWORK -> MikaIcons.ArtworkImage
+                        }
+                        MikaDropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = modeIcon,
+                                    contentDescription = null,
+                                    tint = if (isEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(mikaScaledIcon(19.dp))
+                                )
+                            },
+                            text = { Text(mode.label, maxLines = 1) },
+                            trailingIcon = if (isEnabled) {
+                                {
+                                    Icon(
+                                        imageVector = MikaIcons.Check,
+                                        contentDescription = "Enabled",
+                                        tint = accent,
+                                        modifier = Modifier.size(mikaScaledIcon(17.dp))
+                                    )
+                                }
+                            } else null,
+                            selected = isEnabled,
+                            onClick = { onTogglePipContentMode(mode) },
+                            modifier = Modifier.testTag("pip_mode_option_${mode.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            SettingsDropdownRow(
+                title = "Floating Action Button",
+                leadingIcon = MikaIcons.AddCircle,
+                selectedValue = settings.libraryFabAction,
+                options = LibraryFabAction.entries.map { action ->
+                    val icon = when (action) {
+                        LibraryFabAction.NONE -> MikaIcons.Remove
+                        LibraryFabAction.PLAY -> MikaIcons.PlayLinear
+                        LibraryFabAction.SHUFFLE -> MikaIcons.Shuffle
+                        LibraryFabAction.PLAY_NEXT -> MikaIcons.PlayNext
+                        LibraryFabAction.PLAY_LAST -> MikaIcons.PlayLast
+                        LibraryFabAction.SEARCH -> MikaIcons.Search
+                    }
+                    SettingsDropdownOption(
+                        value = action,
+                        label = action.label,
+                        icon = icon,
+                        testTag = "library_fab_option_${action.name.lowercase()}"
+                    )
+                },
+                onSelect = onSetLibraryFabAction,
+                rowTestTag = "library_fab_action_dropdown",
+                popupTestTag = "library_fab_action_popup"
             )
 
             AnimatedVisibility(visible = settings.showBottomNavBar) {

@@ -1,5 +1,10 @@
 package dev.sagor.mika.youtube.ui.components
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,16 +22,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +60,7 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.util.Formatters
+import dev.sagor.mika.youtube.data.YouTubeSessionController
 
 val LocalYouTubeImageLoader = compositionLocalOf<ImageLoader?> { null }
 
@@ -131,8 +148,21 @@ fun YouTubePlayerHost(
     isOnline: Boolean,
     onRetry: () -> Unit,
     isPlaying: Boolean = false,
+    playbackSpeed: Float = 1.0f,
+    qualityLabel: String = "Auto",
+    isLooping: Boolean = false,
+    hasNext: Boolean = false,
+    onSeekTo: ((Long) -> Unit)? = null,
+    onSeekBy: ((Long) -> Unit)? = null,
+    onSkipNext: (() -> Unit)? = null,
+    onOpenSpeedPicker: (() -> Unit)? = null,
+    onOpenQualityPicker: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val totalDurationMs = remember(durationText, resumePositionMs) {
+        YouTubeSessionController.parseDurationMs(durationText).coerceAtLeast(resumePositionMs)
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -150,48 +180,221 @@ fun YouTubePlayerHost(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isOnline) 0.42f else 0.68f))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = if (isOnline) 0.50f else 0.72f),
+                            Color.Black.copy(alpha = if (isOnline) 0.30f else 0.62f),
+                            Color.Black.copy(alpha = if (isOnline) 0.72f else 0.78f)
+                        )
+                    )
+                )
         )
 
         if (isOnline) {
+            // Top bar badges (Quality, Speed, Loop, Live Equalizer)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                if (isPlaying) {
+                    PlayingMiniBars()
+                }
+                if (isLooping) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                    ) {
+                        Text(
+                            text = "Loop",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                if (onOpenSpeedPicker != null) {
+                    Surface(
+                        onClick = onOpenSpeedPicker,
+                        shape = RoundedCornerShape(50),
+                        color = Color.Black.copy(alpha = 0.65f)
+                    ) {
+                        Text(
+                            text = if (playbackSpeed % 1f == 0f) "${playbackSpeed.toInt()}.0x" else "${playbackSpeed}x",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                if (onOpenQualityPicker != null) {
+                    Surface(
+                        onClick = onOpenQualityPicker,
+                        shape = RoundedCornerShape(50),
+                        color = Color.Black.copy(alpha = 0.65f)
+                    ) {
+                        Text(
+                            text = qualityLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            // Center transport bar
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 20.dp)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .size(58.dp)
-                        .clip(CircleShape)
-                        .clickable { onRetry() }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isPlaying) MikaIcons.PauseBold else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause video" else "Play video",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(34.dp)
-                        )
+                    if (onSeekBy != null) {
+                        IconButton(
+                            onClick = { onSeekBy(-10_000L) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.42f))
+                                .testTag("yt_player_rewind_10")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Replay10,
+                                contentDescription = "Rewind 10 seconds",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.94f),
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .clickable { onRetry() }
+                            .testTag("yt_player_play_pause_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isPlaying) MikaIcons.PauseBold else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause video" else "Play video",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                    }
+
+                    if (onSeekBy != null) {
+                        IconButton(
+                            onClick = { onSeekBy(10_000L) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.42f))
+                                .testTag("yt_player_forward_10")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Forward10,
+                                contentDescription = "Forward 10 seconds",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+
+                    if (hasNext && onSkipNext != null) {
+                        IconButton(
+                            onClick = onSkipNext,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.42f))
+                                .testTag("yt_player_next_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = "Next video",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = if (isPlaying) "Playing in Mika Mini Player ready" else "Player will be added later",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
+                    text = if (isPlaying) "Playing · Mini player synced" else "Tap play to start theater & mini player",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.92f),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.testTag("youtube_player_online_placeholder")
                 )
-                if (resumePositionMs > 0L) {
-                    Spacer(Modifier.height(4.dp))
+            }
+
+            // Bottom scrub bar & duration
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text(
-                        text = "Resume position: ${Formatters.formatDuration(resumePositionMs)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.85f)
+                        text = Formatters.formatDuration(resumePositionMs),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                    if (durationText.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (durationText.equals("LIVE", ignoreCase = true)) Color(0xFFDC2626) else Color.Black.copy(alpha = 0.72f)
+                        ) {
+                            Text(
+                                text = durationText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                if (totalDurationMs > 0L && onSeekTo != null) {
+                    var isDragging by remember { mutableStateOf(false) }
+                    var dragFraction by remember { mutableFloatStateOf(0f) }
+                    val currentFraction = (resumePositionMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
+                    Slider(
+                        value = if (isDragging) dragFraction else currentFraction,
+                        onValueChange = { frac ->
+                            isDragging = true
+                            dragFraction = frac
+                        },
+                        onValueChangeFinished = {
+                            isDragging = false
+                            onSeekTo((dragFraction * totalDurationMs).toLong())
+                        },
+                        colors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.32f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(22.dp)
+                            .testTag("yt_player_seek_slider")
                     )
                 }
             }
@@ -237,20 +440,31 @@ fun YouTubePlayerHost(
                 }
             }
         }
+    }
+}
 
-        if (durationText.isNotBlank()) {
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = Color.Black.copy(alpha = 0.78f),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(10.dp)
-            ) {
-                Text(
-                    text = durationText,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+@Composable
+private fun PlayingMiniBars() {
+    val infinite = rememberInfiniteTransition(label = "yt_eq")
+    val b1 by infinite.animateFloat(0.35f, 1f, infiniteRepeatable(tween(420), RepeatMode.Reverse), label = "b1")
+    val b2 by infinite.animateFloat(1f, 0.3f, infiniteRepeatable(tween(360), RepeatMode.Reverse), label = "b2")
+    val b3 by infinite.animateFloat(0.4f, 0.95f, infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "b3")
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color.Black.copy(alpha = 0.62f)
+    ) {
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+        ) {
+            listOf(b1, b2, b3).forEach { frac ->
+                Box(
+                    modifier = Modifier
+                        .width(2.5.dp)
+                        .height((12f * frac).dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.primary)
                 )
             }
         }

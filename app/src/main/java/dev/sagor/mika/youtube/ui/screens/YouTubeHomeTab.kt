@@ -1,6 +1,7 @@
 package dev.sagor.mika.youtube.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,10 +9,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -20,11 +23,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +38,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.youtube.data.YouTubeSessionController
 import dev.sagor.mika.youtube.model.HistoryEntry
 import dev.sagor.mika.youtube.model.Video
 import dev.sagor.mika.youtube.model.YouTubeUiState
@@ -79,11 +86,23 @@ fun YouTubeHomeTab(
         ) {
             if (recentlyPlayed.isNotEmpty()) {
                 item(key = "recently_played_header") {
-                    Text(
-                        text = "Recently played",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        Text(
+                            text = "Continue & Recently played",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Text(
+                            text = "${recentlyPlayed.size} watched",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 item(key = "recently_played_row") {
                     LazyRow(
@@ -165,6 +184,74 @@ fun YouTubeHomeTab(
                 }
 
                 is YouTubeUiState.Success -> {
+                    if (feedState.data.isNotEmpty()) {
+                        item(key = "home_feed_quick_actions") {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Text(
+                                    text = "${feedState.data.size} videos in $selectedCategory",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Surface(
+                                        onClick = { feedState.data.firstOrNull()?.let(onOpenVideo) },
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.testTag("yt_home_play_first_btn")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.PlayBold,
+                                                contentDescription = "Play feed",
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "Play",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = { feedState.data.randomOrNull()?.let(onOpenVideo) },
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier.testTag("yt_home_shuffle_btn")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.Shuffle,
+                                                contentDescription = "Shuffle feed",
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "Shuffle",
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     items(feedState.data, key = { it.id }) { video ->
                         YouTubeVideoCard(
                             video = video,
@@ -188,6 +275,13 @@ private fun RecentlyPlayedCard(
     entry: HistoryEntry,
     onClick: () -> Unit
 ) {
+    val totalMs = remember(entry.video.durationText) {
+        YouTubeSessionController.parseDurationMs(entry.video.durationText)
+    }
+    val progressFraction = if (totalMs > 0L && entry.resumePositionMs > 0L) {
+        (entry.resumePositionMs.toFloat() / totalMs.toFloat()).coerceIn(0.05f, 1f)
+    } else 0f
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
@@ -223,6 +317,22 @@ private fun RecentlyPlayedCard(
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                     )
+                }
+                if (progressFraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(Color.White.copy(alpha = 0.3f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progressFraction)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(6.dp))

@@ -30,15 +30,19 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import dev.sagor.mika.MainActivity
 import dev.sagor.mika.MikaApplication
+import dev.sagor.mika.NotificationSheetCommand
 import com.example.R
 import dev.sagor.mika.model.CrossfadeStyle
 import dev.sagor.mika.model.DEFAULT_AUTO_KILL_IDLE_MINUTES
 import dev.sagor.mika.model.KillPlayerOnDismissMode
+import dev.sagor.mika.model.NotificationActionButton
 import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.clampAutoKillIdleMinutes
+import dev.sagor.mika.model.defaultNotificationCustomButtons
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import dev.sagor.mika.util.Formatters
 import dev.sagor.mika.util.MikaLogManager
 import dev.sagor.mika.widget.MikaMusicWidgetProvider
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -53,6 +57,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.sin
@@ -62,7 +67,18 @@ class MikaPlaybackService : MediaSessionService() {
     companion object {
         const val ACTION_DISMISS_PLAYER = "dev.sagor.mika.ACTION_DISMISS_PLAYER"
         const val ACTION_TOGGLE_FAVORITE = "dev.sagor.mika.ACTION_TOGGLE_FAVORITE"
+        const val ACTION_STOP_AFTER_TRACK = "dev.sagor.mika.ACTION_STOP_AFTER_TRACK"
+        const val ACTION_TOGGLE_SHUFFLE = "dev.sagor.mika.ACTION_TOGGLE_SHUFFLE"
+        const val ACTION_CYCLE_REPEAT = "dev.sagor.mika.ACTION_CYCLE_REPEAT"
+        const val ACTION_SEEK_BACKWARD = "dev.sagor.mika.ACTION_SEEK_BACKWARD"
+        const val ACTION_SEEK_FORWARD = "dev.sagor.mika.ACTION_SEEK_FORWARD"
+        const val ACTION_PREV_CHAPTER = "dev.sagor.mika.ACTION_PREV_CHAPTER"
+        const val ACTION_NEXT_CHAPTER = "dev.sagor.mika.ACTION_NEXT_CHAPTER"
+        const val ACTION_OPEN_SLEEP_TIMER = "dev.sagor.mika.ACTION_OPEN_SLEEP_TIMER"
+        const val ACTION_ADD_TO_PLAYLIST = "dev.sagor.mika.ACTION_ADD_TO_PLAYLIST"
+        const val ACTION_ADD_BOOKMARK = "dev.sagor.mika.ACTION_ADD_BOOKMARK"
         const val EXTRA_NOTIFICATION_TAP_ACTION = "dev.sagor.mika.EXTRA_NOTIFICATION_TAP_ACTION"
+        const val EXTRA_NOTIFICATION_SHEET_ACTION = "dev.sagor.mika.EXTRA_NOTIFICATION_SHEET_ACTION"
         const val ACTION_NOTIFICATION_OPEN_APP = "dev.sagor.mika.ACTION_NOTIF_OPEN_APP"
         const val ACTION_NOTIFICATION_OPEN_MINIPLAYER = "dev.sagor.mika.ACTION_NOTIF_OPEN_MINIPLAYER"
         const val ACTION_NOTIFICATION_OPEN_QUEUE = "dev.sagor.mika.ACTION_NOTIF_OPEN_QUEUE"
@@ -175,6 +191,10 @@ class MikaPlaybackService : MediaSessionService() {
     private var notificationShowFavorite: Boolean = true
     @Volatile
     private var notificationShowClose: Boolean = true
+    @Volatile
+    private var notificationCustomButtons: List<NotificationActionButton> = defaultNotificationCustomButtons
+    @Volatile
+    private var stopAfterCurrentTrack: Boolean = false
     private var lastHandleAudioFocus: Boolean? = null
     private var lastNotificationTapAction: NotificationTapAction? = null
     private var lastPlaybackActiveElapsedMs: Long = SystemClock.elapsedRealtime()
@@ -225,26 +245,118 @@ class MikaPlaybackService : MediaSessionService() {
     }
 
     private fun buildCustomLayout(mediaItem: MediaItem?): List<CommandButton> {
-        val buttons = ArrayList<CommandButton>(2)
-        if (notificationStyle != NotificationStyle.MINIMAL && notificationShowFavorite) {
-            val songId = mediaItem?.mediaId?.toLongOrNull()
-            val isFav = songId != null && songId in currentFavoriteIds
-            val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
-            buttons += CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-                .setDisplayName(if (isFav) "Unlike" else "Like")
-                .setIconResId(if (isFav) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline)
-                .setSessionCommand(favoriteCommand)
-                .build()
+        val activeActions = notificationCustomButtons.ifEmpty { emptyList() }
+        val filteredActions = when (notificationStyle) {
+            NotificationStyle.MINIMAL -> activeActions.filter { it == NotificationActionButton.STOP }
+            NotificationStyle.COMPACT -> activeActions.take(2)
+            NotificationStyle.MEDIA_DEFAULT -> activeActions
         }
-        if (notificationShowClose) {
-            val dismissCommand = SessionCommand(ACTION_DISMISS_PLAYER, Bundle.EMPTY)
-            buttons += CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-                .setDisplayName("Dismiss")
-                .setIconResId(R.drawable.ic_notif_close)
-                .setSessionCommand(dismissCommand)
-                .build()
+        val songId = mediaItem?.mediaId?.toLongOrNull()
+        val isFav = songId != null && songId in currentFavoriteIds
+        val shuffleEnabled = ::player.isInitialized && player.shuffleModeEnabled
+        val repeatMode = if (::player.isInitialized) player.repeatMode else Player.REPEAT_MODE_OFF
+
+        return filteredActions.mapNotNull { action ->
+            when (action) {
+                NotificationActionButton.FAVORITE -> {
+                    if (!notificationShowFavorite && activeActions == defaultNotificationCustomButtons) {
+                        null
+                    } else {
+                        CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                            .setDisplayName(if (isFav) "Unlike" else "Like")
+                            .setIconResId(if (isFav) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline)
+                            .setSessionCommand(SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY))
+                            .build()
+                    }
+                }
+                NotificationActionButton.STOP -> {
+                    if (!notificationShowClose && activeActions == defaultNotificationCustomButtons) {
+                        null
+                    } else {
+                        CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                            .setDisplayName("Stop")
+                            .setIconResId(R.drawable.ic_notif_close)
+                            .setSessionCommand(SessionCommand(ACTION_DISMISS_PLAYER, Bundle.EMPTY))
+                            .build()
+                    }
+                }
+                NotificationActionButton.STOP_AFTER_THIS_TRACK -> {
+                    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setDisplayName(if (stopAfterCurrentTrack) "Cancel stop after track" else "Stop after track")
+                        .setIconResId(R.drawable.ic_notif_stop_after)
+                        .setSessionCommand(SessionCommand(ACTION_STOP_AFTER_TRACK, Bundle.EMPTY))
+                        .build()
+                }
+                NotificationActionButton.SHUFFLE -> {
+                    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setDisplayName(if (shuffleEnabled) "Shuffle on" else "Shuffle")
+                        .setIconResId(R.drawable.ic_notif_shuffle)
+                        .setSessionCommand(SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY))
+                        .build()
+                }
+                NotificationActionButton.REPEAT_MODE -> {
+                    val (label, icon) = when (repeatMode) {
+                        Player.REPEAT_MODE_ONE -> "Repeat one" to R.drawable.ic_notif_repeat_one
+                        Player.REPEAT_MODE_ALL -> "Repeat all" to R.drawable.ic_notif_repeat
+                        else -> "Repeat off" to R.drawable.ic_notif_repeat
+                    }
+                    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setDisplayName(label)
+                        .setIconResId(icon)
+                        .setSessionCommand(SessionCommand(ACTION_CYCLE_REPEAT, Bundle.EMPTY))
+                        .build()
+                }
+                NotificationActionButton.SEEK_BACKWARD -> {
+                    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setDisplayName("Seek backward")
+                        .setIconResId(R.drawable.ic_notif_seek_back)
+                        .setSessionCommand(SessionCommand(ACTION_SEEK_BACKWARD, Bundle.EMPTY))
+                        .build()
+                }
+                NotificationActionButton.SEEK_FORWARD -> {
+                    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setDisplayName("Seek forward")
+                        .setIconResId(R.drawable.ic_notif_seek_fwd)
+                        .setSessionCommand(SessionCommand(ACTION_SEEK_FORWARD, Bundle.EMPTY))
+                        .build()
+                }
+                NotificationActionButton.PREVIOUS_CHAPTER -> {
+                    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setDisplayName("Previous chapter")
+                        .setIconResId(R.drawable.ic_notif_prev_chapter)
+                        .setSessionCommand(SessionCommand(ACTION_PREV_CHAPTER, Bundle.EMPTY))
+                        .build()
+                }
+                NotificationActionButton.NEXT_CHAPTER -> {
+                    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setDisplayName("Next chapter")
+                        .setIconResId(R.drawable.ic_notif_next_chapter)
+                        .setSessionCommand(SessionCommand(ACTION_NEXT_CHAPTER, Bundle.EMPTY))
+                        .build()
+                }
+                NotificationActionButton.SLEEP_TIMER -> {
+                    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setDisplayName("Sleep timer")
+                        .setIconResId(R.drawable.ic_notif_sleep_timer)
+                        .setSessionCommand(SessionCommand(ACTION_OPEN_SLEEP_TIMER, Bundle.EMPTY))
+                        .build()
+                }
+                NotificationActionButton.ADD_TO_PLAYLIST -> {
+                    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setDisplayName("Add to Playlist")
+                        .setIconResId(R.drawable.ic_notif_add_playlist)
+                        .setSessionCommand(SessionCommand(ACTION_ADD_TO_PLAYLIST, Bundle.EMPTY))
+                        .build()
+                }
+                NotificationActionButton.ADD_BOOKMARK -> {
+                    CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setDisplayName("Add bookmark")
+                        .setIconResId(R.drawable.ic_notif_bookmark)
+                        .setSessionCommand(SessionCommand(ACTION_ADD_BOOKMARK, Bundle.EMPTY))
+                        .build()
+                }
+            }
         }
-        return buttons
     }
 
     @OptIn(UnstableApi::class)
@@ -274,7 +386,7 @@ class MikaPlaybackService : MediaSessionService() {
                                 btn.playerCommand == Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ||
                                 btn.playerCommand == Player.COMMAND_SEEK_TO_NEXT ||
                                 btn.playerCommand == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ||
-                                btn.sessionCommand?.customAction == ACTION_DISMISS_PLAYER
+                                btn.sessionCommand != null
                         }
                         ImmutableList.copyOf(compact)
                     }
@@ -434,6 +546,20 @@ class MikaPlaybackService : MediaSessionService() {
                     persistFromServicePlayer(app)
                 }
             }
+
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                mediaSession?.let { session ->
+                    session.setCustomLayout(buildCustomLayout(player.currentMediaItem))
+                    onUpdateNotification(session, player.playWhenReady)
+                }
+            }
+
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                mediaSession?.let { session ->
+                    session.setCustomLayout(buildCustomLayout(player.currentMediaItem))
+                    onUpdateNotification(session, player.playWhenReady)
+                }
+            }
         })
 
         // Observe settings reactively for gapless, skipSilence, crossfade, queue end, audio focus, background playback & Sound Control DSP
@@ -465,7 +591,8 @@ class MikaPlaybackService : MediaSessionService() {
                     notificationShowPlayPause != settings.notificationShowPlayPause ||
                     notificationShowNext != settings.notificationShowNext ||
                     notificationShowFavorite != settings.notificationShowFavorite ||
-                    notificationShowClose != settings.notificationShowClose
+                    notificationShowClose != settings.notificationShowClose ||
+                    notificationCustomButtons != settings.notificationCustomButtons
 
                 notificationStyle = settings.notificationStyle
                 showNotificationControlsOnLockScreen = settings.showNotificationControlsOnLockScreen
@@ -475,6 +602,7 @@ class MikaPlaybackService : MediaSessionService() {
                 notificationShowNext = settings.notificationShowNext
                 notificationShowFavorite = settings.notificationShowFavorite
                 notificationShowClose = settings.notificationShowClose
+                notificationCustomButtons = settings.notificationCustomButtons
 
                 if (notifChanged) {
                     mediaSession?.let { session ->
@@ -532,6 +660,20 @@ class MikaPlaybackService : MediaSessionService() {
             app.repository.equalizerFlow.collect { eqState ->
                 app.audioEffectsController.updateState(eqState)
             }
+        }
+
+        // Observe stop-after-track sleep timer state to refresh notification indicator
+        serviceScope.launch {
+            app.playbackController.sleepTimerState
+                .map { it.stopAtEndOfTrack }
+                .distinctUntilChanged()
+                .collect { stopAtEnd ->
+                    stopAfterCurrentTrack = stopAtEnd
+                    mediaSession?.let { session ->
+                        session.setCustomLayout(buildCustomLayout(player.currentMediaItem))
+                        onUpdateNotification(session, player.playWhenReady)
+                    }
+                }
         }
 
         val initialTapAction = NotificationTapAction.OPEN_MINIPLAYER
@@ -622,8 +764,20 @@ class MikaPlaybackService : MediaSessionService() {
             }
         }
 
-        val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
-        val dismissCommand = SessionCommand(ACTION_DISMISS_PLAYER, Bundle.EMPTY)
+        val allCustomSessionCommands = listOf(
+            SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY),
+            SessionCommand(ACTION_DISMISS_PLAYER, Bundle.EMPTY),
+            SessionCommand(ACTION_STOP_AFTER_TRACK, Bundle.EMPTY),
+            SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY),
+            SessionCommand(ACTION_CYCLE_REPEAT, Bundle.EMPTY),
+            SessionCommand(ACTION_SEEK_BACKWARD, Bundle.EMPTY),
+            SessionCommand(ACTION_SEEK_FORWARD, Bundle.EMPTY),
+            SessionCommand(ACTION_PREV_CHAPTER, Bundle.EMPTY),
+            SessionCommand(ACTION_NEXT_CHAPTER, Bundle.EMPTY),
+            SessionCommand(ACTION_OPEN_SLEEP_TIMER, Bundle.EMPTY),
+            SessionCommand(ACTION_ADD_TO_PLAYLIST, Bundle.EMPTY),
+            SessionCommand(ACTION_ADD_BOOKMARK, Bundle.EMPTY)
+        )
 
         mediaSession = MediaSession.Builder(this, sessionPlayer)
             .setSessionActivity(pendingIntent)
@@ -633,13 +787,11 @@ class MikaPlaybackService : MediaSessionService() {
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo
                 ): MediaSession.ConnectionResult {
-                    val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    val commandsBuilder = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                         .buildUpon()
-                        .add(favoriteCommand)
-                        .add(dismissCommand)
-                        .build()
+                    allCustomSessionCommands.forEach { commandsBuilder.add(it) }
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                        .setAvailableSessionCommands(sessionCommands)
+                        .setAvailableSessionCommands(commandsBuilder.build())
                         .build()
                 }
 
@@ -649,26 +801,130 @@ class MikaPlaybackService : MediaSessionService() {
                     customCommand: SessionCommand,
                     args: Bundle
                 ): ListenableFuture<SessionResult> {
-                    if (customCommand.customAction == ACTION_TOGGLE_FAVORITE) {
-                        val songId = player.currentMediaItem?.mediaId?.toLongOrNull()
-                        if (songId != null && songId != -1L) {
-                            val nextFav = songId !in currentFavoriteIds
-                            currentFavoriteIds = if (nextFav) {
-                                currentFavoriteIds + songId
-                            } else {
-                                currentFavoriteIds - songId
+                    when (customCommand.customAction) {
+                        ACTION_TOGGLE_FAVORITE -> {
+                            val songId = player.currentMediaItem?.mediaId?.toLongOrNull()
+                            if (songId != null && songId != -1L) {
+                                val nextFav = songId !in currentFavoriteIds
+                                currentFavoriteIds = if (nextFav) {
+                                    currentFavoriteIds + songId
+                                } else {
+                                    currentFavoriteIds - songId
+                                }
+                                mediaSession?.setCustomLayout(buildCustomLayout(player.currentMediaItem))
+                                app.playbackController.updateSongFavoriteInQueue(songId, nextFav)
+                                serviceScope.launch(Dispatchers.IO) {
+                                    app.repository.setFavorite(songId, nextFav)
+                                }
                             }
-                            mediaSession?.setCustomLayout(buildCustomLayout(player.currentMediaItem))
-                            app.playbackController.updateSongFavoriteInQueue(songId, nextFav)
-                            serviceScope.launch(Dispatchers.IO) {
-                                app.repository.setFavorite(songId, nextFav)
-                            }
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                         }
-                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-                    }
-                    if (customCommand.customAction == ACTION_DISMISS_PLAYER) {
-                        shutdownPlaybackService(app, clearMedia = false)
-                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+
+                        ACTION_DISMISS_PLAYER -> {
+                            shutdownPlaybackService(app, clearMedia = false)
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+
+                        ACTION_STOP_AFTER_TRACK -> {
+                            val nextStopAfter = !app.playbackController.sleepTimerState.value.stopAtEndOfTrack
+                            if (nextStopAfter) {
+                                app.playbackController.setSleepAtEndOfTrack()
+                                app.serviceFeedbackMessages.tryEmit("Will stop playback after current track")
+                            } else {
+                                app.playbackController.cancelSleepTimer()
+                                app.serviceFeedbackMessages.tryEmit("Stop after track cancelled")
+                            }
+                            stopAfterCurrentTrack = nextStopAfter
+                            mediaSession?.setCustomLayout(buildCustomLayout(player.currentMediaItem))
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+
+                        ACTION_TOGGLE_SHUFFLE -> {
+                            player.shuffleModeEnabled = !player.shuffleModeEnabled
+                            persistFromServicePlayer(app)
+                            mediaSession?.setCustomLayout(buildCustomLayout(player.currentMediaItem))
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+
+                        ACTION_CYCLE_REPEAT -> {
+                            app.playbackController.cycleRepeatMode()
+                            mediaSession?.setCustomLayout(buildCustomLayout(player.currentMediaItem))
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+
+                        ACTION_SEEK_BACKWARD -> {
+                            val dur = player.duration.coerceAtLeast(0L)
+                            val target = (player.currentPosition - skipIntervalSec * 1000L).coerceAtLeast(0L)
+                            player.seekTo(target)
+                            captureServicePlayerSnapshot(player)
+                            persistFromServicePlayer(app)
+                            if (dur > 0L) Unit
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+
+                        ACTION_SEEK_FORWARD -> {
+                            val dur = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                            val target = (player.currentPosition + skipIntervalSec * 1000L).coerceAtMost(dur)
+                            player.seekTo(target)
+                            captureServicePlayerSnapshot(player)
+                            persistFromServicePlayer(app)
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+
+                        ACTION_PREV_CHAPTER, ACTION_NEXT_CHAPTER -> {
+                            val isNext = customCommand.customAction == ACTION_NEXT_CHAPTER
+                            val songId = player.currentMediaItem?.mediaId?.toLongOrNull()
+                            val currentPos = player.currentPosition.coerceAtLeast(0L)
+                            val dur = player.duration.coerceAtLeast(0L)
+                            serviceScope.launch {
+                                val chapterTimestamps = resolveChaptersForSong(app, songId, dur)
+                                if (isNext) {
+                                    val nextChapter = chapterTimestamps.firstOrNull { it > currentPos + 500L }
+                                    if (nextChapter != null) {
+                                        player.seekTo(nextChapter)
+                                    } else if (player.hasNextMediaItem()) {
+                                        player.seekToNextMediaItem()
+                                    } else if (dur > 0L) {
+                                        player.seekTo(dur)
+                                    }
+                                } else {
+                                    val prevChapter = chapterTimestamps.lastOrNull { it < currentPos - 1500L }
+                                    val target = prevChapter ?: chapterTimestamps.firstOrNull() ?: 0L
+                                    player.seekTo(target)
+                                }
+                                captureServicePlayerSnapshot(player)
+                                persistFromServicePlayer(app)
+                            }
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+
+                        ACTION_OPEN_SLEEP_TIMER -> {
+                            app.notificationSheetCommands.tryEmit(NotificationSheetCommand.OPEN_SLEEP_TIMER)
+                            launchActivityForSheet("SLEEP_TIMER")
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+
+                        ACTION_ADD_TO_PLAYLIST -> {
+                            app.notificationSheetCommands.tryEmit(NotificationSheetCommand.OPEN_ADD_TO_PLAYLIST)
+                            launchActivityForSheet("ADD_TO_PLAYLIST")
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+
+                        ACTION_ADD_BOOKMARK -> {
+                            val item = player.currentMediaItem
+                            val songId = item?.mediaId?.toLongOrNull() ?: lastActiveSongId
+                            val posMs = player.currentPosition.coerceAtLeast(0L)
+                            if (songId > 0L) {
+                                val title = item?.mediaMetadata?.title?.toString()?.takeIf { it.isNotBlank() } ?: "Current track"
+                                serviceScope.launch(Dispatchers.IO) {
+                                    app.settingsDataStore.addAudioBookmark(songId, title, posMs)
+                                    app.serviceFeedbackMessages.tryEmit(
+                                        "Bookmark added at ${Formatters.formatDuration(posMs)}"
+                                    )
+                                }
+                            }
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
                     }
                     return super.onCustomCommand(session, controller, customCommand, args)
                 }
@@ -676,6 +932,43 @@ class MikaPlaybackService : MediaSessionService() {
             .build()
 
         startIdleWatcher(app)
+    }
+
+    private suspend fun resolveChaptersForSong(
+        app: MikaApplication,
+        songId: Long?,
+        durationMs: Long
+    ): List<Long> {
+        val synced = if (songId != null && songId > 0L) {
+            withContext(Dispatchers.IO) {
+                val song = app.repository.getSongById(songId)
+                val lyrics = song?.let { app.repository.loadLyrics(it) }
+                if (lyrics?.isSynced == true && lyrics.lines.size >= 2) {
+                    lyrics.lines.map { it.timestampMs.coerceAtLeast(0L) }.distinct().sorted()
+                } else {
+                    emptyList()
+                }
+            }
+        } else {
+            emptyList()
+        }
+        if (synced.size >= 2) return synced
+        if (durationMs <= 0L) return listOf(0L)
+        return listOf(0L, durationMs / 4L, durationMs / 2L, (durationMs * 3L) / 4L)
+            .filter { it in 0L until durationMs }
+            .distinct()
+    }
+
+    private fun launchActivityForSheet(sheetAction: String) {
+        runCatching {
+            val intent = Intent(this, MainActivity::class.java).apply {
+                putExtra(EXTRA_NOTIFICATION_SHEET_ACTION, sheetAction)
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(intent)
+        }
     }
 
     private fun buildNotificationTapPendingIntent(tapAction: NotificationTapAction): PendingIntent {

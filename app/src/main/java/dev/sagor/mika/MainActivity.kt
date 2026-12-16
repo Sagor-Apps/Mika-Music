@@ -35,6 +35,7 @@ import androidx.activity.viewModels
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -91,6 +92,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -143,6 +145,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -173,8 +176,10 @@ import dev.sagor.mika.model.BottomNavStyle
 import dev.sagor.mika.model.CollectionType
 import dev.sagor.mika.model.FolderSortField
 import dev.sagor.mika.model.GenreSortField
+import dev.sagor.mika.model.LyricsData
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.model.PipContentMode
 import dev.sagor.mika.model.PlaybackProgressState
 import dev.sagor.mika.model.PlaybackUiState
 import dev.sagor.mika.model.PlayerBackgroundMode
@@ -185,6 +190,7 @@ import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.VideoPlaybackUiState
 import dev.sagor.mika.model.isVideoTrack
+import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.components.AddToPlaylistSheet
 import dev.sagor.mika.ui.components.AdvancedDialog
 import dev.sagor.mika.ui.components.BottomNavCustomizationSheet
@@ -286,6 +292,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -325,6 +332,10 @@ internal fun selectPipActionKinds(hasVideo: Boolean, maxActions: Int): List<PipA
         maxActions == 2 -> listOf(PipActionKind.PLAY_PAUSE, PipActionKind.NEXT)
         else -> listOf(PipActionKind.PLAY_PAUSE)
     }
+}
+
+internal fun selectMediaPipActionKinds(hasContent: Boolean, maxActions: Int): List<PipActionKind> {
+    return selectPipActionKinds(hasVideo = hasContent, maxActions = maxActions)
 }
 
 internal fun resolveUnifiedMiniSource(
@@ -432,7 +443,9 @@ internal fun ActiveYouTubeSession.toUnifiedMiniSong(): Song {
 private enum class ActivePipTarget {
     NONE,
     DEDICATED_VIDEO,
-    SHARED_LIBRARY_VIDEO
+    SHARED_LIBRARY_VIDEO,
+    AUDIO_LYRICS,
+    AUDIO_ARTWORK
 }
 
 private data class PipParamsSnapshot(
@@ -440,7 +453,8 @@ private data class PipParamsSnapshot(
     val isPlaying: Boolean,
     val aspectRatio: Float,
     val sourceRect: Rect?,
-    val enablePipOnMinimize: Boolean = true
+    val enablePipOnMinimize: Boolean = true,
+    val hasAudioPip: Boolean = false
 )
 
 class MainActivity : ComponentActivity() {
@@ -457,6 +471,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MikaViewModel by viewModels()
     private val lastInteractionElapsedMs = mutableLongStateOf(SystemClock.elapsedRealtime())
     private var notificationTapEvent by mutableStateOf<Pair<NotificationTapAction, Long>?>(null)
+    private var notificationSheetEvent by mutableStateOf<Pair<NotificationSheetCommand, Long>?>(null)
     private var isInPipState by mutableStateOf(false)
     private var wasFullScreenBeforePip: Boolean? = null
     private var isPipReceiverRegistered = false
@@ -465,10 +480,18 @@ class MainActivity : ComponentActivity() {
 
     private fun resolveActivePipTarget(
         vs: VideoPlaybackUiState = viewModel.videoState.value,
-        ps: PlaybackUiState = viewModel.playbackState.value
+        ps: PlaybackUiState = viewModel.playbackState.value,
+        enabledPipModes: Set<PipContentMode> = viewModel.settings.value.enabledPipModes,
+        hasLyrics: Boolean = !viewModel.currentLyrics.value?.lines.isNullOrEmpty()
     ): ActivePipTarget = when {
         vs.currentVideo != null -> ActivePipTarget.DEDICATED_VIDEO
         ps.currentSong?.isVideoTrack() == true && !vs.isFullScreenOpen -> ActivePipTarget.SHARED_LIBRARY_VIDEO
+        ps.currentSong != null -> when {
+            PipContentMode.LYRICS in enabledPipModes &&
+                (hasLyrics || PipContentMode.ARTWORK !in enabledPipModes) -> ActivePipTarget.AUDIO_LYRICS
+            PipContentMode.ARTWORK in enabledPipModes -> ActivePipTarget.AUDIO_ARTWORK
+            else -> ActivePipTarget.NONE
+        }
         else -> ActivePipTarget.NONE
     }
 
@@ -480,7 +503,9 @@ class MainActivity : ComponentActivity() {
                     ACTION_PIP_PLAY_PAUSE -> viewModel.videoPlaybackController.togglePlayPause()
                     ACTION_PIP_NEXT -> viewModel.skipSharedQueueFromFullVideo(1)
                 }
-                ActivePipTarget.SHARED_LIBRARY_VIDEO -> when (intent?.action) {
+                ActivePipTarget.SHARED_LIBRARY_VIDEO,
+                ActivePipTarget.AUDIO_LYRICS,
+                ActivePipTarget.AUDIO_ARTWORK -> when (intent?.action) {
                     ACTION_PIP_PREV -> viewModel.playbackController.skipPrevious()
                     ACTION_PIP_PLAY_PAUSE -> viewModel.playbackController.togglePlayPause()
                     ACTION_PIP_NEXT -> viewModel.playbackController.skipNext()
@@ -498,6 +523,14 @@ class MainActivity : ComponentActivity() {
     private fun handleNotificationTapIntent(intent: Intent?) {
         MikaPlaybackService.parseNotificationTapAction(intent)?.let { action ->
             notificationTapEvent = action to SystemClock.elapsedRealtimeNanos()
+        }
+        when (intent?.getStringExtra(MikaPlaybackService.EXTRA_NOTIFICATION_SHEET_ACTION)) {
+            "SLEEP_TIMER" -> {
+                notificationSheetEvent = NotificationSheetCommand.OPEN_SLEEP_TIMER to SystemClock.elapsedRealtimeNanos()
+            }
+            "ADD_TO_PLAYLIST" -> {
+                notificationSheetEvent = NotificationSheetCommand.OPEN_ADD_TO_PLAYLIST to SystemClock.elapsedRealtimeNanos()
+            }
         }
     }
 
@@ -531,18 +564,35 @@ class MainActivity : ComponentActivity() {
                             .map { Triple(it.currentVideo?.id, it.isPlaying, it.isFullScreenOpen) }
                             .distinctUntilChanged(),
                         viewModel.playbackState
-                            .map { (it.currentSong?.isVideoTrack() == true) to it.isPlaying }
+                            .map { Triple(it.currentSong != null, it.currentSong?.isVideoTrack() == true, it.isPlaying) }
                             .distinctUntilChanged(),
                         combine(viewModel.videoAspectRatio, viewModel.playbackVideoAspectRatio) { vRatio, pRatio ->
                             vRatio to pRatio
                         },
-                        fullScreenVideoBounds,
-                        viewModel.settings.map { it.enablePipOnMinimize }.distinctUntilChanged()
-                    ) { (videoId, videoPlaying, isFullScreen), (hasSharedVideo, sharedPlaying), (vRatio, pRatio), fullBounds, enablePipOnMinimize ->
+                        combine(
+                            fullScreenVideoBounds,
+                            viewModel.currentLyrics.map { !it?.lines.isNullOrEmpty() }.distinctUntilChanged()
+                        ) { bounds, hasLyrics -> bounds to hasLyrics },
+                        viewModel.settings
+                            .map { it.enablePipOnMinimize to it.enabledPipModes }
+                            .distinctUntilChanged()
+                    ) { (videoId, videoPlaying, isFullScreen), (hasAudioSong, hasSharedVideo, sharedPlaying), (vRatio, pRatio), (fullBounds, hasLyrics), (enablePipOnMinimize, enabledPipModes) ->
                         val hasDedicated = videoId != null
                         val hasAnyVideo = hasDedicated || (hasSharedVideo && !isFullScreen)
+                        val allowAudioPip = !hasAnyVideo && hasAudioSong &&
+                            (PipContentMode.LYRICS in enabledPipModes || PipContentMode.ARTWORK in enabledPipModes)
                         val isAnyPlaying = if (hasDedicated) videoPlaying else sharedPlaying
-                        val ratio = if (hasDedicated) vRatio else pRatio
+                        val ratio = when {
+                            hasDedicated -> vRatio
+                            hasAnyVideo -> pRatio
+                            else -> 1f
+                        }
+                        val allowVideoMinimize = enablePipOnMinimize || PipContentMode.VIDEO in enabledPipModes
+                        val autoEnterPip = when {
+                            hasAnyVideo -> allowVideoMinimize
+                            allowAudioPip -> true
+                            else -> false
+                        }
                         PipParamsSnapshot(
                             hasVideo = hasAnyVideo,
                             isPlaying = isAnyPlaying,
@@ -552,7 +602,8 @@ class MainActivity : ComponentActivity() {
                                 hasDedicated && isFullScreen -> fullBounds
                                 else -> null
                             },
-                            enablePipOnMinimize = enablePipOnMinimize
+                            enablePipOnMinimize = autoEnterPip,
+                            hasAudioPip = allowAudioPip
                         )
                     }.distinctUntilChanged().collect { snapshot ->
                         updatePictureInPictureParams(snapshot)
@@ -568,6 +619,7 @@ class MainActivity : ComponentActivity() {
                 viewModel = viewModel,
                 lastInteractionElapsedMs = lastInteractionElapsedMs.longValue,
                 notificationTapEvent = notificationTapEvent,
+                notificationSheetEvent = notificationSheetEvent,
                 isInPipMode = isInPipState,
                 windowWidthSizeClass = windowSizeClass.widthSizeClass,
                 onEnterPip = ::enterVideoPipMode,
@@ -655,11 +707,12 @@ class MainActivity : ComponentActivity() {
             }
         }
         val maxActions = runCatching { maxNumPictureInPictureActions }.getOrDefault(3)
-        val actions = selectPipActionKinds(snapshot.hasVideo, maxActions)
+        val hasAnyPip = snapshot.hasVideo || snapshot.hasAudioPip
+        val actions = selectMediaPipActionKinds(hasAnyPip, maxActions)
             .map { buildPipRemoteAction(it, snapshot.isPlaying) }
         builder.setActions(actions)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(snapshot.hasVideo && snapshot.isPlaying && snapshot.enablePipOnMinimize)
+            builder.setAutoEnterEnabled(hasAnyPip && snapshot.isPlaying && snapshot.enablePipOnMinimize)
             builder.setSeamlessResizeEnabled(false)
         }
         return builder.build()
@@ -684,14 +737,15 @@ class MainActivity : ComponentActivity() {
         val ps = viewModel.playbackState.value
         val target = resolveActivePipTarget(vs, ps)
         if (target == ActivePipTarget.NONE) return
+        val isVideoTarget = target == ActivePipTarget.DEDICATED_VIDEO || target == ActivePipTarget.SHARED_LIBRARY_VIDEO
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
         ) {
-            MikaLogManager.log("PiP", "Picture-in-Picture not supported on this device; pausing video")
+            MikaLogManager.log("PiP", "Picture-in-Picture not supported on this device")
             when (target) {
                 ActivePipTarget.DEDICATED_VIDEO -> viewModel.videoPlaybackController.pause()
                 ActivePipTarget.SHARED_LIBRARY_VIDEO -> viewModel.playbackController.pausePlayback()
-                ActivePipTarget.NONE -> Unit
+                ActivePipTarget.AUDIO_LYRICS, ActivePipTarget.AUDIO_ARTWORK, ActivePipTarget.NONE -> Unit
             }
             return
         }
@@ -699,10 +753,15 @@ class MainActivity : ComponentActivity() {
 
         wasFullScreenBeforePip = if (target == ActivePipTarget.DEDICATED_VIDEO) vs.isFullScreenOpen else null
         val snapshot = PipParamsSnapshot(
-            hasVideo = true,
+            hasVideo = isVideoTarget,
             isPlaying = if (target == ActivePipTarget.DEDICATED_VIDEO) vs.isPlaying else ps.isPlaying,
-            aspectRatio = if (target == ActivePipTarget.DEDICATED_VIDEO) viewModel.videoAspectRatio.value else viewModel.playbackVideoAspectRatio.value,
-            sourceRect = if (target == ActivePipTarget.DEDICATED_VIDEO) currentPipSourceRect(vs) else null
+            aspectRatio = when (target) {
+                ActivePipTarget.DEDICATED_VIDEO -> viewModel.videoAspectRatio.value
+                ActivePipTarget.SHARED_LIBRARY_VIDEO -> viewModel.playbackVideoAspectRatio.value
+                ActivePipTarget.AUDIO_LYRICS, ActivePipTarget.AUDIO_ARTWORK, ActivePipTarget.NONE -> 1f
+            },
+            sourceRect = if (target == ActivePipTarget.DEDICATED_VIDEO) currentPipSourceRect(vs) else null,
+            hasAudioPip = !isVideoTarget
         )
         val entered = runCatching {
             enterPictureInPictureMode(buildVideoPipParams(snapshot))
@@ -711,11 +770,11 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(false)
 
         if (!entered) {
-            MikaLogManager.log("PiP", "enterPictureInPictureMode returned false; pausing video")
+            MikaLogManager.log("PiP", "enterPictureInPictureMode returned false")
             when (target) {
                 ActivePipTarget.DEDICATED_VIDEO -> viewModel.videoPlaybackController.pause()
                 ActivePipTarget.SHARED_LIBRARY_VIDEO -> viewModel.playbackController.pausePlayback()
-                ActivePipTarget.NONE -> Unit
+                ActivePipTarget.AUDIO_LYRICS, ActivePipTarget.AUDIO_ARTWORK, ActivePipTarget.NONE -> Unit
             }
         }
     }
@@ -724,17 +783,27 @@ class MainActivity : ComponentActivity() {
         super.onUserLeaveHint()
         val vs = viewModel.videoState.value
         val ps = viewModel.playbackState.value
-        val target = resolveActivePipTarget(vs, ps)
+        val curSettings = viewModel.settings.value
+        val target = resolveActivePipTarget(vs, ps, curSettings.enabledPipModes)
         val targetPlaying = when (target) {
             ActivePipTarget.DEDICATED_VIDEO -> vs.isPlaying
-            ActivePipTarget.SHARED_LIBRARY_VIDEO -> ps.isPlaying
+            ActivePipTarget.SHARED_LIBRARY_VIDEO,
+            ActivePipTarget.AUDIO_LYRICS,
+            ActivePipTarget.AUDIO_ARTWORK -> ps.isPlaying
+            ActivePipTarget.NONE -> false
+        }
+        val isAutoEnterAllowed = when (target) {
+            ActivePipTarget.DEDICATED_VIDEO,
+            ActivePipTarget.SHARED_LIBRARY_VIDEO -> curSettings.enablePipOnMinimize || PipContentMode.VIDEO in curSettings.enabledPipModes
+            ActivePipTarget.AUDIO_LYRICS,
+            ActivePipTarget.AUDIO_ARTWORK -> true
             ActivePipTarget.NONE -> false
         }
         if (!isInPictureInPictureMode &&
             !isInPipState &&
             target != ActivePipTarget.NONE &&
             targetPlaying &&
-            viewModel.settings.value.enablePipOnMinimize
+            isAutoEnterAllowed
         ) {
             enterVideoPipMode()
         }
@@ -755,11 +824,16 @@ class MainActivity : ComponentActivity() {
         } else {
             val closedFromPip = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             if (closedFromPip) {
-                MikaLogManager.log("PiP", "PiP dismissed by user; pausing video")
                 when (resolveActivePipTarget()) {
-                    ActivePipTarget.DEDICATED_VIDEO -> viewModel.videoPlaybackController.pause()
-                    ActivePipTarget.SHARED_LIBRARY_VIDEO -> viewModel.playbackController.pausePlayback()
-                    ActivePipTarget.NONE -> Unit
+                    ActivePipTarget.DEDICATED_VIDEO -> {
+                        MikaLogManager.log("PiP", "PiP dismissed by user; pausing video")
+                        viewModel.videoPlaybackController.pause()
+                    }
+                    ActivePipTarget.SHARED_LIBRARY_VIDEO -> {
+                        MikaLogManager.log("PiP", "PiP dismissed by user; pausing video")
+                        viewModel.playbackController.pausePlayback()
+                    }
+                    ActivePipTarget.AUDIO_LYRICS, ActivePipTarget.AUDIO_ARTWORK, ActivePipTarget.NONE -> Unit
                 }
             }
             wasFullScreenBeforePip?.let { restoreFullScreen ->
@@ -856,6 +930,7 @@ fun MikaAppRoot(
     viewModel: MikaViewModel,
     lastInteractionElapsedMs: Long = SystemClock.elapsedRealtime(),
     notificationTapEvent: Pair<NotificationTapAction, Long>? = null,
+    notificationSheetEvent: Pair<NotificationSheetCommand, Long>? = null,
     isInPipMode: Boolean = false,
     windowWidthSizeClass: WindowWidthSizeClass? = null,
     onEnterPip: (() -> Unit)? = null,
@@ -1354,6 +1429,47 @@ fun MikaAppRoot(
                 showFloatingOverlayMiniPlayer = false
                 showQueueSheet = true
             }
+        }
+    }
+
+    LaunchedEffect(notificationSheetEvent) {
+        val cmd = notificationSheetEvent?.first ?: return@LaunchedEffect
+        when (cmd) {
+            NotificationSheetCommand.OPEN_SLEEP_TIMER -> {
+                showFloatingOverlayMiniPlayer = false
+                showSleepTimerSheet = true
+            }
+            NotificationSheetCommand.OPEN_ADD_TO_PLAYLIST -> {
+                val songId = playbackState.currentSong?.id
+                if (songId != null && songId > 0L) {
+                    showFloatingOverlayMiniPlayer = false
+                    playlistSongIdsToAdd = listOf(songId)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(appInstance) {
+        appInstance?.notificationSheetCommands?.collect { cmd ->
+            when (cmd) {
+                NotificationSheetCommand.OPEN_SLEEP_TIMER -> {
+                    showFloatingOverlayMiniPlayer = false
+                    showSleepTimerSheet = true
+                }
+                NotificationSheetCommand.OPEN_ADD_TO_PLAYLIST -> {
+                    val songId = playbackState.currentSong?.id
+                    if (songId != null && songId > 0L) {
+                        showFloatingOverlayMiniPlayer = false
+                        playlistSongIdsToAdd = listOf(songId)
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(appInstance) {
+        appInstance?.serviceFeedbackMessages?.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
         }
     }
 
@@ -1968,20 +2084,29 @@ fun MikaAppRoot(
                             CompositionLocalProvider(
                                 LocalMikaMiniPlayerBottomInset provides miniPlayerBottomInset
                             ) {
+                            val pageTransitionEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
                             NavHost(
                                 navController = navController,
                                 startDestination = MikaRoute.Library,
                                 enterTransition = {
-                                    fadeIn(tween(150)) + slideInHorizontally(tween(170)) { it / 10 }
+                                    slideInHorizontally(tween(300, easing = pageTransitionEasing)) { (it * 0.18f).toInt() } +
+                                        fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                        scaleIn(initialScale = 0.96f, animationSpec = tween(300, easing = pageTransitionEasing))
                                 },
                                 exitTransition = {
-                                    fadeOut(tween(120))
+                                    slideOutHorizontally(tween(280, easing = pageTransitionEasing)) { -(it * 0.12f).toInt() } +
+                                        fadeOut(tween(180)) +
+                                        scaleOut(targetScale = 0.97f, animationSpec = tween(280, easing = pageTransitionEasing))
                                 },
                                 popEnterTransition = {
-                                    fadeIn(tween(140))
+                                    slideInHorizontally(tween(280, easing = pageTransitionEasing)) { -(it * 0.14f).toInt() } +
+                                        fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                        scaleIn(initialScale = 0.97f, animationSpec = tween(280, easing = pageTransitionEasing))
                                 },
                                 popExitTransition = {
-                                    fadeOut(tween(140)) + slideOutHorizontally(tween(160)) { it / 10 }
+                                    slideOutHorizontally(tween(280, easing = pageTransitionEasing)) { (it * 0.22f).toInt() } +
+                                        fadeOut(tween(200)) +
+                                        scaleOut(targetScale = 0.95f, animationSpec = tween(280, easing = pageTransitionEasing))
                                 },
                                 modifier = Modifier.fillMaxSize()
                             ) {
@@ -2308,6 +2433,18 @@ fun MikaAppRoot(
                                     onPlaySmartPlaylist = { item ->
                                         viewModel.playSmartPlaylist(item, shuffle = false)
                                     },
+                                    onFabPlayNext = {
+                                        val songsForFab = librarySongs.ifEmpty { allSongs }
+                                        if (songsForFab.isNotEmpty()) {
+                                            viewModel.playNextSongs(songsForFab.take(100))
+                                        }
+                                    },
+                                    onFabPlayLast = {
+                                        val songsForFab = librarySongs.ifEmpty { allSongs }
+                                        if (songsForFab.isNotEmpty()) {
+                                            viewModel.playLastSongs(songsForFab.take(100))
+                                        }
+                                    },
                                     externalTabRetapTrigger = externalTabRetapTrigger
                                 )
                             }
@@ -2552,6 +2689,9 @@ fun MikaAppRoot(
                                 onSetNotificationLockScreenControls = viewModel::setNotificationLockScreenControls,
                                 onSetNotificationShowArtwork = viewModel::setNotificationShowArtwork,
                                 onSetNotificationButtons = viewModel::setNotificationButtons,
+                                onSetNotificationCustomButtons = viewModel::setNotificationCustomButtons,
+                                onSetLibraryFabAction = viewModel::setLibraryFabAction,
+                                onTogglePipContentMode = viewModel::togglePipContentMode,
                                 onOpenYouTubeSettings = { navController.navigate(MikaRoute.YouTubeSettings) }
                             )
                         }
@@ -4073,6 +4213,11 @@ fun MikaAppRoot(
 
             // Full-Screen Video Player Overlay (smooth fade+scale over audio/library screen; zero delay in System PiP)
             if (isInPipMode) {
+                val activeSong = playbackState.currentSong
+                val useLyricsPip = activeSong != null &&
+                    PipContentMode.LYRICS in settings.enabledPipModes &&
+                    (!currentLyrics?.lines.isNullOrEmpty() || PipContentMode.ARTWORK !in settings.enabledPipModes)
+                val useArtworkPip = activeSong != null && PipContentMode.ARTWORK in settings.enabledPipModes
                 if (videoState.currentVideo != null) {
                     SystemPipVideoSurface(
                         isPlaying = videoState.isPlaying,
@@ -4081,12 +4226,29 @@ fun MikaAppRoot(
                         onDetachSurface = viewModel.videoPlaybackController::detachSurfaceView,
                         modifier = Modifier.zIndex(20f)
                     )
-                } else if (playbackState.currentSong?.isVideoTrack() == true) {
+                } else if (activeSong?.isVideoTrack() == true) {
                     SystemPipVideoSurface(
                         isPlaying = playbackState.isPlaying,
                         videoAspectRatio = playbackVideoAspectRatio,
                         onAttachSurface = viewModel.playbackController::attachVideoSurfaceView,
                         onDetachSurface = viewModel.playbackController::detachVideoSurfaceView,
+                        modifier = Modifier.zIndex(20f)
+                    )
+                } else if (activeSong != null && useLyricsPip) {
+                    SystemPipAudioLyricsOverlay(
+                        song = activeSong,
+                        lyrics = currentLyrics,
+                        progressFlow = viewModel.playbackProgress,
+                        isPlaying = playbackState.isPlaying,
+                        artworkColors = artworkColors,
+                        modifier = Modifier.zIndex(20f)
+                    )
+                } else if (activeSong != null && useArtworkPip) {
+                    SystemPipAudioArtworkOverlay(
+                        song = activeSong,
+                        progressFlow = viewModel.playbackProgress,
+                        isPlaying = playbackState.isPlaying,
+                        artworkColors = artworkColors,
                         modifier = Modifier.zIndex(20f)
                     )
                 }
@@ -5012,6 +5174,238 @@ private fun SystemPipVideoSurface(
             },
             modifier = Modifier.size(width = wDp, height = hDp)
         )
+    }
+}
+
+@Composable
+private fun SystemPipAudioArtworkOverlay(
+    song: Song,
+    progressFlow: StateFlow<PlaybackProgressState>,
+    isPlaying: Boolean,
+    artworkColors: Pair<Color, Color>?,
+    modifier: Modifier = Modifier
+) {
+    val progressState by progressFlow.collectAsStateWithLifecycle()
+    val progress = if (progressState.durationMs > 0L) {
+        (progressState.positionMs.toFloat() / progressState.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val primary = artworkColors?.first ?: MaterialTheme.colorScheme.primary
+    val secondary = artworkColors?.second ?: MaterialTheme.colorScheme.tertiary
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        primary.copy(alpha = 0.85f),
+                        Color(0xFF10131C),
+                        secondary.copy(alpha = 0.72f)
+                    )
+                )
+            )
+            .testTag("pip_audio_artwork_overlay")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                TrackArtwork(
+                    song = song,
+                    isCurrentTrack = true,
+                    isPlaying = isPlaying,
+                    cornerRadius = 14.dp,
+                    bitmapSizePx = 360,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = song.title,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = song.artist,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.76f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(5.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    color = Color.White,
+                    trackColor = Color.White.copy(alpha = 0.24f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemPipAudioLyricsOverlay(
+    song: Song,
+    lyrics: LyricsData?,
+    progressFlow: StateFlow<PlaybackProgressState>,
+    isPlaying: Boolean,
+    artworkColors: Pair<Color, Color>?,
+    modifier: Modifier = Modifier
+) {
+    val progressState by progressFlow.collectAsStateWithLifecycle()
+    val positionMs = progressState.positionMs
+    val progress = if (progressState.durationMs > 0L) {
+        (positionMs.toFloat() / progressState.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val primary = artworkColors?.first ?: MaterialTheme.colorScheme.primary
+    val secondary = artworkColors?.second ?: MaterialTheme.colorScheme.tertiary
+
+    val lines = lyrics?.lines.orEmpty()
+    val activeIdx = remember(lines, positionMs, lyrics?.isSynced) {
+        if (lines.isEmpty()) -1
+        else if (lyrics?.isSynced == true) {
+            lines.indexOfLast { it.timestampMs <= positionMs + 150L }.coerceAtLeast(0)
+        } else {
+            val fraction = progress.coerceIn(0f, 0.999f)
+            (fraction * lines.size).toInt().coerceIn(0, lines.lastIndex)
+        }
+    }
+    val currentLineText = lines.getOrNull(activeIdx)?.text?.takeIf { it.isNotBlank() }
+    val nextLineText = lines.getOrNull(activeIdx + 1)?.text?.takeIf { it.isNotBlank() }
+    val prevLineText = if (activeIdx > 0) lines.getOrNull(activeIdx - 1)?.text?.takeIf { it.isNotBlank() } else null
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        primary.copy(alpha = 0.9f),
+                        Color(0xFF0E121B),
+                        secondary.copy(alpha = 0.78f)
+                    )
+                )
+            )
+            .padding(10.dp)
+            .testTag("pip_audio_lyrics_overlay")
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                TrackArtwork(
+                    song = song,
+                    isCurrentTrack = true,
+                    isPlaying = isPlaying,
+                    cornerRadius = 8.dp,
+                    bitmapSizePx = 120,
+                    modifier = Modifier.size(30.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = song.title,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = song.artist,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (currentLineText != null) {
+                    if (prevLineText != null) {
+                        Text(
+                            text = prevLineText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.45f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    Text(
+                        text = currentLineText,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            lineHeight = 18.sp
+                        ),
+                        color = Color.White,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
+                    if (nextLineText != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = nextLineText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.56f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "No lyrics for this track",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.65f),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { progress },
+                color = Color.White,
+                trackColor = Color.White.copy(alpha = 0.22f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(CircleShape)
+            )
+        }
     }
 }
 

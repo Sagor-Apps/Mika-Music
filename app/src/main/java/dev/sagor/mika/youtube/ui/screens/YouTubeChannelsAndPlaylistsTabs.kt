@@ -23,9 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +61,21 @@ fun YouTubeChannelsTab(
     bottomPadding: Dp,
     modifier: Modifier = Modifier
 ) {
+    var filterQuery by remember { mutableStateOf("") }
+    var onlyNewUploads by remember { mutableStateOf(false) }
+
+    val newCount = remember(channels) { channels.count { it.hasNewVideo } }
+    val filteredChannels = remember(channels, filterQuery, onlyNewUploads) {
+        channels.filter { ch ->
+            val matchesNew = !onlyNewUploads || ch.hasNewVideo
+            val q = filterQuery.trim().lowercase()
+            val matchesQuery = q.isEmpty() ||
+                ch.name.lowercase().contains(q) ||
+                ch.handle.lowercase().contains(q)
+            matchesNew && matchesQuery
+        }
+    }
+
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding),
@@ -67,6 +84,47 @@ fun YouTubeChannelsTab(
             .fillMaxSize()
             .testTag("youtube_channels_tab")
     ) {
+        if (channels.isNotEmpty()) {
+            item(key = "channels_filter_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = !onlyNewUploads,
+                            onClick = { onlyNewUploads = false },
+                            label = { Text("All (${channels.size})", fontWeight = FontWeight.SemiBold) }
+                        )
+                        FilterChip(
+                            selected = onlyNewUploads,
+                            onClick = { onlyNewUploads = true },
+                            label = { Text("New uploads ($newCount)", fontWeight = FontWeight.SemiBold) }
+                        )
+                    }
+                    if (channels.size > 3) {
+                        OutlinedTextField(
+                            value = filterQuery,
+                            onValueChange = { filterQuery = it },
+                            placeholder = { Text("Filter subscribed channels") },
+                            singleLine = true,
+                            leadingIcon = { Icon(MikaIcons.Search, null, modifier = Modifier.size(18.dp)) },
+                            trailingIcon = if (filterQuery.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { filterQuery = "" }) {
+                                        Icon(MikaIcons.Close, contentDescription = "Clear filter", modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            } else null,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+
         if (channels.isEmpty()) {
             item(key = "empty_channels") {
                 YouTubeStateMessageCard(
@@ -74,8 +132,20 @@ fun YouTubeChannelsTab(
                     message = "Subscribe to channels from videos or search to keep track of new uploads."
                 )
             }
+        } else if (filteredChannels.isEmpty()) {
+            item(key = "empty_filtered_channels") {
+                YouTubeStateMessageCard(
+                    title = "No matching channels",
+                    message = "No channels match your current filter.",
+                    actionLabel = "Show all",
+                    onAction = {
+                        filterQuery = ""
+                        onlyNewUploads = false
+                    }
+                )
+            }
         } else {
-            items(channels, key = { it.id }) { channel ->
+            items(filteredChannels, key = { it.id }) { channel ->
                 Surface(
                     onClick = { onChannelClick(channel.id) },
                     shape = RoundedCornerShape(16.dp),
@@ -122,7 +192,7 @@ fun YouTubeChannelsTab(
                             }
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "${channel.handle} · ${channel.subscriberCountText}",
+                                text = "${channel.handle} · ${channel.subscriberCountText} · ${channel.videoCountText}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -155,6 +225,7 @@ fun YouTubePlaylistsTab(
     modifier: Modifier = Modifier
 ) {
     var sortMenuOpen by remember { mutableStateOf(false) }
+    val totalVideos = remember(playlists) { playlists.sumOf { it.videoCount } }
 
     LazyColumn(
         state = listState,
@@ -171,7 +242,7 @@ fun YouTubePlaylistsTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${playlists.size} playlists",
+                    text = "${playlists.size} playlists · $totalVideos videos",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

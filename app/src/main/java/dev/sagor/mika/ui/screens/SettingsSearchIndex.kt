@@ -292,9 +292,9 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     ),
     SettingsSearchItem(
         id = "notification_controls",
-        title = "Notification Action Buttons",
-        subtitle = "Toggle previous, play/pause, next, favorite & close controls",
-        keywords = "notification buttons previous next favorite close play pause",
+        title = "Notification buttons (Reorderable)",
+        subtitle = "Customize order & active media notification action buttons",
+        keywords = "notification buttons reorderable previous next favorite stop shuffle repeat seek chapter sleep timer playlist bookmark",
         icon = MikaIcons.NotificationBell,
         category = SettingsCategory.NOTIFICATION,
         sectionKey = "notification_controls"
@@ -395,6 +395,24 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         category = SettingsCategory.NAVIGATION,
         sectionKey = "visible_tabs",
         collapsibleGroupKey = "visible_tabs_list"
+    ),
+    SettingsSearchItem(
+        id = "enable_pip_modes",
+        title = "Enable Picture-in-Picture",
+        subtitle = "Choose Video, Lyrics & Artwork Picture-in-Picture modes",
+        keywords = "picture in picture pip video lyrics artwork multi mode minimize",
+        icon = MikaIcons.PictureInPicture,
+        category = SettingsCategory.NAVIGATION,
+        sectionKey = "bottom_nav"
+    ),
+    SettingsSearchItem(
+        id = "library_fab_action",
+        title = "Floating Action Button",
+        subtitle = "Quick Play, Shuffle, Play Next, Play Last or Search button in Library",
+        keywords = "floating action button fab play shuffle next last search library",
+        icon = MikaIcons.PlayBold,
+        category = SettingsCategory.NAVIGATION,
+        sectionKey = "bottom_nav"
     ),
     SettingsSearchItem(
         id = "tab_actions",

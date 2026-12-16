@@ -2,11 +2,14 @@ package dev.sagor.mika.ui.screens.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -72,11 +75,14 @@ import dev.sagor.mika.model.CrossfadeStyle
 import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.HomeSectionId
 import dev.sagor.mika.model.KillPlayerOnDismissMode
+import dev.sagor.mika.model.LibraryFabAction
 import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.MikaFontOption
+import dev.sagor.mika.model.NotificationActionButton
 import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.model.PipContentMode
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.Song
@@ -275,6 +281,9 @@ fun SettingsScreen(
     onSetNotificationLockScreenControls: (Boolean) -> Unit = {},
     onSetNotificationShowArtwork: (Boolean) -> Unit = {},
     onSetNotificationButtons: (Boolean?, Boolean?, Boolean?, Boolean?, Boolean?) -> Unit = { _, _, _, _, _ -> },
+    onSetNotificationCustomButtons: (List<NotificationActionButton>) -> Unit = {},
+    onSetLibraryFabAction: (LibraryFabAction) -> Unit = {},
+    onTogglePipContentMode: (PipContentMode) -> Unit = {},
     onOpenYouTubeSettings: () -> Unit = {},
     isDrawerOpen: Boolean = false,
     initialCategoryName: String? = null,
@@ -447,12 +456,25 @@ fun SettingsScreen(
         AnimatedContent(
             targetState = viewStateKey,
             transitionSpec = {
+                val emphasizedEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                 if (targetState != "hub") {
-                    (slideInHorizontally(tween(170)) { it / 5 } + fadeIn(tween(150)))
-                        .togetherWith(slideOutHorizontally(tween(150)) { -it / 7 } + fadeOut(tween(120)))
+                    (slideInHorizontally(tween(260, easing = emphasizedEasing)) { (it * 0.24f).toInt() } +
+                        fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                        scaleIn(tween(260, easing = emphasizedEasing), initialScale = 0.97f))
+                        .togetherWith(
+                            slideOutHorizontally(tween(220, easing = emphasizedEasing)) { -(it * 0.14f).toInt() } +
+                                fadeOut(tween(170)) +
+                                scaleOut(tween(220), targetScale = 0.96f)
+                        )
                 } else {
-                    (slideInHorizontally(tween(170)) { -it / 5 } + fadeIn(tween(150)))
-                        .togetherWith(slideOutHorizontally(tween(150)) { it / 7 } + fadeOut(tween(120)))
+                    (slideInHorizontally(tween(260, easing = emphasizedEasing)) { -(it * 0.20f).toInt() } +
+                        fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                        scaleIn(tween(260, easing = emphasizedEasing), initialScale = 0.97f))
+                        .togetherWith(
+                            slideOutHorizontally(tween(220, easing = emphasizedEasing)) { (it * 0.22f).toInt() } +
+                                fadeOut(tween(170)) +
+                                scaleOut(tween(220), targetScale = 0.96f)
+                        )
                 }
             },
             label = "settings_navigation",
@@ -705,6 +727,8 @@ fun SettingsScreen(
                         )
                         SettingsCategory.NAVIGATION -> mapOf(
                             "bottom_nav" to 0,
+                            "pip_modes" to 0,
+                            "floating_action_button" to 0,
                             "bottom_destinations" to 0,
                             "visible_tabs" to 1,
                             "visible_tabs_list" to 1,
@@ -860,7 +884,9 @@ fun SettingsScreen(
                                     onToggleTabEnabled = onToggleTabEnabled,
                                     onMoveTab = onMoveTab,
                                     onSetDefaultTab = onSetDefaultTab,
-                                    onSetTabActions = onSetTabActions
+                                    onSetTabActions = onSetTabActions,
+                                    onSetLibraryFabAction = onSetLibraryFabAction,
+                                    onTogglePipContentMode = onTogglePipContentMode
                                 )
                                 SettingsCategory.NOTIFICATION -> settingsNotificationCategoryItems(
                                     settings = settings,
@@ -869,7 +895,8 @@ fun SettingsScreen(
                                     onSetNotificationStyle = onSetNotificationStyle,
                                     onSetNotificationLockScreenControls = onSetNotificationLockScreenControls,
                                     onSetNotificationShowArtwork = onSetNotificationShowArtwork,
-                                    onSetNotificationButtons = onSetNotificationButtons
+                                    onSetNotificationButtons = onSetNotificationButtons,
+                                    onSetNotificationCustomButtons = onSetNotificationCustomButtons
                                 )
                                 SettingsCategory.GESTURES -> settingsGesturesCategoryItems(
                                     settings = settings,

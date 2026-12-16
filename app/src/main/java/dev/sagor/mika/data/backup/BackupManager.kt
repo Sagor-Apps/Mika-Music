@@ -30,15 +30,19 @@ import dev.sagor.mika.model.FullPlayerConfig
 import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.HomeSectionId
 import dev.sagor.mika.model.KillPlayerOnDismissMode
+import dev.sagor.mika.model.LibraryFabAction
 import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.MikaFontOption
 import dev.sagor.mika.model.MiniPlayerConfig
+import dev.sagor.mika.model.NotificationActionButton
 import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.model.PipContentMode
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.clampAutoKillIdleMinutes
 import dev.sagor.mika.model.defaultHiddenStatsSections
+import dev.sagor.mika.model.defaultNotificationCustomButtons
 import dev.sagor.mika.model.PlayerBackgroundMode
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.PlaylistSortField
@@ -150,6 +154,8 @@ data class BackupSettingsDto(
     val bottomNavStyle: String = BottomNavStyle.CAPSULE_DOCK.name,
     val bottomNavOrder: List<String> = BottomNavDest.entries.map { it.name },
     val hiddenBottomNavItems: List<String> = emptyList(),
+    val libraryFabAction: String = LibraryFabAction.NONE.name,
+    val enabledPipModes: List<String> = emptyList(),
     val allowSimultaneousPlayback: Boolean = false,
     val autoScanAudio: Boolean = true,
     val autoScanVideo: Boolean = true,
@@ -199,6 +205,7 @@ data class BackupSettingsDto(
     val notificationShowNext: Boolean = true,
     val notificationShowFavorite: Boolean = true,
     val notificationShowClose: Boolean = true,
+    val notificationCustomButtons: List<String> = defaultNotificationCustomButtons.map { it.name },
     val enableBlurEffect: Boolean = false,
     val enableGlowEffect: Boolean = true,
     val enableParallaxEffect: Boolean = false,
@@ -1039,6 +1046,8 @@ object BackupManager {
         bottomNavStyle = bottomNavStyle.name,
         bottomNavOrder = bottomNavOrder.map { it.name },
         hiddenBottomNavItems = hiddenBottomNavItems.map { it.name },
+        libraryFabAction = libraryFabAction.name,
+        enabledPipModes = enabledPipModes.map { it.name },
         allowSimultaneousPlayback = allowSimultaneousPlayback,
         autoScanAudio = autoScanAudio,
         autoScanVideo = autoScanVideo,
@@ -1088,6 +1097,7 @@ object BackupManager {
         notificationShowNext = notificationShowNext,
         notificationShowFavorite = notificationShowFavorite,
         notificationShowClose = notificationShowClose,
+        notificationCustomButtons = notificationCustomButtons.map { it.name },
         enableBlurEffect = enableBlurEffect,
         enableGlowEffect = enableGlowEffect,
         enableParallaxEffect = enableParallaxEffect,
@@ -1243,6 +1253,11 @@ object BackupManager {
             bottomNavStyle = runCatching { BottomNavStyle.valueOf(bottomNavStyle) }.getOrDefault(BottomNavStyle.CAPSULE_DOCK),
             bottomNavOrder = parsedNavOrder,
             hiddenBottomNavItems = parsedHiddenNav,
+            libraryFabAction = runCatching { LibraryFabAction.valueOf(libraryFabAction) }
+                .getOrDefault(LibraryFabAction.NONE),
+            enabledPipModes = enabledPipModes
+                .mapNotNull { runCatching { PipContentMode.valueOf(it) }.getOrNull() }
+                .toSet(),
             allowSimultaneousPlayback = allowSimultaneousPlayback,
             autoScanAudio = autoScanAudio,
             autoScanVideo = autoScanVideo,
@@ -1297,6 +1312,15 @@ object BackupManager {
             notificationShowNext = notificationShowNext,
             notificationShowFavorite = notificationShowFavorite,
             notificationShowClose = notificationShowClose,
+            notificationCustomButtons = notificationCustomButtons
+                .mapNotNull { runCatching { NotificationActionButton.valueOf(it) }.getOrNull() }
+                .distinct()
+                .ifEmpty {
+                    buildList {
+                        if (notificationShowFavorite) add(NotificationActionButton.FAVORITE)
+                        if (notificationShowClose) add(NotificationActionButton.STOP)
+                    }
+                },
             enableBlurEffect = enableBlurEffect,
             enableGlowEffect = enableGlowEffect,
             enableParallaxEffect = enableParallaxEffect,

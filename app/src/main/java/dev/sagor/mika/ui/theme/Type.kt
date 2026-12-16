@@ -12,9 +12,9 @@ import dev.sagor.mika.model.MikaFontOption
 
 val LexendDecaFontFamily = FontFamily(
     Font(R.font.lexend_deca_regular, FontWeight.Normal),
-    Font(R.font.lexend_deca_medium, FontWeight.Medium),
-    Font(R.font.lexend_deca_semibold, FontWeight.SemiBold),
-    Font(R.font.lexend_deca_bold, FontWeight.Bold)
+    Font(R.font.lexend_deca_regular, FontWeight.Medium),
+    Font(R.font.lexend_deca_regular, FontWeight.SemiBold),
+    Font(R.font.lexend_deca_regular, FontWeight.Bold)
 )
 
 val QuicksandFontFamily = FontFamily(

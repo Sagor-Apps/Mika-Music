@@ -27,6 +27,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.youtube.data.YouTubeSessionController
 import dev.sagor.mika.youtube.model.Video
 import dev.sagor.mika.youtube.model.YouTubeSearchFilter
 import dev.sagor.mika.youtube.model.YouTubeUiState
@@ -52,10 +54,19 @@ import dev.sagor.mika.youtube.ui.components.AddToYouTubePlaylistSheet
 import dev.sagor.mika.youtube.ui.components.YouTubeImage
 import dev.sagor.mika.youtube.ui.components.YouTubeLoadingSkeletonList
 import dev.sagor.mika.youtube.ui.components.YouTubeOfflineBanner
+import dev.sagor.mika.youtube.ui.components.YouTubePlaylistCreateDialog
 import dev.sagor.mika.youtube.ui.components.YouTubeStateMessageCard
 import dev.sagor.mika.youtube.ui.components.YouTubeVideoCard
 import dev.sagor.mika.youtube.ui.components.shareYouTubeVideoLink
 import dev.sagor.mika.youtube.viewmodel.YouTubeSearchViewModel
+
+private enum class YouTubeDurationFilter(val label: String) {
+    ANY("All lengths"),
+    SHORT("Under 4m"),
+    MEDIUM("4–20m"),
+    LONG("Over 20m"),
+    LIVE("Live")
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -78,6 +89,9 @@ fun YouTubeSearchTabContent(
 
     var confirmClearHistory by remember { mutableStateOf(false) }
     var playlistTargetVideo by remember { mutableStateOf<Video?>(null) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var pendingNewPlaylistVideo by remember { mutableStateOf<Video?>(null) }
+    var durationFilter by remember { mutableStateOf(YouTubeDurationFilter.ANY) }
 
     if (confirmClearHistory) {
         AlertDialog(
@@ -103,8 +117,27 @@ fun YouTubeSearchTabContent(
             video = target,
             playlists = userPlaylists,
             onToggleAddToPlaylist = { pl -> viewModel.addVideoToPlaylist(pl.id, target) },
-            onRequestNewPlaylist = {},
+            onRequestNewPlaylist = {
+                pendingNewPlaylistVideo = target
+                showCreatePlaylistDialog = true
+            },
             onDismiss = { playlistTargetVideo = null }
+        )
+    }
+
+    if (showCreatePlaylistDialog) {
+        YouTubePlaylistCreateDialog(
+            onConfirm = { title, desc, privacy ->
+                val v = pendingNewPlaylistVideo
+                if (v != null) {
+                    viewModel.createPlaylistAndAdd(title, desc, privacy, v)
+                }
+                pendingNewPlaylistVideo = null
+            },
+            onDismiss = {
+                showCreatePlaylistDialog = false
+                pendingNewPlaylistVideo = null
+            }
         )
     }
 
@@ -186,17 +219,38 @@ fun YouTubeSearchTabContent(
                             )
                         }
                     }
-                } else {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        YouTubeStateMessageCard(
-                            title = if (isOnline) "Search YouTube" else "Search Saved YouTube Content",
-                            message = if (isOnline) {
-                                "Find videos, channels, and playlists."
-                            } else {
-                                "You're offline. Search cached videos, channels, and playlists."
-                            }
+                    Spacer(Modifier.height(20.dp))
+                }
+
+                Text(
+                    text = if (isOnline) "Explore Topics" else "Saved Topics",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("Lofi", "Ambient", "Coding", "Live", "Acoustic", "Podcasts").forEach { topic ->
+                        SuggestionChip(
+                            onClick = { viewModel.submitQuery(topic) },
+                            label = { Text(topic, fontWeight = FontWeight.Medium) },
+                            icon = { Icon(MikaIcons.Search, null, modifier = Modifier.size(15.dp)) }
                         )
                     }
+                }
+
+                if (history.isEmpty()) {
+                    Spacer(Modifier.height(24.dp))
+                    YouTubeStateMessageCard(
+                        title = if (isOnline) "Search YouTube" else "Search Saved YouTube Content",
+                        message = if (isOnline) {
+                            "Find videos, channels, and playlists or tap a topic above."
+                        } else {
+                            "You're offline. Search cached videos, channels, and playlists."
+                        }
+                    )
                 }
             }
         } else if (showSuggestions) {
@@ -280,6 +334,20 @@ fun YouTubeSearchTabContent(
 
                 is YouTubeUiState.Success -> {
                     val bundle = s.data
+                    val filteredVideos = remember(bundle.videos, durationFilter) {
+                        bundle.videos.filter { video ->
+                            val sec = if (video.durationSec > 0) video.durationSec
+                            else (YouTubeSessionController.parseDurationMs(video.durationText) / 1000L).toInt()
+                            when (durationFilter) {
+                                YouTubeDurationFilter.ANY -> true
+                                YouTubeDurationFilter.SHORT -> !video.isLive && sec in 1 until 240
+                                YouTubeDurationFilter.MEDIUM -> !video.isLive && sec in 240..1200
+                                YouTubeDurationFilter.LONG -> !video.isLive && sec > 1200
+                                YouTubeDurationFilter.LIVE -> video.isLive
+                            }
+                        }
+                    }
+
                     LazyColumn(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -287,6 +355,27 @@ fun YouTubeSearchTabContent(
                             .fillMaxSize()
                             .testTag("yt_search_results_list")
                     ) {
+                        if (bundle.videos.isNotEmpty() &&
+                            (activeFilter == YouTubeSearchFilter.ALL || activeFilter == YouTubeSearchFilter.VIDEOS)
+                        ) {
+                            item(key = "yt_res_duration_filters") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    YouTubeDurationFilter.entries.forEach { df ->
+                                        FilterChip(
+                                            selected = durationFilter == df,
+                                            onClick = { durationFilter = df },
+                                            label = { Text(df.label) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         if (bundle.channels.isNotEmpty()) {
                             item(key = "yt_res_ch_hdr") {
                                 Text(
@@ -345,15 +434,15 @@ fun YouTubeSearchTabContent(
                             }
                         }
 
-                        if (bundle.videos.isNotEmpty()) {
+                        if (filteredVideos.isNotEmpty()) {
                             item(key = "yt_res_vid_hdr") {
                                 Text(
-                                    text = "Videos (${bundle.videos.size})",
+                                    text = "Videos (${filteredVideos.size})",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            items(bundle.videos, key = { "yt_res_v_${it.id}" }) { vid ->
+                            items(filteredVideos, key = { "yt_res_v_${it.id}" }) { vid ->
                                 YouTubeVideoCard(
                                     video = vid,
                                     onClick = { onOpenWatch(vid.id) },
@@ -362,6 +451,15 @@ fun YouTubeSearchTabContent(
                                     onAddToPlaylistClick = { playlistTargetVideo = vid },
                                     onShareClick = { shareYouTubeVideoLink(context, vid) },
                                     showSavedBadge = !isOnline || bundle.isStale
+                                )
+                            }
+                        } else if (bundle.videos.isNotEmpty()) {
+                            item(key = "yt_res_vid_empty_filter") {
+                                YouTubeStateMessageCard(
+                                    title = "No videos match ${durationFilter.label}",
+                                    message = "Clear the duration filter to see all ${bundle.videos.size} matching videos.",
+                                    actionLabel = "Show all",
+                                    onAction = { durationFilter = YouTubeDurationFilter.ANY }
                                 )
                             }
                         }

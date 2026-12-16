@@ -1,19 +1,30 @@
 package dev.sagor.mika.youtube.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -38,11 +49,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
@@ -57,6 +71,7 @@ import dev.sagor.mika.youtube.ui.components.YouTubeOfflineBanner
 import dev.sagor.mika.youtube.ui.components.YouTubePlaylistCreateDialog
 import dev.sagor.mika.youtube.ui.components.shareYouTubeVideoLink
 import dev.sagor.mika.youtube.viewmodel.YouTubeMainViewModel
+import kotlin.math.absoluteValue
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -98,11 +113,15 @@ fun YouTubeMainScreen(
         initialPage = tabs.indexOf(selectedTab).coerceAtLeast(0),
         pageCount = { tabs.size }
     )
+    val pagerEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
 
     LaunchedEffect(selectedTab) {
         val targetIdx = tabs.indexOf(selectedTab).coerceAtLeast(0)
         if (pagerState.currentPage != targetIdx) {
-            pagerState.animateScrollToPage(targetIdx)
+            pagerState.animateScrollToPage(
+                page = targetIdx,
+                animationSpec = tween(durationMillis = 280, easing = pagerEasing)
+            )
         }
     }
 
@@ -193,17 +212,44 @@ fun YouTubeMainScreen(
                             modifier = Modifier.size(mikaScaledIcon(24.dp))
                         )
                     }
-                    Text(
-                        text = "YouTube",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = LocalMikaHeadingFontFamily.current,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp
-                        ),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .weight(1f)
                             .padding(horizontal = 6.dp)
-                    )
+                    ) {
+                        Text(
+                            text = "YouTube",
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFamily = LocalMikaHeadingFontFamily.current,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp
+                            )
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (isOnline) Color(0xFF10B981).copy(alpha = 0.14f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isOnline) Color(0xFF10B981) else MaterialTheme.colorScheme.error)
+                                )
+                                Text(
+                                    text = if (isOnline) "Live" else "Offline",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (isOnline) Color(0xFF10B981) else MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
                     MikaTooltipIconButton(
                         description = "Search YouTube",
                         onClick = onOpenSearch,
@@ -215,6 +261,19 @@ fun YouTubeMainScreen(
                             imageVector = MikaIcons.Search,
                             contentDescription = "Search YouTube",
                             modifier = Modifier.size(mikaScaledIcon(22.dp))
+                        )
+                    }
+                    MikaTooltipIconButton(
+                        description = "YouTube Settings",
+                        onClick = onOpenYouTubeSettings,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("youtube_top_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Settings,
+                            contentDescription = "YouTube Settings",
+                            modifier = Modifier.size(mikaScaledIcon(21.dp))
                         )
                     }
                     Box(
@@ -267,13 +326,34 @@ fun YouTubeMainScreen(
                             selected = pagerState.currentPage == idx,
                             onClick = {
                                 viewModel.selectTab(tab)
-                                scope.launch { pagerState.animateScrollToPage(idx) }
+                                scope.launch {
+                                    pagerState.animateScrollToPage(
+                                        page = idx,
+                                        animationSpec = tween(durationMillis = 280, easing = pagerEasing)
+                                    )
+                                }
                             },
                             text = {
-                                Text(
-                                    text = tab.label,
-                                    fontWeight = if (pagerState.currentPage == idx) FontWeight.Bold else FontWeight.Medium
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = tab.label,
+                                        fontWeight = if (pagerState.currentPage == idx) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                    val newUploadsCount = if (tab == YouTubeTab.CHANNELS) {
+                                        channels.count { it.hasNewVideo }
+                                    } else 0
+                                    if (newUploadsCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                        )
+                                    }
+                                }
                             },
                             modifier = Modifier.testTag("youtube_subtab_${tab.name.lowercase()}")
                         )
@@ -282,7 +362,11 @@ fun YouTubeMainScreen(
             }
         },
         floatingActionButton = {
-            if (selectedTab == YouTubeTab.PLAYLISTS) {
+            AnimatedVisibility(
+                visible = selectedTab == YouTubeTab.PLAYLISTS,
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.86f, animationSpec = tween(220, easing = pagerEasing)),
+                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.86f, animationSpec = tween(160))
+            ) {
                 ExtendedFloatingActionButton(
                     onClick = { showCreatePlaylistDialog = true },
                     icon = { Icon(MikaIcons.Add, contentDescription = null, modifier = Modifier.size(20.dp)) },
@@ -304,100 +388,115 @@ fun YouTubeMainScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) { page ->
-            when (tabs[page]) {
-                YouTubeTab.HOME -> {
-                    val saved = remember { viewModel.getTabScrollPosition(YouTubeTab.HOME) }
-                    val homeListState = rememberLazyListState(saved.first, saved.second)
-                    LaunchedEffect(homeListState) {
-                        snapshotFlow {
-                            homeListState.firstVisibleItemIndex to homeListState.firstVisibleItemScrollOffset
-                        }.collect { (idx, off) ->
-                            viewModel.saveTabScrollPosition(YouTubeTab.HOME, idx, off)
-                        }
-                    }
-                    YouTubeHomeTab(
-                        listState = homeListState,
-                        categories = viewModel.categories,
-                        selectedCategory = selectedCategory,
-                        feedState = feedState,
-                        recentlyPlayed = history,
-                        isRefreshing = isRefreshing,
-                        isOnline = isOnline,
-                        onSelectCategory = viewModel::selectCategory,
-                        onRefresh = viewModel::refreshHomeFeed,
-                        onRetry = viewModel::retryHomeFeed,
-                        onOpenVideo = { onOpenWatch(it.id) },
-                        onOpenChannel = onOpenChannel,
-                        onWatchLater = viewModel::toggleWatchLater,
-                        onAddToPlaylist = { playlistTargetVideo = it },
-                        onShareVideo = { shareYouTubeVideoLink(context, it) },
-                        bottomPadding = extraBottomPadding
-                    )
+            val pageModifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                        .absoluteValue
+                        .coerceIn(0f, 1f)
+                    val scale = lerp(0.965f, 1f, 1f - pageOffset)
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = lerp(0.68f, 1f, 1f - pageOffset)
                 }
 
-                YouTubeTab.CHANNELS -> {
-                    val saved = remember { viewModel.getTabScrollPosition(YouTubeTab.CHANNELS) }
-                    val chListState = rememberLazyListState(saved.first, saved.second)
-                    LaunchedEffect(chListState) {
-                        snapshotFlow {
-                            chListState.firstVisibleItemIndex to chListState.firstVisibleItemScrollOffset
-                        }.collect { (idx, off) ->
-                            viewModel.saveTabScrollPosition(YouTubeTab.CHANNELS, idx, off)
+            Box(modifier = pageModifier) {
+                when (tabs[page]) {
+                    YouTubeTab.HOME -> {
+                        val saved = remember { viewModel.getTabScrollPosition(YouTubeTab.HOME) }
+                        val homeListState = rememberLazyListState(saved.first, saved.second)
+                        LaunchedEffect(homeListState) {
+                            snapshotFlow {
+                                homeListState.firstVisibleItemIndex to homeListState.firstVisibleItemScrollOffset
+                            }.collect { (idx, off) ->
+                                viewModel.saveTabScrollPosition(YouTubeTab.HOME, idx, off)
+                            }
                         }
+                        YouTubeHomeTab(
+                            listState = homeListState,
+                            categories = viewModel.categories,
+                            selectedCategory = selectedCategory,
+                            feedState = feedState,
+                            recentlyPlayed = history,
+                            isRefreshing = isRefreshing,
+                            isOnline = isOnline,
+                            onSelectCategory = viewModel::selectCategory,
+                            onRefresh = viewModel::refreshHomeFeed,
+                            onRetry = viewModel::retryHomeFeed,
+                            onOpenVideo = { onOpenWatch(it.id) },
+                            onOpenChannel = onOpenChannel,
+                            onWatchLater = viewModel::toggleWatchLater,
+                            onAddToPlaylist = { playlistTargetVideo = it },
+                            onShareVideo = { shareYouTubeVideoLink(context, it) },
+                            bottomPadding = extraBottomPadding
+                        )
                     }
-                    YouTubeChannelsTab(
-                        listState = chListState,
-                        channels = channels,
-                        onChannelClick = onOpenChannel,
-                        bottomPadding = extraBottomPadding
-                    )
-                }
 
-                YouTubeTab.PLAYLISTS -> {
-                    val saved = remember { viewModel.getTabScrollPosition(YouTubeTab.PLAYLISTS) }
-                    val plListState = rememberLazyListState(saved.first, saved.second)
-                    LaunchedEffect(plListState) {
-                        snapshotFlow {
-                            plListState.firstVisibleItemIndex to plListState.firstVisibleItemScrollOffset
-                        }.collect { (idx, off) ->
-                            viewModel.saveTabScrollPosition(YouTubeTab.PLAYLISTS, idx, off)
+                    YouTubeTab.CHANNELS -> {
+                        val saved = remember { viewModel.getTabScrollPosition(YouTubeTab.CHANNELS) }
+                        val chListState = rememberLazyListState(saved.first, saved.second)
+                        LaunchedEffect(chListState) {
+                            snapshotFlow {
+                                chListState.firstVisibleItemIndex to chListState.firstVisibleItemScrollOffset
+                            }.collect { (idx, off) ->
+                                viewModel.saveTabScrollPosition(YouTubeTab.CHANNELS, idx, off)
+                            }
                         }
+                        YouTubeChannelsTab(
+                            listState = chListState,
+                            channels = channels,
+                            onChannelClick = onOpenChannel,
+                            bottomPadding = extraBottomPadding
+                        )
                     }
-                    YouTubePlaylistsTab(
-                        listState = plListState,
-                        playlists = playlists,
-                        sortOrder = playlistSortOrder,
-                        onChangeSortOrder = viewModel::setPlaylistSortOrder,
-                        onOpenPlaylist = onOpenPlaylist,
-                        onDuplicatePlaylist = viewModel::duplicatePlaylist,
-                        onDeletePlaylist = viewModel::deletePlaylist,
-                        bottomPadding = extraBottomPadding + 64.dp
-                    )
-                }
 
-                YouTubeTab.LIBRARY -> {
-                    val saved = remember { viewModel.getTabScrollPosition(YouTubeTab.LIBRARY) }
-                    val libListState = rememberLazyListState(saved.first, saved.second)
-                    LaunchedEffect(libListState) {
-                        snapshotFlow {
-                            libListState.firstVisibleItemIndex to libListState.firstVisibleItemScrollOffset
-                        }.collect { (idx, off) ->
-                            viewModel.saveTabScrollPosition(YouTubeTab.LIBRARY, idx, off)
+                    YouTubeTab.PLAYLISTS -> {
+                        val saved = remember { viewModel.getTabScrollPosition(YouTubeTab.PLAYLISTS) }
+                        val plListState = rememberLazyListState(saved.first, saved.second)
+                        LaunchedEffect(plListState) {
+                            snapshotFlow {
+                                plListState.firstVisibleItemIndex to plListState.firstVisibleItemScrollOffset
+                            }.collect { (idx, off) ->
+                                viewModel.saveTabScrollPosition(YouTubeTab.PLAYLISTS, idx, off)
+                            }
                         }
+                        YouTubePlaylistsTab(
+                            listState = plListState,
+                            playlists = playlists,
+                            sortOrder = playlistSortOrder,
+                            onChangeSortOrder = viewModel::setPlaylistSortOrder,
+                            onOpenPlaylist = onOpenPlaylist,
+                            onDuplicatePlaylist = viewModel::duplicatePlaylist,
+                            onDeletePlaylist = viewModel::deletePlaylist,
+                            bottomPadding = extraBottomPadding + 64.dp
+                        )
                     }
-                    YouTubeLibraryTab(
-                        listState = libListState,
-                        history = history,
-                        library = library,
-                        playlists = playlists,
-                        onOpenVideo = { onOpenWatch(it.id) },
-                        onRemoveHistoryEntry = viewModel::removeFromHistory,
-                        onClearHistory = viewModel::clearWatchHistory,
-                        onToggleLike = viewModel::toggleLike,
-                        onToggleWatchLater = viewModel::toggleWatchLater,
-                        onOpenPlaylist = onOpenPlaylist,
-                        bottomPadding = extraBottomPadding
-                    )
+
+                    YouTubeTab.LIBRARY -> {
+                        val saved = remember { viewModel.getTabScrollPosition(YouTubeTab.LIBRARY) }
+                        val libListState = rememberLazyListState(saved.first, saved.second)
+                        LaunchedEffect(libListState) {
+                            snapshotFlow {
+                                libListState.firstVisibleItemIndex to libListState.firstVisibleItemScrollOffset
+                            }.collect { (idx, off) ->
+                                viewModel.saveTabScrollPosition(YouTubeTab.LIBRARY, idx, off)
+                            }
+                        }
+                        YouTubeLibraryTab(
+                            listState = libListState,
+                            history = history,
+                            library = library,
+                            playlists = playlists,
+                            onOpenVideo = { onOpenWatch(it.id) },
+                            onRemoveHistoryEntry = viewModel::removeFromHistory,
+                            onClearHistory = viewModel::clearWatchHistory,
+                            onToggleLike = viewModel::toggleLike,
+                            onToggleWatchLater = viewModel::toggleWatchLater,
+                            onOpenPlaylist = onOpenPlaylist,
+                            onRequestNewPlaylist = { showCreatePlaylistDialog = true },
+                            bottomPadding = extraBottomPadding
+                        )
+                    }
                 }
             }
         }

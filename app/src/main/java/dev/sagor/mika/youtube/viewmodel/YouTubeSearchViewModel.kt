@@ -107,6 +107,18 @@ class YouTubeSearchViewModel(
         viewModelScope.launch { repository.addVideoToPlaylist(playlistId, video) }
     }
 
+    fun createPlaylistAndAdd(
+        title: String,
+        description: String,
+        privacy: dev.sagor.mika.youtube.model.PlaylistPrivacy,
+        video: Video
+    ) {
+        viewModelScope.launch {
+            val created = repository.createPlaylist(title, description, privacy)
+            repository.addVideoToPlaylist(created.id, video)
+        }
+    }
+
     private fun executeSearch(query: String, filter: YouTubeSearchFilter) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {

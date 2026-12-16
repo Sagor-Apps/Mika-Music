@@ -28,6 +28,11 @@ enum class ActiveMiniMediaSource {
     YOUTUBE
 }
 
+enum class NotificationSheetCommand {
+    OPEN_SLEEP_TIMER,
+    OPEN_ADD_TO_PLAYLIST
+}
+
 class MikaApplication : Application(), ImageLoaderFactory {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -37,6 +42,8 @@ class MikaApplication : Application(), ImageLoaderFactory {
 
     val lastUserInteractionElapsedMs = MutableStateFlow(SystemClock.elapsedRealtime())
     val idleAutoKillEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val notificationSheetCommands = MutableSharedFlow<NotificationSheetCommand>(extraBufferCapacity = 4)
+    val serviceFeedbackMessages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     private val _activeMiniMediaSource = MutableStateFlow(ActiveMiniMediaSource.NONE)
     val activeMiniMediaSource = _activeMiniMediaSource.asStateFlow()
 

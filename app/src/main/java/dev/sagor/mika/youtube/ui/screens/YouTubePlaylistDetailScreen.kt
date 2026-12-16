@@ -1,5 +1,6 @@
 package dev.sagor.mika.youtube.ui.screens
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,6 +87,7 @@ fun YouTubePlaylistDetailScreen(
     onBack: () -> Unit,
     onOpenWatch: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val state by viewModel.playlistState.collectAsStateWithLifecycle()
     val visibleItems by viewModel.visibleItems.collectAsStateWithLifecycle()
@@ -360,6 +364,24 @@ fun YouTubePlaylistDetailScreen(
                             },
                             onShuffleAll = {
                                 reorderBuffer.shuffled().firstOrNull()?.video?.let { onOpenWatch(it.id) }
+                            },
+                            onSharePlaylist = {
+                                val tracksText = reorderBuffer.take(15).mapIndexed { index, item ->
+                                    "${index + 1}. ${item.video.title} — https://youtube.com/watch?v=${item.video.id}"
+                                }.joinToString("\n")
+                                val shareBody = buildString {
+                                    append("${pl.title} (${pl.videoCount} videos)")
+                                    if (tracksText.isNotBlank()) {
+                                        append("\n\n")
+                                        append(tracksText)
+                                    }
+                                }
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, pl.title)
+                                    putExtra(Intent.EXTRA_TEXT, shareBody)
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Share playlist"))
                             }
                         )
                     }
@@ -546,7 +568,8 @@ fun YouTubePlaylistDetailScreen(
 private fun PlaylistHeaderBlock(
     playlist: Playlist,
     onPlayAll: () -> Unit,
-    onShuffleAll: () -> Unit
+    onShuffleAll: () -> Unit,
+    onSharePlaylist: () -> Unit = {}
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -607,6 +630,7 @@ private fun PlaylistHeaderBlock(
             Spacer(Modifier.height(12.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Button(
@@ -632,6 +656,19 @@ private fun PlaylistHeaderBlock(
                     Icon(MikaIcons.Shuffle, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Shuffle", fontWeight = FontWeight.Bold)
+                }
+                FilledTonalIconButton(
+                    onClick = onSharePlaylist,
+                    enabled = playlist.items.isNotEmpty(),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("yt_pl_share_btn")
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.Share,
+                        contentDescription = "Share playlist",
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }

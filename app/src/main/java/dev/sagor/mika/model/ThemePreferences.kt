@@ -227,6 +227,8 @@ data class AppSettings(
     val bottomNavStyle: BottomNavStyle = BottomNavStyle.CAPSULE_DOCK,
     val bottomNavOrder: List<BottomNavDest> = BottomNavDest.entries,
     val hiddenBottomNavItems: Set<BottomNavDest> = emptySet(),
+    val libraryFabAction: LibraryFabAction = LibraryFabAction.NONE,
+    val enabledPipModes: Set<PipContentMode> = emptySet(),
     // Simultaneous / mixed playback with other player apps
     val allowSimultaneousPlayback: Boolean = false,
     // Auto Scan & Manual Folder additions
@@ -291,6 +293,7 @@ data class AppSettings(
     val notificationShowNext: Boolean = true,
     val notificationShowFavorite: Boolean = true,
     val notificationShowClose: Boolean = true,
+    val notificationCustomButtons: List<NotificationActionButton> = defaultNotificationCustomButtons,
     // Visual Effects & Player Background
     val enableBlurEffect: Boolean = false,
     val enableGlowEffect: Boolean = true,

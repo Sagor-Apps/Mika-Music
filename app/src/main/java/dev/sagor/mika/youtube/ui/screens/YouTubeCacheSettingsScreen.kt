@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -163,6 +166,61 @@ fun YouTubeCacheSettingsScreen(
                         ) {
                             Icon(MikaIcons.Refresh, contentDescription = "Refresh", tint = MaterialTheme.colorScheme.primary)
                         }
+                    }
+
+                    val limitBytes = settings.maxCacheSize.bytes.coerceAtLeast(1L)
+                    val totalRatio = (breakdown.totalBytes.toFloat() / limitBytes.toFloat()).coerceIn(0f, 1f)
+                    val usedPct = (totalRatio * 100f).toInt().coerceIn(0, 100)
+                    val denomBytes = maxOf(limitBytes, breakdown.totalBytes).coerceAtLeast(1L).toFloat()
+                    val imgWeight = (breakdown.imagesBytes.toFloat() / denomBytes).coerceAtLeast(0f)
+                    val metaWeight = (breakdown.metadataBytes.toFloat() / denomBytes).coerceAtLeast(0f)
+                    val histWeight = (breakdown.historyBytes.toFloat() / denomBytes).coerceAtLeast(0f)
+                    val freeWeight = (1f - imgWeight - metaWeight - histWeight).coerceAtLeast(0f)
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        ) {
+                            if (imgWeight > 0.004f) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(imgWeight)
+                                        .fillMaxHeight()
+                                        .background(Color(0xFF06B6D4))
+                                )
+                            }
+                            if (metaWeight > 0.004f) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(metaWeight)
+                                        .fillMaxHeight()
+                                        .background(Color(0xFFF59E0B))
+                                )
+                            }
+                            if (histWeight > 0.004f) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(histWeight)
+                                        .fillMaxHeight()
+                                        .background(Color(0xFF10B981))
+                                )
+                            }
+                            if (freeWeight > 0.004f) {
+                                Spacer(modifier = Modifier.weight(freeWeight))
+                            }
+                        }
+                        Text(
+                            text = "$usedPct% of ${settings.maxCacheSize.label} quota used",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))

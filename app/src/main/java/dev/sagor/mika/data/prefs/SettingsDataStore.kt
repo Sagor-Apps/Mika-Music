@@ -31,14 +31,19 @@ import dev.sagor.mika.model.FullPlayerConfig
 import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.HomeSectionId
 import dev.sagor.mika.model.KillPlayerOnDismissMode
+import dev.sagor.mika.model.AudioBookmark
+import dev.sagor.mika.model.LibraryFabAction
 import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.MikaFontOption
 import dev.sagor.mika.model.MiniPlayerConfig
+import dev.sagor.mika.model.NotificationActionButton
 import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.model.PipContentMode
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.clampAutoKillIdleMinutes
+import dev.sagor.mika.model.defaultNotificationCustomButtons
 import dev.sagor.mika.model.PlayerBackgroundMode
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.PlaylistSortField
@@ -129,6 +134,8 @@ class SettingsDataStore(private val context: Context) {
         val NOTIFICATION_SHOW_NEXT = booleanPreferencesKey("notification_show_next")
         val NOTIFICATION_SHOW_FAVORITE = booleanPreferencesKey("notification_show_favorite")
         val NOTIFICATION_SHOW_CLOSE = booleanPreferencesKey("notification_show_close")
+        val NOTIFICATION_CUSTOM_BUTTONS = stringPreferencesKey("notification_custom_buttons")
+        val AUDIO_BOOKMARKS_JSON = stringPreferencesKey("audio_bookmarks_json")
 
         val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
         val PLAYBACK_PITCH = floatPreferencesKey("playback_pitch")
@@ -264,6 +271,8 @@ class SettingsDataStore(private val context: Context) {
         val BOTTOM_NAV_STYLE = stringPreferencesKey("bottom_nav_style")
         val BOTTOM_NAV_ORDER = stringPreferencesKey("bottom_nav_order")
         val HIDDEN_BOTTOM_NAV_ITEMS = stringPreferencesKey("hidden_bottom_nav_items")
+        val LIBRARY_FAB_ACTION = stringPreferencesKey("library_fab_action")
+        val ENABLED_PIP_MODES = stringSetPreferencesKey("enabled_pip_modes")
         val WIDGET_CONFIG_JSON = stringPreferencesKey("widget_config_json")
         val MINI_PLAYER_CONFIG_JSON = stringPreferencesKey("mini_player_config_json")
         val FULL_PLAYER_CONFIG_JSON = stringPreferencesKey("full_player_config_json")
@@ -431,6 +440,19 @@ class SettingsDataStore(private val context: Context) {
             notificationShowNext = prefs[Keys.NOTIFICATION_SHOW_NEXT] ?: true,
             notificationShowFavorite = prefs[Keys.NOTIFICATION_SHOW_FAVORITE] ?: true,
             notificationShowClose = prefs[Keys.NOTIFICATION_SHOW_CLOSE] ?: true,
+            notificationCustomButtons = prefs[Keys.NOTIFICATION_CUSTOM_BUTTONS]?.let { raw ->
+                if (raw.isBlank()) {
+                    emptyList()
+                } else {
+                    raw.split(",")
+                        .filter { it.isNotBlank() }
+                        .mapNotNull { runCatching { NotificationActionButton.valueOf(it) }.getOrNull() }
+                        .distinct()
+                }
+            } ?: buildList {
+                if (prefs[Keys.NOTIFICATION_SHOW_FAVORITE] != false) add(NotificationActionButton.FAVORITE)
+                if (prefs[Keys.NOTIFICATION_SHOW_CLOSE] != false) add(NotificationActionButton.STOP)
+            },
             playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: 1.0f).finiteOr(1.0f).coerceIn(0.25f, 2.5f),
             playbackPitch = (prefs[Keys.PLAYBACK_PITCH] ?: 1.0f).finiteOr(1.0f).coerceIn(0.5f, 2.0f),
             skipIntervalSec = (prefs[Keys.SKIP_INTERVAL_SEC] ?: 10).coerceIn(3, 60),
@@ -584,6 +606,12 @@ class SettingsDataStore(private val context: Context) {
                 ?: BottomNavStyle.CAPSULE_DOCK,
             bottomNavOrder = bottomNavOrder,
             hiddenBottomNavItems = hiddenBottomNavItems,
+            libraryFabAction = prefs[Keys.LIBRARY_FAB_ACTION]?.let {
+                runCatching { LibraryFabAction.valueOf(it) }.getOrNull()
+            } ?: LibraryFabAction.NONE,
+            enabledPipModes = (prefs[Keys.ENABLED_PIP_MODES] ?: emptySet())
+                .mapNotNull { runCatching { PipContentMode.valueOf(it) }.getOrNull() }
+                .toSet(),
             allowSimultaneousPlayback = prefs[Keys.ALLOW_SIMULTANEOUS_PLAYBACK] ?: false,
             autoBackupIntervalDays = (prefs[Keys.AUTO_BACKUP_INTERVAL_DAYS] ?: 0).coerceIn(0, 90),
             lastAutoBackupAtMs = prefs[Keys.LAST_AUTO_BACKUP_AT_MS] ?: 0L,
@@ -619,6 +647,42 @@ class SettingsDataStore(private val context: Context) {
             bassBoostStrength = prefs[Keys.EQ_BASS] ?: 0,
             virtualizerStrength = prefs[Keys.EQ_VIRTUALIZER] ?: 0
         )
+    }
+
+    val audioBookmarksFlow: Flow<List<AudioBookmark>> = context.mikaDataStore.data
+        .map { prefs ->
+            prefs[Keys.AUDIO_BOOKMARKS_JSON]?.let { raw ->
+                runCatching { widgetJson.decodeFromString<List<AudioBookmark>>(raw) }.getOrNull()
+            } ?: emptyList()
+        }
+        .distinctUntilChanged()
+
+    suspend fun addAudioBookmark(songId: Long, songTitle: String, positionMs: Long) {
+        context.mikaDataStore.edit { prefs ->
+            val current = prefs[Keys.AUDIO_BOOKMARKS_JSON]?.let { raw ->
+                runCatching { widgetJson.decodeFromString<List<AudioBookmark>>(raw) }.getOrNull()
+            } ?: emptyList()
+            val entry = AudioBookmark(
+                songId = songId,
+                songTitle = songTitle,
+                positionMs = positionMs.coerceAtLeast(0L),
+                createdAtMs = System.currentTimeMillis()
+            )
+            val updated = (listOf(entry) + current.filterNot {
+                it.songId == songId && kotlin.math.abs(it.positionMs - positionMs) < 1500L
+            }).take(100)
+            prefs[Keys.AUDIO_BOOKMARKS_JSON] = widgetJson.encodeToString(updated)
+        }
+    }
+
+    suspend fun removeAudioBookmark(createdAtMs: Long) {
+        context.mikaDataStore.edit { prefs ->
+            val current = prefs[Keys.AUDIO_BOOKMARKS_JSON]?.let { raw ->
+                runCatching { widgetJson.decodeFromString<List<AudioBookmark>>(raw) }.getOrNull()
+            } ?: emptyList()
+            val updated = current.filterNot { it.createdAtMs == createdAtMs }
+            prefs[Keys.AUDIO_BOOKMARKS_JSON] = widgetJson.encodeToString(updated)
+        }
     }
 
     val repeatModeFlow: Flow<RepeatMode> = context.mikaDataStore.data
@@ -1409,6 +1473,54 @@ class SettingsDataStore(private val context: Context) {
             showNext?.let { prefs[Keys.NOTIFICATION_SHOW_NEXT] = it }
             showFavorite?.let { prefs[Keys.NOTIFICATION_SHOW_FAVORITE] = it }
             showClose?.let { prefs[Keys.NOTIFICATION_SHOW_CLOSE] = it }
+            if (showFavorite != null || showClose != null) {
+                val baseList = prefs[Keys.NOTIFICATION_CUSTOM_BUTTONS]?.let { raw ->
+                    if (raw.isBlank()) emptyList()
+                    else raw.split(",")
+                        .filter { it.isNotBlank() }
+                        .mapNotNull { runCatching { NotificationActionButton.valueOf(it) }.getOrNull() }
+                } ?: defaultNotificationCustomButtons
+                val mutable = baseList.toMutableList()
+                showFavorite?.let { enabled ->
+                    if (enabled && NotificationActionButton.FAVORITE !in mutable) {
+                        mutable.add(0, NotificationActionButton.FAVORITE)
+                    } else if (!enabled) {
+                        mutable.remove(NotificationActionButton.FAVORITE)
+                    }
+                }
+                showClose?.let { enabled ->
+                    if (enabled && NotificationActionButton.STOP !in mutable) {
+                        mutable.add(NotificationActionButton.STOP)
+                    } else if (!enabled) {
+                        mutable.remove(NotificationActionButton.STOP)
+                    }
+                }
+                prefs[Keys.NOTIFICATION_CUSTOM_BUTTONS] = mutable.distinct().joinToString(",") { it.name }
+            }
+        }
+    }
+
+    suspend fun updateNotificationCustomButtons(buttons: List<NotificationActionButton>) {
+        val clean = buttons.distinct()
+        context.mikaDataStore.edit { prefs ->
+            prefs[Keys.NOTIFICATION_CUSTOM_BUTTONS] = clean.joinToString(",") { it.name }
+            prefs[Keys.NOTIFICATION_SHOW_FAVORITE] = NotificationActionButton.FAVORITE in clean
+            prefs[Keys.NOTIFICATION_SHOW_CLOSE] = NotificationActionButton.STOP in clean
+        }
+    }
+
+    suspend fun updateLibraryFabAction(action: LibraryFabAction) {
+        context.mikaDataStore.edit { prefs ->
+            prefs[Keys.LIBRARY_FAB_ACTION] = action.name
+        }
+    }
+
+    suspend fun updateEnabledPipModes(modes: Set<PipContentMode>) {
+        context.mikaDataStore.edit { prefs ->
+            prefs[Keys.ENABLED_PIP_MODES] = modes.map { it.name }.toSet()
+            if (PipContentMode.VIDEO in modes) {
+                prefs[Keys.ENABLE_PIP_ON_MINIMIZE] = true
+            }
         }
     }
 
@@ -1578,6 +1690,9 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.NOTIFICATION_SHOW_NEXT] = restored.notificationShowNext
             it[Keys.NOTIFICATION_SHOW_FAVORITE] = restored.notificationShowFavorite
             it[Keys.NOTIFICATION_SHOW_CLOSE] = restored.notificationShowClose
+            it[Keys.NOTIFICATION_CUSTOM_BUTTONS] = restored.notificationCustomButtons
+                .distinct()
+                .joinToString(",") { btn -> btn.name }
             it[Keys.PLAYBACK_SPEED] = restored.playbackSpeed.finiteOr(1.0f).coerceIn(0.25f, 2.5f)
             it[Keys.PLAYBACK_PITCH] = restored.playbackPitch.finiteOr(1.0f).coerceIn(0.5f, 2.0f)
             it[Keys.SKIP_INTERVAL_SEC] = restored.skipIntervalSec.coerceIn(3, 60)
@@ -1682,6 +1797,8 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.BOTTOM_NAV_STYLE] = restored.bottomNavStyle.name
             it[Keys.BOTTOM_NAV_ORDER] = navOrder.joinToString(",") { d -> d.name }
             it[Keys.HIDDEN_BOTTOM_NAV_ITEMS] = safeHiddenNav.joinToString(",") { d -> d.name }
+            it[Keys.LIBRARY_FAB_ACTION] = restored.libraryFabAction.name
+            it[Keys.ENABLED_PIP_MODES] = restored.enabledPipModes.map { mode -> mode.name }.toSet()
             it[Keys.ALLOW_SIMULTANEOUS_PLAYBACK] = restored.allowSimultaneousPlayback
             it[Keys.AUTO_BACKUP_INTERVAL_DAYS] = restored.autoBackupIntervalDays.coerceIn(0, 90)
             it[Keys.BACKUP_LOCATION_LABEL] = restored.backupLocationLabel.ifBlank { "Internal Storage/Mika/Backups" }

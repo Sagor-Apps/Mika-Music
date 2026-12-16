@@ -1,7 +1,9 @@
 package dev.sagor.mika.youtube.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,21 +17,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.WatchLater
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,8 +57,11 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.util.Formatters
+import dev.sagor.mika.youtube.data.YouTubeSessionController
 import dev.sagor.mika.youtube.model.Video
 import dev.sagor.mika.youtube.model.YouTubeUiState
+import dev.sagor.mika.youtube.model.YouTubeVideoQuality
 import dev.sagor.mika.youtube.ui.components.AddToYouTubePlaylistSheet
 import dev.sagor.mika.youtube.ui.components.YouTubeImage
 import dev.sagor.mika.youtube.ui.components.YouTubeLoadingSkeletonList
@@ -64,6 +74,7 @@ import dev.sagor.mika.youtube.ui.components.YouTubeVideoCompactRow
 import dev.sagor.mika.youtube.ui.components.shareYouTubeVideoLink
 import dev.sagor.mika.youtube.viewmodel.YouTubeWatchViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun YouTubeWatchScreen(
     viewModel: YouTubeWatchViewModel,
@@ -76,11 +87,17 @@ fun YouTubeWatchScreen(
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val userPlaylists by viewModel.userPlaylists.collectAsStateWithLifecycle()
     val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
+    val ytSettings by viewModel.settingsState.collectAsStateWithLifecycle()
+    val localSpeed by viewModel.localPlaybackSpeed.collectAsStateWithLifecycle()
+    val localLooping by viewModel.localLooping.collectAsStateWithLifecycle()
 
     var descriptionExpanded by remember { mutableStateOf(false) }
     var showAddToPlaylistSheet by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var pendingPlaylistVideo by remember { mutableStateOf<Video?>(null) }
+    var showSpeedSheet by remember { mutableStateOf(false) }
+    var showQualitySheet by remember { mutableStateOf(false) }
+    var showSleepTimerSheet by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         viewModel.flushPendingWrites()
@@ -96,6 +113,14 @@ fun YouTubeWatchScreen(
     }
 
     val currentDetail = (state as? YouTubeUiState.Success)?.data
+    val sessionMatchesCurrent = currentDetail != null && activeSession?.video?.id == currentDetail.video.id
+    val currentSpeed = if (sessionMatchesCurrent) activeSession!!.playbackSpeed else localSpeed
+    val currentQuality = if (sessionMatchesCurrent) activeSession!!.selectedQuality else ytSettings.defaultQuality
+    val currentLooping = if (sessionMatchesCurrent) activeSession!!.isLooping else localLooping
+    val currentAutoplay = if (sessionMatchesCurrent) activeSession!!.autoplayNext else ytSettings.autoplayNext
+    val currentSleepMinutes = activeSession?.sleepTimerMinutes
+    val currentSleepRemaining = activeSession?.sleepTimerRemainingSec ?: 0
+
     if (showAddToPlaylistSheet && currentDetail != null) {
         AddToYouTubePlaylistSheet(
             video = currentDetail.video,
@@ -123,6 +148,143 @@ fun YouTubeWatchScreen(
                 pendingPlaylistVideo = null
             }
         )
+    }
+
+    if (showSpeedSheet) {
+        val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+        ModalBottomSheet(onDismissRequest = { showSpeedSheet = false }) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = "Playback Speed",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+                speeds.forEach { spd ->
+                    val selected = currentSpeed == spd
+                    Surface(
+                        onClick = {
+                            viewModel.setPlaybackSpeed(spd)
+                            showSpeedSheet = false
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = if (spd == 1.0f) "Normal (1.0x)" else "${spd}x",
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            )
+                            if (selected) {
+                                Icon(MikaIcons.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showQualitySheet) {
+        ModalBottomSheet(onDismissRequest = { showQualitySheet = false }) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = "Video Quality",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+                YouTubeVideoQuality.entries.forEach { quality ->
+                    val selected = currentQuality == quality
+                    Surface(
+                        onClick = {
+                            viewModel.setQuality(quality)
+                            showQualitySheet = false
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = quality.label,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            )
+                            if (selected) {
+                                Icon(MikaIcons.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showSleepTimerSheet) {
+        val options = listOf<Int?>(null, 5, 15, 30, 45, 60)
+        ModalBottomSheet(onDismissRequest = { showSleepTimerSheet = false }) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = "Sleep Timer",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+                options.forEach { mins ->
+                    val selected = currentSleepMinutes == mins
+                    Surface(
+                        onClick = {
+                            viewModel.setSleepTimer(mins)
+                            showSleepTimerSheet = false
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Text(
+                                text = if (mins == null) "Off" else "$mins minutes",
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            )
+                            if (selected) {
+                                Icon(MikaIcons.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
     }
 
     Scaffold(
@@ -179,6 +341,13 @@ fun YouTubeWatchScreen(
                 val detail = s.data
                 val video = detail.video
                 val channel = detail.channel
+                val sessionMatches = activeSession?.video?.id == video.id
+                val livePos = if (sessionMatches) activeSession!!.positionMs else detail.resumePositionMs
+                val livePlaying = sessionMatches && activeSession!!.isPlaying
+                val totalMs = YouTubeSessionController.parseDurationMs(video.durationText)
+                val chapters = remember(video.id, video.description, totalMs) {
+                    YouTubeSessionController.parseChapters(video.description, totalMs)
+                }
 
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = 110.dp),
@@ -188,9 +357,6 @@ fun YouTubeWatchScreen(
                         .padding(padding)
                 ) {
                     item(key = "player_host") {
-                        val sessionMatches = activeSession?.video?.id == video.id
-                        val livePos = if (sessionMatches) activeSession!!.positionMs else detail.resumePositionMs
-                        val livePlaying = sessionMatches && activeSession!!.isPlaying
                         YouTubePlayerHost(
                             videoId = video.id,
                             thumbnailUrl = video.thumbnailUrl,
@@ -199,6 +365,15 @@ fun YouTubeWatchScreen(
                             resumePositionMs = livePos,
                             isOnline = isOnline,
                             isPlaying = livePlaying,
+                            playbackSpeed = currentSpeed,
+                            qualityLabel = currentQuality.label,
+                            isLooping = currentLooping,
+                            hasNext = detail.relatedVideos.isNotEmpty(),
+                            onSeekTo = viewModel::seekTo,
+                            onSeekBy = viewModel::seekBy,
+                            onSkipNext = viewModel::skipNext,
+                            onOpenSpeedPicker = { showSpeedSheet = true },
+                            onOpenQualityPicker = { showQualitySheet = true },
                             onRetry = {
                                 if (isOnline) {
                                     viewModel.togglePlayerPlayPause()
@@ -226,7 +401,7 @@ fun YouTubeWatchScreen(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "${video.viewCountText} · ${video.timeAgoText}",
+                                text = "${video.viewCountText} · ${video.timeAgoText} · ${video.category}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -300,6 +475,7 @@ fun YouTubeWatchScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -343,6 +519,112 @@ fun YouTubeWatchScreen(
                                 },
                                 modifier = Modifier.testTag("yt_watch_share_btn")
                             )
+                            if (livePos > 0L) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        val sec = (livePos / 1000L).coerceAtLeast(1L)
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, video.title)
+                                            putExtra(
+                                                Intent.EXTRA_TEXT,
+                                                "${video.title} (${Formatters.formatDuration(livePos)})\nhttps://youtube.com/watch?v=${video.id}&t=${sec}s"
+                                            )
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Share timestamped link"))
+                                    },
+                                    label = { Text("Share @ ${Formatters.formatDuration(livePos)}") },
+                                    leadingIcon = {
+                                        Icon(MikaIcons.Link, null, modifier = Modifier.size(16.dp))
+                                    },
+                                    modifier = Modifier.testTag("yt_watch_share_timestamp_btn")
+                                )
+                            }
+                            FilterChip(
+                                selected = currentSpeed != 1.0f,
+                                onClick = { showSpeedSheet = true },
+                                label = { Text("Speed ${currentSpeed}x") },
+                                leadingIcon = {
+                                    Icon(MikaIcons.Speedometer, null, modifier = Modifier.size(16.dp))
+                                },
+                                modifier = Modifier.testTag("yt_watch_speed_btn")
+                            )
+                            FilterChip(
+                                selected = currentLooping,
+                                onClick = viewModel::toggleLooping,
+                                label = { Text(if (currentLooping) "Looping" else "Loop") },
+                                leadingIcon = {
+                                    Icon(MikaIcons.RepeatOne, null, modifier = Modifier.size(16.dp))
+                                },
+                                modifier = Modifier.testTag("yt_watch_loop_btn")
+                            )
+                            FilterChip(
+                                selected = currentSleepMinutes != null,
+                                onClick = { showSleepTimerSheet = true },
+                                label = {
+                                    Text(
+                                        if (currentSleepMinutes != null) {
+                                            val mins = currentSleepRemaining / 60
+                                            val secs = currentSleepRemaining % 60
+                                            "Timer %d:%02d".format(mins, secs)
+                                        } else {
+                                            "Sleep timer"
+                                        }
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(MikaIcons.SleepTimer, null, modifier = Modifier.size(16.dp))
+                                },
+                                modifier = Modifier.testTag("yt_watch_sleep_timer_btn")
+                            )
+                        }
+                    }
+
+                    if (chapters.isNotEmpty()) {
+                        item(key = "watch_chapters") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Chapters (${chapters.size})",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(chapters.size, key = { idx -> "chap_${chapters[idx].startMs}" }) { idx ->
+                                        val chapter = chapters[idx]
+                                        val nextStart = chapters.getOrNull(idx + 1)?.startMs ?: Long.MAX_VALUE
+                                        val isActive = livePos in chapter.startMs until nextStart
+                                        Surface(
+                                            onClick = { viewModel.seekTo(chapter.startMs) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (isActive) MaterialTheme.colorScheme.primaryContainer
+                                            else MaterialTheme.colorScheme.surfaceContainerLow,
+                                            border = BorderStroke(
+                                                0.75.dp,
+                                                if (isActive) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                            )
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                                Text(
+                                                    text = chapter.timestampLabel,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                Text(
+                                                    text = chapter.title,
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -377,11 +659,33 @@ fun YouTubeWatchScreen(
 
                     if (detail.relatedVideos.isNotEmpty()) {
                         item(key = "watch_related_header") {
-                            Text(
-                                text = "Up next",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "Up next (${detail.relatedVideos.size})",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Autoplay",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Switch(
+                                        checked = currentAutoplay,
+                                        onCheckedChange = viewModel::setAutoplayNext,
+                                        modifier = Modifier.testTag("yt_watch_autoplay_switch")
+                                    )
+                                }
+                            }
                         }
                         items(detail.relatedVideos, key = { "rel_${it.id}" }) { rel ->
                             YouTubeVideoCompactRow(

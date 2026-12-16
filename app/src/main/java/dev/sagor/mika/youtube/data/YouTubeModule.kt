@@ -25,6 +25,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+data class YouTubeChapter(
+    val title: String,
+    val startMs: Long,
+    val timestampLabel: String
+)
+
 data class ActiveYouTubeSession(
     val video: Video,
     val queue: List<Video> = listOf(video),
@@ -32,7 +38,13 @@ data class ActiveYouTubeSession(
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val isLiked: Boolean = false
+    val isLiked: Boolean = false,
+    val playbackSpeed: Float = 1.0f,
+    val selectedQuality: dev.sagor.mika.youtube.model.YouTubeVideoQuality = dev.sagor.mika.youtube.model.YouTubeVideoQuality.AUTO,
+    val isLooping: Boolean = false,
+    val autoplayNext: Boolean = true,
+    val sleepTimerMinutes: Int? = null,
+    val sleepTimerRemainingSec: Int = 0
 )
 
 class YouTubeSessionController(
@@ -50,6 +62,8 @@ class YouTubeSessionController(
     var onBeforeYouTubePlay: (() -> Unit)? = null
 
     companion object {
+        private val CHAPTER_LINE_REGEX = Regex("""(?:^|\n)\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*[-–:|]?\s*(.+)""")
+
         fun parseDurationMs(durationText: String): Long {
             val clean = durationText.trim()
             if (clean.isEmpty() || clean.equals("LIVE", ignoreCase = true)) return 0L
@@ -59,6 +73,18 @@ class YouTubeSessionController(
                 3 -> (parts[0] * 3600L + parts[1] * 60L + parts[2]) * 1000L
                 else -> 0L
             }
+        }
+
+        fun parseChapters(description: String, totalDurationMs: Long): List<YouTubeChapter> {
+            val parsed = CHAPTER_LINE_REGEX.findAll(description).mapNotNull { match ->
+                val ts = match.groupValues[1].trim()
+                val title = match.groupValues[2].trim()
+                val ms = parseDurationMs(ts)
+                if (title.isNotBlank() && (totalDurationMs <= 0L || ms < totalDurationMs)) {
+                    YouTubeChapter(title = title, startMs = ms, timestampLabel = ts)
+                } else null
+            }.distinctBy { it.startMs }.sortedBy { it.startMs }.toList()
+            return parsed
         }
     }
 
@@ -76,6 +102,7 @@ class YouTubeSessionController(
         val effectivePos = if (isSameVideo) current!!.positionMs else resumePositionMs.coerceAtLeast(0L)
         val effectivePlaying = if (isSameVideo) (current!!.isPlaying || autoPlay) else autoPlay
         val effectiveLiked = if (isSameVideo) current!!.isLiked else isLiked
+        val settingsSnapshot = repository.settings.value
 
         if (effectivePlaying) {
             onBeforeYouTubePlay?.invoke()
@@ -88,7 +115,13 @@ class YouTubeSessionController(
             isPlaying = effectivePlaying,
             positionMs = effectivePos,
             durationMs = totalMs,
-            isLiked = effectiveLiked
+            isLiked = effectiveLiked,
+            playbackSpeed = current?.playbackSpeed ?: 1.0f,
+            selectedQuality = current?.selectedQuality ?: settingsSnapshot.defaultQuality,
+            isLooping = current?.isLooping ?: false,
+            autoplayNext = current?.autoplayNext ?: settingsSnapshot.autoplayNext,
+            sleepTimerMinutes = current?.sleepTimerMinutes,
+            sleepTimerRemainingSec = current?.sleepTimerRemainingSec ?: 0
         )
         _progress.value = PlaybackProgressState(positionMs = effectivePos, durationMs = totalMs)
         if (effectivePlaying) startTicker() else stopTicker()
@@ -99,6 +132,35 @@ class YouTubeSessionController(
         if (cur.video.id == videoId) {
             _session.value = cur.copy(isLiked = isLiked)
         }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.25f, 3.0f)
+        val cur = _session.value ?: return
+        _session.value = cur.copy(playbackSpeed = clamped)
+    }
+
+    fun setSelectedQuality(quality: dev.sagor.mika.youtube.model.YouTubeVideoQuality) {
+        val cur = _session.value ?: return
+        _session.value = cur.copy(selectedQuality = quality)
+    }
+
+    fun toggleLooping() {
+        val cur = _session.value ?: return
+        _session.value = cur.copy(isLooping = !cur.isLooping)
+    }
+
+    fun setAutoplayNext(enabled: Boolean) {
+        val cur = _session.value ?: return
+        _session.value = cur.copy(autoplayNext = enabled)
+    }
+
+    fun setSleepTimer(minutes: Int?) {
+        val cur = _session.value ?: return
+        _session.value = cur.copy(
+            sleepTimerMinutes = minutes,
+            sleepTimerRemainingSec = (minutes ?: 0) * 60
+        )
     }
 
     fun togglePlayPause() {
@@ -184,16 +246,65 @@ class YouTubeSessionController(
         if (tickerJob?.isActive == true) return
         tickerJob = scope.launch {
             var persistAccumulatorMs = 0L
+            var sleepTickFlip = false
             while (isActive) {
                 delay(500L)
                 val cur = _session.value ?: break
                 if (!cur.isPlaying) break
-                val rawNext = cur.positionMs + 500L
+                val stepMs = (500L * cur.playbackSpeed).toLong().coerceAtLeast(100L)
+                val rawNext = cur.positionMs + stepMs
                 val nextPos = if (cur.durationMs > 0L) rawNext.coerceAtMost(cur.durationMs) else rawNext
                 val reachedEnd = cur.durationMs > 0L && nextPos >= cur.durationMs
+
+                var nextSleepSec = cur.sleepTimerRemainingSec
+                var nextSleepMins = cur.sleepTimerMinutes
+                var sleepTriggeredPause = false
+                if (nextSleepMins != null) {
+                    sleepTickFlip = !sleepTickFlip
+                    if (sleepTickFlip) {
+                        nextSleepSec = (nextSleepSec - 1).coerceAtLeast(0)
+                        if (nextSleepSec == 0) {
+                            nextSleepMins = null
+                            sleepTriggeredPause = true
+                        }
+                    }
+                }
+
+                if (sleepTriggeredPause) {
+                    _session.value = cur.copy(
+                        positionMs = nextPos,
+                        isPlaying = false,
+                        sleepTimerMinutes = null,
+                        sleepTimerRemainingSec = 0
+                    )
+                    _progress.value = PlaybackProgressState(positionMs = nextPos, durationMs = cur.durationMs)
+                    repository.updateResumePosition(cur.video.id, nextPos)
+                    break
+                }
+
+                if (reachedEnd && cur.isLooping) {
+                    _session.value = cur.copy(
+                        positionMs = 0L,
+                        isPlaying = true,
+                        sleepTimerMinutes = nextSleepMins,
+                        sleepTimerRemainingSec = nextSleepSec
+                    )
+                    _progress.value = PlaybackProgressState(positionMs = 0L, durationMs = cur.durationMs)
+                    repository.updateResumePosition(cur.video.id, 0L)
+                    continue
+                }
+
+                if (reachedEnd && cur.autoplayNext && cur.currentIndex + 1 in cur.queue.indices) {
+                    repository.updateResumePosition(cur.video.id, nextPos)
+                    skipNext()
+                    continue
+                }
+
                 _session.value = cur.copy(
                     positionMs = nextPos,
-                    isPlaying = !reachedEnd
+                    isPlaying = !reachedEnd,
+                    sleepTimerMinutes = nextSleepMins,
+                    sleepTimerRemainingSec = nextSleepSec
                 )
                 _progress.value = PlaybackProgressState(positionMs = nextPos, durationMs = cur.durationMs)
                 persistAccumulatorMs += 500L

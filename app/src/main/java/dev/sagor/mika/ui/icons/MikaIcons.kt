@@ -616,6 +616,68 @@ object MikaIcons {
         )
     }
 
+    val StopAfterTrack: ImageVector by lazy {
+        brokenIcon(
+            "StopAfterTrack",
+            listOf(
+                "M4 6c-1.25 1.67-2 3.75-2 6 0 5.52 4.48 10 10 10s10-4.48 10-10S17.52 2 12 2c-1.43 0-2.8.3-4.03.85",
+                "M10 9.5v5m4-5v5"
+            )
+        )
+    }
+
+    val PrevChapter: ImageVector by lazy {
+        brokenIcon(
+            "PrevChapter",
+            listOf(
+                "M2 12.99V15c0 5 2 7 7 7h6c5 0 7-2 7-7V9c0-5-2-7-7-7H9C4 2 2 4 2 9",
+                "m13.5 8.5-3.2 3.1c-.22.22-.22.58 0 .8l3.2 3.1"
+            )
+        )
+    }
+
+    val NextChapter: ImageVector by lazy {
+        brokenIcon(
+            "NextChapter",
+            listOf(
+                "M2 12.99V15c0 5 2 7 7 7h6c5 0 7-2 7-7V9c0-5-2-7-7-7H9C4 2 2 4 2 9",
+                "m10.5 8.5 3.2 3.1c.22.22.22.58 0 .8l-3.2 3.1"
+            )
+        )
+    }
+
+    val BookmarkAdd: ImageVector by lazy {
+        brokenIcon(
+            "BookmarkAdd",
+            listOf(
+                "M2 12.99V15c0 5 2 7 7 7h6c5 0 7-2 7-7V9c0-5-2-7-7-7H9C4 2 2 4 2 9",
+                "M8.5 2.1v8.9c0 .75.85 1.15 1.45.7l2.05-1.55 2.05 1.55c.6.45 1.45.05 1.45-.7V2.1"
+            )
+        )
+    }
+
+    val PlayLast: ImageVector by lazy {
+        brokenIcon(
+            "PlayLast",
+            listOf(
+                "M4 6c-1.25 1.67-2 3.75-2 6 0 5.52 4.48 10 10 10s10-4.48 10-10S17.52 2 12 2c-1.43 0-2.8.3-4.03.85",
+                "M9.2 14.3V9.7c0-1.15.82-1.62 1.82-1.05l3.85 2.28c1 .58 1 1.52 0 2.1l-3.85 2.28c-1 .57-1.82.1-1.82-1.01",
+                "M16.5 9v6"
+            )
+        )
+    }
+
+    val ArtworkImage: ImageVector by lazy {
+        brokenIcon(
+            "ArtworkImage",
+            listOf(
+                "M2 12.99V15c0 5 2 7 7 7h6c5 0 7-2 7-7V9c0-5-2-7-7-7H9C4 2 2 4 2 9",
+                "M9 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+                "m2.67 18.95 4.93-3.31c.79-.53 1.93-.47 2.64.14l.33.29c.78.67 2.04.67 2.82 0l4.16-3.57c.78-.67 2.04-.67 2.82 0L22 13.9"
+            )
+        )
+    }
+
     data class PlaybackTransportIcons(
         val previous: ImageVector,
         val play: ImageVector,

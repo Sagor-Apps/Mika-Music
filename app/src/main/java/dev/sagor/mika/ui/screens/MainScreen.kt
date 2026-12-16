@@ -4,10 +4,17 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -49,6 +56,8 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -109,6 +118,7 @@ import dev.sagor.mika.model.CollectionType
 import dev.sagor.mika.model.FolderItem
 import dev.sagor.mika.model.GenreItem
 import dev.sagor.mika.model.GenreSortField
+import dev.sagor.mika.model.LibraryFabAction
 import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MainTab
 import dev.sagor.mika.model.PlaybackUiState
@@ -138,6 +148,7 @@ import dev.sagor.mika.ui.components.mikaDragSelectVertical
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
 import dev.sagor.mika.ui.theme.LocalMikaColors
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.FolderBrowserState
 import dev.sagor.mika.util.Formatters
@@ -803,6 +814,8 @@ fun MainLibraryScreen(
     onOpenSmartPlaylist: (String) -> Unit = {},
     onPlaySmartPlaylist: (SmartPlaylistWithSongs) -> Unit = {},
     onCreateRandomPlaylist: (String) -> Unit = {},
+    onFabPlayNext: () -> Unit = {},
+    onFabPlayLast: () -> Unit = {},
     externalTabRetapTrigger: Int = 0
 ) {
     val tabs = if (visibleTabs.isEmpty()) MainTab.entries else visibleTabs
@@ -899,7 +912,10 @@ fun MainLibraryScreen(
                 if (abs(pagerState.currentPage - targetIndex) <= 1) {
                     pagerState.animateScrollToPage(
                         page = targetIndex,
-                        animationSpec = tween(durationMillis = 145, easing = FastOutSlowInEasing)
+                        animationSpec = tween(
+                            durationMillis = 260,
+                            easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                        )
                     )
                 } else {
                     pagerState.scrollToPage(targetIndex)
@@ -940,12 +956,17 @@ fun MainLibraryScreen(
         }
     }
 
-    Column(
+    val fabBottomInset = LocalMikaMiniPlayerBottomInset.current
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .nestedScroll(headerNestedScrollConnection)
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(headerNestedScrollConnection)
+        ) {
             // Solid opaque status bar shield + collapsible header + pinned tab bar on high zIndex
             Column(
                 modifier = Modifier
@@ -1219,6 +1240,11 @@ fun MainLibraryScreen(
                                     .testTag("nav_tab_${tab.name.lowercase()}")
                             ) {
                                 if (tabStyle == LibraryTabStyle.UNDERLINE) {
+                                    val indicatorWidth by animateDpAsState(
+                                        targetValue = if (isSelected) 28.dp else 0.dp,
+                                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                                        label = "tab_underline_width"
+                                    )
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -1234,7 +1260,7 @@ fun MainLibraryScreen(
                                         Spacer(Modifier.height(3.dp))
                                         Box(
                                             modifier = Modifier
-                                                .width(if (isSelected) 28.dp else 0.dp)
+                                                .width(indicatorWidth)
                                                 .height(3.dp)
                                                 .clip(RoundedCornerShape(50))
                                                 .background(Brush.horizontalGradient(listOf(accent, secondaryAccent)))
@@ -1328,7 +1354,10 @@ fun MainLibraryScreen(
                                 val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                                     .absoluteValue
                                     .coerceIn(0f, 1f)
-                                alpha = lerp(0.84f, 1f, 1f - pageOffset)
+                                val scale = lerp(0.95f, 1f, 1f - pageOffset)
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = lerp(0.68f, 1f, 1f - pageOffset)
                             }
                     ) {
                         when (tabForPage) {
@@ -1384,6 +1413,70 @@ fun MainLibraryScreen(
                 }
             }
         }
+
+        val showLibraryFab = settings.libraryFabAction != LibraryFabAction.NONE &&
+            selectedSongIds.isEmpty() &&
+            !isDrawerOpen &&
+            (hasAudioPermission || librarySongs.isNotEmpty())
+        AnimatedVisibility(
+            visible = showLibraryFab,
+            enter = scaleIn(
+                initialScale = 0.78f,
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(durationMillis = 180)),
+            exit = scaleOut(
+                targetScale = 0.78f,
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(durationMillis = 140)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = fabBottomInset + 16.dp)
+                .zIndex(4f)
+        ) {
+            val activeSongsForFab = when (selectedTab) {
+                MainTab.SONGS -> librarySongs
+                else -> allSongs.ifEmpty { librarySongs }
+            }
+            val (fabIcon, fabDescription) = when (settings.libraryFabAction) {
+                LibraryFabAction.NONE -> MikaIcons.PlayBold to "Play"
+                LibraryFabAction.PLAY -> MikaIcons.PlayBold to "Play all tracks"
+                LibraryFabAction.SHUFFLE -> MikaIcons.Shuffle to "Shuffle all tracks"
+                LibraryFabAction.PLAY_NEXT -> MikaIcons.PlayNext to "Play library tracks next"
+                LibraryFabAction.PLAY_LAST -> MikaIcons.PlayLast to "Play library tracks last"
+                LibraryFabAction.SEARCH -> MikaIcons.Search to "Search library"
+            }
+            FloatingActionButton(
+                onClick = {
+                    when (settings.libraryFabAction) {
+                        LibraryFabAction.NONE -> Unit
+                        LibraryFabAction.PLAY -> {
+                            if (activeSongsForFab.isNotEmpty()) onPlayAll(activeSongsForFab, false)
+                        }
+                        LibraryFabAction.SHUFFLE -> {
+                            if (activeSongsForFab.isNotEmpty()) onPlayAll(activeSongsForFab, true)
+                        }
+                        LibraryFabAction.PLAY_NEXT -> onFabPlayNext()
+                        LibraryFabAction.PLAY_LAST -> onFabPlayLast()
+                        LibraryFabAction.SEARCH -> onOpenSearch()
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                elevation = FloatingActionButtonDefaults.elevation(
+                    defaultElevation = 6.dp,
+                    pressedElevation = 10.dp
+                ),
+                modifier = Modifier.testTag("library_action_fab")
+            ) {
+                Icon(
+                    imageVector = fabIcon,
+                    contentDescription = fabDescription,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
+    }
 
         if (showLibraryTabCustomizer) {
             LibraryTabsCustomizationSheet(

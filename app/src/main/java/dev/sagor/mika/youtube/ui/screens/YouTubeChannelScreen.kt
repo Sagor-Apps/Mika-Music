@@ -1,6 +1,7 @@
 package dev.sagor.mika.youtube.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.mika.ui.components.MikaScreenHeader
+import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.youtube.model.ChannelTab
 import dev.sagor.mika.youtube.model.Video
 import dev.sagor.mika.youtube.model.YouTubeUiState
@@ -233,6 +237,97 @@ fun YouTubeChannelScreen(
                         }
                     }
 
+                    item(key = "channel_quick_actions") {
+                        var allAlerts by remember(ch.id) { mutableStateOf(true) }
+                        if (data.videos.isNotEmpty() || ch.isSubscribed) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                if (data.videos.isNotEmpty()) {
+                                    Surface(
+                                        onClick = { data.videos.firstOrNull()?.let { onOpenWatch(it.id) } },
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.testTag("yt_channel_play_latest")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.PlayBold,
+                                                contentDescription = "Play latest video",
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = "Play latest",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = { data.videos.randomOrNull()?.let { onOpenWatch(it.id) } },
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier.testTag("yt_channel_shuffle")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.Shuffle,
+                                                contentDescription = "Shuffle channel videos",
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = "Shuffle",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                                            )
+                                        }
+                                    }
+                                }
+                                if (ch.isSubscribed) {
+                                    Surface(
+                                        onClick = { allAlerts = !allAlerts },
+                                        shape = RoundedCornerShape(50),
+                                        color = if (allAlerts) MaterialTheme.colorScheme.secondaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.NotificationBell,
+                                                contentDescription = "Toggle upload alerts",
+                                                tint = if (allAlerts) MaterialTheme.colorScheme.onSecondaryContainer
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = if (allAlerts) "Alerts: All" else "Alerts: Digest",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                color = if (allAlerts) MaterialTheme.colorScheme.onSecondaryContainer
+                                                else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     item(key = "channel_tabs") {
                         val tabs = ChannelTab.entries
                         SecondaryTabRow(
@@ -271,7 +366,9 @@ fun YouTubeChannelScreen(
                                         onAddToPlaylistClick = { playlistTargetVideo = vid },
                                         onShareClick = { shareYouTubeVideoLink(context, vid) },
                                         showSavedBadge = !isOnline || data.isStale,
-                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                        modifier = Modifier
+                                            .animateItem()
+                                            .padding(horizontal = 16.dp)
                                     )
                                 }
                             }
@@ -291,7 +388,9 @@ fun YouTubeChannelScreen(
                                     YouTubePlaylistRowCard(
                                         playlist = pl,
                                         onClick = { onOpenPlaylist(pl.id) },
-                                        modifier = Modifier.padding(horizontal = 16.dp)
+                                        modifier = Modifier
+                                            .animateItem()
+                                            .padding(horizontal = 16.dp)
                                     )
                                 }
                             }

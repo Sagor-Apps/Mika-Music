@@ -329,6 +329,14 @@ class YouTubeWatchViewModel(
     val activeSession: StateFlow<ActiveYouTubeSession?> = sessionController?.session
         ?: MutableStateFlow(null)
 
+    val settingsState: StateFlow<dev.sagor.mika.youtube.model.YouTubeSettingsState> = repository.settings
+
+    private val _localPlaybackSpeed = MutableStateFlow(1.0f)
+    val localPlaybackSpeed: StateFlow<Float> = _localPlaybackSpeed.asStateFlow()
+
+    private val _localLooping = MutableStateFlow(false)
+    val localLooping: StateFlow<Boolean> = _localLooping.asStateFlow()
+
     private val _currentVideoId = MutableStateFlow(initialVideoId)
     val currentVideoId: StateFlow<String> = _currentVideoId.asStateFlow()
 
@@ -394,6 +402,78 @@ class YouTubeWatchViewModel(
         } else {
             updateResumePosition(current.resumePositionMs + 15_000L)
         }
+    }
+
+    fun seekTo(positionMs: Long) {
+        val current = (_watchState.value as? YouTubeUiState.Success)?.data ?: return
+        val totalMs = YouTubeSessionController.parseDurationMs(current.video.durationText)
+        val clamped = if (totalMs > 0L) positionMs.coerceIn(0L, totalMs) else positionMs.coerceAtLeast(0L)
+        val sc = sessionController
+        if (sc != null) {
+            if (sc.session.value?.video?.id != current.video.id) {
+                sc.activateVideo(
+                    video = current.video,
+                    relatedVideos = current.relatedVideos,
+                    resumePositionMs = clamped,
+                    isLiked = current.isLiked,
+                    autoPlay = false
+                )
+            } else {
+                sc.seekTo(clamped)
+            }
+        } else {
+            updateResumePosition(clamped)
+            _watchState.value = YouTubeUiState.Success(current.copy(resumePositionMs = clamped))
+        }
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val current = (_watchState.value as? YouTubeUiState.Success)?.data ?: return
+        val sessionPos = if (sessionController?.session?.value?.video?.id == current.video.id) {
+            sessionController.session.value?.positionMs ?: current.resumePositionMs
+        } else {
+            current.resumePositionMs
+        }
+        seekTo(sessionPos + deltaMs)
+    }
+
+    fun skipNext() {
+        val current = (_watchState.value as? YouTubeUiState.Success)?.data ?: return
+        val nextVid = current.relatedVideos.firstOrNull() ?: return
+        openRelatedVideo(nextVid.id)
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        _localPlaybackSpeed.value = speed
+        sessionController?.setPlaybackSpeed(speed)
+        _snackbarEvents.tryEmit(YouTubeSnackbarEvent("Playback speed ${speed}x"))
+    }
+
+    fun setQuality(quality: dev.sagor.mika.youtube.model.YouTubeVideoQuality) {
+        sessionController?.setSelectedQuality(quality)
+        viewModelScope.launch { repository.updateDefaultQuality(quality) }
+        _snackbarEvents.tryEmit(YouTubeSnackbarEvent("Video quality: ${quality.label}"))
+    }
+
+    fun toggleLooping() {
+        val next = !(sessionController?.session?.value?.isLooping ?: _localLooping.value)
+        _localLooping.value = next
+        sessionController?.toggleLooping()
+        _snackbarEvents.tryEmit(YouTubeSnackbarEvent(if (next) "Loop video enabled" else "Loop video off"))
+    }
+
+    fun setAutoplayNext(enabled: Boolean) {
+        sessionController?.setAutoplayNext(enabled)
+        viewModelScope.launch { repository.updateAutoplayNext(enabled) }
+    }
+
+    fun setSleepTimer(minutes: Int?) {
+        sessionController?.setSleepTimer(minutes)
+        _snackbarEvents.tryEmit(
+            YouTubeSnackbarEvent(
+                if (minutes == null) "Sleep timer turned off" else "Sleep timer set for $minutes min"
+            )
+        )
     }
 
     fun toggleLike() {
