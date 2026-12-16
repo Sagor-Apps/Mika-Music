@@ -990,7 +990,7 @@ fun FoldersScreen(
                                         Box {
                                             IconButton(
                                                 onClick = { showFolderMenu = true },
-                                                modifier = Modifier.size(44.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = MikaIcons.MoreVert,
@@ -1128,7 +1128,7 @@ fun FoldersScreen(
                                         Box {
                                             IconButton(
                                                 onClick = { showVidMenu = true },
-                                                modifier = Modifier.size(44.dp)
+                                                modifier = Modifier.size(48.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = MikaIcons.MoreVert,

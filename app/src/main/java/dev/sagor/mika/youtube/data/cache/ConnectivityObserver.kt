@@ -53,9 +53,22 @@ class ConnectivityObserver(
         }
     }
 
+    private val registered = java.util.concurrent.atomic.AtomicBoolean(false)
+
     init {
         runCatching {
-            connectivityManager?.registerDefaultNetworkCallback(networkCallback)
+            connectivityManager?.let { cm ->
+                cm.registerDefaultNetworkCallback(networkCallback)
+                registered.set(true)
+            }
+        }
+    }
+
+    fun unregister() {
+        if (registered.compareAndSet(true, false)) {
+            runCatching {
+                connectivityManager?.unregisterNetworkCallback(networkCallback)
+            }
         }
     }
 

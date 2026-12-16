@@ -19,10 +19,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +48,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -57,20 +62,34 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import dev.sagor.mika.ui.theme.LocalMikaColors
+import kotlin.math.roundToInt
 
 internal fun computeMikaDropdownMaxHeightDp(
     screenHeightDp: Int,
     fraction: Float = 0.80f
+): Dp = computeMikaDropdownMaxHeightDp(
+    screenHeightDp = screenHeightDp,
+    fraction = fraction,
+    insetsVerticalDp = 0
+)
+
+internal fun computeMikaDropdownMaxHeightDp(
+    screenHeightDp: Int,
+    fraction: Float = 0.80f,
+    insetsVerticalDp: Int
 ): Dp {
-    val safeScreenHeight = screenHeightDp.coerceAtLeast(240)
+    val safeScreenHeight = (screenHeightDp - insetsVerticalDp.coerceAtLeast(0)).coerceAtLeast(180)
     val scaled = (safeScreenHeight * fraction).toInt()
-    val ceiling = (safeScreenHeight - 48).coerceAtLeast(160)
-    return scaled.coerceIn(160, minOf(480, ceiling)).dp
+    val ceiling = (safeScreenHeight - 32).coerceAtLeast(140)
+    return scaled.coerceIn(140, minOf(480, ceiling)).dp
 }
 
 private class MikaDropdownPositionProvider(
     private val contentOffsetPx: IntOffset,
-    private val screenMarginPx: Int,
+    private val safeLeftMarginPx: Int,
+    private val safeTopMarginPx: Int,
+    private val safeRightMarginPx: Int,
+    private val safeBottomMarginPx: Int,
     private val alignEnd: Boolean
 ) : PopupPositionProvider {
     override fun calculatePosition(
@@ -79,17 +98,21 @@ private class MikaDropdownPositionProvider(
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize
     ): IntOffset {
-        val margin = screenMarginPx.coerceAtLeast(0)
-        val maxX = (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin)
+        val leftMargin = safeLeftMarginPx.coerceAtLeast(0)
+        val rightMargin = safeRightMarginPx.coerceAtLeast(0)
+        val topMargin = safeTopMarginPx.coerceAtLeast(0)
+        val bottomMargin = safeBottomMarginPx.coerceAtLeast(0)
+
+        val maxX = (windowSize.width - popupContentSize.width - rightMargin).coerceAtLeast(leftMargin)
         val desiredX = if (alignEnd) {
             anchorBounds.right - popupContentSize.width + contentOffsetPx.x
         } else {
             anchorBounds.left + contentOffsetPx.x
         }
-        val x = desiredX.coerceIn(margin, maxX)
+        val x = desiredX.coerceIn(leftMargin, maxX)
 
-        val spaceBelow = windowSize.height - anchorBounds.bottom - margin - contentOffsetPx.y
-        val spaceAbove = anchorBounds.top - margin - contentOffsetPx.y
+        val spaceBelow = windowSize.height - anchorBounds.bottom - bottomMargin - contentOffsetPx.y
+        val spaceAbove = anchorBounds.top - topMargin - contentOffsetPx.y
         val showBelow = spaceBelow >= popupContentSize.height || spaceBelow >= spaceAbove
 
         val desiredY = if (showBelow) {
@@ -97,8 +120,8 @@ private class MikaDropdownPositionProvider(
         } else {
             anchorBounds.top - popupContentSize.height - contentOffsetPx.y
         }
-        val maxY = (windowSize.height - popupContentSize.height - margin).coerceAtLeast(margin)
-        val y = desiredY.coerceIn(margin, maxY)
+        val maxY = (windowSize.height - popupContentSize.height - bottomMargin).coerceAtLeast(topMargin)
+        val y = desiredY.coerceIn(topMargin, maxY)
         return IntOffset(x, y)
     }
 }
@@ -128,9 +151,36 @@ fun MikaDropdownMenu(
         val mikaColors = LocalMikaColors.current
         val accent = MaterialTheme.colorScheme.primary
         val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
         val configuration = LocalConfiguration.current
+        val rootViewHeightPx = LocalView.current.rootView.height
+        val safeDrawingInsets = WindowInsets.safeDrawing
+        val safePadding = safeDrawingInsets.asPaddingValues()
 
-        val maxMenuHeight = computeMikaDropdownMaxHeightDp(configuration.screenHeightDp)
+        val containerHeightDp = remember(rootViewHeightPx, configuration.screenHeightDp, density) {
+            val fromViewDp = if (rootViewHeightPx > 0) {
+                with(density) { (rootViewHeightPx / density.density).roundToInt() }
+            } else {
+                configuration.screenHeightDp
+            }
+            if (configuration.screenHeightDp > 0 && rootViewHeightPx > 0) {
+                minOf(fromViewDp, configuration.screenHeightDp)
+            } else if (configuration.screenHeightDp > 0) {
+                configuration.screenHeightDp
+            } else {
+                fromViewDp
+            }
+        }
+        val insetsVerticalDp = remember(safePadding) {
+            (safePadding.calculateTopPadding().value + safePadding.calculateBottomPadding().value)
+                .roundToInt()
+                .coerceAtLeast(0)
+        }
+        val maxMenuHeight = computeMikaDropdownMaxHeightDp(
+            screenHeightDp = containerHeightDp,
+            fraction = 0.80f,
+            insetsVerticalDp = insetsVerticalDp
+        )
         val baseSurface = containerColor ?: when {
             mikaColors.isDark && mikaColors.usePitchBlack -> Color(0xFF0C0E15)
             mikaColors.isDark -> mikaColors.surfaceElevated
@@ -145,13 +195,21 @@ fun MikaDropdownMenu(
             color = accent.copy(alpha = if (mikaColors.isDark) 0.42f else 0.30f)
         )
 
-        val positionProvider = remember(offset, alignEnd, density) {
+        val edgePadPx = with(density) { 12.dp.roundToPx() }
+        val safeLeftPx = safeDrawingInsets.getLeft(density, layoutDirection) + edgePadPx
+        val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection) + edgePadPx
+        val safeTopPx = safeDrawingInsets.getTop(density) + edgePadPx
+        val safeBottomPx = safeDrawingInsets.getBottom(density) + edgePadPx
+        val positionProvider = remember(offset, alignEnd, density, safeLeftPx, safeTopPx, safeRightPx, safeBottomPx) {
             MikaDropdownPositionProvider(
                 contentOffsetPx = IntOffset(
                     x = with(density) { offset.x.roundToPx() },
                     y = with(density) { offset.y.roundToPx() }
                 ),
-                screenMarginPx = with(density) { 12.dp.roundToPx() },
+                safeLeftMarginPx = safeLeftPx,
+                safeTopMarginPx = safeTopPx,
+                safeRightMarginPx = safeRightPx,
+                safeBottomMarginPx = safeBottomPx,
                 alignEnd = alignEnd
             )
         }
@@ -159,7 +217,7 @@ fun MikaDropdownMenu(
         Popup(
             popupPositionProvider = positionProvider,
             onDismissRequest = onDismissRequest,
-            properties = PopupProperties(focusable = true)
+            properties = PopupProperties(focusable = true, clippingEnabled = true)
         ) {
             AnimatedVisibility(
                 visibleState = transitionState,

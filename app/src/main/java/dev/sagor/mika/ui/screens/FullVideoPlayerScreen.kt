@@ -272,7 +272,25 @@ internal fun resolveCurrentScreenBrightness(
         Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, -1)
     }.getOrDefault(-1)
     if (sysInt >= 0) {
-        val normalized = if (sysInt > 255) sysInt / 4095f else sysInt / 255f
+        val sysRes = runCatching { android.content.res.Resources.getSystem() }.getOrNull()
+        val resMin = sysRes?.let { res ->
+            val id = res.getIdentifier("config_screenBrightnessSettingMinimum", "integer", "android")
+            if (id != 0) runCatching { res.getInteger(id) }.getOrNull() else null
+        } ?: 0
+        val resMax = sysRes?.let { res ->
+            val id = res.getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android")
+            if (id != 0) runCatching { res.getInteger(id) }.getOrNull() else null
+        } ?: 0
+        val normalized = when {
+            resMax > resMin && sysInt <= resMax -> {
+                ((sysInt - resMin).toFloat() / (resMax - resMin).toFloat())
+            }
+            sysInt <= 255 -> sysInt / 255f
+            sysInt <= 1023 -> sysInt / 1023f
+            sysInt <= 2047 -> sysInt / 2047f
+            sysInt <= 4095 -> sysInt / 4095f
+            else -> sysInt / 10000f
+        }
         return normalized.coerceIn(0.01f, 1f)
     }
     return fallback.coerceIn(0.01f, 1f)
@@ -436,6 +454,9 @@ fun FullVideoPlayerScreen(
         activity?.window?.attributes?.screenBrightness
             ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     }
+    var hasAdjustedPlayerBrightness by remember(video.contentUri) { mutableStateOf(false) }
+    var lastDragEndVolumeFloat by remember(video.contentUri) { mutableFloatStateOf(-1f) }
+    var lastDragEndSysVol by remember(video.contentUri) { mutableIntStateOf(-1) }
     var playerBrightness by remember(video.contentUri) {
         mutableFloatStateOf(
             resolveCurrentScreenBrightness(
@@ -447,6 +468,7 @@ fun FullVideoPlayerScreen(
     }
 
     fun restoreWindowBrightness() {
+        hasAdjustedPlayerBrightness = false
         activity?.window?.let { win ->
             val lp = win.attributes
             if (lp.screenBrightness != initialWindowBrightness) {
@@ -495,18 +517,6 @@ fun FullVideoPlayerScreen(
                         controller.show(WindowInsetsCompat.Type.statusBars())
                     }
                 }
-            }
-        }
-    }
-
-    LaunchedEffect(controlsVisible, isInPipMode) {
-        val window = activity?.window
-        if (window != null && !isInPipMode && view.isAttachedToWindow) {
-            runCatching {
-                val controller = WindowCompat.getInsetsController(window, view)
-                controller.systemBarsBehavior =
-                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                controller.hide(WindowInsetsCompat.Type.systemBars())
             }
         }
     }
@@ -877,6 +887,9 @@ fun FullVideoPlayerScreen(
                             val maxVolume = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
                             var dragStartVolumeFloat = 0f
                             var dragStartBrightness = playerBrightness
+                            var lastCommittedSysVol = lastDragEndSysVol
+                            var lastCommittedBoostDb = latestVolumeBoostDb
+                            var pendingBoostDb: Float? = null
 
                             fun release2xSpeed() {
                                 if (longPressActivated) {
@@ -1036,14 +1049,15 @@ fun FullVideoPlayerScreen(
                                     // Exactly 1 finger currently pressed
                                     val soloChange = pressedChanges.first()
                                     if (lastPointerCount >= 2) {
-                                        // Clean transition from 2+ fingers back to 1 finger
+                                        // Clean transition from 2+ fingers back to 1 finger: ignore residual motion
+                                        // unless user is still zoomed in (pan mode).
                                         lastPointerCount = 1
                                         activePointerId = soloChange.id
                                         anchorX = soloChange.position.x
                                         totalX = 0f
                                         totalY = 0f
                                         cancelledForGesture = true
-                                        mode = if (userZoomScale > 1.01f) 5 else 0
+                                        mode = if (userZoomScale > 1.01f) 5 else -1
                                         gestureStartPosMs = latestPositionFlow.value.positionMs.coerceAtLeast(0L)
                                         previewTargetMs = gestureStartPosMs
                                         soloChange.consume()
@@ -1082,19 +1096,34 @@ fun FullVideoPlayerScreen(
                                                 controlsVisible = false
                                                 modeStartY = change.position.y
                                                 if (mode == 2) {
-                                                    dragStartBrightness = resolveCurrentScreenBrightness(
-                                                        context = context,
-                                                        activity = activity,
-                                                        fallback = playerBrightness
-                                                    )
+                                                    dragStartBrightness = if (hasAdjustedPlayerBrightness) {
+                                                        playerBrightness.coerceIn(0.01f, 1f)
+                                                    } else {
+                                                        resolveCurrentScreenBrightness(
+                                                            context = context,
+                                                            activity = activity,
+                                                            fallback = playerBrightness
+                                                        )
+                                                    }
                                                 } else {
-                                                    val curSysVol = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC)?.toFloat() ?: 5f
-                                                    val curBoost = if (latestVolumeBoostEnabled && latestVolumeBoostDb > 0.05f && curSysVol >= maxVolume - 0.5f) {
+                                                    val curSysVolInt = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 5
+                                                    val curSysVol = curSysVolInt.toFloat()
+                                                    val curBoost = if (latestVolumeBoostEnabled && latestVolumeBoostDb > 0.05f && curSysVolInt >= maxVolume) {
                                                         (latestVolumeBoostDb / 15f).coerceIn(0f, 1f) * 0.5f * maxVolume
                                                     } else {
                                                         0f
                                                     }
-                                                    dragStartVolumeFloat = curSysVol + curBoost
+                                                    dragStartVolumeFloat = if (
+                                                        lastDragEndVolumeFloat >= 0f &&
+                                                        lastDragEndSysVol == curSysVolInt &&
+                                                        curSysVolInt < maxVolume
+                                                    ) {
+                                                        lastDragEndVolumeFloat.coerceIn(0f, maxVolume.toFloat())
+                                                    } else {
+                                                        curSysVol + curBoost
+                                                    }
+                                                    lastCommittedSysVol = curSysVolInt
+                                                    lastCommittedBoostDb = if (curBoost > 0f) latestVolumeBoostDb else 0f
                                                 }
                                             }
                                         }
@@ -1119,10 +1148,11 @@ fun FullVideoPlayerScreen(
                                                 pointerDeltaY = change.position.y - modeStartY,
                                                 surfaceHeightPx = size.height.toFloat()
                                             )
+                                            hasAdjustedPlayerBrightness = true
                                             playerBrightness = nextBrightness
                                             activity?.window?.let { win ->
                                                 val lp = win.attributes
-                                                if (lp.screenBrightness != nextBrightness) {
+                                                if (abs(lp.screenBrightness - nextBrightness) > 0.002f) {
                                                     lp.screenBrightness = nextBrightness
                                                     win.attributes = lp
                                                 }
@@ -1143,17 +1173,30 @@ fun FullVideoPlayerScreen(
                                                 allowBoost = boostSetter != null
                                             )
                                             val targetVol = nextVolFloat.roundToInt().coerceIn(0, maxVolume)
-                                            audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
+                                            if (targetVol != lastCommittedSysVol) {
+                                                audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
+                                                lastCommittedSysVol = targetVol
+                                            }
+                                            lastDragEndVolumeFloat = nextVolFloat
+                                            lastDragEndSysVol = targetVol
                                             val pct = if (nextVolFloat > maxVolume.toFloat() && boostSetter != null) {
                                                 val extraFrac = ((nextVolFloat - maxVolume) / (maxVolume * 0.5f)).coerceIn(0f, 1f)
                                                 val boostDb = (extraFrac * 15f).coerceIn(0f, 15f)
-                                                boostSetter(boostDb)
+                                                pendingBoostDb = boostDb
+                                                if (abs(boostDb - lastCommittedBoostDb) >= 0.35f) {
+                                                    lastCommittedBoostDb = boostDb
+                                                    boostSetter(boostDb)
+                                                }
                                                 (1f + extraFrac * 0.5f).coerceIn(1f, 1.5f)
                                             } else {
-                                                if (boostSetter != null && latestVolumeBoostDb > 0.05f) {
-                                                    boostSetter(0f)
+                                                if (boostSetter != null && (lastCommittedBoostDb > 0.05f || latestVolumeBoostDb > 0.05f)) {
+                                                    pendingBoostDb = 0f
+                                                    if (lastCommittedBoostDb > 0.05f) {
+                                                        lastCommittedBoostDb = 0f
+                                                        boostSetter(0f)
+                                                    }
                                                 }
-                                                (targetVol.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f)
+                                                (nextVolFloat / maxVolume.toFloat()).coerceIn(0f, 1f)
                                             }
                                             volumeHudFraction = pct
                                             volumeHudLabel = "${(pct * 100).roundToInt()}%"
@@ -1182,6 +1225,10 @@ fun FullVideoPlayerScreen(
                                     }
                                 }
                             } finally {
+                                val finalBoost = pendingBoostDb
+                                if (finalBoost != null && abs(finalBoost - lastCommittedBoostDb) >= 0.05f) {
+                                    latestOnSetVolumeBoostDb?.invoke(finalBoost)
+                                }
                                 longPressJob.cancel()
                                 release2xSpeed()
                                 if (!gestureCommitted &&

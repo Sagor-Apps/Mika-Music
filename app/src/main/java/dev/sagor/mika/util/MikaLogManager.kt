@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.content.FileProvider
 import com.example.BuildConfig
+import dev.sagor.mika.cache.CacheStorage
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.LibraryStats
 import java.io.File
@@ -35,7 +36,7 @@ object MikaLogManager {
         runCatching {
             val stamp = synchronized(timeFormat) { timeFormat.format(Date()) }
             val stack = android.util.Log.getStackTraceString(throwable)
-            val dir = File(context.cacheDir, "logs").apply { mkdirs() }
+            val dir = CacheStorage.logsDir(context)
             val file = File(dir, CRASH_FILE_NAME)
             val body = buildString {
                 appendLine("Timestamp: $stamp")
@@ -53,7 +54,7 @@ object MikaLogManager {
     }
 
     fun readLastCrashTrace(context: Context): String? = runCatching {
-        val file = File(File(context.cacheDir, "logs"), CRASH_FILE_NAME)
+        val file = File(CacheStorage.logsDir(context), CRASH_FILE_NAME)
         if (file.exists() && file.length() > 0L) file.readText() else null
     }.getOrNull()
 
@@ -98,7 +99,7 @@ object MikaLogManager {
     ): Result<File> = runCatching {
         log("About", "User exported diagnostic log report")
         val report = buildDiagnosticReport(context, stats, settings)
-        val dir = File(context.cacheDir, "logs").apply { mkdirs() }
+        val dir = CacheStorage.logsDir(context)
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val file = File(dir, "mika_logs_$stamp.txt")
         file.writeText(report)

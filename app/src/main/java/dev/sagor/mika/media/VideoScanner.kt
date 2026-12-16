@@ -22,6 +22,7 @@ import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.documentfile.provider.DocumentFile
+import dev.sagor.mika.cache.CacheStorage
 import dev.sagor.mika.cache.MikaPersistentCache
 import dev.sagor.mika.cache.MikaPersistentCache.CacheCategory
 import dev.sagor.mika.data.repository.MusicRepository
@@ -249,8 +250,13 @@ object VideoScanner {
     private val trashFileLock = Any()
 
     fun loadTrashedVideos(context: Context): List<TrashedVideoRecord> = synchronized(trashFileLock) {
-        val file = File(context.filesDir, TRASHED_VIDEOS_FILE)
-        if (!file.exists()) return emptyList()
+        val unifiedFile = CacheStorage.trashedVideosFile(context)
+        val legacyFile = File(context.filesDir, TRASHED_VIDEOS_FILE)
+        val file = when {
+            unifiedFile.exists() -> unifiedFile
+            legacyFile.exists() -> legacyFile
+            else -> return emptyList()
+        }
         return runCatching {
             val raw = file.readText(StandardCharsets.UTF_8)
             val arr = JSONArray(raw)
@@ -289,7 +295,7 @@ object VideoScanner {
 
     private fun saveTrashedVideosLocked(context: Context, records: List<TrashedVideoRecord>) {
         runCatching {
-            val file = File(context.filesDir, TRASHED_VIDEOS_FILE)
+            val file = CacheStorage.trashedVideosFile(context)
             val arr = JSONArray()
             records.forEach { rec ->
                 arr.put(
@@ -311,11 +317,15 @@ object VideoScanner {
                     }
                 )
             }
-            val tmp = File(context.filesDir, "$TRASHED_VIDEOS_FILE.tmp")
+            val tmp = File(CacheStorage.trashDir(context), "$TRASHED_VIDEOS_FILE.tmp")
             tmp.writeText(arr.toString(), StandardCharsets.UTF_8)
             if (!tmp.renameTo(file)) {
                 tmp.copyTo(file, overwrite = true)
                 tmp.delete()
+            }
+            runCatching {
+                val legacy = File(context.filesDir, TRASHED_VIDEOS_FILE)
+                if (legacy.absolutePath != file.absolutePath && legacy.exists()) legacy.delete()
             }
         }
     }
@@ -2594,15 +2604,17 @@ object VideoScanner {
         var height = 0
         var mime = "video/*"
         var metaTitle = fallbackTitle
-        runCatching {
+        try {
             retriever.setDataSource(file.absolutePath)
             durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
             height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
                 ?.takeIf { it.isNotBlank() }?.let { mime = it }
+        } catch (_: Throwable) {
+        } finally {
+            runCatching { retriever.release() }
         }
-        runCatching { retriever.release() }
 
         metaCache[uriStr] = CachedVideoMeta(
             title = metaTitle,
@@ -2670,15 +2682,17 @@ object VideoScanner {
         var height = 0
         var mime = mimeType
         var metaTitle = fallbackTitle
-        runCatching {
+        try {
             retriever.setDataSource(context, uri)
             durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
             height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
                 ?.takeIf { it.isNotBlank() }?.let { mime = it }
+        } catch (_: Throwable) {
+        } finally {
+            runCatching { retriever.release() }
         }
-        runCatching { retriever.release() }
 
         metaCache[uriStr] = CachedVideoMeta(
             title = metaTitle,
@@ -2789,7 +2803,7 @@ object VideoScanner {
         var mime = fallbackMime
         var metaTitle = resolvedName
 
-        runCatching {
+        try {
             retriever.setDataSource(context, uri)
             durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
@@ -2801,8 +2815,10 @@ object VideoScanner {
                 ?.takeIf { it.isNotBlank() }?.let { mime = it }
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
                 ?.takeIf { it.isNotBlank() && metaTitle.isBlank() }?.let { metaTitle = it }
+        } catch (_: Throwable) {
+        } finally {
+            runCatching { retriever.release() }
         }
-        runCatching { retriever.release() }
 
         val finalTitle = metaTitle.ifBlank {
             uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.') ?: "Video"

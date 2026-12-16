@@ -202,6 +202,7 @@ fun PlayerBackgroundLayer(
                 )
             }
             PlayerBackgroundMode.CUSTOM -> {
+                val context = LocalContext.current
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -209,7 +210,16 @@ fun PlayerBackgroundLayer(
                 )
                 val parsedCustomUri = remember(settings.playerBackgroundCustomUri) {
                     settings.playerBackgroundCustomUri.takeIf { it.isNotBlank() }?.let { raw ->
-                        runCatching { Uri.parse(raw) }.getOrNull()
+                        runCatching {
+                            val parsed = Uri.parse(raw)
+                            val path = parsed.path
+                            if (parsed.scheme == "file" && path != null && path.contains("/files/player_bg_custom_")) {
+                                val fileName = path.substringAfterLast('/')
+                                Uri.fromFile(java.io.File(dev.sagor.mika.cache.CacheStorage.backgroundsDir(context), fileName))
+                            } else {
+                                parsed
+                            }
+                        }.getOrNull()
                     }
                 }
                 if (parsedCustomUri != null) {

@@ -370,86 +370,24 @@ object BackupManager {
     }
 
     /**
-     * Automatically ensures Internal Storage/Mika/Backups and Internal Storage/Mika/Artworks
-     * (plus Documents/Pictures/internal fallbacks) exist cleanly.
+     * Ensures app-specific external backup and custom artwork folders exist without creating
+     * folders in public shared storage.
      */
     fun ensureMikaStorageFolders(context: Context) {
-        runCatching {
-            @Suppress("DEPRECATION")
-            val extRoot = Environment.getExternalStorageDirectory()
-            if (extRoot != null) {
-                File(File(extRoot, MIKA_ROOT_FOLDER), BACKUP_SUBFOLDER).apply { if (!exists()) mkdirs() }
-                File(File(extRoot, MIKA_ROOT_FOLDER), ARTWORK_SUBFOLDER).apply { if (!exists()) mkdirs() }
-            }
-        }
-        runCatching {
-            val docsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-            File(File(docsDir, MIKA_ROOT_FOLDER), BACKUP_SUBFOLDER).apply { if (!exists()) mkdirs() }
-        }
-        runCatching {
-            val picsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-            File(File(picsDir, MIKA_ROOT_FOLDER), ARTWORK_SUBFOLDER).apply { if (!exists()) mkdirs() }
-        }
-        runCatching {
-            File(File(context.filesDir, MIKA_ROOT_FOLDER), BACKUP_SUBFOLDER).apply { if (!exists()) mkdirs() }
-            File(File(context.filesDir, MIKA_ROOT_FOLDER), ARTWORK_SUBFOLDER).apply { if (!exists()) mkdirs() }
-        }
+        runCatching { dev.sagor.mika.cache.CacheStorage.backupDir(context) }
+        runCatching { dev.sagor.mika.cache.CacheStorage.customArtworkDir(context) }
+        runCatching { dev.sagor.mika.cache.CacheStorage.customLyricsDir(context) }
     }
 
     /**
-     * Primary backup directory at Internal Storage/Mika/Backups (or Documents/Mika/Backups / internal fallback).
+     * Primary app backup directory under app-specific external files storage (`Android/data/<pkg>/files/backup`).
      */
-    fun getBackupDirectory(context: Context): File {
-        val internalMikaBackup = File(File(context.filesDir, MIKA_ROOT_FOLDER), BACKUP_SUBFOLDER).apply {
-            if (!exists()) mkdirs()
-        }
-        val externalRootMikaBackup = runCatching {
-            @Suppress("DEPRECATION")
-            val extRoot = Environment.getExternalStorageDirectory()
-            File(File(extRoot, MIKA_ROOT_FOLDER), BACKUP_SUBFOLDER).also { dir ->
-                if (!dir.exists()) dir.mkdirs()
-            }
-        }.getOrNull()
-        if (externalRootMikaBackup != null && externalRootMikaBackup.exists() && externalRootMikaBackup.canWrite()) {
-            return externalRootMikaBackup
-        }
-        val docsMikaBackup = runCatching {
-            val docsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-            File(File(docsDir, MIKA_ROOT_FOLDER), BACKUP_SUBFOLDER).also { dir ->
-                if (!dir.exists()) dir.mkdirs()
-            }
-        }.getOrNull()
-
-        return if (docsMikaBackup != null && docsMikaBackup.exists() && docsMikaBackup.canWrite()) {
-            docsMikaBackup
-        } else {
-            internalMikaBackup
-        }
-    }
+    fun getBackupDirectory(context: Context): File =
+        dev.sagor.mika.cache.CacheStorage.backupDir(context)
 
     fun getAllBackupDirectories(context: Context): List<File> {
         val dirs = mutableListOf<File>()
-        runCatching {
-            @Suppress("DEPRECATION")
-            val extRoot = Environment.getExternalStorageDirectory()
-            File(File(extRoot, MIKA_ROOT_FOLDER), BACKUP_SUBFOLDER)
-                .takeIf { it.exists() && it.isDirectory }?.let { dirs.add(it) }
-            File(File(extRoot, MIKA_ROOT_FOLDER), LEGACY_BACKUP_SUBFOLDER)
-                .takeIf { it.exists() && it.isDirectory }?.let { dirs.add(it) }
-            File(File(extRoot, LEGACY_MIKA_FOLDER), LEGACY_SUBFOLDER)
-                .takeIf { it.exists() && it.isDirectory }?.let { dirs.add(it) }
-        }
-        runCatching {
-            val docsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
-            File(File(docsDir, MIKA_ROOT_FOLDER), BACKUP_SUBFOLDER)
-                .takeIf { it.exists() && it.isDirectory }?.let { dirs.add(it) }
-            File(File(docsDir, MIKA_ROOT_FOLDER), LEGACY_BACKUP_SUBFOLDER)
-                .takeIf { it.exists() && it.isDirectory }?.let { dirs.add(it) }
-            File(File(docsDir, LEGACY_MIKA_FOLDER), LEGACY_SUBFOLDER)
-                .takeIf { it.exists() && it.isDirectory }?.let { dirs.add(it) }
-            File(docsDir, MIKA_ROOT_FOLDER)
-                .takeIf { it.exists() && it.isDirectory }?.let { dirs.add(it) }
-        }
+        dirs.add(dev.sagor.mika.cache.CacheStorage.backupDir(context))
         File(File(context.filesDir, MIKA_ROOT_FOLDER), BACKUP_SUBFOLDER)
             .takeIf { it.exists() && it.isDirectory }?.let { dirs.add(it) }
         File(File(context.filesDir, MIKA_ROOT_FOLDER), LEGACY_BACKUP_SUBFOLDER)
@@ -529,12 +467,20 @@ object BackupManager {
         }
 
         val customLyricsMap = if (context != null) {
-            val dir = File(context.filesDir, "custom_lyrics")
-            dir.listFiles { f -> f.isFile && f.extension.equals("lrc", ignoreCase = true) }
-                ?.mapNotNull { file ->
-                    val id = file.nameWithoutExtension.toLongOrNull() ?: return@mapNotNull null
-                    id to file.readText(Charsets.UTF_8)
-                }?.toMap().orEmpty()
+            val appCtx = context.applicationContext ?: context
+            val merged = LinkedHashMap<Long, String>()
+            listOf(
+                File(appCtx.filesDir, "lyrics"),
+                File(appCtx.filesDir, "custom_lyrics"),
+                dev.sagor.mika.cache.CacheStorage.customLyricsDir(appCtx)
+            ).forEach { dir ->
+                dir.listFiles { f -> f.isFile && f.extension.equals("lrc", ignoreCase = true) }
+                    ?.forEach { file ->
+                        val id = file.nameWithoutExtension.toLongOrNull() ?: return@forEach
+                        merged[id] = file.readText(Charsets.UTF_8)
+                    }
+            }
+            merged
         } else emptyMap()
 
         MikaBackupPayload(
@@ -708,15 +654,6 @@ object BackupManager {
         FileOutputStream(target).use { out ->
             out.write(zipBytes)
             out.flush()
-        }
-
-        // Mirror copy into internal /mika/backup
-        val internalMika = File(File(context.filesDir, MIKA_ROOT_FOLDER), BACKUP_SUBFOLDER).apply { if (!exists()) mkdirs() }
-        if (internalMika.absolutePath != dir.absolutePath) {
-            runCatching {
-                File(internalMika, fileName).writeBytes(zipBytes)
-                pruneOldBackups(internalMika)
-            }
         }
 
         val settings = settingsDataStore.settingsFlow.first()

@@ -39,9 +39,7 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Size
-import dev.sagor.mika.cache.PerTrackArtworkCache
 import dev.sagor.mika.media.ArtworkManager
-import dev.sagor.mika.media.VideoScanner
 import dev.sagor.mika.media.toArtworkRequest
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.isVideoTrack
@@ -133,56 +131,21 @@ fun TrackArtwork(
                 shouldGroupByAlbum,
                 song.dateModifiedSec,
                 song.tagRevision,
-                song.artworkExtracted,
-                song.hasArtwork,
                 actualArtworkInLists,
                 crossfade,
-                targetDim,
-                useThumb
+                targetDim
             ) {
                 val cacheEnabled = ArtworkManager.artworkCacheEnabled
-                val cachedFile = when {
-                    !cacheEnabled -> null
-                    song.isVideoTrack() -> VideoScanner.getValidCachedThumbnailFile(context, song.contentUri)
-                    shouldGroupByAlbum -> ArtworkManager.getCachedFileForAlbum(context, song.albumId)
-                        .takeIf { it.exists() && it.length() > 0L }
-                    song.artworkExtracted && song.hasArtwork && resolvedTrackKey.isNotBlank() -> {
-                        if (useThumb) {
-                            PerTrackArtworkCache.thumbArtworkFileIfExists(context, resolvedTrackKey)
-                                ?: PerTrackArtworkCache.fullArtworkFileIfExists(context, resolvedTrackKey)
-                        } else {
-                            PerTrackArtworkCache.fullArtworkFileIfExists(context, resolvedTrackKey)
-                                ?: PerTrackArtworkCache.thumbArtworkFileIfExists(context, resolvedTrackKey)
-                        }
-                    }
-                    else -> null
-                }
-                if (cachedFile != null) {
-                    val cacheKey = if (shouldGroupByAlbum) {
-                        "alb_${song.albumId}_${song.tagRevision}_$targetDim"
-                    } else {
-                        "webp_${resolvedTrackKey}_${song.dateModifiedSec}_${song.tagRevision}_$targetDim"
-                    }
-                    ImageRequest.Builder(context)
-                        .data(cachedFile)
-                        .allowHardware(false)
-                        .memoryCacheKey(cacheKey)
-                        .memoryCachePolicy(CachePolicy.ENABLED)
-                        .diskCachePolicy(CachePolicy.DISABLED)
-                        .size(Size(targetDim, targetDim))
-                        .crossfade(crossfade)
-                        .build()
-                } else {
-                    ImageRequest.Builder(context)
-                        .data(song.toArtworkRequest(groupByAlbum = shouldGroupByAlbum))
-                        .allowHardware(false)
-                        .diskCachePolicy(
-                            if (song.isVideoTrack() || !cacheEnabled) CachePolicy.DISABLED else CachePolicy.ENABLED
-                        )
-                        .size(Size(targetDim, targetDim))
-                        .crossfade(crossfade)
-                        .build()
-                }
+                ImageRequest.Builder(context)
+                    .data(song.toArtworkRequest(groupByAlbum = shouldGroupByAlbum))
+                    .allowHardware(false)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(
+                        if (song.isVideoTrack() || !cacheEnabled) CachePolicy.DISABLED else CachePolicy.ENABLED
+                    )
+                    .size(Size(targetDim, targetDim))
+                    .crossfade(crossfade)
+                    .build()
             }
             AsyncImage(
                 model = imageRequest,

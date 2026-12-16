@@ -374,7 +374,7 @@ private fun cropAndSaveToCache(
         cropped
     }
     try {
-        val outFile = File(context.cacheDir, "cropped_art_${System.currentTimeMillis()}.jpg")
+        val outFile = File(dev.sagor.mika.cache.CacheStorage.tempDir(context), "cropped_art_${System.currentTimeMillis()}.jpg")
         FileOutputStream(outFile).use { stream ->
             output.compress(Bitmap.CompressFormat.JPEG, 92, stream)
             stream.flush()

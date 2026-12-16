@@ -77,10 +77,25 @@ class MikaApplication : Application(), ImageLoaderFactory {
     lateinit var videoPlaybackController: VideoPlaybackController
         private set
 
-    lateinit var youTubeModule: dev.sagor.mika.youtube.data.YouTubeModule
-        private set
+    private val _isYouTubeInitialized = MutableStateFlow(false)
+    val isYouTubeInitialized = _isYouTubeInitialized.asStateFlow()
+
+    val youTubeModule: dev.sagor.mika.youtube.data.YouTubeModule by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        dev.sagor.mika.util.MikaStartupProfiler.markYouTubeModuleInitialized()
+        dev.sagor.mika.youtube.data.YouTubeModule(this).also { yt ->
+            yt.sessionController.onBeforeYouTubePlay = {
+                _activeMiniMediaSource.value = ActiveMiniMediaSource.YOUTUBE
+                if (!allowSimultaneousPlayback) {
+                    playbackController.pausePlayback()
+                    videoPlaybackController.pause()
+                }
+            }
+            _isYouTubeInitialized.value = true
+        }
+    }
 
     override fun onCreate() {
+        dev.sagor.mika.util.MikaStartupProfiler.markAppOnCreateStart()
         super.onCreate()
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
@@ -93,8 +108,6 @@ class MikaApplication : Application(), ImageLoaderFactory {
         audioEffectsController = AudioEffectsController()
         playbackController = PlaybackController(this, repository, audioEffectsController)
         videoPlaybackController = VideoPlaybackController(this, repository, audioEffectsController)
-        youTubeModule = dev.sagor.mika.youtube.data.YouTubeModule(this)
-        dev.sagor.mika.util.MikaLogManager.log("App", "Mika Player initialized")
 
         appScope.launch {
             settingsDataStore.settingsFlow
@@ -107,23 +120,21 @@ class MikaApplication : Application(), ImageLoaderFactory {
             _activeMiniMediaSource.value = ActiveMiniMediaSource.AUDIO_OR_SHARED
             if (!allowSimultaneousPlayback) {
                 videoPlaybackController.pause()
-                youTubeModule.sessionController.pause()
+                if (_isYouTubeInitialized.value) {
+                    youTubeModule.sessionController.pause()
+                }
             }
         }
         videoPlaybackController.onBeforeVideoPlay = {
             _activeMiniMediaSource.value = ActiveMiniMediaSource.LOCAL_VIDEO
             if (!allowSimultaneousPlayback) {
                 playbackController.pausePlayback()
-                youTubeModule.sessionController.pause()
+                if (_isYouTubeInitialized.value) {
+                    youTubeModule.sessionController.pause()
+                }
             }
         }
-        youTubeModule.sessionController.onBeforeYouTubePlay = {
-            _activeMiniMediaSource.value = ActiveMiniMediaSource.YOUTUBE
-            if (!allowSimultaneousPlayback) {
-                playbackController.pausePlayback()
-                videoPlaybackController.pause()
-            }
-        }
+        dev.sagor.mika.util.MikaStartupProfiler.markAppOnCreateEnd()
     }
 
     override fun newImageLoader(): ImageLoader {

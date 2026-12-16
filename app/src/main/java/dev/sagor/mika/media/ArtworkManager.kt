@@ -25,6 +25,7 @@ import coil.key.Keyer
 import coil.memory.MemoryCache
 import coil.request.Options
 import coil.size.Dimension
+import dev.sagor.mika.cache.CacheStorage
 import dev.sagor.mika.cache.MikaPersistentCache
 import dev.sagor.mika.cache.MikaPersistentCache.CacheCategory
 import dev.sagor.mika.cache.PerTrackArtworkCache
@@ -128,14 +129,13 @@ object ArtworkManager {
     fun cacheDir(context: Context): File =
         MikaPersistentCache.categoryDir(context, CacheCategory.ARTWORK)
 
-    fun customArtworkDir(context: Context): File {
-        val dir = File(context.filesDir, CUSTOM_ART_DIR_NAME)
-        if (!dir.exists()) dir.mkdirs()
-        return dir
-    }
+    fun customArtworkDir(context: Context): File = CacheStorage.customArtworkDir(context)
 
     fun getCustomArtworkFile(context: Context, songId: Long): File {
-        return File(customArtworkDir(context), "cover_${songId}.jpg")
+        val unified = File(customArtworkDir(context), "cover_${songId}.jpg")
+        if (unified.exists()) return unified
+        val legacy = File(File(context.filesDir, CUSTOM_ART_DIR_NAME), "cover_${songId}.jpg")
+        return if (legacy.exists()) legacy else unified
     }
 
     fun getCachedFileForTrack(context: Context, songId: Long, dateModifiedSec: Long): File {
@@ -1021,50 +1021,10 @@ object ArtworkManager {
                         }
                 }
 
-                // Try primary external root /Mika/Artworks first
-                val extRoot = runCatching {
-                    @Suppress("DEPRECATION")
-                    Environment.getExternalStorageDirectory()
-                }.getOrNull()
-                if (extRoot != null) {
-                    val mikaArtDir = File(File(extRoot, "Mika"), "Artworks")
-                    if (mikaArtDir.exists() || mikaArtDir.mkdirs()) {
-                        if (mikaArtDir.canWrite()) {
-                            val outFile = File(mikaArtDir, fileName)
-                            FileOutputStream(outFile).use { it.write(rawBytes) }
-                            return@runCatching "Internal Storage/Mika/Artworks/$fileName"
-                        }
-                    }
-                }
-
-                // Scoped storage MediaStore Pictures/Mika/Artworks on API 29+
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val values = ContentValues().apply {
-                        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                        put(
-                            MediaStore.Images.Media.RELATIVE_PATH,
-                            "${Environment.DIRECTORY_PICTURES}/Mika/Artworks"
-                        )
-                        put(MediaStore.Images.Media.IS_PENDING, 1)
-                    }
-                    val resolver = context.contentResolver
-                    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    if (uri != null) {
-                        resolver.openOutputStream(uri)?.use { it.write(rawBytes) }
-                        values.clear()
-                        values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                        resolver.update(uri, values, null, null)
-                        return@runCatching "Pictures/Mika/Artworks/$fileName"
-                    }
-                }
-
-                // App-private fallback
-                val fallbackDir = File(File(context.getExternalFilesDir(null) ?: context.filesDir, "Mika"), "Artworks")
-                if (!fallbackDir.exists()) fallbackDir.mkdirs()
-                val fallbackFile = File(fallbackDir, fileName)
-                FileOutputStream(fallbackFile).use { it.write(rawBytes) }
-                fallbackFile.absolutePath
+                val outDir = CacheStorage.exportedArtworksDir(context)
+                val outFile = File(outDir, fileName)
+                FileOutputStream(outFile).use { it.write(rawBytes) }
+                outFile.absolutePath
             }
         }
 }

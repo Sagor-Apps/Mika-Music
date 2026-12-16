@@ -99,11 +99,13 @@ import dev.sagor.mika.playback.AudioSpectrumAnalyzer
 import dev.sagor.mika.util.AppIconManager
 import dev.sagor.mika.widget.MikaMusicWidgetProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -286,6 +288,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     private var debouncedScanJob: Job? = null
     private var hasAppliedInitialDefaultTab = false
+    private val firstFrameRenderedSignal = CompletableDeferred<Unit>()
+    private val _deferredStartupCompleted = MutableStateFlow(false)
+    val deferredStartupCompleted: StateFlow<Boolean> = _deferredStartupCompleted.asStateFlow()
     private val _liveSoundControl = MutableStateFlow<SoundControlSettings?>(null)
     private var liveSoundControlSyncJob: Job? = null
 
@@ -828,6 +833,11 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SearchResultsState())
 
+    fun onFirstFrameRendered() {
+        dev.sagor.mika.util.MikaStartupProfiler.markFirstFrameDrawn()
+        firstFrameRenderedSignal.complete(Unit)
+    }
+
     init {
         playbackController.connect()
         viewModelScope.launch {
@@ -837,7 +847,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             ArtworkManager.groupByAlbumEnabled = initial.groupArtworkByAlbum && !initial.showActualArtworkInLists
             ArtworkManager.artworkCacheEnabled = initial.enableArtworkCache
             ArtworkManager.uniqueArtworkHashEnabled = initial.uniqueArtworkHash
-            refreshTrash()
             if (!hasAppliedInitialDefaultTab) {
                 hasAppliedInitialDefaultTab = true
                 val startTab = if (initial.defaultTab in initial.enabledTabs) {
@@ -847,12 +856,18 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _selectedTab.value = startTab
             }
+
+            // Hold all heavy MediaStore scans, Room writes, and storage migrations until frame 1 renders
+            withTimeoutOrNull(600L) { firstFrameRenderedSignal.await() }
+            dev.sagor.mika.util.MikaStartupProfiler.markDeferredWorkReleased()
+
+            refreshTrash()
             val runAudioStartupScan = initial.autoScanOnStartup && initial.autoScanAudio
             val runVideoStartupScan = initial.autoScanOnStartup && initial.autoScanVideo
             val cachedVideoCount = runCatching { repository.getVideoCount() }.getOrDefault(0)
             dev.sagor.mika.util.MikaLogManager.log(
                 "Scanner",
-                "Startup check: autoScanOnStartup=${initial.autoScanOnStartup}, audio=$runAudioStartupScan, video=$runVideoStartupScan, cachedVideos=$cachedVideoCount"
+                "Startup check (post-frame): autoScanOnStartup=${initial.autoScanOnStartup}, audio=$runAudioStartupScan, video=$runVideoStartupScan, cachedVideos=$cachedVideoCount"
             )
             if (runAudioStartupScan &&
                 (_hasAudioPermission.value || initial.includedFolderUris.isNotEmpty())
@@ -866,6 +881,18 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 refreshVideos()
             }
             runCatching { repository.ensureMissingSongStatsBackfilled() }
+
+            if (mediaStoreObserver == null) {
+                mediaStoreObserver = MediaStoreContentObserver(
+                    context = app,
+                    onAudioMediaChanged = { scheduleDebouncedRescan() },
+                    onVideoMediaChanged = {
+                        if (settings.value.autoScanVideo) {
+                            refreshVideos(deepScan = false)
+                        }
+                    }
+                ).also { it.register() }
+            }
         }
         viewModelScope.launch {
             settings.map { it.videoSortField to it.videoSortDirection }
@@ -913,17 +940,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                     TrackCacheExtractionManager.setPlaybackActive(active)
                 }
         }
-        mediaStoreObserver = MediaStoreContentObserver(
-            context = app,
-            onAudioMediaChanged = { scheduleDebouncedRescan() },
-            onVideoMediaChanged = {
-                if (settings.value.autoScanVideo) {
-                    refreshVideos(deepScan = false)
-                }
-            }
-        ).also { it.register() }
         viewModelScope.launch(Dispatchers.IO) {
-            delay(350L)
+            withTimeoutOrNull(600L) { firstFrameRenderedSignal.await() }
+            delay(50L)
+            dev.sagor.mika.cache.CacheStorage.migrateLegacyInternalStorageIfNeeded(app)
             dev.sagor.mika.cache.CacheStorage.migrateLegacyInternalCachesIfNeeded(app)
             runCatching { dev.sagor.mika.data.backup.BackupManager.ensureMikaStorageFolders(app) }
             PerTrackArtworkCache.ensureCacheVersionReady(app, app.database.mikaDao())
@@ -934,9 +954,11 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             if (app.database.mikaDao().countTracksNeedingExtraction() > 0) {
                 TrackCacheExtractionManager.enqueueBackgroundSync(app)
             }
+            _deferredStartupCompleted.value = true
         }
         viewModelScope.launch {
-            delay(1500L)
+            withTimeoutOrNull(600L) { firstFrameRenderedSignal.await() }
+            delay(1200L)
             val autoCreated = repository.runScheduledAutoBackupIfDue()
             if (autoCreated != null) {
                 refreshLocalBackups()
