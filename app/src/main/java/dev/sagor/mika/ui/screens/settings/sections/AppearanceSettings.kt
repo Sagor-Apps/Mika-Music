@@ -54,11 +54,13 @@ import dev.sagor.mika.model.SongTileStyle
 import dev.sagor.mika.model.StatsSectionId
 import dev.sagor.mika.model.SubpageHeaderStyle
 import dev.sagor.mika.model.TrackSwipeAction
+import dev.sagor.mika.ui.components.MikaReorderableColumn
 import dev.sagor.mika.ui.components.SubpageHeaderStyleDialog
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.CompactSlimSlider
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
 import dev.sagor.mika.ui.screens.settings.SettingsCollapsibleGroupCard
+import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.theme.mikaScaledIcon
@@ -101,6 +103,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
     onResetHomeSectionLayout: () -> Unit,
     onToggleHomeSectionHidden: (HomeSectionId) -> Unit,
     onMoveHomeSection: (HomeSectionId, Int) -> Unit,
+    onReorderHomeSections: (List<HomeSectionId>) -> Unit = {},
     onSetShowStatisticsFeature: (Boolean) -> Unit,
     onResetStatsSectionLayout: () -> Unit,
     onToggleStatsSectionHidden: (StatsSectionId) -> Unit,
@@ -196,55 +199,59 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
             title = "Typography, Sizing & Corners",
             highlighted = activeHighlightKey == "typography_sizing"
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("General App Font", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    text = settings.generalFont.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                items(MikaFontOption.entries, key = { "gen_${it.name}" }) { fontOpt ->
-                    val selected = settings.generalFont == fontOpt
-                    val fontFam = remember(fontOpt) { resolveMikaFontFamily(fontOpt) }
-                    Surface(
-                        onClick = { onSetGeneralFont(fontOpt) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                        border = BorderStroke(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                        ),
-                        modifier = Modifier
-                            .width(126.dp)
-                            .testTag("general_font_${fontOpt.name.lowercase()}")
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "general_font") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "Aa Bb · Mika",
-                                fontFamily = fontFam,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = fontOpt.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        Text("General App Font", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = settings.generalFont.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        items(MikaFontOption.entries, key = { "gen_${it.name}" }) { fontOpt ->
+                            val selected = settings.generalFont == fontOpt
+                            val fontFam = remember(fontOpt) { resolveMikaFontFamily(fontOpt) }
+                            Surface(
+                                onClick = { onSetGeneralFont(fontOpt) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier
+                                    .width(126.dp)
+                                    .testTag("general_font_${fontOpt.name.lowercase()}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "Aa Bb · Mika",
+                                        fontFamily = fontFam,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = fontOpt.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -252,55 +259,59 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("App Heading Font", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    text = settings.headingFont.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                items(MikaFontOption.entries, key = { "head_${it.name}" }) { fontOpt ->
-                    val selected = settings.headingFont == fontOpt
-                    val fontFam = remember(fontOpt) { resolveMikaFontFamily(fontOpt) }
-                    Surface(
-                        onClick = { onSetHeadingFont(fontOpt) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                        border = BorderStroke(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                        ),
-                        modifier = Modifier
-                            .width(126.dp)
-                            .testTag("heading_font_${fontOpt.name.lowercase()}")
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "heading_font") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "Mika Player",
-                                fontFamily = fontFam,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = fontOpt.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        Text("App Heading Font", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = settings.headingFont.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        items(MikaFontOption.entries, key = { "head_${it.name}" }) { fontOpt ->
+                            val selected = settings.headingFont == fontOpt
+                            val fontFam = remember(fontOpt) { resolveMikaFontFamily(fontOpt) }
+                            Surface(
+                                onClick = { onSetHeadingFont(fontOpt) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) accent.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                ),
+                                modifier = Modifier
+                                    .width(126.dp)
+                                    .testTag("heading_font_${fontOpt.name.lowercase()}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "Mika Player",
+                                        fontFamily = fontFam,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp,
+                                        color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = fontOpt.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -308,130 +319,142 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(MikaIcons.Lyrics, null, tint = accent, modifier = Modifier.size(mikaScaledIcon(20.dp)))
-                    Text("Font Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                }
-                Text(
-                    text = "${(settings.fontScale * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accent,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                items(fontScalePresets, key = { it.label }) { preset ->
-                    val selected = abs(settings.fontScale - preset.scale) < 0.03f
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSetFontScale(preset.scale) },
-                        label = { Text(preset.label, fontWeight = FontWeight.Bold) },
-                        modifier = Modifier.testTag("font_scale_${preset.label.lowercase().replace(" ", "_")}")
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "font_scale") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(MikaIcons.Lyrics, null, tint = accent, modifier = Modifier.size(mikaScaledIcon(20.dp)))
+                            Text("Font Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            text = "${(settings.fontScale * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        items(fontScalePresets, key = { it.label }) { preset ->
+                            val selected = abs(settings.fontScale - preset.scale) < 0.03f
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSetFontScale(preset.scale) },
+                                label = { Text(preset.label, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.testTag("font_scale_${preset.label.lowercase().replace(" ", "_")}")
+                            )
+                        }
+                    }
+                    CompactSlimSlider(
+                        value = settings.fontScale,
+                        onValueChange = { raw ->
+                            val snapped = kotlin.math.round(raw * 20f) / 20f
+                            onSetFontScale(snapped.coerceIn(0.85f, 1.30f))
+                        },
+                        valueRange = 0.85f..1.30f,
+                        accentColor = accent,
+                        modifier = Modifier.testTag("font_scale_slider")
                     )
                 }
             }
-            CompactSlimSlider(
-                value = settings.fontScale,
-                onValueChange = { raw ->
-                    val snapped = kotlin.math.round(raw * 20f) / 20f
-                    onSetFontScale(snapped.coerceIn(0.85f, 1.30f))
-                },
-                valueRange = 0.85f..1.30f,
-                accentColor = accent,
-                modifier = Modifier.testTag("font_scale_slider")
-            )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(MikaIcons.MagicPen, null, tint = accent, modifier = Modifier.size(mikaScaledIcon(20.dp)))
-                    Text(
-                        text = "App Icon Size",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "app_icon_scale") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(MikaIcons.MagicPen, null, tint = accent, modifier = Modifier.size(mikaScaledIcon(20.dp)))
+                            Text(
+                                text = "App Icon Size",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "${(settings.appIconScale * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    val iconPresets = listOf("Compact" to 0.85f, "Default" to 0.95f, "Normal" to 1.00f, "Large" to 1.15f, "XL" to 1.25f)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(iconPresets, key = { it.first }) { (label, scaleVal) ->
+                            val selected = abs(settings.appIconScale - scaleVal) < 0.03f
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSetAppIconScale(scaleVal) },
+                                label = { Text(label, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.testTag("icon_scale_${label.lowercase()}")
+                            )
+                        }
+                    }
+                    CompactSlimSlider(
+                        value = settings.appIconScale,
+                        onValueChange = { raw ->
+                            val snapped = kotlin.math.round(raw * 20f) / 20f
+                            onSetAppIconScale(snapped.coerceIn(0.80f, 1.30f))
+                        },
+                        valueRange = 0.80f..1.30f,
+                        accentColor = accent,
+                        modifier = Modifier.testTag("app_icon_scale_slider")
                     )
                 }
-                Text(
-                    text = "${(settings.appIconScale * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accent,
-                    fontWeight = FontWeight.Bold
-                )
             }
-            val iconPresets = listOf("Compact" to 0.85f, "Default" to 0.95f, "Normal" to 1.00f, "Large" to 1.15f, "XL" to 1.25f)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(iconPresets, key = { it.first }) { (label, scaleVal) ->
-                    val selected = abs(settings.appIconScale - scaleVal) < 0.03f
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSetAppIconScale(scaleVal) },
-                        label = { Text(label, fontWeight = FontWeight.Bold) },
-                        modifier = Modifier.testTag("icon_scale_${label.lowercase()}")
-                    )
-                }
-            }
-            CompactSlimSlider(
-                value = settings.appIconScale,
-                onValueChange = { raw ->
-                    val snapped = kotlin.math.round(raw * 20f) / 20f
-                    onSetAppIconScale(snapped.coerceIn(0.80f, 1.30f))
-                },
-                valueRange = 0.80f..1.30f,
-                accentColor = accent,
-                modifier = Modifier.testTag("app_icon_scale_slider")
-            )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Corner Border Radius", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    text = "${settings.cornerRadiusDp}dp",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = accent
-                )
-            }
-            val radiusPresets = listOf("Sharp" to 6, "Soft" to 12, "Rounded" to 16, "Pill" to 24)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(radiusPresets, key = { it.first }) { (label, dpVal) ->
-                    FilterChip(
-                        selected = abs(settings.cornerRadiusDp - dpVal) <= 1,
-                        onClick = { onSetCornerRadiusDp(dpVal) },
-                        label = { Text("$label (${dpVal}dp)", fontWeight = FontWeight.Bold) },
-                        modifier = Modifier.testTag("corner_radius_${label.lowercase()}")
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "corner_radius") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Corner Border Radius", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${settings.cornerRadiusDp}dp",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = accent
+                        )
+                    }
+                    val radiusPresets = listOf("Sharp" to 6, "Soft" to 12, "Rounded" to 16, "Pill" to 24)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(radiusPresets, key = { it.first }) { (label, dpVal) ->
+                            FilterChip(
+                                selected = abs(settings.cornerRadiusDp - dpVal) <= 1,
+                                onClick = { onSetCornerRadiusDp(dpVal) },
+                                label = { Text("$label (${dpVal}dp)", fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.testTag("corner_radius_${label.lowercase()}")
+                            )
+                        }
+                    }
+                    CompactSlimSlider(
+                        value = settings.cornerRadiusDp.toFloat(),
+                        onValueChange = { onSetCornerRadiusDp(it.toInt().coerceIn(4, 28)) },
+                        valueRange = 4f..28f,
+                        accentColor = accent,
+                        modifier = Modifier.testTag("corner_radius_slider")
                     )
                 }
             }
-            CompactSlimSlider(
-                value = settings.cornerRadiusDp.toFloat(),
-                onValueChange = { onSetCornerRadiusDp(it.toInt().coerceIn(4, 28)) },
-                valueRange = 4f..28f,
-                accentColor = accent,
-                modifier = Modifier.testTag("corner_radius_slider")
-            )
         }
     }
 
@@ -450,27 +473,33 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
             title = "Track List Display Options",
             highlighted = activeHighlightKey == "list_display"
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Display Actual Artwork in Lists",
-                subtitle = "Show embedded track covers instead of album-grouped artwork",
-                checked = settings.showActualArtworkInLists,
-                onCheckedChange = onSetShowActualArtworkInLists,
-                modifier = Modifier.testTag("show_actual_artwork_lists_switch")
-            )
-            SettingsSwitchRowWithSubtitle(
-                title = "Show Like Button in Music Lists",
-                subtitle = "Quickly favorite tracks directly from song rows",
-                checked = settings.showLikeButtonInList,
-                onCheckedChange = onSetShowLikeButtonInList,
-                modifier = Modifier.testTag("show_like_button_switch")
-            )
-            SettingsSwitchRowWithSubtitle(
-                title = "Show Actual Artwork Proportions",
-                subtitle = "Preserve natural cover aspect ratio instead of forcing square",
-                checked = settings.showActualArtworkRatio,
-                onCheckedChange = onSetShowActualArtworkRatio,
-                modifier = Modifier.testTag("actual_artwork_ratio_switch")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "show_actual_artwork_lists") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Display Actual Artwork in Lists",
+                    subtitle = "Show embedded track covers instead of album-grouped artwork",
+                    checked = settings.showActualArtworkInLists,
+                    onCheckedChange = onSetShowActualArtworkInLists,
+                    modifier = Modifier.testTag("show_actual_artwork_lists_switch")
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "show_like_button_list") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Show Like Button in Music Lists",
+                    subtitle = "Quickly favorite tracks directly from song rows",
+                    checked = settings.showLikeButtonInList,
+                    onCheckedChange = onSetShowLikeButtonInList,
+                    modifier = Modifier.testTag("show_like_button_switch")
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "actual_artwork_ratio") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Show Actual Artwork Proportions",
+                    subtitle = "Preserve natural cover aspect ratio instead of forcing square",
+                    checked = settings.showActualArtworkRatio,
+                    onCheckedChange = onSetShowActualArtworkRatio,
+                    modifier = Modifier.testTag("actual_artwork_ratio_switch")
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             var showHeaderStyleDialog by remember { mutableStateOf(false) }
             if (showHeaderStyleDialog) {
@@ -483,13 +512,15 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                     onDismiss = { showHeaderStyleDialog = false }
                 )
             }
-            SettingsActionRow(
-                icon = MikaIcons.ArtworkImage,
-                title = "Subpage Header Style",
-                subtitle = "${settings.albumHeaderStyle.label} · ${settings.artistHeaderStyle.label} · ${settings.genreHeaderStyle.label} · ${settings.playlistHeaderStyle.label}",
-                onClick = { showHeaderStyleDialog = true },
-                modifier = Modifier.testTag("subpage_header_style_row")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "app_subpage_header_style") {
+                SettingsActionRow(
+                    icon = MikaIcons.ArtworkImage,
+                    title = "Subpage Header Style",
+                    subtitle = "${settings.albumHeaderStyle.label} · ${settings.artistHeaderStyle.label} · ${settings.genreHeaderStyle.label} · ${settings.playlistHeaderStyle.label}",
+                    onClick = { showHeaderStyleDialog = true },
+                    modifier = Modifier.testTag("subpage_header_style_row")
+                )
+            }
         }
     }
 
@@ -497,7 +528,9 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
         TrackTileCustomizationCard(
             settings = settings,
             accent = accent,
-            highlighted = activeHighlightKey == "track_tile_customization",
+            highlighted = activeHighlightKey == "track_tile_customization" ||
+                activeHighlightKey == "app_track_tile_customization",
+            activeHighlightKey = activeHighlightKey,
             pendingExpandGroupKey = pendingExpandGroupKey,
             onConsumedExpandKey = onConsumedExpandKey,
             onSetForceSquaredTrackThumbnail = onSetForceSquaredTrackThumbnail,
@@ -517,39 +550,58 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
             title = "Home Screen Layout",
             highlighted = activeHighlightKey == "home_customization"
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Show Time-Based Greeting",
-                subtitle = "Display Morning, Afternoon, Evening & Night greeting on Home",
-                checked = settings.showHomeGreeting,
-                onCheckedChange = onSetShowHomeGreeting,
-                modifier = Modifier.testTag("setting_home_greeting_switch")
-            )
-            SettingsCollapsibleGroupCard(
-                title = "Home Sections",
-                subtitle = "Show, hide, or reorder Home sections",
-                badgeText = "$visibleHomeCount / ${orderedHome.size}",
-                groupKey = "home_sections",
-                pendingExpandGroupKey = pendingExpandGroupKey,
-                onConsumedExpandKey = onConsumedExpandKey,
-                defaultExpanded = false,
-                testTag = "home_sections_collapsible_header",
-                headerAction = {
-                    TextButton(
-                        onClick = onResetHomeSectionLayout,
-                        modifier = Modifier.testTag("reset_home_layout_button")
-                    ) { Text("Reset", fontWeight = FontWeight.Bold) }
-                }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "show_home_greeting") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Show Time-Based Greeting",
+                    subtitle = "Display Morning, Afternoon, Evening & Night greeting on Home",
+                    checked = settings.showHomeGreeting,
+                    onCheckedChange = onSetShowHomeGreeting,
+                    modifier = Modifier.testTag("setting_home_greeting_switch")
+                )
+            }
+            SettingsHighlightableRow(
+                highlighted = activeHighlightKey == "home_sections_reorder" || activeHighlightKey == "home_sections"
             ) {
-                orderedHome.forEachIndexed { idx, section ->
-                    val isVisible = section !in settings.hiddenHomeSections
-                    val isLastVisible = isVisible && visibleHomeCount <= 1
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isVisible) 0.50f else 0.24f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("setting_home_section_${section.name.lowercase()}")
-                    ) {
+                SettingsCollapsibleGroupCard(
+                    title = "Home Sections",
+                    subtitle = "Show, hide, or reorder Home sections",
+                    badgeText = "$visibleHomeCount / ${orderedHome.size}",
+                    groupKey = "home_sections",
+                    pendingExpandGroupKey = pendingExpandGroupKey,
+                    onConsumedExpandKey = onConsumedExpandKey,
+                    defaultExpanded = false,
+                    testTag = "home_sections_collapsible_header",
+                    headerAction = {
+                        TextButton(
+                            onClick = onResetHomeSectionLayout,
+                            modifier = Modifier.testTag("reset_home_layout_button")
+                        ) { Text("Reset", fontWeight = FontWeight.Bold) }
+                    }
+                ) {
+                    MikaReorderableColumn(
+                        items = orderedHome,
+                        keySelector = { it.name },
+                        accent = accent,
+                        spacing = 6.dp,
+                        allowLongPressDrag = true,
+                        rowShape = RoundedCornerShape(12.dp),
+                        onReorder = { ordered ->
+                            onReorderHomeSections(ordered)
+                        },
+                        rowContainerColor = { section, isDragging ->
+                            val isVisible = section !in settings.hiddenHomeSections
+                            when {
+                                isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                isVisible -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
+                                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)
+                            }
+                        },
+                        rowModifier = { section, _ ->
+                            Modifier.testTag("setting_home_section_${section.name.lowercase()}")
+                        }
+                    ) { section, _, isDragging, handleModifier ->
+                        val isVisible = section !in settings.hiddenHomeSections
+                        val isLastVisible = isVisible && visibleHomeCount <= 1
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -570,28 +622,18 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
-                            IconButton(
-                                onClick = { onMoveHomeSection(section, -1) },
-                                enabled = idx > 0,
-                                modifier = Modifier.size(48.dp)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .then(handleModifier)
+                                    .testTag("home_section_drag_${section.name.lowercase()}")
                             ) {
                                 Icon(
-                                    imageVector = MikaIcons.ArrowUp,
-                                    contentDescription = "Move ${section.label} up",
-                                    tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = { onMoveHomeSection(section, 1) },
-                                enabled = idx < orderedHome.lastIndex,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.ArrowDown,
-                                    contentDescription = "Move ${section.label} down",
-                                    tint = if (idx < orderedHome.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                    modifier = Modifier.size(16.dp)
+                                    imageVector = MikaIcons.DragHandle,
+                                    contentDescription = "Drag to reorder ${section.label}",
+                                    tint = if (isDragging) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(mikaScaledIcon(18.dp))
                                 )
                             }
                         }
@@ -608,40 +650,46 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
         val visibleStatsCount = orderedStats.count { it !in settings.hiddenStatsSections }
         SettingsSectionCard(
             title = "Statistics Layout",
-            highlighted = activeHighlightKey == "statistics_layout"
+            highlighted = false
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Show Statistics in App Header",
-                subtitle = "Add a Statistics shortcut button to the Home and Library top bars",
-                checked = settings.showStatisticsFeature,
-                onCheckedChange = onSetShowStatisticsFeature,
-                modifier = Modifier.testTag("setting_show_statistics_switch")
-            )
-            SettingsCollapsibleGroupCard(
-                title = "Statistics Cards",
-                subtitle = "Show, hide, or reorder Statistics cards",
-                badgeText = "$visibleStatsCount / ${orderedStats.size}",
-                groupKey = "stats_sections",
-                pendingExpandGroupKey = pendingExpandGroupKey,
-                onConsumedExpandKey = onConsumedExpandKey,
-                defaultExpanded = false,
-                testTag = "stats_sections_collapsible_header",
-                headerAction = {
-                    TextButton(
-                        onClick = onResetStatsSectionLayout,
-                        modifier = Modifier.testTag("reset_stats_layout_button")
-                    ) { Text("Reset", fontWeight = FontWeight.Bold) }
-                }
-            ) {
-                dev.sagor.mika.ui.components.StatsSectionReorderList(
-                    orderedSections = orderedStats,
-                    hiddenSections = settings.hiddenStatsSections,
-                    accent = accent,
-                    useCheckboxVisibilityToggle = true,
-                    rowTestTagPrefix = "setting_stats_section_",
-                    onToggleSectionHidden = onToggleStatsSectionHidden,
-                    onReorderSections = onReorderStatsSections
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "show_statistics_header") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Show Statistics in App Header",
+                    subtitle = "Add a Statistics shortcut button to the Home and Library top bars",
+                    checked = settings.showStatisticsFeature,
+                    onCheckedChange = onSetShowStatisticsFeature,
+                    modifier = Modifier.testTag("setting_show_statistics_switch")
                 )
+            }
+            SettingsHighlightableRow(
+                highlighted = activeHighlightKey == "statistics_layout" || activeHighlightKey == "stats_sections"
+            ) {
+                SettingsCollapsibleGroupCard(
+                    title = "Statistics Cards",
+                    subtitle = "Show, hide, or reorder Statistics cards",
+                    badgeText = "$visibleStatsCount / ${orderedStats.size}",
+                    groupKey = "stats_sections",
+                    pendingExpandGroupKey = pendingExpandGroupKey,
+                    onConsumedExpandKey = onConsumedExpandKey,
+                    defaultExpanded = false,
+                    testTag = "stats_sections_collapsible_header",
+                    headerAction = {
+                        TextButton(
+                            onClick = onResetStatsSectionLayout,
+                            modifier = Modifier.testTag("reset_stats_layout_button")
+                        ) { Text("Reset", fontWeight = FontWeight.Bold) }
+                    }
+                ) {
+                    dev.sagor.mika.ui.components.StatsSectionReorderList(
+                        orderedSections = orderedStats,
+                        hiddenSections = settings.hiddenStatsSections,
+                        accent = accent,
+                        useCheckboxVisibilityToggle = true,
+                        rowTestTagPrefix = "setting_stats_section_",
+                        onToggleSectionHidden = onToggleStatsSectionHidden,
+                        onReorderSections = onReorderStatsSections
+                    )
+                }
             }
         }
     }

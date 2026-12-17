@@ -31,6 +31,7 @@ import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.VideoOrientationMode
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
+import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
@@ -65,87 +66,101 @@ internal fun LazyListScope.settingsVideoCategoryItems(
     item {
         SettingsSectionCard(
             title = "Video Scanning & Library",
-            highlighted = activeHighlightKey == "video_scanning"
+            highlighted = false
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Auto-Scan Device Videos",
-                subtitle = "Automatically detect videos stored on device",
-                checked = settings.autoScanVideo,
-                onCheckedChange = onSetAutoScanVideo,
-                modifier = Modifier.testTag("auto_scan_video_switch")
-            )
-            SettingsSwitchRowWithSubtitle(
-                title = "Include Videos in Library",
-                subtitle = "Show supported device videos inside the Library songs list",
-                checked = settings.includeVideosInLibrary,
-                onCheckedChange = onSetIncludeVideosInLibrary,
-                modifier = Modifier.testTag("include_videos_in_library_switch")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_scanning") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Auto-Scan Device Videos",
+                    subtitle = "Automatically detect videos stored on device",
+                    checked = settings.autoScanVideo,
+                    onCheckedChange = onSetAutoScanVideo,
+                    modifier = Modifier.testTag("auto_scan_video_switch")
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "include_videos_library") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Include Videos in Library",
+                    subtitle = "Show supported device videos inside the Library songs list",
+                    checked = settings.includeVideosInLibrary,
+                    onCheckedChange = onSetIncludeVideosInLibrary,
+                    modifier = Modifier.testTag("include_videos_in_library_switch")
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            SettingsActionRow(
-                icon = MikaIcons.VideoLinear,
-                title = "Rescan Device Videos",
-                subtitle = "$videoCount video${if (videoCount == 1) "" else "s"} indexed",
-                onClick = onRescanVideos
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "rescan_videos") {
+                SettingsActionRow(
+                    icon = MikaIcons.VideoLinear,
+                    title = "Rescan Device Videos",
+                    subtitle = "$videoCount video${if (videoCount == 1) "" else "s"} indexed",
+                    onClick = onRescanVideos
+                )
+            }
         }
     }
 
     item {
         SettingsSectionCard(
             title = "Video Display & Layout",
-            highlighted = activeHighlightKey == "video_display"
+            highlighted = false
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Video Grid Layout",
-                subtitle = "Show device videos in a 2-column visual grid instead of a list",
-                checked = settings.videoGridView,
-                onCheckedChange = onSetVideoGridView,
-                modifier = Modifier.testTag("video_grid_view_switch")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_display") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Video Grid Layout",
+                    subtitle = "Show device videos in a 2-column visual grid instead of a list",
+                    checked = settings.videoGridView,
+                    onCheckedChange = onSetVideoGridView,
+                    modifier = Modifier.testTag("video_grid_view_switch")
+                )
+            }
         }
     }
 
     item {
         SettingsSectionCard(
             title = "Video Playback",
-            highlighted = activeHighlightKey == "video_playback"
+            highlighted = false
         ) {
-            VideoSettingSwitchRow(
-                icon = MikaIcons.Restore,
-                title = "Remember playback position",
-                checked = settings.rememberVideoPosition,
-                onCheckedChange = onSetRememberVideoPosition,
-                testTag = "remember_video_position_switch"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_remember_position") {
+                VideoSettingSwitchRow(
+                    icon = MikaIcons.Restore,
+                    title = "Remember playback position",
+                    checked = settings.rememberVideoPosition,
+                    onCheckedChange = onSetRememberVideoPosition,
+                    testTag = "remember_video_position_switch"
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            VideoSettingSwitchRow(
-                icon = MikaIcons.NextBold,
-                title = "Auto-play next video",
-                checked = settings.autoPlayNextVideo,
-                onCheckedChange = onSetAutoPlayNextVideo,
-                testTag = "auto_play_next_video_switch"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_playback") {
+                VideoSettingSwitchRow(
+                    icon = MikaIcons.NextBold,
+                    title = "Auto-play next video",
+                    checked = settings.autoPlayNextVideo,
+                    onCheckedChange = onSetAutoPlayNextVideo,
+                    testTag = "auto_play_next_video_switch"
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             val speedOptions = remember { listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f) }
             val matchedSpeed = speedOptions.minByOrNull { abs(it - settings.defaultVideoSpeed) } ?: 1.0f
             val speedLabel = "${String.format(Locale.US, "%.2f", settings.defaultVideoSpeed).trimEnd('0').trimEnd('.')}x"
-            SettingsDropdownRow(
-                title = "Default Playback Speed",
-                selectedValue = matchedSpeed,
-                options = speedOptions.map { speed ->
-                    SettingsDropdownOption(
-                        value = speed,
-                        label = "${speed}x",
-                        testTag = "video_speed_chip_${speed}"
-                    )
-                },
-                onSelect = onSetDefaultVideoSpeed,
-                leadingIcon = MikaIcons.Speedometer,
-                selectedLabelOverride = speedLabel,
-                rowTestTag = "video_default_speed_dropdown",
-                popupTestTag = "video_default_speed_popup"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_default_speed") {
+                SettingsDropdownRow(
+                    title = "Default Playback Speed",
+                    selectedValue = matchedSpeed,
+                    options = speedOptions.map { speed ->
+                        SettingsDropdownOption(
+                            value = speed,
+                            label = "${speed}x",
+                            testTag = "video_speed_chip_${speed}"
+                        )
+                    },
+                    onSelect = onSetDefaultVideoSpeed,
+                    leadingIcon = MikaIcons.Speedometer,
+                    selectedLabelOverride = speedLabel,
+                    rowTestTag = "video_default_speed_dropdown",
+                    popupTestTag = "video_default_speed_popup"
+                )
+            }
         }
     }
 
@@ -154,34 +169,42 @@ internal fun LazyListScope.settingsVideoCategoryItems(
             title = "Touch Gestures",
             highlighted = activeHighlightKey == "video_touch_gestures"
         ) {
-            VideoSettingSwitchRow(
-                icon = MikaIcons.TouchTap,
-                title = "Double tap to seek",
-                checked = settings.videoDoubleTapToSeek,
-                onCheckedChange = onSetVideoDoubleTapToSeek,
-                testTag = "video_double_tap_seek_switch"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_double_tap_seek") {
+                VideoSettingSwitchRow(
+                    icon = MikaIcons.TouchTap,
+                    title = "Double tap to seek",
+                    checked = settings.videoDoubleTapToSeek,
+                    onCheckedChange = onSetVideoDoubleTapToSeek,
+                    testTag = "video_double_tap_seek_switch"
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            VideoSkipDurationSelectorRow(
-                selectedSec = settings.videoSeekStepSec,
-                onSelectSec = onSetVideoSeekStepSec
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_skip_duration") {
+                VideoSkipDurationSelectorRow(
+                    selectedSec = settings.videoSeekStepSec,
+                    onSelectSec = onSetVideoSeekStepSec
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            VideoSettingSwitchRow(
-                icon = MikaIcons.Speedometer,
-                title = "Long press for 2x speed",
-                checked = settings.videoLongPress2xSpeed,
-                onCheckedChange = onSetVideoLongPress2xSpeed,
-                testTag = "video_long_press_2x_switch"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_long_press_2x") {
+                VideoSettingSwitchRow(
+                    icon = MikaIcons.Speedometer,
+                    title = "Long press for 2x speed",
+                    checked = settings.videoLongPress2xSpeed,
+                    onCheckedChange = onSetVideoLongPress2xSpeed,
+                    testTag = "video_long_press_2x_switch"
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            VideoSettingSwitchRow(
-                icon = MikaIcons.PauseBold,
-                title = "Double tap to pause",
-                checked = settings.videoDoubleTapToPause,
-                onCheckedChange = onSetVideoDoubleTapToPause,
-                testTag = "video_double_tap_pause_switch"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_double_tap_pause") {
+                VideoSettingSwitchRow(
+                    icon = MikaIcons.PauseBold,
+                    title = "Double tap to pause",
+                    checked = settings.videoDoubleTapToPause,
+                    onCheckedChange = onSetVideoDoubleTapToPause,
+                    testTag = "video_double_tap_pause_switch"
+                )
+            }
         }
     }
 
@@ -190,29 +213,35 @@ internal fun LazyListScope.settingsVideoCategoryItems(
             title = "Swipe Gestures",
             highlighted = activeHighlightKey == "video_swipe_gestures"
         ) {
-            VideoSettingSwitchRow(
-                icon = MikaIcons.SwapHorizontal,
-                title = "Horizontal swipe to seek",
-                checked = settings.videoHorizontalSwipeSeek,
-                onCheckedChange = onSetVideoHorizontalSwipeSeek,
-                testTag = "video_horizontal_swipe_seek_switch"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_horizontal_swipe_seek") {
+                VideoSettingSwitchRow(
+                    icon = MikaIcons.SwapHorizontal,
+                    title = "Horizontal swipe to seek",
+                    checked = settings.videoHorizontalSwipeSeek,
+                    onCheckedChange = onSetVideoHorizontalSwipeSeek,
+                    testTag = "video_horizontal_swipe_seek_switch"
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            VideoSettingSwitchRow(
-                icon = MikaIcons.VolumeHigh,
-                title = "Right side swipe for volume",
-                checked = settings.videoRightSwipeVolume,
-                onCheckedChange = onSetVideoRightSwipeVolume,
-                testTag = "video_right_swipe_volume_switch"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_right_swipe_volume") {
+                VideoSettingSwitchRow(
+                    icon = MikaIcons.VolumeHigh,
+                    title = "Right side swipe for volume",
+                    checked = settings.videoRightSwipeVolume,
+                    onCheckedChange = onSetVideoRightSwipeVolume,
+                    testTag = "video_right_swipe_volume_switch"
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            VideoSettingSwitchRow(
-                icon = MikaIcons.Sun,
-                title = "Left side swipe for brightness",
-                checked = settings.videoLeftSwipeBrightness,
-                onCheckedChange = onSetVideoLeftSwipeBrightness,
-                testTag = "video_left_swipe_brightness_switch"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_left_swipe_brightness") {
+                VideoSettingSwitchRow(
+                    icon = MikaIcons.Sun,
+                    title = "Left side swipe for brightness",
+                    checked = settings.videoLeftSwipeBrightness,
+                    onCheckedChange = onSetVideoLeftSwipeBrightness,
+                    testTag = "video_left_swipe_brightness_switch"
+                )
+            }
         }
     }
 
@@ -221,42 +250,48 @@ internal fun LazyListScope.settingsVideoCategoryItems(
             title = "Other",
             highlighted = activeHighlightKey == "video_other"
         ) {
-            VideoSettingSwitchRow(
-                icon = MikaIcons.PictureInPicture,
-                title = "Enable pip after minimizing",
-                checked = settings.enablePipOnMinimize,
-                onCheckedChange = onSetEnablePipOnMinimize,
-                testTag = "video_pip_on_minimize_switch"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_pip_minimize") {
+                VideoSettingSwitchRow(
+                    icon = MikaIcons.PictureInPicture,
+                    title = "Enable pip after minimizing",
+                    checked = settings.enablePipOnMinimize,
+                    onCheckedChange = onSetEnablePipOnMinimize,
+                    testTag = "video_pip_on_minimize_switch"
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            SettingsDropdownRow(
-                title = "Force screen orientation",
-                selectedValue = settings.videoOrientationMode,
-                options = VideoOrientationMode.entries.map { mode ->
-                    SettingsDropdownOption(
-                        value = mode,
-                        label = mode.label,
-                        testTag = "video_orientation_mode_${mode.name.lowercase()}"
-                    )
-                },
-                onSelect = onSetVideoOrientationMode,
-                leadingIcon = MikaIcons.RotateScreen,
-                rowTestTag = "video_orientation_mode_dropdown",
-                popupTestTag = "video_orientation_mode_popup",
-                contentPadding = PaddingValues(vertical = 4.dp)
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "video_force_orientation") {
+                SettingsDropdownRow(
+                    title = "Force screen orientation",
+                    selectedValue = settings.videoOrientationMode,
+                    options = VideoOrientationMode.entries.map { mode ->
+                        SettingsDropdownOption(
+                            value = mode,
+                            label = mode.label,
+                            testTag = "video_orientation_mode_${mode.name.lowercase()}"
+                        )
+                    },
+                    onSelect = onSetVideoOrientationMode,
+                    leadingIcon = MikaIcons.RotateScreen,
+                    rowTestTag = "video_orientation_mode_dropdown",
+                    popupTestTag = "video_orientation_mode_popup",
+                    contentPadding = PaddingValues(vertical = 4.dp)
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            SettingsSwitchRowWithSubtitle(
-                title = "Auto-Rotate Fullscreen Video",
-                subtitle = if (settings.videoOrientationMode == VideoOrientationMode.VIDEO) {
-                    "Automatically match video aspect ratio"
-                } else {
-                    "Active when orientation is set to Video"
-                },
-                checked = settings.autoRotateVideo,
-                onCheckedChange = onSetAutoRotateVideo,
-                modifier = Modifier.testTag("auto_rotate_video_switch")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "auto_rotate_video") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Auto-Rotate Fullscreen Video",
+                    subtitle = if (settings.videoOrientationMode == VideoOrientationMode.VIDEO) {
+                        "Automatically match video aspect ratio"
+                    } else {
+                        "Active when orientation is set to Video"
+                    },
+                    checked = settings.autoRotateVideo,
+                    onCheckedChange = onSetAutoRotateVideo,
+                    modifier = Modifier.testTag("auto_rotate_video_switch")
+                )
+            }
         }
     }
 }

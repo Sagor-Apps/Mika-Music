@@ -106,9 +106,11 @@ import dev.sagor.mika.model.PlayingTrackHighlightStyle
 import dev.sagor.mika.model.SleepTimerState
 import dev.sagor.mika.ui.components.MikaGlassSurface
 import dev.sagor.mika.ui.components.MikaIconTooltip
+import dev.sagor.mika.ui.components.MikaReorderHandle
 import dev.sagor.mika.ui.components.MikaSleekSlider
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.TrackArtwork
+import dev.sagor.mika.ui.components.rememberMikaReorderableState
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaActualArtworkRatio
 import dev.sagor.mika.ui.theme.LocalMikaColors
@@ -162,12 +164,6 @@ fun QueueSheet(
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
-    var draggingKey by remember { mutableStateOf<String?>(null) }
-    var dragStartIndex by remember { mutableIntStateOf(-1) }
-    var dragCurrentIndex by remember { mutableIntStateOf(-1) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    var itemHeightPx by remember { mutableFloatStateOf(164f) }
-    val itemSpacingPx = with(density) { 4.dp.toPx() }
     var headerDismissDragPx by remember { mutableFloatStateOf(0f) }
     val latestMoveItem by rememberUpdatedState(onMoveItem)
     val latestDismiss by rememberUpdatedState(onDismiss)
@@ -187,99 +183,18 @@ fun QueueSheet(
         }
     }
 
-    var pendingCommitSongIds by remember { mutableStateOf<List<Long>?>(null) }
-    var pendingCommitDeadlineMs by remember { mutableLongStateOf(0L) }
-
     val canonicalEntries = remember(playbackState.queue) {
         buildQueueDragEntries(playbackState.queue)
     }
-    val draftEntries = remember {
-        mutableStateListOf<QueueDragEntry>().apply { addAll(canonicalEntries) }
-    }
-    LaunchedEffect(canonicalEntries, draggingKey) {
-        if (draggingKey != null) return@LaunchedEffect
-        val pending = pendingCommitSongIds
-        if (pending != null) {
-            if (canonicalEntries.map { it.song.id } == pending) {
-                pendingCommitSongIds = null
-                if (!queueEntriesMatch(draftEntries, canonicalEntries)) {
-                    draftEntries.clear()
-                    draftEntries.addAll(canonicalEntries)
-                }
-                return@LaunchedEffect
-            }
-            val remainingMs = pendingCommitDeadlineMs - SystemClock.elapsedRealtime()
-            if (remainingMs > 0L) {
-                delay(remainingMs)
-                if (draggingKey == null && pendingCommitSongIds != null) {
-                    pendingCommitSongIds = null
-                    if (!queueEntriesMatch(draftEntries, canonicalEntries)) {
-                        draftEntries.clear()
-                        draftEntries.addAll(canonicalEntries)
-                    }
-                }
-                return@LaunchedEffect
-            } else {
-                pendingCommitSongIds = null
-            }
+    val reorderState = rememberMikaReorderableState(
+        items = canonicalEntries,
+        keySelector = { it.stableKey },
+        spacing = 4.dp,
+        lazyListState = listState,
+        onCommitOrder = { _, start, end ->
+            latestMoveItem(start, end)
         }
-        if (!queueEntriesMatch(draftEntries, canonicalEntries)) {
-            draftEntries.clear()
-            draftEntries.addAll(canonicalEntries)
-        }
-    }
-
-    LaunchedEffect(draggingKey) {
-        val activeKey = draggingKey ?: return@LaunchedEffect
-        val edgeThresholdPx = with(density) { 56.dp.toPx() }
-        val maxScrollPerFramePx = with(density) { 10.dp.toPx() }
-        while (draggingKey == activeKey) {
-            val layoutInfo = listState.layoutInfo
-            val activeInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.key == activeKey }
-            if (activeInfo != null) {
-                val viewportStart = layoutInfo.viewportStartOffset.toFloat()
-                val viewportEnd = layoutInfo.viewportEndOffset.toFloat()
-                val visualTop = activeInfo.offset + dragOffsetY
-                val visualBottom = visualTop + activeInfo.size
-                val delta = when {
-                    visualBottom > viewportEnd - edgeThresholdPx -> {
-                        val ratio = ((visualBottom - (viewportEnd - edgeThresholdPx)) / edgeThresholdPx).coerceIn(0f, 1.5f)
-                        maxScrollPerFramePx * ratio
-                    }
-                    visualTop < viewportStart + edgeThresholdPx -> {
-                        val ratio = (((viewportStart + edgeThresholdPx) - visualTop) / edgeThresholdPx).coerceIn(0f, 1.5f)
-                        -maxScrollPerFramePx * ratio
-                    }
-                    else -> 0f
-                }
-                if (abs(delta) > 0.5f) {
-                    val consumed = listState.scrollBy(delta)
-                    if (abs(consumed) > 0.5f) {
-                        dragOffsetY += consumed
-                        val stepPx = (itemHeightPx + itemSpacingPx).coerceAtLeast(48f)
-                        val thresholdPx = (stepPx * 0.52f).coerceAtLeast(28f)
-                        while (dragOffsetY > thresholdPx && dragCurrentIndex in 0 until draftEntries.lastIndex) {
-                            val idx = dragCurrentIndex
-                            val moved = draftEntries.removeAt(idx)
-                            draftEntries.add(idx + 1, moved)
-                            dragCurrentIndex = idx + 1
-                            dragOffsetY -= stepPx
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        while (dragOffsetY < -thresholdPx && dragCurrentIndex > 0 && dragCurrentIndex < draftEntries.size) {
-                            val idx = dragCurrentIndex
-                            val moved = draftEntries.removeAt(idx)
-                            draftEntries.add(idx - 1, moved)
-                            dragCurrentIndex = idx - 1
-                            dragOffsetY += stepPx
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    }
-                }
-            }
-            delay(16L)
-        }
-    }
+    )
 
     val totalDurationMs = remember(playbackState.queue) {
         playbackState.queue.sumOf { it.durationMs.coerceAtLeast(0L) }
@@ -722,10 +637,10 @@ fun QueueSheet(
 
                         HorizontalDivider(color = mikaColors.glassBorder)
 
-                        val visibleEntries = remember(draftEntries.toList(), filterQuery) {
+                        val visibleEntries = remember(reorderState.items.toList(), filterQuery) {
                             val q = filterQuery.trim()
-                            if (q.isEmpty()) draftEntries.toList()
-                            else draftEntries.filter { entry ->
+                            if (q.isEmpty()) reorderState.items.toList()
+                            else reorderState.items.filter { entry ->
                                 val s = entry.song
                                 s.title.contains(q, ignoreCase = true) ||
                                     s.artist.contains(q, ignoreCase = true) ||
@@ -752,7 +667,7 @@ fun QueueSheet(
                             }
                             LazyColumn(
                                 state = listState,
-                                userScrollEnabled = draggingKey == null,
+                                userScrollEnabled = reorderState.draggingKey == null,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth(),
@@ -769,7 +684,7 @@ fun QueueSheet(
                                     val queueIndex = entry.originalIndex
                                     val liveIndex = if (isFiltered) queueIndex else visibleIdx
                                     val isCurrent = itemKey == currentEntryKey
-                                    val isDragging = itemKey == draggingKey
+                                    val isDragging = reorderState.isDraggingKey(itemKey)
                                     val latestCurrentPos by rememberUpdatedState(liveIndex)
                                     val rowShape = RoundedCornerShape(12.dp)
 
@@ -831,7 +746,7 @@ fun QueueSheet(
                                     ) {
                                         val swipeFeatureEnabled = queueSwipeEnabled &&
                                             (queueSwipeLeftAction != TrackSwipeAction.NONE || queueSwipeRightAction != TrackSwipeAction.NONE)
-                                        val latestCanSwipe by rememberUpdatedState(swipeFeatureEnabled && draggingKey == null)
+                                        val latestCanSwipe by rememberUpdatedState(swipeFeatureEnabled && reorderState.draggingKey == null)
                                         if (swipeFeatureEnabled && !isDragging && abs(swipeOffsetX.value) > 4f) {
                                             val swipingRight = swipeOffsetX.value > 0f
                                             val activeAction = if (swipingRight) queueSwipeRightAction else queueSwipeLeftAction
@@ -885,7 +800,7 @@ fun QueueSheet(
                                                 .offset { IntOffset(swipeOffsetX.value.roundToInt(), 0) }
                                                 .graphicsLayer {
                                                     if (isDragging) {
-                                                        translationY = dragOffsetY
+                                                        translationY = reorderState.dragOffsetY
                                                         scaleX = 1.02f
                                                         scaleY = 1.02f
                                                         shadowElevation = 14f
@@ -893,7 +808,8 @@ fun QueueSheet(
                                                 }
                                                 .onSizeChanged { size ->
                                                     if (size.height > 0) {
-                                                        itemHeightPx = size.height.toFloat()
+                                                        reorderState.itemHeights[itemKey] = size.height
+                                                        reorderState.fallbackItemHeightPx = size.height.toFloat()
                                                     }
                                                 }
                                                 .clip(rowShape)
@@ -966,7 +882,7 @@ fun QueueSheet(
                                                     val idx = if (isFiltered) {
                                                         queueIndex
                                                     } else {
-                                                        draftEntries.indexOfFirst { it.stableKey == itemKey }
+                                                        reorderState.items.indexOfFirst { it.stableKey == itemKey }
                                                             .takeIf { it >= 0 } ?: queueIndex
                                                     }
                                                     onSelectIndex(idx)
@@ -1000,88 +916,22 @@ fun QueueSheet(
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                            val latestIsFiltered by rememberUpdatedState(isFiltered)
                                             if (!isFiltered) {
-                                                var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier
-                                                        .size(48.dp)
-                                                        .clip(RoundedCornerShape(10.dp))
-                                                        .onGloballyPositioned { handleCoords = it }
-                                                        .pointerInput(itemKey) {
-                                                            awaitEachGesture {
-                                                                val down = awaitFirstDown(requireUnconsumed = false)
-                                                                if (latestIsFiltered) return@awaitEachGesture
-                                                                val startIdx = draftEntries.indexOfFirst { it.stableKey == itemKey }
-                                                                if (startIdx < 0) return@awaitEachGesture
-                                                                down.consume()
-                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                draggingKey = itemKey
-                                                                dragStartIndex = startIdx
-                                                                dragCurrentIndex = startIdx
-                                                                dragOffsetY = 0f
-                                                                var lastRootY = handleCoords?.localToRoot(down.position)?.y ?: down.position.y
-                                                                try {
-                                                                    while (true) {
-                                                                        val event = awaitPointerEvent()
-                                                                        val change = event.changes.firstOrNull { it.id == down.id } ?: continue
-                                                                        if (!change.pressed) break
-                                                                        val curRootY = handleCoords?.localToRoot(change.position)?.y ?: change.position.y
-                                                                        val dy = curRootY - lastRootY
-                                                                        lastRootY = curRootY
-                                                                        change.consume()
-                                                                        dragOffsetY += dy
-                                                                        val fullStepPx = (itemHeightPx + itemSpacingPx).coerceAtLeast(48f)
-                                                                        val thresholdPx = (fullStepPx * 0.50f).coerceAtLeast(24f)
-                                                                        while (dragOffsetY > thresholdPx && dragCurrentIndex < draftEntries.lastIndex) {
-                                                                            val next = dragCurrentIndex + 1
-                                                                            val moved = draftEntries.removeAt(dragCurrentIndex)
-                                                                            draftEntries.add(next, moved)
-                                                                            dragCurrentIndex = next
-                                                                            dragOffsetY -= fullStepPx
-                                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                        }
-                                                                        while (dragOffsetY < -thresholdPx && dragCurrentIndex > 0) {
-                                                                            val prev = dragCurrentIndex - 1
-                                                                            val moved = draftEntries.removeAt(dragCurrentIndex)
-                                                                            draftEntries.add(prev, moved)
-                                                                            dragCurrentIndex = prev
-                                                                            dragOffsetY += fullStepPx
-                                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                        }
-                                                                    }
-                                                                } finally {
-                                                                    val start = dragStartIndex
-                                                                    val end = dragCurrentIndex
-                                                                    draggingKey = null
-                                                                    dragStartIndex = -1
-                                                                    dragCurrentIndex = -1
-                                                                    dragOffsetY = 0f
-                                                                    if (start >= 0 && end >= 0 && start != end) {
-                                                                        pendingCommitSongIds = draftEntries.map { it.song.id }
-                                                                        pendingCommitDeadlineMs = SystemClock.elapsedRealtime() + 1200L
-                                                                        latestMoveItem(start, end)
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                        .testTag("queue_drag_handle_$liveIndex")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = MikaIcons.DragHandle,
-                                                        contentDescription = "Drag to reorder",
-                                                        tint = if (isDragging || isCurrent) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(mikaScaledIcon(18.dp))
-                                                    )
-                                                }
+                                                MikaReorderHandle(
+                                                    state = reorderState,
+                                                    itemKey = itemKey,
+                                                    contentDescription = "Drag to reorder",
+                                                    accent = if (isDragging || isCurrent) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    iconSize = 18.dp,
+                                                    modifier = Modifier.testTag("queue_drag_handle_$liveIndex")
+                                                )
                                             }
                                             IconButton(
                                                 onClick = {
                                                     val idx = if (isFiltered) {
                                                         queueIndex
                                                     } else {
-                                                        draftEntries.indexOfFirst { it.stableKey == itemKey }
+                                                        reorderState.items.indexOfFirst { it.stableKey == itemKey }
                                                             .takeIf { it >= 0 } ?: queueIndex
                                                     }
                                                     onRemoveIndex(idx)

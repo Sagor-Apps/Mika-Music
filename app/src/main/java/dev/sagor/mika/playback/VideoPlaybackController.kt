@@ -71,6 +71,8 @@ class VideoPlaybackController(
     private var attachedVideoOutput: View? = null
     private var positionTickerJob: Job? = null
     private var pendingPlayJob: Job? = null
+    @Volatile
+    private var playRequestToken: Long = 0L
 
     private val _state = MutableStateFlow(VideoPlaybackUiState())
     val state: StateFlow<VideoPlaybackUiState> = _state.asStateFlow()
@@ -725,6 +727,7 @@ class VideoPlaybackController(
         autoPlay: Boolean = true
     ) {
         pendingPlayJob?.cancel()
+        val requestToken = ++playRequestToken
         flushActiveVideoProgress(forceDb = true)
         _playbackError.value = null
         _resumedBanner.value = null
@@ -753,6 +756,7 @@ class VideoPlaybackController(
             val savedRaw = withContext(Dispatchers.IO) {
                 repo.getVideoPlaybackPosition(video.contentUri)
             }
+            if (requestToken != playRequestToken) return@launch
             val effectiveStart = resolveEffectiveVideoResumePosition(
                 savedPosMs = savedRaw,
                 durationMs = video.durationMs,
@@ -782,7 +786,11 @@ class VideoPlaybackController(
         autoPlay: Boolean
     ) {
         val player = ensurePlayer()
-        val mediaItems = list.map { MediaItem.fromUri(Uri.parse(it.contentUri)) }
+        val existingQueueUris = _state.value.queue.map { it.contentUri }
+        val newQueueUris = list.map { it.contentUri }
+        val canReuseQueue = existingQueueUris == newQueueUris &&
+            player.mediaItemCount == list.size &&
+            player.playbackState != Player.STATE_IDLE
         val safeStartPos = startPosMs.coerceAtLeast(0L)
 
         _hasMeasuredVideoAspectRatio.value = false
@@ -805,7 +813,7 @@ class VideoPlaybackController(
             isFullScreenOpen = openFullScreen,
             isControlsLocked = false,
             isIsolatedQueue = isolated,
-            isPlaying = if (autoPlay) _state.value.isPlaying else false
+            isPlaying = autoPlay
         )
         if (showResumeBanner && safeStartPos > RESUME_MIN_POS_MS) {
             _resumedBanner.value = ResumedVideoBanner(
@@ -817,13 +825,18 @@ class VideoPlaybackController(
 
         val activeSpeed = if (isTemporarySpeedActive) _state.value.playbackSpeed else cachedSpeed
         val activePitch = resolveEffectivePitch(cachedSoundControl, activeSpeed)
-        player.setMediaItems(mediaItems, startIndex, safeStartPos)
         player.playbackParameters = PlaybackParameters(activeSpeed, activePitch)
         player.skipSilenceEnabled = cachedSkipSilence
         player.volume = if (_state.value.isMuted) 0f else (cachedSoundControl.playerVolumePct / 100f).coerceIn(0f, 1f)
         player.repeatMode = _state.value.repeatMode.toMedia3Repeat()
         player.pauseAtEndOfMediaItems = (!cachedAutoPlayNextVideo && _state.value.repeatMode == RepeatMode.OFF)
-        player.prepare()
+        if (canReuseQueue) {
+            player.seekTo(startIndex, safeStartPos)
+        } else {
+            val mediaItems = list.map { MediaItem.fromUri(Uri.parse(it.contentUri)) }
+            player.setMediaItems(mediaItems, startIndex, safeStartPos)
+            player.prepare()
+        }
         if (autoPlay) {
             onBeforeVideoPlay?.invoke()
             player.play()
@@ -885,38 +898,60 @@ class VideoPlaybackController(
 
     fun skipNext() {
         val player = exoPlayer ?: return
-        if (player.hasNextMediaItem()) {
-            val shouldAutoPlay = cachedAutoPlayOnNextPrevious
-            flushActiveVideoProgress(forceDb = true)
-            _playbackError.value = null
-            consecutiveErrorCount = 0
-            player.seekToNextMediaItem()
-            if (player.playbackState == Player.STATE_IDLE) {
-                player.prepare()
-            }
-            if (shouldAutoPlay) {
-                onBeforeVideoPlay?.invoke()
-                player.play()
-            } else {
-                player.pause()
-            }
+        val list = _state.value.queue
+        if (list.isEmpty()) return
+        val curIdx = player.currentMediaItemIndex.takeIf { it in list.indices }
+            ?: _state.value.currentIndex.coerceIn(0, list.lastIndex)
+        val nextIdx = when {
+            curIdx + 1 in list.indices -> curIdx + 1
+            list.size > 1 && _state.value.repeatMode == RepeatMode.ALL -> 0
+            else -> return
+        }
+        playRequestToken++
+        val shouldAutoPlay = cachedAutoPlayOnNextPrevious
+        flushActiveVideoProgress(forceDb = true)
+        _playbackError.value = null
+        consecutiveErrorCount = 0
+        player.seekToDefaultPosition(nextIdx)
+        if (player.playbackState == Player.STATE_IDLE) {
+            player.prepare()
+        }
+        if (shouldAutoPlay) {
+            onBeforeVideoPlay?.invoke()
+            player.play()
+        } else {
+            player.pause()
         }
     }
 
     fun skipPrevious() {
         val player = exoPlayer ?: return
+        val list = _state.value.queue
         val shouldAutoPlay = cachedAutoPlayOnNextPrevious
-        if (player.currentPosition > 3000L || !player.hasPreviousMediaItem()) {
+        val curIdx = if (list.isNotEmpty()) {
+            player.currentMediaItemIndex.takeIf { it in list.indices }
+                ?: _state.value.currentIndex.coerceIn(0, list.lastIndex)
+        } else {
+            -1
+        }
+        val prevIdx = when {
+            player.currentPosition > 3000L || list.isEmpty() -> null
+            curIdx - 1 in list.indices -> curIdx - 1
+            list.size > 1 && _state.value.repeatMode == RepeatMode.ALL -> list.lastIndex
+            else -> null
+        }
+        if (prevIdx == null) {
             seekTo(0L)
             if (shouldAutoPlay && !player.isPlaying) {
                 onBeforeVideoPlay?.invoke()
                 player.play()
             }
         } else {
+            playRequestToken++
             flushActiveVideoProgress(forceDb = true)
             _playbackError.value = null
             consecutiveErrorCount = 0
-            player.seekToPreviousMediaItem()
+            player.seekToDefaultPosition(prevIdx)
             if (player.playbackState == Player.STATE_IDLE) {
                 player.prepare()
             }
@@ -1011,6 +1046,7 @@ class VideoPlaybackController(
         val player = exoPlayer ?: return
         val list = _state.value.queue
         if (index in list.indices) {
+            playRequestToken++
             flushActiveVideoProgress(forceDb = true)
             onBeforeVideoPlay?.invoke()
             _playbackError.value = null
@@ -1077,6 +1113,7 @@ class VideoPlaybackController(
 
     fun stopAndDismiss() {
         pendingPlayJob?.cancel()
+        playRequestToken++
         stopTicker()
         exoPlayer?.let { syncProgress(it) }
         flushActiveVideoProgress(forceDb = true)
@@ -1118,7 +1155,7 @@ class VideoPlaybackController(
                 if (player == null || !isUiVisible) break
                 syncProgress(player)
                 maybeThrottledDbPersist()
-                delay(if (isInSystemPip) 500L else 200L)
+                delay(if (isInSystemPip) 500L else 50L)
             }
         }
     }

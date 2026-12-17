@@ -372,7 +372,7 @@ object ArtworkManager {
                 } ?: extractEmbeddedPictureBytes(context, req.contentUri, req.filePath)?.let { fallbackBytes ->
                     decodeSampledBitmap(fallbackBytes, PerTrackArtworkCache.FULL_MAX_DIM_PX, preferRgb565 = false)
                 }
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && req.contentUri.isNotBlank()) {
+            } else if (groupByAlbum && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && req.contentUri.isNotBlank()) {
                 runCatching {
                     context.contentResolver.loadThumbnail(
                         Uri.parse(req.contentUri),

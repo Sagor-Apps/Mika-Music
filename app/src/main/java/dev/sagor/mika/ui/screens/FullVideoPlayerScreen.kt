@@ -11,13 +11,17 @@ import android.provider.Settings
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.WindowManager
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,6 +33,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -80,7 +85,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -94,6 +98,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeJoin
@@ -220,6 +225,41 @@ internal fun computeCentroidZoomPan(
         scale = newScale,
         offsetX = rawOffsetX.coerceIn(-maxPanX, maxPanX),
         offsetY = rawOffsetY.coerceIn(-maxPanY, maxPanY)
+    )
+}
+
+internal data class ZoomMiniMapViewport(
+    val leftFrac: Float,
+    val topFrac: Float,
+    val widthFrac: Float,
+    val heightFrac: Float
+)
+
+internal fun computeZoomMiniMapViewportNormalized(
+    scale: Float,
+    offsetX: Float,
+    offsetY: Float,
+    containerWidth: Float,
+    containerHeight: Float,
+    contentWidth: Float = containerWidth,
+    contentHeight: Float = containerHeight
+): ZoomMiniMapViewport {
+    val safeScale = scale.coerceAtLeast(1f)
+    val safeContentW = contentWidth.coerceAtLeast(1f) * safeScale
+    val safeContentH = contentHeight.coerceAtLeast(1f) * safeScale
+    val safeContainerW = containerWidth.coerceAtLeast(1f)
+    val safeContainerH = containerHeight.coerceAtLeast(1f)
+    val visWFrac = (safeContainerW / safeContentW).coerceIn(0.08f, 1f)
+    val visHFrac = (safeContainerH / safeContentH).coerceIn(0.08f, 1f)
+    val maxLeft = (1f - visWFrac).coerceAtLeast(0f)
+    val maxTop = (1f - visHFrac).coerceAtLeast(0f)
+    val leftFrac = (0.5f - visWFrac * 0.5f - offsetX / safeContentW).coerceIn(0f, maxLeft)
+    val topFrac = (0.5f - visHFrac * 0.5f - offsetY / safeContentH).coerceIn(0f, maxTop)
+    return ZoomMiniMapViewport(
+        leftFrac = leftFrac,
+        topFrac = topFrac,
+        widthFrac = visWFrac,
+        heightFrac = visHFrac
     )
 }
 
@@ -421,14 +461,44 @@ fun FullVideoPlayerScreen(
     val rememberedLastTapX = remember { mutableFloatStateOf(0f) }
     val rememberedLastTapY = remember { mutableFloatStateOf(0f) }
     val rememberedSingleTapJob = remember { mutableStateOf<Job?>(null) }
-    var attachedSurfaceView by remember(video.contentUri) { mutableStateOf<SurfaceView?>(null) }
-    var attachedTextureView by remember(video.contentUri) { mutableStateOf<TextureView?>(null) }
+    var attachedSurfaceView by remember { mutableStateOf<SurfaceView?>(null) }
+    var attachedTextureView by remember { mutableStateOf<TextureView?>(null) }
     val canAttachSurface = videoState.isFullScreenOpen && !isInPipMode
 
-    var userZoomScale by remember(video.contentUri) { mutableFloatStateOf(1f) }
-    var userPanOffsetX by remember(video.contentUri) { mutableFloatStateOf(0f) }
-    var userPanOffsetY by remember(video.contentUri) { mutableFloatStateOf(0f) }
-    var manualLandscapeOverride by remember(video.contentUri) { mutableStateOf<Boolean?>(null) }
+    var userZoomScale by remember { mutableFloatStateOf(1f) }
+    var userPanOffsetX by remember { mutableFloatStateOf(0f) }
+    var userPanOffsetY by remember { mutableFloatStateOf(0f) }
+    var showZoomMiniMap by remember { mutableStateOf(false) }
+    var zoomMiniMapToken by remember { mutableIntStateOf(0) }
+    var manualLandscapeOverride by remember { mutableStateOf<Boolean?>(null) }
+    var hasTriggeredExit by remember { mutableStateOf(false) }
+    var lastContainerW by remember { mutableFloatStateOf(1f) }
+    var lastContainerH by remember { mutableFloatStateOf(1f) }
+    var lastContentW by remember { mutableFloatStateOf(1f) }
+    var lastContentH by remember { mutableFloatStateOf(1f) }
+
+    LaunchedEffect(videoState.isFullScreenOpen) {
+        if (videoState.isFullScreenOpen) {
+            hasTriggeredExit = false
+        }
+    }
+
+    LaunchedEffect(video.contentUri) {
+        userZoomScale = 1f
+        userPanOffsetX = 0f
+        userPanOffsetY = 0f
+        showZoomMiniMap = false
+    }
+
+    LaunchedEffect(zoomMiniMapToken, userZoomScale) {
+        if (userZoomScale <= 1.02f) {
+            showZoomMiniMap = false
+        } else if (zoomMiniMapToken > 0) {
+            showZoomMiniMap = true
+            delay(1400L)
+            showZoomMiniMap = false
+        }
+    }
 
     val subtitlePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -454,10 +524,10 @@ fun FullVideoPlayerScreen(
         activity?.window?.attributes?.screenBrightness
             ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     }
-    var hasAdjustedPlayerBrightness by remember(video.contentUri) { mutableStateOf(false) }
-    var lastDragEndVolumeFloat by remember(video.contentUri) { mutableFloatStateOf(-1f) }
-    var lastDragEndSysVol by remember(video.contentUri) { mutableIntStateOf(-1) }
-    var playerBrightness by remember(video.contentUri) {
+    var hasAdjustedPlayerBrightness by remember { mutableStateOf(false) }
+    var lastDragEndVolumeFloat by remember { mutableFloatStateOf(-1f) }
+    var lastDragEndSysVol by remember { mutableIntStateOf(-1) }
+    var playerBrightness by remember {
         mutableFloatStateOf(
             resolveCurrentScreenBrightness(
                 context = context,
@@ -479,6 +549,8 @@ fun FullVideoPlayerScreen(
     }
 
     fun exitVideoPlayer() {
+        if (hasTriggeredExit) return
+        hasTriggeredExit = true
         restoreWindowBrightness()
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         onMinimize()
@@ -521,10 +593,27 @@ fun FullVideoPlayerScreen(
         }
     }
 
+    val isConfigLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val currentRequestedLandscape = when (activity?.requestedOrientation) {
+        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE,
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+        ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE,
+        ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE -> true
+        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
+        ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT,
+        ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT,
+        ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT -> false
+        else -> isConfigLandscape
+    }
     val autoLandscape = when (orientationMode) {
-        VideoOrientationMode.VIDEO -> autoRotateEnabled && hasMeasuredVideoAspectRatio && videoAspectRatio > 1.02f
+        VideoOrientationMode.VIDEO -> when {
+            !autoRotateEnabled -> currentRequestedLandscape
+            hasMeasuredVideoAspectRatio -> videoAspectRatio > 1.02f
+            else -> currentRequestedLandscape
+        }
         VideoOrientationMode.LANDSCAPE -> true
-        VideoOrientationMode.PORTRAIT, VideoOrientationMode.SYSTEM -> false
+        VideoOrientationMode.PORTRAIT -> false
+        VideoOrientationMode.SYSTEM -> isConfigLandscape
     }
     val isLandscapeActive = manualLandscapeOverride ?: autoLandscape
 
@@ -538,6 +627,19 @@ fun FullVideoPlayerScreen(
         manualLandscapeOverride
     ) {
         if (activity == null) return@LaunchedEffect
+        if (!videoState.isFullScreenOpen || isInPipMode) {
+            if (activity.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+            return@LaunchedEffect
+        }
+        // Do not alter or reset orientation while next video's size is unmeasured (width/height = 0)
+        if (manualLandscapeOverride == null &&
+            orientationMode == VideoOrientationMode.VIDEO &&
+            !hasMeasuredVideoAspectRatio
+        ) {
+            return@LaunchedEffect
+        }
         val targetOrientation = resolveTargetVideoOrientation(
             isFullScreenOpen = videoState.isFullScreenOpen,
             isInPipMode = isInPipMode,
@@ -618,7 +720,7 @@ fun FullVideoPlayerScreen(
         }
     }
 
-    DisposableEffect(lifecycleOwner, video.contentUri) {
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE,
@@ -826,6 +928,12 @@ fun FullVideoPlayerScreen(
 
             val latestContentW by rememberUpdatedState(targetW)
             val latestContentH by rememberUpdatedState(targetH)
+            LaunchedEffect(maxW, maxH, targetW, targetH) {
+                lastContainerW = maxW
+                lastContainerH = maxH
+                lastContentW = targetW
+                lastContentH = targetH
+            }
             val wDp = with(density) { targetW.toDp() }
             val hDp = with(density) { targetH.toDp() }
 
@@ -833,7 +941,7 @@ fun FullVideoPlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("video_gesture_surface")
-                    .pointerInput(video.contentUri, videoState.isControlsLocked, isInPipMode, playbackError != null) {
+                    .pointerInput(videoState.isControlsLocked, isInPipMode, playbackError != null) {
                         if (isInPipMode || playbackError != null) return@pointerInput
                         val doubleTapSlopPx = with(density) { 64.dp.toPx() }
                         val touchSlopPx = viewConfiguration.touchSlop.coerceAtLeast(14f)
@@ -867,7 +975,7 @@ fun FullVideoPlayerScreen(
                                 return@awaitEachGesture
                             }
 
-                            // 0 = undecided, 1 = seek, 2 = brightness, 3 = volume, 4 = multi-touch zoom+pan, 5 = 1-finger zoomed pan
+                            // 0 = undecided, 1 = seek, 2 = brightness, 3 = volume, 4 = multi-touch (2+ finger) zoom+pan
                             var mode = 0
                             var activePointerId: PointerId = down.id
                             var anchorX = down.position.x
@@ -1041,6 +1149,12 @@ fun FullVideoPlayerScreen(
                                             userZoomScale = transformed.scale
                                             userPanOffsetX = transformed.offsetX
                                             userPanOffsetY = transformed.offsetY
+                                            if (transformed.scale > 1.02f) {
+                                                showZoomMiniMap = true
+                                                zoomMiniMapToken++
+                                            } else {
+                                                showZoomMiniMap = false
+                                            }
                                             event.changes.forEach { it.consume() }
                                         }
                                         continue
@@ -1050,14 +1164,13 @@ fun FullVideoPlayerScreen(
                                     val soloChange = pressedChanges.first()
                                     if (lastPointerCount >= 2) {
                                         // Clean transition from 2+ fingers back to 1 finger: ignore residual motion
-                                        // unless user is still zoomed in (pan mode).
                                         lastPointerCount = 1
                                         activePointerId = soloChange.id
                                         anchorX = soloChange.position.x
                                         totalX = 0f
                                         totalY = 0f
                                         cancelledForGesture = true
-                                        mode = if (userZoomScale > 1.01f) 5 else -1
+                                        mode = -1
                                         gestureStartPosMs = latestPositionFlow.value.positionMs.coerceAtLeast(0L)
                                         previewTargetMs = gestureStartPosMs
                                         soloChange.consume()
@@ -1086,8 +1199,9 @@ fun FullVideoPlayerScreen(
                                             rememberedSingleTapJob.value?.cancel()
                                             rememberedSingleTapJob.value = null
                                             cancelledForGesture = true
+                                            // 1-finger gestures always stay active even while video is zoomed;
+                                            // panning zoomed video requires 2 fingers.
                                             mode = when {
-                                                userZoomScale > 1.01f -> 5
                                                 abs(totalX) > abs(totalY) * 1.15f -> if (latestHorizontalSwipeSeek) 1 else -1
                                                 anchorX < size.width / 2f -> if (latestLeftSwipeBrightness) 2 else -1
                                                 else -> if (latestRightSwipeVolume) 3 else -1
@@ -1203,25 +1317,6 @@ fun FullVideoPlayerScreen(
                                             hudMode = VideoHudMode.VOLUME
                                             hudClearToken++
                                         }
-                                        5 -> {
-                                            change.consume()
-                                            val panned = computeCentroidZoomPan(
-                                                currentScale = userZoomScale,
-                                                currentOffsetX = userPanOffsetX,
-                                                currentOffsetY = userPanOffsetY,
-                                                zoomDelta = 1f,
-                                                panDeltaX = delta.x,
-                                                panDeltaY = delta.y,
-                                                centroidX = size.width * 0.5f,
-                                                centroidY = size.height * 0.5f,
-                                                containerWidth = size.width.toFloat(),
-                                                containerHeight = size.height.toFloat(),
-                                                contentWidth = latestContentW,
-                                                contentHeight = latestContentH
-                                            )
-                                            userPanOffsetX = panned.offsetX
-                                            userPanOffsetY = panned.offsetY
-                                        }
                                     }
                                 }
                             } finally {
@@ -1244,9 +1339,8 @@ fun FullVideoPlayerScreen(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                key(video.contentUri) {
-                    val useTextureView = onAttachTextureView != null && onDetachTextureView != null
-                    if (useTextureView) {
+                val useTextureView = onAttachTextureView != null && onDetachTextureView != null
+                if (useTextureView) {
                         AndroidView(
                             factory = { ctx ->
                                 TextureView(ctx).apply {
@@ -1379,7 +1473,6 @@ fun FullVideoPlayerScreen(
                                     }
                                 }
                         )
-                    }
                 }
             }
         }
@@ -1609,6 +1702,36 @@ fun FullVideoPlayerScreen(
             }
         }
 
+        // 5. Auto-fading Corner Zoom Mini-Map HUD (visible during/shortly after 2-finger zoom & pan)
+        val miniMapTopPadding by animateDpAsState(
+            targetValue = if (controlsVisible && !videoState.isControlsLocked) 74.dp else 18.dp,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+            label = "zoomMiniMapTop"
+        )
+        AnimatedVisibility(
+            visible = !isInPipMode && playbackError == null && userZoomScale > 1.02f && showZoomMiniMap,
+            enter = fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.9f, animationSpec = tween(180)),
+            exit = fadeOut(animationSpec = tween(240)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .displayCutoutPadding()
+                .padding(top = miniMapTopPadding, end = 18.dp)
+                .testTag("video_zoom_minimap_hud")
+        ) {
+            VideoZoomMiniMapHud(
+                zoomScale = userZoomScale,
+                offsetX = userPanOffsetX,
+                offsetY = userPanOffsetY,
+                containerWidth = lastContainerW,
+                containerHeight = lastContainerH,
+                contentWidth = lastContentW,
+                contentHeight = lastContentH,
+                videoAspectRatio = videoAspectRatio,
+                accent = accent
+            )
+        }
+
         // Centered Error Overlay
         if (!isInPipMode && playbackError != null) {
             Box(
@@ -1744,8 +1867,8 @@ fun FullVideoPlayerScreen(
         // Unlocked Controls Overlay
         AnimatedVisibility(
             visible = !isInPipMode && playbackError == null && !videoState.isControlsLocked && controlsVisible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(animationSpec = tween(200)),
+            exit = fadeOut(animationSpec = tween(180)),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -2156,8 +2279,8 @@ fun FullVideoPlayerScreen(
                     val playPauseInteraction = remember { MutableInteractionSource() }
                     val isPlayPausePressed by playPauseInteraction.collectIsPressedAsState()
                     val playPauseScale by animateFloatAsState(
-                        targetValue = if (isPlayPausePressed) 0.92f else 1f,
-                        animationSpec = tween(110),
+                        targetValue = if (isPlayPausePressed) 0.90f else 1f,
+                        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
                         label = "playPauseScale"
                     )
                     Surface(
@@ -2263,7 +2386,7 @@ fun FullVideoPlayerScreen(
                             VideoDockQuickActionButton(
                                 icon = MikaIcons.RotateScreen,
                                 contentDescription = "Rotate",
-                                active = manualLandscapeOverride != null,
+                                active = false,
                                 accent = accent,
                                 onClick = {
                                     bumpInteraction()
@@ -2756,8 +2879,8 @@ private fun VideoOverlayCircleButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1f,
-        animationSpec = tween(110),
+        targetValue = if (isPressed) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
         label = "videoOverlayButtonScale"
     )
     Surface(
@@ -2827,6 +2950,83 @@ private fun VideoDockQuickActionButton(
 }
 
 @Composable
+private fun VideoZoomMiniMapHud(
+    zoomScale: Float,
+    offsetX: Float,
+    offsetY: Float,
+    containerWidth: Float,
+    containerHeight: Float,
+    contentWidth: Float,
+    contentHeight: Float,
+    videoAspectRatio: Float,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val safeRatio = videoAspectRatio.coerceIn(0.45f, 2.4f)
+    val mapHeightDp = 50.dp
+    val mapWidthDp = (50f * safeRatio).coerceIn(40f, 92f).dp
+    val viewport = computeZoomMiniMapViewportNormalized(
+        scale = zoomScale,
+        offsetX = offsetX,
+        offsetY = offsetY,
+        containerWidth = containerWidth,
+        containerHeight = containerHeight,
+        contentWidth = contentWidth,
+        contentHeight = contentHeight
+    )
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Black.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .width(mapWidthDp)
+                    .height(mapHeightDp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+            ) {
+                val frameW = size.width
+                val frameH = size.height
+                drawRect(
+                    color = Color.White.copy(alpha = 0.35f),
+                    topLeft = Offset.Zero,
+                    size = Size(frameW, frameH),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+                val vLeft = viewport.leftFrac * frameW
+                val vTop = viewport.topFrac * frameH
+                val vW = (viewport.widthFrac * frameW).coerceAtLeast(6.dp.toPx())
+                val vH = (viewport.heightFrac * frameH).coerceAtLeast(6.dp.toPx())
+                drawRect(
+                    color = accent.copy(alpha = 0.30f),
+                    topLeft = Offset(vLeft, vTop),
+                    size = Size(vW, vH)
+                )
+                drawRect(
+                    color = accent,
+                    topLeft = Offset(vLeft, vTop),
+                    size = Size(vW, vH),
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+            }
+            Text(
+                text = String.format(Locale.US, "%.1fx", zoomScale),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color.White
+            )
+        }
+    }
+}
+
+@Composable
 private fun VideoFullBottomSeekbar(
     positionStateFlow: StateFlow<VideoPositionState>,
     fallbackDurationMs: Long,
@@ -2837,14 +3037,33 @@ private fun VideoFullBottomSeekbar(
     val posState by positionStateFlow.collectAsStateWithLifecycle()
     val total = posState.durationMs.coerceAtLeast(fallbackDurationMs).coerceAtLeast(1L)
     var isDragging by remember { mutableStateOf(false) }
+    var isSettlingSeek by remember { mutableStateOf(false) }
+    var settleTargetMs by remember { mutableLongStateOf(-1L) }
+    var settleToken by remember { mutableIntStateOf(0) }
     var draftFraction by remember { mutableFloatStateOf(0f) }
     var showRemainingTime by remember { mutableStateOf(false) }
-    val sliderVal = if (isDragging) {
+
+    LaunchedEffect(isSettlingSeek, settleToken, posState.positionMs) {
+        if (isSettlingSeek && settleTargetMs >= 0L && abs(posState.positionMs - settleTargetMs) <= 1_200L) {
+            isSettlingSeek = false
+            settleTargetMs = -1L
+        }
+    }
+    LaunchedEffect(isSettlingSeek, settleToken) {
+        if (isSettlingSeek) {
+            delay(650L)
+            isSettlingSeek = false
+            settleTargetMs = -1L
+        }
+    }
+
+    val holdDraft = isDragging || isSettlingSeek
+    val sliderVal = if (holdDraft) {
         draftFraction
     } else {
         (posState.positionMs.toFloat() / total.toFloat()).coerceIn(0f, 1f)
     }
-    val shownPos = if (isDragging) (draftFraction * total).toLong() else posState.positionMs
+    val shownPos = if (holdDraft) (draftFraction * total).toLong() else posState.positionMs
     val rightTimeLabel = if (showRemainingTime) {
         "-${Formatters.formatDuration((total - shownPos).coerceAtLeast(0L))}"
     } else {
@@ -2886,12 +3105,17 @@ private fun VideoFullBottomSeekbar(
             onValueChange = {
                 onInteraction()
                 isDragging = true
+                isSettlingSeek = false
                 draftFraction = it
             },
             onValueChangeFinished = {
                 onInteraction()
-                onSeekTo((draftFraction * total).toLong())
+                val targetMs = (draftFraction * total).toLong().coerceIn(0L, total)
+                settleTargetMs = targetMs
+                isSettlingSeek = true
+                settleToken++
                 isDragging = false
+                onSeekTo(targetMs)
             },
             accentColor = accent,
             secondaryColor = accent.copy(alpha = 0.7f),

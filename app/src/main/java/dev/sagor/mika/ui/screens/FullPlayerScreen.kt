@@ -2,6 +2,7 @@ package dev.sagor.mika.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -68,6 +69,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import android.view.SurfaceView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -880,6 +882,7 @@ fun FullPlayerScreen(
                         label = "full_player_artwork_drag"
                     )
                     val dragRotationDeg = (animatedDragX / 42f).coerceIn(-6f, 6f)
+                    val dragScale = (1f - (abs(animatedDragX) / 960f)).coerceIn(0.86f, 1f)
                     val dragAlpha = (1f - (abs(animatedDragX) / 560f)).coerceIn(0.65f, 1f)
                     val containerMaxWidth = maxWidth
                     val containerMaxHeight = maxHeight
@@ -903,20 +906,26 @@ fun FullPlayerScreen(
                             transitionSpec = {
                                 val dir = if (swipeTransitionDirection > 0) 1 else -1
                                 val enterAnim = slideInHorizontally(
-                                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
                                     initialOffsetX = { fullWidth ->
-                                        if (dir < 0) (fullWidth * 0.45f).toInt() else -(fullWidth * 0.45f).toInt()
+                                        if (dir < 0) (fullWidth * 0.78f).toInt() else -(fullWidth * 0.78f).toInt()
                                     }
-                                ) + fadeIn(animationSpec = tween(220)) +
-                                    scaleIn(initialScale = 0.92f, animationSpec = tween(260))
+                                ) + fadeIn(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)) +
+                                    scaleIn(
+                                        initialScale = 0.76f,
+                                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                                    )
                                 val exitAnim = slideOutHorizontally(
-                                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                                    animationSpec = tween(durationMillis = 290, easing = FastOutSlowInEasing),
                                     targetOffsetX = { fullWidth ->
-                                        if (dir < 0) -(fullWidth * 0.45f).toInt() else (fullWidth * 0.45f).toInt()
+                                        if (dir < 0) -(fullWidth * 0.78f).toInt() else (fullWidth * 0.78f).toInt()
                                     }
-                                ) + fadeOut(animationSpec = tween(180)) +
-                                    scaleOut(targetScale = 0.92f, animationSpec = tween(240))
-                                enterAnim togetherWith exitAnim
+                                ) + fadeOut(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)) +
+                                    scaleOut(
+                                        targetScale = 0.74f,
+                                        animationSpec = tween(durationMillis = 290, easing = FastOutSlowInEasing)
+                                    )
+                                (enterAnim togetherWith exitAnim) using SizeTransform(clip = false)
                             },
                             label = "full_player_artwork"
                         ) { activeSong ->
@@ -931,6 +940,8 @@ fun FullPlayerScreen(
                                             val parallaxOffset = parallaxOffsetState.value
                                             translationX = parallaxOffset.x + animatedDragX
                                             translationY = parallaxOffset.y
+                                            scaleX = dragScale
+                                            scaleY = dragScale
                                             rotationZ = dragRotationDeg
                                             alpha = dragAlpha
                                         }
@@ -1041,6 +1052,8 @@ fun FullPlayerScreen(
                                             val parallaxOffset = parallaxOffsetState.value
                                             translationX = parallaxOffset.x + animatedDragX
                                             translationY = parallaxOffset.y
+                                            scaleX = dragScale
+                                            scaleY = dragScale
                                             rotationZ = dragRotationDeg
                                             alpha = dragAlpha
                                         }
@@ -1118,31 +1131,29 @@ fun FullPlayerScreen(
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
-                                    Surface(
-                                        onClick = { onExpandVideoPlayer(activeSong) },
-                                        shape = RoundedCornerShape(50),
-                                        color = Color.Black.copy(alpha = 0.52f),
+                                    Box(
+                                        contentAlignment = Alignment.Center,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
-                                            .padding(if (isDesktopPane) 6.dp else 10.dp)
+                                            .padding(if (isDesktopPane) 4.dp else 6.dp)
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .clickable { onExpandVideoPlayer(activeSong) }
+                                            .semantics { contentDescription = "Open video player" }
                                             .testTag("full_player_expand_video_btn")
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color.Black.copy(alpha = 0.56f),
+                                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                            modifier = Modifier.size(if (isDesktopPane) 30.dp else 34.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = MikaIcons.Fullscreen,
-                                                contentDescription = "Expand video",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            if (!isDesktopPane || fitW >= 180.dp) {
-                                                Text(
-                                                    text = "Double-tap",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = Color.White
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = MikaIcons.Fullscreen,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(if (isDesktopPane) 16.dp else 18.dp)
                                                 )
                                             }
                                         }
@@ -1220,6 +1231,8 @@ fun FullPlayerScreen(
                                                 val parallaxOffset = parallaxOffsetState.value
                                                 translationX = parallaxOffset.x + animatedDragX
                                                 translationY = parallaxOffset.y
+                                                scaleX = dragScale
+                                                scaleY = dragScale
                                                 rotationZ = dragRotationDeg
                                                 alpha = dragAlpha
                                             }
@@ -1294,6 +1307,8 @@ fun FullPlayerScreen(
                                                 val parallaxOffset = parallaxOffsetState.value
                                                 translationX = parallaxOffset.x + animatedDragX
                                                 translationY = parallaxOffset.y
+                                                scaleX = dragScale
+                                                scaleY = dragScale
                                                 rotationZ = dragRotationDeg
                                                 alpha = dragAlpha
                                             }
@@ -1630,8 +1645,8 @@ fun FullPlayerScreen(
                             MikaDropdownMenu(
                                 expanded = showRepeatPopup,
                                 onDismissRequest = { showRepeatPopup = false },
-                                minWidth = 216.dp,
-                                maxWidth = 262.dp,
+                                minWidth = 232.dp,
+                                maxWidth = 268.dp,
                                 shape = RoundedCornerShape(18.dp),
                                 contentPadding = PaddingValues(6.dp),
                                 modifier = Modifier.testTag("repeat_popup_menu")
@@ -1728,112 +1743,99 @@ fun FullPlayerScreen(
                                             if (isMoreTimesActive) accent.copy(alpha = 0.12f)
                                             else Color.Transparent
                                         )
-                                        .padding(bottom = 4.dp)
+                                        .padding(bottom = 2.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 42.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable {
-                                                showRepeatPopup = false
-                                                onSetRepeatForMoreTimes(repeatMoreCount)
-                                            }
-                                            .padding(horizontal = 11.dp, vertical = 6.dp)
-                                            .testTag("repeat_option_more_times"),
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = MikaIcons.Repeat,
-                                            contentDescription = null,
-                                            tint = if (isMoreTimesActive) accent else itemSubColor,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                        Text(
-                                            text = "Repeat ${repeatMoreCount}×",
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontWeight = if (isMoreTimesActive) FontWeight.Bold else FontWeight.Medium
-                                            ),
-                                            color = if (isMoreTimesActive) accent else itemTextColor,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    showRepeatPopup = false
+                                                    onSetRepeatForMoreTimes(repeatMoreCount)
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                                .testTag("repeat_option_more_times"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.Repeat,
+                                                contentDescription = null,
+                                                tint = if (isMoreTimesActive) accent else itemSubColor,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Text(
+                                                text = "Repeat ${repeatMoreCount}×",
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontWeight = if (isMoreTimesActive) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = if (isMoreTimesActive) accent else itemTextColor,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
-                                            Surface(
-                                                onClick = {
-                                                    repeatMoreCount = (repeatMoreCount - 1).coerceAtLeast(1)
-                                                },
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            Box(
+                                                contentAlignment = Alignment.Center,
                                                 modifier = Modifier
-                                                    .size(28.dp)
+                                                    .minimumInteractiveComponentSize()
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        repeatMoreCount = (repeatMoreCount - 1).coerceAtLeast(1)
+                                                    }
                                                     .testTag("repeat_more_decrement")
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = MikaIcons.Remove,
-                                                        contentDescription = "Decrease repeat count",
-                                                        tint = itemTextColor,
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = MikaIcons.Remove,
+                                                            contentDescription = "Decrease repeat count",
+                                                            tint = itemTextColor,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
-                                            Surface(
-                                                onClick = {
-                                                    repeatMoreCount = (repeatMoreCount + 1).coerceAtMost(99)
-                                                },
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            Box(
+                                                contentAlignment = Alignment.Center,
                                                 modifier = Modifier
-                                                    .size(28.dp)
+                                                    .minimumInteractiveComponentSize()
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable {
+                                                        repeatMoreCount = (repeatMoreCount + 1).coerceAtMost(99)
+                                                    }
                                                     .testTag("repeat_more_increment")
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = MikaIcons.Add,
-                                                        contentDescription = "Increase repeat count",
-                                                        tint = itemTextColor,
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 2.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        listOf(2, 3, 5, 10).forEach { preset ->
-                                            val presetSelected = repeatMoreCount == preset && isMoreTimesActive
-                                            Surface(
-                                                onClick = {
-                                                    repeatMoreCount = preset
-                                                    showRepeatPopup = false
-                                                    onSetRepeatForMoreTimes(preset)
-                                                },
-                                                shape = RoundedCornerShape(7.dp),
-                                                color = if (presetSelected) accent else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.padding(vertical = 4.dp)
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                    modifier = Modifier.size(28.dp)
                                                 ) {
-                                                    Text(
-                                                        text = "${preset}×",
-                                                        style = MaterialTheme.typography.labelSmall.copy(
-                                                            fontWeight = FontWeight.Bold
-                                                        ),
-                                                        color = if (presetSelected) MaterialTheme.colorScheme.onPrimary else itemSubColor
-                                                    )
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = MikaIcons.Add,
+                                                            contentDescription = "Increase repeat count",
+                                                            tint = itemTextColor,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -2154,143 +2156,166 @@ fun FullPlayerScreen(
                 }
             }
 
-            // Bottom Utility Bar with balanced spacing from transport controls
+            // Bottom Utility Bar with frosted rounded dock
             if (fpConfig.showBottomUtilityBar) {
-                Spacer(Modifier.height(if (compactVertical) 2.dp else if (isDesktopPane) (24.dp * heightScale).coerceIn(4.dp, 20.dp) else 30.dp))
+                Spacer(Modifier.height(if (compactVertical) 2.dp else if (isDesktopPane) (20.dp * heightScale).coerceIn(4.dp, 18.dp) else 24.dp))
 
                 val utilityBtnWidth = if (isDesktopPane) (48.dp * paneScale).coerceIn(36.dp, 48.dp) else 48.dp
                 val utilityIconSize = mikaScaledIcon(
-                    if (isDesktopPane) (25.dp * paneScale).coerceIn(18.dp, 25.dp) else 25.dp
+                    if (isDesktopPane) (23.dp * paneScale).coerceIn(17.dp, 23.dp) else 23.dp
                 )
-                val pillHeight = if (isDesktopPane) (44.dp * paneScale).coerceIn(30.dp, 42.dp) else 44.dp
-                Row(
+                val pillHeight = if (isDesktopPane) (42.dp * paneScale).coerceIn(30.dp, 40.dp) else 44.dp
+                val dockShape = RoundedCornerShape(28.dp)
+                val dockColor = if (mikaColors.isDark) {
+                    Color.White.copy(alpha = 0.08f)
+                } else {
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.80f)
+                }
+                val dockBorderColor = if (mikaColors.isDark) {
+                    Color.White.copy(alpha = 0.12f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                }
+
+                Surface(
+                    shape = dockShape,
+                    color = dockColor,
+                    border = BorderStroke(1.dp, dockBorderColor),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
                             start = horizontalPad,
                             end = horizontalPad,
                             bottom = if (compactVertical) 4.dp else if (isDesktopPane) (12.dp * heightScale).coerceIn(6.dp, 14.dp) else 14.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    MikaTooltipIconButton(
-                        description = "Playing queue",
-                        onClick = onOpenQueue,
-                        modifier = Modifier
-                            .widthIn(min = utilityBtnWidth)
-                            .heightIn(min = desktopMinRowHeight)
-                            .testTag("full_player_queue")
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.Queue,
-                            contentDescription = "Playing queue",
-                            tint = fgSecondary,
-                            modifier = Modifier.size(utilityIconSize)
                         )
-                    }
-
-                    if (fpConfig.showVisualizerPill) {
-                        Box(
+                        .testTag("full_player_bottom_utility_dock")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = if (isDesktopPane) (6.dp * widthScale).coerceIn(4.dp, 8.dp) else 8.dp,
+                                vertical = if (compactVertical) 3.dp else 5.dp
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (isDesktopPane) (6.dp * widthScale).coerceIn(2.dp, 8.dp) else 6.dp)
+                    ) {
+                        MikaTooltipIconButton(
+                            description = "Playing queue",
+                            onClick = onOpenQueue,
                             modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = if (isDesktopPane) (10.dp * widthScale).coerceIn(4.dp, 10.dp) else 10.dp)
+                                .widthIn(min = utilityBtnWidth)
+                                .heightIn(min = desktopMinRowHeight)
+                                .testTag("full_player_queue")
                         ) {
-                            FullPlayerVisualizerPill(
-                                songId = song.id,
-                                isPlaying = playbackState.isPlaying && isAppForeground,
-                                playbackSpeed = playbackState.playbackSpeed,
-                                visualizerStyle = fpConfig.visualizerStyle,
-                                showSimpleLyrics = fpConfig.showSimpleLyricsInVisualizer,
-                                lyrics = lyrics,
-                                progressFlow = progressFlow,
-                                showLyricsMode = showLyricsMode,
-                                accentColor = accent,
-                                secondaryColor = secondaryAccent,
-                                fgPrimary = fgPrimary,
-                                fgSecondary = fgSecondary,
-                                pillHeight = pillHeight,
-                                onClick = {
-                                    if (fpConfig.showSimpleLyricsInVisualizer) {
-                                        onOpenFullLyrics()
-                                    } else {
-                                        showLyricsMode = !showLyricsMode
-                                    }
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showVisualizerMenu = true
-                                },
-                                modifier = Modifier.fillMaxWidth()
+                            Icon(
+                                imageVector = MikaIcons.Queue,
+                                contentDescription = "Playing queue",
+                                tint = fgPrimary.copy(alpha = 0.84f),
+                                modifier = Modifier.size(utilityIconSize)
                             )
+                        }
 
-                            MikaDropdownMenu(
-                                expanded = showVisualizerMenu,
-                                onDismissRequest = { showVisualizerMenu = false }
+                        if (fpConfig.showVisualizerPill) {
+                            Box(
+                                modifier = Modifier.weight(1f)
                             ) {
-                                VisualizerStyle.entries.forEach { vStyle ->
-                                    val isSelectedStyle = fpConfig.visualizerStyle == vStyle && !fpConfig.showSimpleLyricsInVisualizer
+                                FullPlayerVisualizerPill(
+                                    songId = song.id,
+                                    isPlaying = playbackState.isPlaying && isAppForeground,
+                                    playbackSpeed = playbackState.playbackSpeed,
+                                    visualizerStyle = fpConfig.visualizerStyle,
+                                    showSimpleLyrics = fpConfig.showSimpleLyricsInVisualizer,
+                                    lyrics = lyrics,
+                                    progressFlow = progressFlow,
+                                    showLyricsMode = showLyricsMode,
+                                    accentColor = accent,
+                                    secondaryColor = secondaryAccent,
+                                    fgPrimary = fgPrimary,
+                                    fgSecondary = fgSecondary,
+                                    pillHeight = pillHeight,
+                                    onClick = {
+                                        if (fpConfig.showSimpleLyricsInVisualizer) {
+                                            onOpenFullLyrics()
+                                        } else {
+                                            showLyricsMode = !showLyricsMode
+                                        }
+                                    },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showVisualizerMenu = true
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                MikaDropdownMenu(
+                                    expanded = showVisualizerMenu,
+                                    onDismissRequest = { showVisualizerMenu = false }
+                                ) {
+                                    VisualizerStyle.entries.forEach { vStyle ->
+                                        val isSelectedStyle = fpConfig.visualizerStyle == vStyle && !fpConfig.showSimpleLyricsInVisualizer
+                                        MikaDropdownMenuItem(
+                                            selected = isSelectedStyle,
+                                            text = { Text(text = vStyle.label) },
+                                            trailingIcon = if (isSelectedStyle) {
+                                                { Icon(MikaIcons.Check, null, tint = accent, modifier = Modifier.size(16.dp)) }
+                                            } else null,
+                                            onClick = {
+                                                showVisualizerMenu = false
+                                                onUpdateFullPlayerConfig(
+                                                    fpConfig.copy(
+                                                        visualizerStyle = vStyle,
+                                                        showSimpleLyricsInVisualizer = false,
+                                                        showVisualizerPill = true
+                                                    )
+                                                )
+                                            }
+                                        )
+                                    }
+                                    MikaDropdownDivider()
                                     MikaDropdownMenuItem(
-                                        selected = isSelectedStyle,
-                                        text = { Text(text = vStyle.label) },
-                                        trailingIcon = if (isSelectedStyle) {
-                                            { Icon(MikaIcons.Check, null, tint = accent, modifier = Modifier.size(16.dp)) }
-                                        } else null,
+                                        selected = fpConfig.showSimpleLyricsInVisualizer,
+                                        text = {
+                                            Text(
+                                                text = if (fpConfig.showSimpleLyricsInVisualizer) "Switch to Audio Visualizer" else "Simple Line Lyrics View",
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        },
                                         onClick = {
                                             showVisualizerMenu = false
                                             onUpdateFullPlayerConfig(
-                                                fpConfig.copy(
-                                                    visualizerStyle = vStyle,
-                                                    showSimpleLyricsInVisualizer = false,
-                                                    showVisualizerPill = true
-                                                )
+                                                fpConfig.copy(showSimpleLyricsInVisualizer = !fpConfig.showSimpleLyricsInVisualizer)
                                             )
                                         }
                                     )
+                                    MikaDropdownMenuItem(
+                                        text = { Text("Hide Visualizer") },
+                                        onClick = {
+                                            showVisualizerMenu = false
+                                            onUpdateFullPlayerConfig(fpConfig.copy(showVisualizerPill = false))
+                                        }
+                                    )
                                 }
-                                MikaDropdownDivider()
-                                MikaDropdownMenuItem(
-                                    selected = fpConfig.showSimpleLyricsInVisualizer,
-                                    text = {
-                                        Text(
-                                            text = if (fpConfig.showSimpleLyricsInVisualizer) "Switch to Audio Visualizer" else "Simple Line Lyrics View",
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    },
-                                    onClick = {
-                                        showVisualizerMenu = false
-                                        onUpdateFullPlayerConfig(
-                                            fpConfig.copy(showSimpleLyricsInVisualizer = !fpConfig.showSimpleLyricsInVisualizer)
-                                        )
-                                    }
-                                )
-                                MikaDropdownMenuItem(
-                                    text = { Text("Hide Visualizer") },
-                                    onClick = {
-                                        showVisualizerMenu = false
-                                        onUpdateFullPlayerConfig(fpConfig.copy(showVisualizerPill = false))
-                                    }
-                                )
                             }
+                        } else {
+                            Spacer(Modifier.weight(1f))
                         }
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
 
-                    MikaTooltipIconButton(
-                        description = "Sound control",
-                        onClick = onOpenSoundControl,
-                        modifier = Modifier
-                            .widthIn(min = utilityBtnWidth)
-                            .heightIn(min = desktopMinRowHeight)
-                            .testTag("full_player_sound_control")
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.SoundControl,
-                            contentDescription = "Sound control",
-                            tint = if (isCustomSpeedOrPitch || isEqualizerEnabled) accent else fgPrimary,
-                            modifier = Modifier.size(utilityIconSize)
-                        )
+                        MikaTooltipIconButton(
+                            description = "Sound control",
+                            onClick = onOpenSoundControl,
+                            modifier = Modifier
+                                .widthIn(min = utilityBtnWidth)
+                                .heightIn(min = desktopMinRowHeight)
+                                .testTag("full_player_sound_control")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.SoundControl,
+                                contentDescription = "Sound control",
+                                tint = if (isCustomSpeedOrPitch || isEqualizerEnabled) accent else fgPrimary.copy(alpha = 0.88f),
+                                modifier = Modifier.size(utilityIconSize)
+                            )
+                        }
                     }
                 }
             } else {
@@ -2570,13 +2595,21 @@ private fun FullPlayerVisualizerPill(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalMikaColors.current.isDark
+    val pillColor = when {
+        showLyricsMode || showSimpleLyrics -> accentColor.copy(alpha = if (isDark) 0.22f else 0.16f)
+        isDark -> Color.White.copy(alpha = 0.09f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+    }
+    val pillBorder = when {
+        showLyricsMode || showSimpleLyrics -> accentColor.copy(alpha = 0.60f)
+        isDark -> Color.White.copy(alpha = 0.14f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    }
     Surface(
         shape = RoundedCornerShape(50),
-        color = if (showLyricsMode || showSimpleLyrics) accentColor.copy(alpha = 0.20f) else fgPrimary.copy(alpha = 0.09f),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (showLyricsMode || showSimpleLyrics) accentColor.copy(alpha = 0.60f) else fgPrimary.copy(alpha = 0.16f)
-        ),
+        color = pillColor,
+        border = BorderStroke(width = 1.dp, color = pillBorder),
         modifier = modifier
             .height(pillHeight)
             .clip(RoundedCornerShape(50))
@@ -2904,19 +2937,34 @@ private fun LyricsPanel(
         }
     }
 
+    val isDark = LocalMikaColors.current.isDark
+    val panelBg = if (isDark) {
+        Color(0xFF0B0E14).copy(alpha = 0.74f)
+    } else {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+    }
+    val panelBorder = if (isDark) {
+        Color.White.copy(alpha = 0.18f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
+    val panelPrimary = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
+    val panelSecondary = if (isDark) Color.White.copy(alpha = 0.76f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .combinedClickable(
                 onClick = {},
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onOpenFullLyrics()
                 }
-            ),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-        color = Color.Black.copy(alpha = 0.34f)
+            )
+            .testTag("full_player_lyrics_panel"),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, panelBorder),
+        color = panelBg
     ) {
         if (lyrics == null || lyrics.lines.isEmpty()) {
             Column(
@@ -2929,21 +2977,21 @@ private fun LyricsPanel(
                 Icon(
                     imageVector = MikaIcons.Lyrics,
                     contentDescription = null,
-                    tint = fgSecondary,
+                    tint = panelSecondary,
                     modifier = Modifier.size(40.dp)
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = "No embedded or .lrc lyrics found",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = fgPrimary,
+                    color = panelPrimary,
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "Import an .lrc file or open Lyrics Studio to edit.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = fgSecondary,
+                    color = panelSecondary,
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(12.dp))
@@ -2958,7 +3006,7 @@ private fun LyricsPanel(
                     }
                 }
                 TextButton(onClick = onCloseLyrics) {
-                    Text("Show Artwork", color = fgPrimary)
+                    Text("Show Artwork", color = panelPrimary)
                 }
             }
         } else {
@@ -2966,27 +3014,33 @@ private fun LyricsPanel(
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     itemsIndexed(lyrics.lines, key = { idx, line -> "${idx}_${line.timestampMs}" }) { idx, line ->
                         val isActive = lyrics.isSynced && idx == activeIndex
+                        val lineBg = if (isActive) {
+                            accentColor.copy(alpha = if (isDark) 0.18f else 0.13f)
+                        } else {
+                            Color.Transparent
+                        }
                         Text(
                             text = line.text,
                             style = if (isActive) {
-                                MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
+                                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                             } else {
                                 MaterialTheme.typography.bodyMedium
                             },
                             color = when {
-                                isActive -> accentColor
-                                !lyrics.isSynced -> fgPrimary.copy(alpha = 0.88f)
-                                else -> fgSecondary.copy(alpha = 0.65f)
+                                isActive -> if (isDark) lerp(accentColor, Color.White, 0.24f) else accentColor
+                                !lyrics.isSynced -> panelPrimary.copy(alpha = 0.92f)
+                                else -> panelSecondary
                             },
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(lineBg)
                                 .combinedClickable(
                                     onClick = {
                                         if (lyrics.isSynced) {
@@ -2999,7 +3053,7 @@ private fun LyricsPanel(
                                         onOpenFullLyrics()
                                     }
                                 )
-                                .padding(vertical = 3.dp)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
                 }

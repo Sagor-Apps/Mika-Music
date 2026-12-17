@@ -45,6 +45,7 @@ import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.isVideoTrack
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaActualArtworkInLists
+import dev.sagor.mika.ui.theme.LocalMikaGroupArtworkByAlbum
 import dev.sagor.mika.ui.theme.rememberIsAppForeground
 
 @Composable
@@ -84,6 +85,7 @@ fun TrackArtwork(
 ) {
     val context = LocalContext.current
     val actualArtworkInLists = LocalMikaActualArtworkInLists.current
+    val groupArtworkByAlbum = LocalMikaGroupArtworkByAlbum.current
     val resolvedTrackKey = remember(song?.id, song?.filePath, song?.contentUri, song?.trackKey) {
         song?.resolvedTrackKey().orEmpty()
     }
@@ -93,6 +95,7 @@ fun TrackArtwork(
         useThumb &&
         !song.isVideoTrack() &&
         song.albumId > 0L &&
+        groupArtworkByAlbum &&
         !actualArtworkInLists
     val effectiveAlbumId = if (shouldGroupByAlbum) (song?.albumId ?: -1L) else -1L
     val isExtractedEmpty = song != null && song.artworkExtracted && !song.hasArtwork && !shouldGroupByAlbum
@@ -102,6 +105,7 @@ fun TrackArtwork(
         song?.tagRevision,
         preserveAspectRatio,
         actualArtworkInLists,
+        groupArtworkByAlbum,
         shouldGroupByAlbum
     ) {
         mutableStateOf(false)

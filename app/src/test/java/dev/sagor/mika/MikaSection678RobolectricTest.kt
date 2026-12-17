@@ -684,10 +684,15 @@ class MikaSection678RobolectricTest {
         composeTestRule.onNodeWithText("Loop entire queue in order", useUnmergedTree = true).assertDoesNotExist()
         composeTestRule.onNodeWithText("Loop entire queue in shuffled order", useUnmergedTree = true).assertDoesNotExist()
 
-        // 1-tap preset chips trigger repeat count directly
-        composeTestRule.onNodeWithText("5×", useUnmergedTree = true).assertIsDisplayed().performClick()
+        // Preset chips (2x, 3x, 5x, 10x) were removed while keeping -/+ stepper
+        composeTestRule.onNodeWithText("3×", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("5×", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("10×", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("repeat_more_increment").performClick()
         composeTestRule.waitForIdle()
-        assertEquals(5, pickedRepeatMore)
+        composeTestRule.onNodeWithTag("repeat_option_more_times").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(2, pickedRepeatMore)
     }
 
     @Test

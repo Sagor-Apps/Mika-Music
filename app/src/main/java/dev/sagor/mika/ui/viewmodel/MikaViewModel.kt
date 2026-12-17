@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import coil.imageLoader
 import dev.sagor.mika.MikaApplication
 import dev.sagor.mika.cache.MediaStoreContentObserver
 import dev.sagor.mika.cache.PerTrackArtworkCache
@@ -1102,6 +1103,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun expandLibraryVideoToFullVideo(song: Song) {
         val currentPosMs = playbackProgress.value.positionMs.coerceAtLeast(0L)
+        val wasPlaying = playbackState.value.isPlaying
         playbackController.pausePlayback()
         val targetVideo = resolveVideoItemForSong(song)
         val sharedVideoQueue = playbackState.value.queue
@@ -1122,7 +1124,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             video = targetVideo,
             queue = queue,
             openFullScreen = true,
-            startPositionMs = currentPosMs
+            startPositionMs = currentPosMs,
+            autoPlay = wasPlaying
         )
     }
 
@@ -1136,7 +1139,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             videoPlaybackController.seekTo(0L)
             return
         }
-        val curIdx = playbackState.value.currentIndex.coerceIn(0, q.lastIndex)
+        val currentVideoUri = videoState.value.currentVideo?.contentUri
+        val stateIdx = playbackState.value.currentIndex.coerceIn(0, q.lastIndex)
+        val curIdx = if (currentVideoUri != null && q[stateIdx].contentUri != currentVideoUri) {
+            q.indexOfFirst { it.contentUri == currentVideoUri }.takeIf { it >= 0 } ?: stateIdx
+        } else {
+            stateIdx
+        }
         val rawTarget = curIdx + delta
         val targetIndex = when {
             rawTarget in q.indices -> rawTarget
@@ -2850,6 +2859,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setGroupArtworkByAlbum(enabled: Boolean) {
         ArtworkManager.groupByAlbumEnabled = enabled && !settings.value.showActualArtworkInLists
+        runCatching { app.imageLoader.memoryCache?.clear() }
         viewModelScope.launch {
             repository.settingsDataStore.updateGroupArtworkByAlbum(enabled)
         }
@@ -3281,6 +3291,18 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                     hidden = current.hiddenHomeSections
                 )
             }
+        }
+    }
+
+    fun reorderHomeSections(ordered: List<HomeSectionId>) {
+        viewModelScope.launch {
+            val current = settings.value
+            val normalized = (ordered + HomeSectionId.entries).distinct()
+            repository.settingsDataStore.updateHomeCustomization(
+                showGreeting = current.showHomeGreeting,
+                order = normalized,
+                hidden = current.hiddenHomeSections
+            )
         }
     }
 

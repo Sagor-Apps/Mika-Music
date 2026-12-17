@@ -68,7 +68,8 @@ internal fun SettingsBackgroundPlaybackCard(
     onSetOnNotificationTap: (NotificationTapAction) -> Unit,
     onSetDismissibleMiniplayer: (Boolean) -> Unit,
     onSetAutoPlayOnNextPrevious: (Boolean) -> Unit,
-    onSetAutoKillIdleMinutes: (Int) -> Unit
+    onSetAutoKillIdleMinutes: (Int) -> Unit,
+    activeHighlightKey: String? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     var showKillModePopup by remember { mutableStateOf(false) }
@@ -109,89 +110,98 @@ internal fun SettingsBackgroundPlaybackCard(
         highlighted = highlighted
     ) {
         // 1. Kill player after dismissing app
-        Box(modifier = Modifier.fillMaxWidth()) {
-            BackgroundOptionSelectorRow(
-                icon = MikaIcons.Stop,
-                title = stringResource(R.string.settings_kill_player_dismiss_title),
-                selectedLabel = killModeLabel(settings.killPlayerOnDismiss),
-                onClick = { showKillModePopup = true },
-                modifier = Modifier.testTag("kill_player_dismiss_row")
-            )
-            if (showKillModePopup) {
-                AnchoredSelectionPopup(
-                    onDismissRequest = { showKillModePopup = false },
-                    modifier = Modifier.testTag("kill_player_dismiss_popup")
-                ) {
-                    KillPlayerOnDismissMode.entries.forEach { mode ->
-                        AnchoredPopupOptionItem(
-                            icon = MikaIcons.Stop,
-                            label = killModeLabel(mode),
-                            selected = settings.killPlayerOnDismiss == mode,
-                            onClick = {
-                                onSetKillPlayerOnDismiss(mode)
-                                showKillModePopup = false
-                            },
-                            modifier = Modifier.testTag("kill_player_dismiss_option_${mode.name.lowercase()}")
-                        )
+        SettingsHighlightableRow(highlighted = activeHighlightKey == "kill_player_dismiss") {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                BackgroundOptionSelectorRow(
+                    icon = MikaIcons.Stop,
+                    title = stringResource(R.string.settings_kill_player_dismiss_title),
+                    selectedLabel = killModeLabel(settings.killPlayerOnDismiss),
+                    onClick = { showKillModePopup = true },
+                    modifier = Modifier.testTag("kill_player_dismiss_row")
+                )
+                if (showKillModePopup) {
+                    AnchoredSelectionPopup(
+                        onDismissRequest = { showKillModePopup = false },
+                        modifier = Modifier.testTag("kill_player_dismiss_popup")
+                    ) {
+                        KillPlayerOnDismissMode.entries.forEach { mode ->
+                            AnchoredPopupOptionItem(
+                                icon = MikaIcons.Stop,
+                                label = killModeLabel(mode),
+                                selected = settings.killPlayerOnDismiss == mode,
+                                onClick = {
+                                    onSetKillPlayerOnDismiss(mode)
+                                    showKillModePopup = false
+                                },
+                                modifier = Modifier.testTag("kill_player_dismiss_option_${mode.name.lowercase()}")
+                            )
+                        }
                     }
                 }
             }
         }
 
         // 2. On Notification Tap
-        Box(modifier = Modifier.fillMaxWidth()) {
-            BackgroundOptionSelectorRow(
-                icon = MikaIcons.NotificationCard,
-                title = stringResource(R.string.settings_notification_tap_title),
-                selectedLabel = notificationTapLabel(settings.onNotificationTap),
-                onClick = { showNotificationTapPopup = true },
-                modifier = Modifier.testTag("notification_tap_row")
-            )
-            if (showNotificationTapPopup) {
-                AnchoredSelectionPopup(
-                    onDismissRequest = { showNotificationTapPopup = false },
-                    modifier = Modifier.testTag("notification_tap_popup")
-                ) {
-                    NotificationTapAction.entries.forEach { action ->
-                        AnchoredPopupOptionItem(
-                            icon = MikaIcons.NotificationCard,
-                            label = notificationTapLabel(action),
-                            selected = settings.onNotificationTap == action,
-                            onClick = {
-                                onSetOnNotificationTap(action)
-                                showNotificationTapPopup = false
-                            },
-                            modifier = Modifier.testTag("notification_tap_option_${action.name.lowercase()}")
-                        )
+        SettingsHighlightableRow(highlighted = activeHighlightKey == "notification_tap") {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                BackgroundOptionSelectorRow(
+                    icon = MikaIcons.NotificationCard,
+                    title = stringResource(R.string.settings_notification_tap_title),
+                    selectedLabel = notificationTapLabel(settings.onNotificationTap),
+                    onClick = { showNotificationTapPopup = true },
+                    modifier = Modifier.testTag("notification_tap_row")
+                )
+                if (showNotificationTapPopup) {
+                    AnchoredSelectionPopup(
+                        onDismissRequest = { showNotificationTapPopup = false },
+                        modifier = Modifier.testTag("notification_tap_popup")
+                    ) {
+                        NotificationTapAction.entries.forEach { action ->
+                            AnchoredPopupOptionItem(
+                                icon = MikaIcons.NotificationCard,
+                                label = notificationTapLabel(action),
+                                selected = settings.onNotificationTap == action,
+                                onClick = {
+                                    onSetOnNotificationTap(action)
+                                    showNotificationTapPopup = false
+                                },
+                                modifier = Modifier.testTag("notification_tap_option_${action.name.lowercase()}")
+                            )
+                        }
                     }
                 }
             }
         }
 
         // 3. Dismissible Miniplayer
-        BackgroundSwitchRow(
-            icon = MikaIcons.MiniplayerDismiss,
-            title = stringResource(R.string.settings_dismissible_miniplayer_title),
-            checked = settings.dismissibleMiniplayer,
-            onCheckedChange = onSetDismissibleMiniplayer,
-            switchTestTag = "dismissible_miniplayer_switch"
-        )
+        SettingsHighlightableRow(highlighted = activeHighlightKey == "dismissible_miniplayer") {
+            BackgroundSwitchRow(
+                icon = MikaIcons.MiniplayerDismiss,
+                title = stringResource(R.string.settings_dismissible_miniplayer_title),
+                checked = settings.dismissibleMiniplayer,
+                onCheckedChange = onSetDismissibleMiniplayer,
+                switchTestTag = "dismissible_miniplayer_switch"
+            )
+        }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
         // 4. Auto Play on Next/Previous
-        BackgroundSwitchRow(
-            icon = MikaIcons.PlayNext,
-            title = stringResource(R.string.settings_auto_play_next_prev_title),
-            checked = settings.autoPlayOnNextPrevious,
-            onCheckedChange = onSetAutoPlayOnNextPrevious,
-            switchTestTag = "background_auto_play_on_next_previous_switch"
-        )
+        SettingsHighlightableRow(highlighted = activeHighlightKey == "auto_play_on_next_previous") {
+            BackgroundSwitchRow(
+                icon = MikaIcons.PlayNext,
+                title = stringResource(R.string.settings_auto_play_next_prev_title),
+                checked = settings.autoPlayOnNextPrevious,
+                onCheckedChange = onSetAutoPlayOnNextPrevious,
+                switchTestTag = "background_auto_play_on_next_previous_switch"
+            )
+        }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
         // 5. Auto-kill when idle
         val isIdleKillEnabled = settings.autoKillIdleMinutes > 0
+        SettingsHighlightableRow(highlighted = activeHighlightKey == "auto_kill_idle") {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier
@@ -335,6 +345,7 @@ internal fun SettingsBackgroundPlaybackCard(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -56,7 +56,9 @@ import androidx.compose.ui.zIndex
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.NotificationActionButton
 import dev.sagor.mika.model.NotificationStyle
+import dev.sagor.mika.ui.components.MikaReorderableColumn
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.screens.settings.components.SettingsIconSwitchRow
@@ -164,23 +166,27 @@ internal fun LazyListScope.settingsNotificationCategoryItems(
     item {
         SettingsSectionCard(
             title = "Lock Screen & Artwork",
-            highlighted = activeHighlightKey == "notification_visibility"
+            highlighted = false
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Show Controls on Lock Screen",
-                subtitle = "Display playback controls when your device is locked",
-                checked = settings.showNotificationControlsOnLockScreen,
-                onCheckedChange = onSetNotificationLockScreenControls,
-                modifier = Modifier.testTag("notification_lock_screen_switch")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "notification_lock_screen") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Show Controls on Lock Screen",
+                    subtitle = "Display playback controls when your device is locked",
+                    checked = settings.showNotificationControlsOnLockScreen,
+                    onCheckedChange = onSetNotificationLockScreenControls,
+                    modifier = Modifier.testTag("notification_lock_screen_switch")
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            SettingsSwitchRowWithSubtitle(
-                title = "Show Artwork in Notification",
-                subtitle = "Include track album cover inside the media notification shade",
-                checked = settings.showNotificationArtwork,
-                onCheckedChange = onSetNotificationShowArtwork,
-                modifier = Modifier.testTag("notification_artwork_switch")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "notification_artwork") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Show Artwork in Notification",
+                    subtitle = "Include track album cover inside the media notification shade",
+                    checked = settings.showNotificationArtwork,
+                    onCheckedChange = onSetNotificationShowArtwork,
+                    modifier = Modifier.testTag("notification_artwork_switch")
+                )
+            }
         }
     }
 
@@ -201,7 +207,7 @@ internal fun LazyListScope.settingsNotificationCategoryItems(
 
         SettingsSectionCard(
             title = "Notification Controls",
-            highlighted = activeHighlightKey == "notification_controls"
+            highlighted = false
         ) {
             Text(
                 text = "Customize transport buttons and reorder custom notification actions.",
@@ -209,15 +215,16 @@ internal fun LazyListScope.settingsNotificationCategoryItems(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Surface(
-                onClick = { showReorderDialog = true },
-                shape = RoundedCornerShape(14.dp),
-                color = accent.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("notification_buttons_reorderable_row")
-            ) {
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "notification_controls") {
+                Surface(
+                    onClick = { showReorderDialog = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = accent.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("notification_buttons_reorderable_row")
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -304,6 +311,7 @@ internal fun LazyListScope.settingsNotificationCategoryItems(
                     }
                 }
             }
+            }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             SettingsIconSwitchRow(
@@ -362,25 +370,17 @@ private fun NotificationButtonsReorderDialog(
     onConfirm: (List<NotificationActionButton>) -> Unit
 ) {
     val mikaColors = LocalMikaColors.current
+    val dialogContainer = mikaColors.actionDialogSurface
+    val previewStripColor = if (mikaColors.isDark) {
+        Color.White.copy(alpha = 0.08f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    }
     var selectedButtons by remember(initialSelected) { mutableStateOf(initialSelected) }
     val unselectedButtons = remember(selectedButtons) {
         NotificationActionButton.entries.filter { it !in selectedButtons }
     }
 
-    var draggedIndex by remember { mutableIntStateOf(-1) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    var rowHeightPx by remember { mutableIntStateOf(140) }
-
-    val dialogContainer = if (mikaColors.isDark) {
-        mikaColors.surfaceElevated
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val previewStripColor = if (mikaColors.isDark) {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
-    }
     val selectedRowColor = if (mikaColors.isDark) {
         accent.copy(alpha = 0.20f)
     } else {
@@ -463,7 +463,7 @@ private fun NotificationButtonsReorderDialog(
                     }
                 }
 
-                // Scrollable list: numbered active items first (long-press drag or arrow reorder), unchecked below
+                // Scrollable list: numbered active items first (drag handle or long-press reorder), unchecked below
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -471,156 +471,80 @@ private fun NotificationButtonsReorderDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    selectedButtons.forEachIndexed { index, button ->
-                        val isDragging = draggedIndex == index
-                        val elevation by animateDpAsState(
-                            targetValue = if (isDragging) 6.dp else 0.dp,
-                            label = "notif_btn_drag_elev"
-                        )
-                        val rowBg by animateColorAsState(
-                            targetValue = if (isDragging) accent.copy(alpha = 0.28f) else selectedRowColor,
-                            label = "notif_btn_row_bg"
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = rowBg,
-                            tonalElevation = elevation,
-                            border = BorderStroke(
+                    MikaReorderableColumn(
+                        items = selectedButtons,
+                        keySelector = { it.name },
+                        accent = accent,
+                        spacing = 8.dp,
+                        allowLongPressDrag = true,
+                        rowShape = RoundedCornerShape(14.dp),
+                        onReorder = { selectedButtons = it },
+                        rowContainerColor = { _, isDragging ->
+                            if (isDragging) accent.copy(alpha = 0.28f) else selectedRowColor
+                        },
+                        rowBorder = { _, isDragging ->
+                            BorderStroke(
                                 width = if (isDragging) 1.5.dp else 1.dp,
                                 color = accent.copy(alpha = if (isDragging) 0.85f else 0.35f)
-                            ),
+                            )
+                        },
+                        rowModifier = { button, _ ->
+                            Modifier.testTag("notif_action_item_${button.name.lowercase()}")
+                        }
+                    ) { button, index, isDragging, handleModifier ->
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .zIndex(if (isDragging) 2f else 0f)
-                                .graphicsLayer {
-                                    if (isDragging) {
-                                        translationY = dragOffsetY
-                                        scaleX = 1.02f
-                                        scaleY = 1.02f
-                                    }
-                                }
-                                .onSizeChanged { size ->
-                                    if (size.height > 0) rowHeightPx = size.height
-                                }
-                                .pointerInput(selectedButtons) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = {
-                                            draggedIndex = selectedButtons.indexOf(button)
-                                            dragOffsetY = 0f
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            if (draggedIndex !in selectedButtons.indices) return@detectDragGesturesAfterLongPress
-                                            dragOffsetY += dragAmount.y
-                                            val threshold = (rowHeightPx * 0.72f).coerceAtLeast(48f)
-                                            if (dragOffsetY > threshold && draggedIndex < selectedButtons.lastIndex) {
-                                                val mutable = selectedButtons.toMutableList()
-                                                val moved = mutable.removeAt(draggedIndex)
-                                                mutable.add(draggedIndex + 1, moved)
-                                                selectedButtons = mutable
-                                                draggedIndex += 1
-                                                dragOffsetY -= threshold
-                                            } else if (dragOffsetY < -threshold && draggedIndex > 0) {
-                                                val mutable = selectedButtons.toMutableList()
-                                                val moved = mutable.removeAt(draggedIndex)
-                                                mutable.add(draggedIndex - 1, moved)
-                                                selectedButtons = mutable
-                                                draggedIndex -= 1
-                                                dragOffsetY += threshold
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            draggedIndex = -1
-                                            dragOffsetY = 0f
-                                        },
-                                        onDragCancel = {
-                                            draggedIndex = -1
-                                            dragOffsetY = 0f
-                                        }
-                                    )
-                                }
                                 .clickable {
                                     selectedButtons = selectedButtons - button
                                 }
-                                .testTag("notif_action_item_${button.name.lowercase()}")
+                                .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 14.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    .size(48.dp)
+                                    .then(handleModifier)
+                                    .testTag("notif_action_drag_${button.name.lowercase()}")
                             ) {
                                 Icon(
-                                    imageVector = button.iconVector(),
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(21.dp)
+                                    imageVector = MikaIcons.DragHandle,
+                                    contentDescription = "Drag to reorder ${button.label}",
+                                    tint = if (isDragging) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp)
                                 )
-                                Text(
-                                    text = "${index + 1}. ${button.label}",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                            }
+                            Icon(
+                                imageVector = button.iconVector(),
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Text(
+                                text = "${index + 1}. ${button.label}",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 4.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(accent),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Check,
+                                    contentDescription = "Enabled",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(14.dp)
                                 )
-                                if (selectedButtons.size > 1) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        IconButton(
-                                            onClick = {
-                                                if (index > 0) {
-                                                    val mutable = selectedButtons.toMutableList()
-                                                    val item = mutable.removeAt(index)
-                                                    mutable.add(index - 1, item)
-                                                    selectedButtons = mutable
-                                                }
-                                            },
-                                            enabled = index > 0,
-                                            modifier = Modifier.size(30.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = MikaIcons.ArrowUp,
-                                                contentDescription = "Move ${button.label} up",
-                                                tint = if (index > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                if (index < selectedButtons.lastIndex) {
-                                                    val mutable = selectedButtons.toMutableList()
-                                                    val item = mutable.removeAt(index)
-                                                    mutable.add(index + 1, item)
-                                                    selectedButtons = mutable
-                                                }
-                                            },
-                                            enabled = index < selectedButtons.lastIndex,
-                                            modifier = Modifier.size(30.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = MikaIcons.ArrowDown,
-                                                contentDescription = "Move ${button.label} down",
-                                                tint = if (index < selectedButtons.lastIndex) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(accent),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = MikaIcons.Check,
-                                        contentDescription = "Enabled",
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
                             }
                         }
                     }

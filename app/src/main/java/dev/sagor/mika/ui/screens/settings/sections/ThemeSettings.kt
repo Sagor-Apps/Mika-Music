@@ -48,6 +48,7 @@ import dev.sagor.mika.ui.screens.settings.AccentColorPickerCard
 import dev.sagor.mika.ui.screens.settings.ColorSwatchSettingRow
 import dev.sagor.mika.ui.screens.settings.ExtrasSwitchRow
 import dev.sagor.mika.ui.screens.settings.HighlightableSectionWrapper
+import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRow
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
@@ -81,62 +82,66 @@ internal fun LazyListScope.settingsThemeCategoryItems(
             title = "Theme & Colors",
             highlighted = activeHighlightKey == "theme_colors"
         ) {
-            Text("Theme Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ThemeMode.entries.forEach { mode ->
-                    val selected = settings.themeMode == mode
-                    val modeIcon = when (mode) {
-                        ThemeMode.DARK -> MikaIcons.Moon
-                        ThemeMode.LIGHT -> MikaIcons.Sun
-                        ThemeMode.SYSTEM -> MikaIcons.SystemTheme
-                    }
-                    val shortLabel = mode.label
-                        .replace(" Mode", "")
-                        .replace(" Default", "")
-                    Surface(
-                        onClick = { onSetThemeMode(mode) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) {
-                            accent.copy(alpha = 0.16f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
-                        },
-                        border = BorderStroke(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("theme_mode_${mode.name}")
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "theme_mode") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Theme Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) accent else MaterialTheme.colorScheme.surface),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = modeIcon,
-                                    contentDescription = mode.label,
-                                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(mikaScaledIcon(18.dp))
-                                )
+                        ThemeMode.entries.forEach { mode ->
+                            val selected = settings.themeMode == mode
+                            val modeIcon = when (mode) {
+                                ThemeMode.DARK -> MikaIcons.Moon
+                                ThemeMode.LIGHT -> MikaIcons.Sun
+                                ThemeMode.SYSTEM -> MikaIcons.SystemTheme
                             }
-                            Text(
-                                text = shortLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface
-                            )
+                            val shortLabel = mode.label
+                                .replace(" Mode", "")
+                                .replace(" Default", "")
+                            Surface(
+                                onClick = { onSetThemeMode(mode) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) {
+                                    accent.copy(alpha = 0.16f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
+                                },
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("theme_mode_${mode.name}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(if (selected) accent else MaterialTheme.colorScheme.surface),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = modeIcon,
+                                            contentDescription = mode.label,
+                                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(mikaScaledIcon(18.dp))
+                                        )
+                                    }
+                                    Text(
+                                        text = shortLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) accent else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -144,31 +149,33 @@ internal fun LazyListScope.settingsThemeCategoryItems(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Accent Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    if (settings.autoColoring) {
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "accent_color") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Accent Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        if (settings.autoColoring) {
+                            Text(
+                                text = "Manual fallback when paused or untagged",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = onToggleCustomColorPicker,
+                        modifier = Modifier.testTag("toggle_custom_color_picker")
+                    ) {
+                        Icon(MikaIcons.Palette, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "Manual fallback when paused or untagged",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = if (showCustomColorPicker) "Hide Picker" else "Color Picker",
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                }
-                TextButton(
-                    onClick = onToggleCustomColorPicker,
-                    modifier = Modifier.testTag("toggle_custom_color_picker")
-                ) {
-                    Icon(MikaIcons.Palette, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (showCustomColorPicker) "Hide Picker" else "Color Picker",
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
 
@@ -309,64 +316,74 @@ internal fun LazyListScope.settingsThemeCategoryItems(
             title = "Gradients",
             highlighted = activeHighlightKey == "gradients"
         ) {
-            SettingsDropdownRow(
-                title = "Gradient Style",
-                selectedValue = settings.gradientStyle,
-                options = GradientStyle.entries.map { style ->
-                    SettingsDropdownOption(
-                        value = style,
-                        label = style.label,
-                        testTag = "gradient_style_${style.name.lowercase()}"
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "gradient_style") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsDropdownRow(
+                        title = "Gradient Style",
+                        selectedValue = settings.gradientStyle,
+                        options = GradientStyle.entries.map { style ->
+                            SettingsDropdownOption(
+                                value = style,
+                                label = style.label,
+                                testTag = "gradient_style_${style.name.lowercase()}"
+                            )
+                        },
+                        onSelect = onSetGradientStyle,
+                        leadingIcon = MikaIcons.Brush,
+                        rowTestTag = "gradient_style_dropdown",
+                        popupTestTag = "gradient_style_popup"
                     )
-                },
-                onSelect = onSetGradientStyle,
-                leadingIcon = MikaIcons.Brush,
-                rowTestTag = "gradient_style_dropdown",
-                popupTestTag = "gradient_style_popup"
-            )
-            Text(
-                text = when (settings.gradientStyle) {
-                    GradientStyle.NONE -> "Flat crisp M3 surfaces without gradient overlays."
-                    GradientStyle.SUBTLE_LINEAR -> "Smooth diagonal sheen tuned from your accent hue."
-                    GradientStyle.AURORA_DUAL -> "Rich multi-point ambient blend reacting to artwork & theme."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                    Text(
+                        text = when (settings.gradientStyle) {
+                            GradientStyle.NONE -> "Flat crisp M3 surfaces without gradient overlays."
+                            GradientStyle.SUBTLE_LINEAR -> "Smooth diagonal sheen tuned from your accent hue."
+                            GradientStyle.AURORA_DUAL -> "Rich multi-point ambient blend reacting to artwork & theme."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
 
-            SettingsSwitchRow(
-                title = "Gradient on Mini-Player",
-                checked = settings.applyGradientToMiniPlayer,
-                onCheckedChange = {
-                    onSetGradientTargets(
-                        it,
-                        settings.applyGradientToFullPlayer,
-                        settings.applyGradientToSurfaces
-                    )
-                }
-            )
-            SettingsSwitchRow(
-                title = "Gradient on Full-Screen Player",
-                checked = settings.applyGradientToFullPlayer,
-                onCheckedChange = {
-                    onSetGradientTargets(
-                        settings.applyGradientToMiniPlayer,
-                        it,
-                        settings.applyGradientToSurfaces
-                    )
-                }
-            )
-            SettingsSwitchRow(
-                title = "Gradient on Library Cards",
-                checked = settings.applyGradientToSurfaces,
-                onCheckedChange = {
-                    onSetGradientTargets(
-                        settings.applyGradientToMiniPlayer,
-                        settings.applyGradientToFullPlayer,
-                        it
-                    )
-                }
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "gradient_mini_player") {
+                SettingsSwitchRow(
+                    title = "Gradient on Mini-Player",
+                    checked = settings.applyGradientToMiniPlayer,
+                    onCheckedChange = {
+                        onSetGradientTargets(
+                            it,
+                            settings.applyGradientToFullPlayer,
+                            settings.applyGradientToSurfaces
+                        )
+                    }
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "gradient_full_player") {
+                SettingsSwitchRow(
+                    title = "Gradient on Full-Screen Player",
+                    checked = settings.applyGradientToFullPlayer,
+                    onCheckedChange = {
+                        onSetGradientTargets(
+                            settings.applyGradientToMiniPlayer,
+                            it,
+                            settings.applyGradientToSurfaces
+                        )
+                    }
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "gradient_library_cards") {
+                SettingsSwitchRow(
+                    title = "Gradient on Library Cards",
+                    checked = settings.applyGradientToSurfaces,
+                    onCheckedChange = {
+                        onSetGradientTargets(
+                            settings.applyGradientToMiniPlayer,
+                            settings.applyGradientToFullPlayer,
+                            it
+                        )
+                    }
+                )
+            }
         }
     }
 
@@ -374,6 +391,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
         HighlightableSectionWrapper(highlighted = activeHighlightKey == "color_extras") {
             ColorAndThemeExtrasCard(
                 settings = settings,
+                activeHighlightKey = activeHighlightKey,
                 onToggleAutoColoring = onSetAutoColoring,
                 onTogglePickColorsFromWallpaper = onSetPickColorsFromWallpaper,
                 onToggleForceMiniPlayerTrackColors = onSetForceMiniPlayerTrackColors,
@@ -390,6 +408,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
 @Composable
 internal fun ColorAndThemeExtrasCard(
     settings: AppSettings,
+    activeHighlightKey: String? = null,
     onToggleAutoColoring: (Boolean) -> Unit,
     onTogglePickColorsFromWallpaper: (Boolean) -> Unit,
     onToggleForceMiniPlayerTrackColors: (Boolean) -> Unit,
@@ -407,71 +426,87 @@ internal fun ColorAndThemeExtrasCard(
         color = MaterialTheme.colorScheme.surface
     ) {
         Column(modifier = Modifier.padding(vertical = 6.dp)) {
-            ExtrasSwitchRow(
-                icon = MikaIcons.Palette,
-                title = "Auto Coloring",
-                subtitle = "Derive harmonic player shades from track artwork",
-                checked = settings.autoColoring,
-                onCheckedChange = onToggleAutoColoring,
-                testTag = "auto_coloring_switch"
-            )
-            ExtrasSwitchRow(
-                icon = MikaIcons.Brush,
-                title = "Apply Theme Color to App",
-                subtitle = "Tint navigation bars, buttons, and cards across screens",
-                checked = settings.applyColorOnApp,
-                onCheckedChange = onToggleApplyColorOnApp,
-                testTag = "apply_color_app_switch"
-            )
-            ExtrasSwitchRow(
-                icon = MikaIcons.Disc,
-                title = "Apply Theme Color to Player",
-                subtitle = "Tint Full Player, Mini-Player, and artwork glow",
-                checked = settings.applyColorOnPlayer,
-                onCheckedChange = onToggleApplyColorOnPlayer,
-                testTag = "apply_color_player_switch"
-            )
-            ExtrasSwitchRow(
-                icon = MikaIcons.SystemTheme,
-                title = "Pick Colors from Device Wallpaper",
-                subtitle = null,
-                checked = settings.pickColorsFromWallpaper,
-                onCheckedChange = onTogglePickColorsFromWallpaper,
-                testTag = "wallpaper_colors_switch"
-            )
-            ExtrasSwitchRow(
-                icon = MikaIcons.Disc,
-                title = "Force miniplayer to follow track colors",
-                subtitle = "Overrides Auto Coloring, Wallpaper & Default Color",
-                checked = settings.forceMiniPlayerTrackColors,
-                onCheckedChange = onToggleForceMiniPlayerTrackColors,
-                testTag = "force_miniplayer_colors_switch"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "auto_coloring") {
+                ExtrasSwitchRow(
+                    icon = MikaIcons.Palette,
+                    title = "Auto Coloring",
+                    subtitle = "Derive harmonic player shades from track artwork",
+                    checked = settings.autoColoring,
+                    onCheckedChange = onToggleAutoColoring,
+                    testTag = "auto_coloring_switch"
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "apply_color_app") {
+                ExtrasSwitchRow(
+                    icon = MikaIcons.Brush,
+                    title = "Apply Theme Color to App",
+                    subtitle = "Tint navigation bars, buttons, and cards across screens",
+                    checked = settings.applyColorOnApp,
+                    onCheckedChange = onToggleApplyColorOnApp,
+                    testTag = "apply_color_app_switch"
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "apply_color_player") {
+                ExtrasSwitchRow(
+                    icon = MikaIcons.Disc,
+                    title = "Apply Theme Color to Player",
+                    subtitle = "Tint Full Player, Mini-Player, and artwork glow",
+                    checked = settings.applyColorOnPlayer,
+                    onCheckedChange = onToggleApplyColorOnPlayer,
+                    testTag = "apply_color_player_switch"
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "wallpaper_colors") {
+                ExtrasSwitchRow(
+                    icon = MikaIcons.SystemTheme,
+                    title = "Pick Colors from Device Wallpaper",
+                    subtitle = null,
+                    checked = settings.pickColorsFromWallpaper,
+                    onCheckedChange = onTogglePickColorsFromWallpaper,
+                    testTag = "wallpaper_colors_switch"
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "force_miniplayer_colors") {
+                ExtrasSwitchRow(
+                    icon = MikaIcons.Disc,
+                    title = "Force miniplayer to follow track colors",
+                    subtitle = "Overrides Auto Coloring, Wallpaper & Default Color",
+                    checked = settings.forceMiniPlayerTrackColors,
+                    onCheckedChange = onToggleForceMiniPlayerTrackColors,
+                    testTag = "force_miniplayer_colors_switch"
+                )
+            }
             HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-            ExtrasSwitchRow(
-                icon = MikaIcons.Moon,
-                title = "Use Pitch Black",
-                subtitle = "Pure AMOLED black background in Dark Mode",
-                checked = settings.usePitchBlack,
-                onCheckedChange = onToggleUsePitchBlack,
-                testTag = "pitch_black_switch"
-            )
-            ColorSwatchSettingRow(
-                icon = MikaIcons.Sun,
-                title = "Default Color",
-                subtitle = "Base color used in Light Mode",
-                swatchColor = lightColor,
-                onClick = onOpenLightColorPicker,
-                testTag = "default_light_color_row"
-            )
-            ColorSwatchSettingRow(
-                icon = MikaIcons.Moon,
-                title = "Default Color (Dark)",
-                subtitle = "Base color used in Dark Mode",
-                swatchColor = darkColor,
-                onClick = onOpenDarkColorPicker,
-                testTag = "default_dark_color_row"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "pitch_black") {
+                ExtrasSwitchRow(
+                    icon = MikaIcons.Moon,
+                    title = "Use Pitch Black",
+                    subtitle = "Pure AMOLED black background in Dark Mode",
+                    checked = settings.usePitchBlack,
+                    onCheckedChange = onToggleUsePitchBlack,
+                    testTag = "pitch_black_switch"
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "default_light_color") {
+                ColorSwatchSettingRow(
+                    icon = MikaIcons.Sun,
+                    title = "Default Color",
+                    subtitle = "Base color used in Light Mode",
+                    swatchColor = lightColor,
+                    onClick = onOpenLightColorPicker,
+                    testTag = "default_light_color_row"
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "default_dark_color") {
+                ColorSwatchSettingRow(
+                    icon = MikaIcons.Moon,
+                    title = "Default Color (Dark)",
+                    subtitle = "Base color used in Dark Mode",
+                    swatchColor = darkColor,
+                    onClick = onOpenDarkColorPicker,
+                    testTag = "default_dark_color_row"
+                )
+            }
         }
     }
 }

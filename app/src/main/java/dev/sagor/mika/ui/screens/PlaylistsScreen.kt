@@ -75,6 +75,12 @@ import dev.sagor.mika.ui.components.MikaGlassSurface
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.SubpageHeader
 import dev.sagor.mika.ui.theme.LocalMikaSubpageHeaderStyles
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
+import dev.sagor.mika.ui.components.MikaReorderHandle
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
@@ -82,6 +88,8 @@ import dev.sagor.mika.ui.components.PlaylistCollageArtwork
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.components.mikaGlassBorderBrush
 import dev.sagor.mika.ui.components.mikaGlassFillBrush
+import dev.sagor.mika.ui.components.mikaReorderLongPressDrag
+import dev.sagor.mika.ui.components.rememberMikaReorderableState
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.util.Formatters
@@ -915,6 +923,23 @@ fun PlaylistDetailScreen(
         }
     ) { padding ->
         val detailListState = rememberLazyListState()
+        val disambiguatedEntries = remember(playlist.songs) {
+            val songKeyOccurrence = HashMap<Long, Int>(playlist.songs.size)
+            playlist.songs.map { song ->
+                val count = (songKeyOccurrence[song.id] ?: 0) + 1
+                songKeyOccurrence[song.id] = count
+                "${song.id}_$count" to song
+            }
+        }
+        val reorderState = rememberMikaReorderableState(
+            items = disambiguatedEntries,
+            keySelector = { it.first },
+            spacing = 8.dp,
+            lazyListState = detailListState,
+            onCommitOrder = { ordered, _, _ ->
+                onReorderSongs(ordered.map { it.second.id })
+            }
+        )
         MikaVerticalFastScroller(
             listState = detailListState,
             totalItems = playlist.songs.size + 1,
@@ -924,11 +949,12 @@ fun PlaylistDetailScreen(
         ) {
             LazyColumn(
                 state = detailListState,
+                userScrollEnabled = reorderState.draggingKey == null,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-            item {
+            item(key = "playlist_detail_header") {
                 val representative = playlist.songs.firstOrNull { it.hasArtwork } ?: playlist.songs.firstOrNull()
                 SubpageHeader(
                     style = LocalMikaSubpageHeaderStyles.current.playlist,
@@ -948,8 +974,8 @@ fun PlaylistDetailScreen(
                 )
             }
 
-            if (playlist.songs.isEmpty()) {
-                item {
+            if (reorderState.items.isEmpty()) {
+                item(key = "playlist_detail_empty") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -964,38 +990,77 @@ fun PlaylistDetailScreen(
                     }
                 }
             } else {
-                val songKeyOccurrence = HashMap<Long, Int>(playlist.songs.size)
-                val disambiguatedKeys = playlist.songs.map { song ->
-                    val count = (songKeyOccurrence[song.id] ?: 0) + 1
-                    songKeyOccurrence[song.id] = count
-                    "${song.id}_$count"
-                }
-                itemsIndexed(playlist.songs, key = { idx, _ -> disambiguatedKeys[idx] }, contentType = { _, _ -> "playlist_song_row" }) { index, song ->
+                itemsIndexed(reorderState.items, key = { _, entry -> entry.first }, contentType = { _, _ -> "playlist_song_row" }) { _, entry ->
+                    val entryKey = entry.first
+                    val song = entry.second
                     val isCurrent = song.id == currentSongId
                     val isSelected = song.id in selectedSongIds
+                    val isDragging = isReorderMode && reorderState.isDraggingKey(entryKey)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (isDragging) Modifier
+                                else Modifier.animateItem(
+                                    fadeInSpec = null,
+                                    fadeOutSpec = null,
+                                    placementSpec = spring(
+                                        stiffness = Spring.StiffnessMediumLow,
+                                        dampingRatio = Spring.DampingRatioNoBouncy
+                                    )
+                                )
+                            )
+                            .zIndex(if (isDragging) 10f else 0f)
+                            .onSizeChanged { size ->
+                                if (size.height > 0) {
+                                    reorderState.itemHeights[entryKey] = size.height
+                                    reorderState.fallbackItemHeightPx = size.height.toFloat()
+                                }
+                            }
+                            .graphicsLayer {
+                                if (isDragging) {
+                                    translationY = reorderState.dragOffsetY
+                                    scaleX = 1.02f
+                                    scaleY = 1.02f
+                                    shadowElevation = 12f
+                                }
+                            }
                             .clip(RoundedCornerShape(12.dp))
                             .background(
-                                if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-                                else Color.Transparent
+                                when {
+                                    isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                                    else -> Color.Transparent
+                                }
                             )
                             .then(
-                                if (isSelected) {
-                                    Modifier.border(
+                                when {
+                                    isDragging -> Modifier.border(
+                                        width = 1.5.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    isSelected -> Modifier.border(
                                         width = 1.dp,
                                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
                                         shape = RoundedCornerShape(12.dp)
                                     )
-                                } else Modifier
+                                    else -> Modifier
+                                }
+                            )
+                            .mikaReorderLongPressDrag(
+                                state = reorderState,
+                                itemKey = entryKey,
+                                enabled = isReorderMode && !isSelectionMode
                             )
                             .combinedClickable(
                                 onClick = {
                                     if (isSelectionMode) onToggleSongSelection(song.id)
-                                    else onPlaySong(song, playlist.songs)
+                                    else if (!isReorderMode) onPlaySong(song, playlist.songs)
                                 },
-                                onLongClick = { onToggleSongSelection(song.id) }
+                                onLongClick = {
+                                    if (!isReorderMode) onToggleSongSelection(song.id)
+                                }
                             )
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1036,30 +1101,12 @@ fun PlaylistDetailScreen(
                                 )
                             }
                         } else if (isReorderMode) {
-                            IconButton(
-                                enabled = index > 0,
-                                modifier = Modifier.size(48.dp),
-                                onClick = {
-                                    val ids = playlist.songs.map { it.id }.toMutableList()
-                                    val moved = ids.removeAt(index)
-                                    ids.add(index - 1, moved)
-                                    onReorderSongs(ids)
-                                }
-                            ) {
-                                Icon(MikaIcons.ArrowUp, contentDescription = "Move up", modifier = Modifier.size(20.dp))
-                            }
-                            IconButton(
-                                enabled = index < playlist.songs.lastIndex,
-                                modifier = Modifier.size(48.dp),
-                                onClick = {
-                                    val ids = playlist.songs.map { it.id }.toMutableList()
-                                    val moved = ids.removeAt(index)
-                                    ids.add(index + 1, moved)
-                                    onReorderSongs(ids)
-                                }
-                            ) {
-                                Icon(MikaIcons.ArrowDown, contentDescription = "Move down", modifier = Modifier.size(20.dp))
-                            }
+                            MikaReorderHandle(
+                                state = reorderState,
+                                itemKey = entryKey,
+                                contentDescription = "Drag to reorder ${song.title}",
+                                modifier = Modifier.testTag("playlist_drag_handle_${song.id}")
+                            )
                         } else {
                             IconButton(onClick = { onRemoveSong(song.id) }, modifier = Modifier.size(48.dp)) {
                                 Icon(

@@ -43,8 +43,8 @@ import androidx.compose.ui.unit.dp
 import dev.sagor.mika.model.CacheBreakdown
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.screens.settings.HighlightableSectionWrapper
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
+import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.screens.settings.components.ConfirmClearAction
@@ -94,7 +94,7 @@ internal fun LazyListScope.settingsStorageCategoryItems(
             enableArtworkCache = enableArtworkCache,
             groupArtworkByAlbum = groupArtworkByAlbum,
             uniqueArtworkHash = uniqueArtworkHash,
-            highlighted = activeHighlightKey == "artwork_cache",
+            activeHighlightKey = activeHighlightKey,
             onSetEnableArtworkCache = onSetEnableArtworkCache,
             onSetGroupArtworkByAlbum = onSetGroupArtworkByAlbum,
             onSetUniqueArtworkHash = onSetUniqueArtworkHash
@@ -385,38 +385,44 @@ internal fun LazyListScope.settingsStorageCategoryItems(
     item {
         SettingsSectionCard(
             title = "History",
-            highlighted = activeHighlightKey == "cache_history"
+            highlighted = false
         ) {
-            SettingsActionRow(
-                icon = MikaIcons.Trash,
-                title = "Clear Playback History",
-                subtitle = "Reset recently played and play counts",
-                modifier = Modifier.testTag("storage_clear_playback_history"),
-                onClick = { onRequestClearAction(ConfirmClearAction.PLAYBACK_HISTORY) }
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "clear_playback_history") {
+                SettingsActionRow(
+                    icon = MikaIcons.Trash,
+                    title = "Clear Playback History",
+                    subtitle = "Reset recently played and play counts",
+                    modifier = Modifier.testTag("storage_clear_playback_history"),
+                    onClick = { onRequestClearAction(ConfirmClearAction.PLAYBACK_HISTORY) }
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            SettingsActionRow(
-                icon = MikaIcons.Trash,
-                title = "Clear Search History",
-                subtitle = "Remove saved recent search queries",
-                modifier = Modifier.testTag("storage_clear_search_history"),
-                onClick = { onRequestClearAction(ConfirmClearAction.SEARCH_HISTORY) }
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "clear_search_history") {
+                SettingsActionRow(
+                    icon = MikaIcons.Trash,
+                    title = "Clear Search History",
+                    subtitle = "Remove saved recent search queries",
+                    modifier = Modifier.testTag("storage_clear_search_history"),
+                    onClick = { onRequestClearAction(ConfirmClearAction.SEARCH_HISTORY) }
+                )
+            }
         }
     }
 
     item {
         SettingsSectionCard(
             title = "Trash Retention",
-            highlighted = activeHighlightKey == "trash_retention"
+            highlighted = false
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Auto-empty Trash after 30 days",
-                subtitle = "Automatically permanently remove trashed items older than 30 days",
-                checked = autoPurgeTrash30Days,
-                onCheckedChange = onSetAutoPurgeTrash30Days,
-                modifier = Modifier.testTag("storage_auto_purge_trash_switch")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "trash_retention") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Auto-empty Trash after 30 days",
+                    subtitle = "Automatically permanently remove trashed items older than 30 days",
+                    checked = autoPurgeTrash30Days,
+                    onCheckedChange = onSetAutoPurgeTrash30Days,
+                    modifier = Modifier.testTag("storage_auto_purge_trash_switch")
+                )
+            }
         }
     }
 }
@@ -426,27 +432,27 @@ private fun ArtworkCacheSettingsCard(
     enableArtworkCache: Boolean,
     groupArtworkByAlbum: Boolean,
     uniqueArtworkHash: Boolean,
-    highlighted: Boolean,
+    activeHighlightKey: String?,
     onSetEnableArtworkCache: (Boolean) -> Unit,
     onSetGroupArtworkByAlbum: (Boolean) -> Unit,
     onSetUniqueArtworkHash: (Boolean) -> Unit
 ) {
     val guideColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
-    HighlightableSectionWrapper(highlighted = highlighted) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("artwork_cache_settings_card")
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("artwork_cache_settings_card")
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "storage_enable_artwork_cache") {
                 ArtworkCacheToggleRow(
                     icon = MikaIcons.GalleryCache,
                     title = "Enable Artwork Cache",
@@ -456,12 +462,14 @@ private fun ArtworkCacheSettingsCard(
                     onCheckedChange = onSetEnableArtworkCache,
                     switchTestTag = "enable_artwork_cache_switch"
                 )
-                IndentedGuideColumn(
-                    guideColor = guideColor,
-                    startIndentDp = 12f,
-                    contentGapDp = 14f,
-                    modifier = Modifier.alpha(if (enableArtworkCache) 1f else 0.45f)
-                ) {
+            }
+            IndentedGuideColumn(
+                guideColor = guideColor,
+                startIndentDp = 12f,
+                contentGapDp = 14f,
+                modifier = Modifier.alpha(if (enableArtworkCache) 1f else 0.45f)
+            ) {
+                SettingsHighlightableRow(highlighted = activeHighlightKey == "storage_group_artworks_album") {
                     ArtworkCacheToggleRow(
                         icon = MikaIcons.Hierarchy,
                         title = "Group Artworks by Album",
@@ -471,6 +479,8 @@ private fun ArtworkCacheSettingsCard(
                         onCheckedChange = onSetGroupArtworkByAlbum,
                         switchTestTag = "storage_group_artwork_album_switch"
                     )
+                }
+                SettingsHighlightableRow(highlighted = activeHighlightKey == "storage_unique_artwork_hash") {
                     ArtworkCacheToggleRow(
                         icon = MikaIcons.GalleryCache,
                         title = "Unique Artwork Hash",

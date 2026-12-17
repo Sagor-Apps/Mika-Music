@@ -50,8 +50,10 @@ import dev.sagor.mika.model.TabLongPressAction
 import dev.sagor.mika.model.TabTapAction
 import dev.sagor.mika.ui.components.MikaDropdownMenu
 import dev.sagor.mika.ui.components.MikaDropdownMenuItem
+import dev.sagor.mika.ui.components.MikaReorderableColumn
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsCollapsibleGroupCard
+import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
@@ -69,9 +71,11 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
     onSetBottomNavStyle: (BottomNavStyle) -> Unit,
     onToggleBottomNavDestHidden: (BottomNavDest) -> Unit,
     onMoveBottomNavDest: (BottomNavDest, Int) -> Unit,
+    onReorderBottomNavDest: (List<BottomNavDest>) -> Unit = {},
     onSetHideTopLibraryTabs: (Boolean) -> Unit,
     onToggleTabEnabled: (MainTab) -> Unit,
     onMoveTab: (MainTab, Int) -> Unit,
+    onReorderEnabledTabs: (List<MainTab>) -> Unit = {},
     onSetDefaultTab: (MainTab) -> Unit,
     onSetTabActions: (TabTapAction?, TabLongPressAction?) -> Unit,
     onSetLibraryFabAction: (LibraryFabAction) -> Unit = {},
@@ -80,22 +84,25 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
     item {
         SettingsSectionCard(
             title = "Navigation & Controls",
-            highlighted = activeHighlightKey == "bottom_nav" ||
-                activeHighlightKey == "pip_modes" ||
-                activeHighlightKey == "floating_action_button"
+            highlighted = false
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Enable Bottom Navigation Bar",
-                subtitle = "Items are inside the drawer bothways",
-                checked = settings.showBottomNavBar,
-                onCheckedChange = onSetShowBottomNavBar,
-                modifier = Modifier.testTag("bottom_nav_bar_switch")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "bottom_nav") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Enable Bottom Navigation Bar",
+                    subtitle = "Items are inside the drawer bothways",
+                    checked = settings.showBottomNavBar,
+                    onCheckedChange = onSetShowBottomNavBar,
+                    modifier = Modifier.testTag("bottom_nav_bar_switch")
+                )
+            }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             var pipExpanded by remember { mutableStateOf(false) }
-            Box(modifier = Modifier.fillMaxWidth()) {
+            SettingsHighlightableRow(
+                highlighted = activeHighlightKey == "enable_pip_modes" || activeHighlightKey == "pip_modes"
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -182,33 +189,38 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
                     }
                 }
             }
+            }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            SettingsDropdownRow(
-                title = "Floating Action Button",
-                leadingIcon = MikaIcons.AddCircle,
-                selectedValue = settings.libraryFabAction,
-                options = LibraryFabAction.entries.map { action ->
-                    val icon = when (action) {
-                        LibraryFabAction.NONE -> MikaIcons.Remove
-                        LibraryFabAction.PLAY -> MikaIcons.PlayLinear
-                        LibraryFabAction.SHUFFLE -> MikaIcons.Shuffle
-                        LibraryFabAction.PLAY_NEXT -> MikaIcons.PlayNext
-                        LibraryFabAction.PLAY_LAST -> MikaIcons.PlayLast
-                        LibraryFabAction.SEARCH -> MikaIcons.Search
-                    }
-                    SettingsDropdownOption(
-                        value = action,
-                        label = action.label,
-                        icon = icon,
-                        testTag = "library_fab_option_${action.name.lowercase()}"
-                    )
-                },
-                onSelect = onSetLibraryFabAction,
-                rowTestTag = "library_fab_action_dropdown",
-                popupTestTag = "library_fab_action_popup"
-            )
+            SettingsHighlightableRow(
+                highlighted = activeHighlightKey == "library_fab_action" || activeHighlightKey == "floating_action_button"
+            ) {
+                SettingsDropdownRow(
+                    title = "Floating Action Button",
+                    leadingIcon = MikaIcons.AddCircle,
+                    selectedValue = settings.libraryFabAction,
+                    options = LibraryFabAction.entries.map { action ->
+                        val icon = when (action) {
+                            LibraryFabAction.NONE -> MikaIcons.Remove
+                            LibraryFabAction.PLAY -> MikaIcons.PlayLinear
+                            LibraryFabAction.SHUFFLE -> MikaIcons.Shuffle
+                            LibraryFabAction.PLAY_NEXT -> MikaIcons.PlayNext
+                            LibraryFabAction.PLAY_LAST -> MikaIcons.PlayLast
+                            LibraryFabAction.SEARCH -> MikaIcons.Search
+                        }
+                        SettingsDropdownOption(
+                            value = action,
+                            label = action.label,
+                            icon = icon,
+                            testTag = "library_fab_option_${action.name.lowercase()}"
+                        )
+                    },
+                    onSelect = onSetLibraryFabAction,
+                    rowTestTag = "library_fab_action_dropdown",
+                    popupTestTag = "library_fab_action_popup"
+                )
+            }
 
             AnimatedVisibility(visible = settings.showBottomNavBar) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -246,92 +258,96 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
                         BottomNavStyle.CLASSIC_BAR -> "Full-width classic Material navigation bar."
                         BottomNavStyle.MINIMAL_LINE -> "Sleek borderless icon dock with crisp active indicators."
                     }
-                    SettingsDropdownRow(
-                        title = "Navigation Bar Style",
-                        subtitle = styleDesc,
-                        selectedValue = settings.bottomNavStyle,
-                        options = BottomNavStyle.entries.map { style ->
-                            SettingsDropdownOption(
-                                value = style,
-                                label = style.label,
-                                testTag = "bottom_nav_style_${style.name.lowercase()}"
-                            )
-                        },
-                        onSelect = onSetBottomNavStyle,
-                        rowTestTag = "bottom_nav_style_dropdown",
-                        popupTestTag = "bottom_nav_style_popup"
-                    )
+                    SettingsHighlightableRow(highlighted = activeHighlightKey == "bottom_nav_style") {
+                        SettingsDropdownRow(
+                            title = "Navigation Bar Style",
+                            subtitle = styleDesc,
+                            selectedValue = settings.bottomNavStyle,
+                            options = BottomNavStyle.entries.map { style ->
+                                SettingsDropdownOption(
+                                    value = style,
+                                    label = style.label,
+                                    testTag = "bottom_nav_style_${style.name.lowercase()}"
+                                )
+                            },
+                            onSelect = onSetBottomNavStyle,
+                            rowTestTag = "bottom_nav_style_dropdown",
+                            popupTestTag = "bottom_nav_style_popup"
+                        )
+                    }
 
                     if (settings.bottomNavMode == BottomNavMode.DESTINATIONS) {
                         val orderedBottomDests = remember(settings.bottomNavOrder) {
                             (settings.bottomNavOrder + BottomNavDest.entries).distinct()
                         }
                         val visibleBottomCount = orderedBottomDests.count { it !in settings.hiddenBottomNavItems }
-                        SettingsCollapsibleGroupCard(
-                            title = "Bottom Destinations",
-                            subtitle = "Show, hide, or reorder items in the bottom bar",
-                            badgeText = "$visibleBottomCount / ${orderedBottomDests.size}",
-                            groupKey = "bottom_destinations",
-                            pendingExpandGroupKey = pendingExpandGroupKey,
-                            onConsumedExpandKey = onConsumedExpandKey,
-                            defaultExpanded = false,
-                            testTag = "bottom_destinations_collapsible_header"
+                        SettingsHighlightableRow(
+                            highlighted = activeHighlightKey == "bottom_destinations_list" || activeHighlightKey == "bottom_destinations"
                         ) {
-                            orderedBottomDests.forEachIndexed { idx, dest ->
+                            SettingsCollapsibleGroupCard(
+                                title = "Bottom Destinations",
+                                subtitle = "Show, hide, or reorder items in the bottom bar",
+                                badgeText = "$visibleBottomCount / ${orderedBottomDests.size}",
+                                groupKey = "bottom_destinations",
+                                pendingExpandGroupKey = pendingExpandGroupKey,
+                                onConsumedExpandKey = onConsumedExpandKey,
+                                defaultExpanded = false,
+                                testTag = "bottom_destinations_collapsible_header"
+                            ) {
+                            MikaReorderableColumn(
+                                items = orderedBottomDests,
+                                keySelector = { it.name },
+                                accent = accent,
+                                spacing = 6.dp,
+                                allowLongPressDrag = true,
+                                rowShape = RoundedCornerShape(12.dp),
+                                onReorder = onReorderBottomNavDest,
+                                rowContainerColor = { dest, isDragging ->
+                                    val isVisible = dest !in settings.hiddenBottomNavItems
+                                    when {
+                                        isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                        isVisible -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                                    }
+                                },
+                                rowModifier = { dest, _ ->
+                                    Modifier.testTag("setting_bottom_dest_${dest.name.lowercase()}")
+                                }
+                            ) { dest, _, isDragging, handleModifier ->
                                 val isVisible = dest !in settings.hiddenBottomNavItems
                                 val isLastVisible = isVisible && visibleBottomCount <= 1
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(
-                                        alpha = if (isVisible) 0.55f else 0.25f
-                                    ),
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .testTag("setting_bottom_dest_${dest.name.lowercase()}")
+                                        .clickable(enabled = !isLastVisible) { onToggleBottomNavDestHidden(dest) }
+                                        .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
+                                    Checkbox(
+                                        checked = isVisible,
+                                        enabled = !isLastVisible,
+                                        onCheckedChange = { if (!isLastVisible) onToggleBottomNavDestHidden(dest) }
+                                    )
+                                    Text(
+                                        text = dest.label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isVisible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(enabled = !isLastVisible) { onToggleBottomNavDestHidden(dest) }
-                                            .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .size(48.dp)
+                                            .then(handleModifier)
+                                            .testTag("bottom_dest_drag_${dest.name.lowercase()}")
                                     ) {
-                                        Checkbox(
-                                            checked = isVisible,
-                                            enabled = !isLastVisible,
-                                            onCheckedChange = { if (!isLastVisible) onToggleBottomNavDestHidden(dest) }
+                                        Icon(
+                                            imageVector = MikaIcons.DragHandle,
+                                            contentDescription = "Drag to reorder ${dest.label}",
+                                            tint = if (isDragging) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(mikaScaledIcon(18.dp))
                                         )
-                                        Text(
-                                            text = dest.label,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isVisible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        IconButton(
-                                            onClick = { onMoveBottomNavDest(dest, -1) },
-                                            enabled = idx > 0,
-                                            modifier = Modifier.size(48.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = MikaIcons.ArrowUp,
-                                                contentDescription = "Move ${dest.label} up",
-                                                tint = if (idx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { onMoveBottomNavDest(dest, 1) },
-                                            enabled = idx < orderedBottomDests.lastIndex,
-                                            modifier = Modifier.size(48.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = MikaIcons.ArrowDown,
-                                                contentDescription = "Move ${dest.label} down",
-                                                tint = if (idx < orderedBottomDests.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
                                     }
                                 }
                             }
@@ -339,6 +355,7 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
                     }
                 }
             }
+        }
         }
     }
 
@@ -348,126 +365,141 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
         }
         SettingsSectionCard(
             title = "Visible Tabs & Order",
-            highlighted = activeHighlightKey == "visible_tabs"
+            highlighted = false
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Hide Top Library Tabs",
-                subtitle = "Hide Library tabs from the top navigation bar",
-                checked = settings.hideTopLibraryTabs,
-                onCheckedChange = onSetHideTopLibraryTabs,
-                modifier = Modifier.testTag("hide_top_library_tabs_switch")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "hide_top_library_tabs") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Hide Top Library Tabs",
+                    subtitle = "Hide Library tabs from the top navigation bar",
+                    checked = settings.hideTopLibraryTabs,
+                    onCheckedChange = onSetHideTopLibraryTabs,
+                    modifier = Modifier.testTag("hide_top_library_tabs_switch")
+                )
+            }
 
-            SettingsCollapsibleGroupCard(
-                title = "Visible Library Tabs",
-                subtitle = "Show, hide, or reorder Library tabs",
-                badgeText = "${settings.enabledTabs.size} / ${MainTab.entries.size}",
-                groupKey = "visible_tabs_list",
-                pendingExpandGroupKey = pendingExpandGroupKey,
-                onConsumedExpandKey = onConsumedExpandKey,
-                defaultExpanded = false,
-                testTag = "visible_tabs_collapsible_header"
+            SettingsHighlightableRow(
+                highlighted = activeHighlightKey == "visible_tabs" || activeHighlightKey == "visible_tabs_list"
             ) {
-                orderedTabs.forEach { tab ->
+                SettingsCollapsibleGroupCard(
+                    title = "Visible Library Tabs",
+                    subtitle = "Show, hide, or reorder Library tabs",
+                    badgeText = "${settings.enabledTabs.size} / ${MainTab.entries.size}",
+                    groupKey = "visible_tabs_list",
+                    pendingExpandGroupKey = pendingExpandGroupKey,
+                    onConsumedExpandKey = onConsumedExpandKey,
+                    defaultExpanded = false,
+                    testTag = "visible_tabs_collapsible_header"
+                ) {
+                MikaReorderableColumn(
+                    items = orderedTabs,
+                    keySelector = { it.name },
+                    accent = accent,
+                    spacing = 6.dp,
+                    allowLongPressDrag = true,
+                    maxMovableIndex = {
+                        orderedTabs.indexOfLast { it in settings.enabledTabs }.coerceAtLeast(0)
+                    },
+                    rowShape = RoundedCornerShape(12.dp),
+                    onReorder = { ordered ->
+                        val nextEnabled = ordered.filter { it in settings.enabledTabs }
+                        if (nextEnabled.isNotEmpty()) {
+                            onReorderEnabledTabs(nextEnabled)
+                        }
+                    },
+                    rowContainerColor = { tab, isDragging ->
+                        val isEnabled = tab in settings.enabledTabs
+                        when {
+                            isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
+                            isEnabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+                        }
+                    },
+                    rowBorder = { tab, isDragging ->
+                        val isEnabled = tab in settings.enabledTabs
+                        val isDefault = settings.defaultTab == tab
+                        BorderStroke(
+                            width = if (isDragging) 1.5.dp else 1.dp,
+                            color = when {
+                                isDragging -> accent.copy(alpha = 0.85f)
+                                isDefault && isEnabled -> accent.copy(alpha = 0.55f)
+                                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+                            }
+                        )
+                    },
+                    rowModifier = { tab, _ ->
+                        Modifier.testTag("setting_visible_tab_${tab.name.lowercase()}")
+                    }
+                ) { tab, _, isDragging, handleModifier ->
                     val isEnabled = tab in settings.enabledTabs
                     val isDefault = settings.defaultTab == tab
                     val isLastRemaining = isEnabled && settings.enabledTabs.size <= 1
-                    val enabledIdx = settings.enabledTabs.indexOf(tab)
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isEnabled) {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
-                        },
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isDefault && isEnabled) accent.copy(alpha = 0.55f) else Color.Transparent
-                        ),
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("setting_visible_tab_${tab.name.lowercase()}")
+                            .clickable(enabled = !isLastRemaining) { onToggleTabEnabled(tab) }
+                            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !isLastRemaining) { onToggleTabEnabled(tab) }
-                                .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = isEnabled,
-                                enabled = !isLastRemaining,
-                                onCheckedChange = { if (!isLastRemaining) onToggleTabEnabled(tab) }
+                        Checkbox(
+                            checked = isEnabled,
+                            enabled = !isLastRemaining,
+                            onCheckedChange = { if (!isLastRemaining) onToggleTabEnabled(tab) }
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Column(modifier = Modifier.weight(1f)) {
+                            if (isDefault && isEnabled) {
                                 Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = "Default startup tab",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent,
+                                    fontWeight = FontWeight.Bold
                                 )
-                                if (isDefault && isEnabled) {
-                                    Text(
-                                        text = "Default startup tab",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = accent,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            if (isEnabled) {
-                                IconButton(
-                                    onClick = { onMoveTab(tab, -1) },
-                                    enabled = enabledIdx > 0,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("move_tab_up_${tab.name.lowercase()}")
-                                ) {
-                                    Icon(
-                                        imageVector = MikaIcons.ArrowUp,
-                                        contentDescription = "Move ${tab.label} up",
-                                        tint = if (enabledIdx > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { onMoveTab(tab, 1) },
-                                    enabled = enabledIdx in 0 until settings.enabledTabs.lastIndex,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("move_tab_down_${tab.name.lowercase()}")
-                                ) {
-                                    Icon(
-                                        imageVector = MikaIcons.ArrowDown,
-                                        contentDescription = "Move ${tab.label} down",
-                                        tint = if (enabledIdx in 0 until settings.enabledTabs.lastIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
                             }
                         }
+
+                        if (isEnabled) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .then(handleModifier)
+                                    .testTag("visible_tab_drag_${tab.name.lowercase()}")
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.DragHandle,
+                                    contentDescription = "Drag to reorder ${tab.label}",
+                                    tint = if (isDragging) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(mikaScaledIcon(18.dp))
+                                )
+                            }
+                        }
+                    }
                     }
                 }
             }
 
             Spacer(Modifier.height(4.dp))
-            SettingsDropdownRow(
-                title = "Default Startup Tab",
-                selectedValue = settings.defaultTab,
-                options = settings.enabledTabs.map { tab ->
-                    SettingsDropdownOption(
-                        value = tab,
-                        label = tab.label,
-                        testTag = "setting_default_tab_${tab.name.lowercase()}"
-                    )
-                },
-                onSelect = onSetDefaultTab,
-                rowTestTag = "setting_default_tab_dropdown",
-                popupTestTag = "setting_default_tab_popup"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "default_startup_tab") {
+                SettingsDropdownRow(
+                    title = "Default Startup Tab",
+                    selectedValue = settings.defaultTab,
+                    options = settings.enabledTabs.map { tab ->
+                        SettingsDropdownOption(
+                            value = tab,
+                            label = tab.label,
+                            testTag = "setting_default_tab_${tab.name.lowercase()}"
+                        )
+                    },
+                    onSelect = onSetDefaultTab,
+                    rowTestTag = "setting_default_tab_dropdown",
+                    popupTestTag = "setting_default_tab_popup"
+                )
+            }
         }
     }
 
@@ -476,35 +508,39 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
             title = "Tab Interaction Actions",
             highlighted = activeHighlightKey == "tab_actions"
         ) {
-            SettingsDropdownRow(
-                title = "Tab Tap Action",
-                selectedValue = settings.tabTapAction,
-                options = TabTapAction.entries.map { action ->
-                    SettingsDropdownOption(
-                        value = action,
-                        label = action.label,
-                        testTag = "tab_tap_action_${action.name.lowercase()}"
-                    )
-                },
-                onSelect = { onSetTabActions(it, null) },
-                rowTestTag = "tab_tap_action_dropdown",
-                popupTestTag = "tab_tap_action_popup"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "tab_tap_action") {
+                SettingsDropdownRow(
+                    title = "Tab Tap Action",
+                    selectedValue = settings.tabTapAction,
+                    options = TabTapAction.entries.map { action ->
+                        SettingsDropdownOption(
+                            value = action,
+                            label = action.label,
+                            testTag = "tab_tap_action_${action.name.lowercase()}"
+                        )
+                    },
+                    onSelect = { onSetTabActions(it, null) },
+                    rowTestTag = "tab_tap_action_dropdown",
+                    popupTestTag = "tab_tap_action_popup"
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            SettingsDropdownRow(
-                title = "Tab Long-Press Action",
-                selectedValue = settings.tabLongPressAction,
-                options = TabLongPressAction.entries.map { action ->
-                    SettingsDropdownOption(
-                        value = action,
-                        label = action.label,
-                        testTag = "tab_long_press_action_${action.name.lowercase()}"
-                    )
-                },
-                onSelect = { onSetTabActions(null, it) },
-                rowTestTag = "tab_long_press_action_dropdown",
-                popupTestTag = "tab_long_press_action_popup"
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "tab_long_press_action") {
+                SettingsDropdownRow(
+                    title = "Tab Long-Press Action",
+                    selectedValue = settings.tabLongPressAction,
+                    options = TabLongPressAction.entries.map { action ->
+                        SettingsDropdownOption(
+                            value = action,
+                            label = action.label,
+                            testTag = "tab_long_press_action_${action.name.lowercase()}"
+                        )
+                    },
+                    onSelect = { onSetTabActions(null, it) },
+                    rowTestTag = "tab_long_press_action_dropdown",
+                    popupTestTag = "tab_long_press_action_popup"
+                )
+            }
         }
     }
 }

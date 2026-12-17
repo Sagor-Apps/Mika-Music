@@ -100,7 +100,7 @@ fun MikaSlimSlider(
 
     LaunchedEffect(clampedExternal) {
         if (!isDragging) {
-            if (!isSettling || abs(clampedExternal - externalAtGestureStart) > span * 0.001f) {
+            if (!isSettling || abs(clampedExternal - dragValue) <= span * 0.025f) {
                 isSettling = false
                 dragValue = clampedExternal
             }
@@ -108,7 +108,7 @@ fun MikaSlimSlider(
     }
     LaunchedEffect(settleNonce) {
         if (isSettling) {
-            delay(200L)
+            delay(260L)
             isSettling = false
             dragValue = clampedExternal
         }

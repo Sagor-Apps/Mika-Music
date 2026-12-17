@@ -64,10 +64,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.layout.onSizeChanged
 import dev.sagor.mika.ui.components.MikaDropdownMenu
 import dev.sagor.mika.ui.components.MikaDropdownMenuItem
+import dev.sagor.mika.ui.components.MikaReorderHandle
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
+import dev.sagor.mika.ui.components.mikaReorderLongPressDrag
+import dev.sagor.mika.ui.components.rememberMikaReorderableState
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.youtube.model.Playlist
 import dev.sagor.mika.youtube.model.PlaylistItem
@@ -108,14 +114,15 @@ fun YouTubePlaylistDetailScreen(
     var transferMode by remember { mutableStateOf<String?>(null) } // "move" or "copy"
 
     val listState = rememberLazyListState()
-    val reorderBuffer = remember { mutableStateListOf<PlaylistItem>() }
-    LaunchedEffect(visibleItems) {
-        reorderBuffer.clear()
-        reorderBuffer.addAll(visibleItems)
-    }
-
-    var draggingIdx by remember { mutableIntStateOf(-1) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val reorderState = rememberMikaReorderableState(
+        items = visibleItems,
+        keySelector = { it.id },
+        spacing = 10.dp,
+        lazyListState = listState,
+        onCommitOrder = { ordered, _, _ ->
+            viewModel.persistReorder(ordered.map { it.id })
+        }
+    )
 
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { event ->
@@ -350,6 +357,7 @@ fun YouTubePlaylistDetailScreen(
                 val pl = s.data
                 LazyColumn(
                     state = listState,
+                    userScrollEnabled = reorderState.draggingKey == null,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 100.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
@@ -360,13 +368,13 @@ fun YouTubePlaylistDetailScreen(
                         PlaylistHeaderBlock(
                             playlist = pl,
                             onPlayAll = {
-                                reorderBuffer.firstOrNull()?.video?.let { onOpenWatch(it.id) }
+                                reorderState.items.firstOrNull()?.video?.let { onOpenWatch(it.id) }
                             },
                             onShuffleAll = {
-                                reorderBuffer.shuffled().firstOrNull()?.video?.let { onOpenWatch(it.id) }
+                                reorderState.items.shuffled().firstOrNull()?.video?.let { onOpenWatch(it.id) }
                             },
                             onSharePlaylist = {
-                                val tracksText = reorderBuffer.take(15).mapIndexed { index, item ->
+                                val tracksText = reorderState.items.take(15).mapIndexed { index, item ->
                                     "${index + 1}. ${item.video.title} — https://youtube.com/watch?v=${item.video.id}"
                                 }.joinToString("\n")
                                 val shareBody = buildString {
@@ -431,7 +439,7 @@ fun YouTubePlaylistDetailScreen(
                         }
                     }
 
-                    if (reorderBuffer.isEmpty()) {
+                    if (reorderState.items.isEmpty()) {
                         item(key = "pl_empty") {
                             YouTubeStateMessageCard(
                                 title = "Playlist is empty",
@@ -439,9 +447,10 @@ fun YouTubePlaylistDetailScreen(
                             )
                         }
                     } else {
-                        itemsIndexed(reorderBuffer, key = { _, item -> item.id }) { idx, item ->
+                        val canDragItems = pl.isUserOwned && searchQuery.isBlank()
+                        itemsIndexed(reorderState.items, key = { _, item -> item.id }) { _, item ->
                             val isSelected = item.id in selectedIds
-                            val isDragging = draggingIdx == idx
+                            val isDragging = reorderState.isDraggingKey(item.id)
                             Surface(
                                 onClick = {
                                     if (isSelectionMode) viewModel.toggleSelection(item.id)
@@ -451,19 +460,42 @@ fun YouTubePlaylistDetailScreen(
                                 color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                                 else MaterialTheme.colorScheme.surfaceContainerLow,
                                 border = BorderStroke(
-                                    0.75.dp,
-                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                    if (isDragging) 1.5.dp else 0.75.dp,
+                                    if (isDragging || isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .then(
+                                        if (isDragging) Modifier
+                                        else Modifier.animateItem(
+                                            fadeInSpec = null,
+                                            fadeOutSpec = null,
+                                            placementSpec = spring(
+                                                stiffness = Spring.StiffnessMediumLow,
+                                                dampingRatio = Spring.DampingRatioNoBouncy
+                                            )
+                                        )
+                                    )
                                     .zIndex(if (isDragging) 10f else 0f)
-                                    .graphicsLayer {
-                                        if (isDragging) {
-                                            translationY = dragOffsetY
-                                            scaleX = 1.02f
-                                            scaleY = 1.02f
+                                    .onSizeChanged { size ->
+                                        if (size.height > 0) {
+                                            reorderState.itemHeights[item.id] = size.height
+                                            reorderState.fallbackItemHeightPx = size.height.toFloat()
                                         }
                                     }
+                                    .graphicsLayer {
+                                        if (isDragging) {
+                                            translationY = reorderState.dragOffsetY
+                                            scaleX = 1.02f
+                                            scaleY = 1.02f
+                                            shadowElevation = 12f
+                                        }
+                                    }
+                                    .mikaReorderLongPressDrag(
+                                        state = reorderState,
+                                        itemKey = item.id,
+                                        enabled = canDragItems
+                                    )
                                     .testTag("yt_pl_item_${item.id}")
                             ) {
                                 Row(
@@ -501,56 +533,17 @@ fun YouTubePlaylistDetailScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    if (pl.isUserOwned && searchQuery.isBlank()) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(44.dp)
-                                                .pointerInput(item.id, reorderBuffer.size) {
-                                                    detectDragGesturesAfterLongPress(
-                                                        onDragStart = {
-                                                            draggingIdx = reorderBuffer.indexOfFirst { it.id == item.id }
-                                                            dragOffsetY = 0f
-                                                        },
-                                                        onDrag = { change, dragAmount ->
-                                                            change.consume()
-                                                            dragOffsetY += dragAmount.y
-                                                            val currentIdx = draggingIdx
-                                                            val rowStepPx = 180f
-                                                            if (currentIdx >= 0 && dragOffsetY > rowStepPx && currentIdx < reorderBuffer.lastIndex) {
-                                                                val moved = reorderBuffer.removeAt(currentIdx)
-                                                                reorderBuffer.add(currentIdx + 1, moved)
-                                                                draggingIdx = currentIdx + 1
-                                                                dragOffsetY -= rowStepPx
-                                                            } else if (currentIdx > 0 && dragOffsetY < -rowStepPx) {
-                                                                val moved = reorderBuffer.removeAt(currentIdx)
-                                                                reorderBuffer.add(currentIdx - 1, moved)
-                                                                draggingIdx = currentIdx - 1
-                                                                dragOffsetY += rowStepPx
-                                                            }
-                                                        },
-                                                        onDragEnd = {
-                                                            draggingIdx = -1
-                                                            dragOffsetY = 0f
-                                                            viewModel.persistReorder(reorderBuffer.map { it.id })
-                                                        },
-                                                        onDragCancel = {
-                                                            draggingIdx = -1
-                                                            dragOffsetY = 0f
-                                                        }
-                                                    )
-                                                }
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DragHandle,
-                                                contentDescription = "Reorder",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                    if (canDragItems) {
+                                        MikaReorderHandle(
+                                            state = reorderState,
+                                            itemKey = item.id,
+                                            contentDescription = "Drag to reorder ${item.video.title}",
+                                            modifier = Modifier.testTag("yt_pl_drag_${item.id}")
+                                        )
                                     }
                                     IconButton(
                                         onClick = { viewModel.removeItems(setOf(item.id)) },
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(MikaIcons.Close, contentDescription = "Remove from playlist", modifier = Modifier.size(18.dp))
                                     }

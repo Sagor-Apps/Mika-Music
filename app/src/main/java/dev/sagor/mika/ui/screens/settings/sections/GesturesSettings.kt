@@ -37,7 +37,7 @@ import dev.sagor.mika.model.ArtworkGestureAction
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.screens.settings.HighlightableSectionWrapper
+import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
@@ -69,7 +69,7 @@ internal fun LazyListScope.settingsGesturesCategoryItems(
     onSetQueueSwipeActions: (TrackSwipeAction?, TrackSwipeAction?) -> Unit
 ) {
     item {
-        HighlightableSectionWrapper(highlighted = activeHighlightKey == "player_artwork_gestures") {
+        SettingsHighlightableRow(highlighted = activeHighlightKey == "player_artwork_gestures") {
             PlayerArtworkGesturesCollapsibleCard(
                 settings = settings,
                 pendingExpandGroupKey = pendingExpandGroupKey,
@@ -84,7 +84,7 @@ internal fun LazyListScope.settingsGesturesCategoryItems(
     }
 
     item {
-        HighlightableSectionWrapper(highlighted = activeHighlightKey == "list_artwork_gestures") {
+        SettingsHighlightableRow(highlighted = activeHighlightKey == "list_artwork_gestures") {
             ListArtworkGesturesCollapsibleCard(
                 settings = settings,
                 pendingExpandGroupKey = pendingExpandGroupKey,
@@ -101,38 +101,44 @@ internal fun LazyListScope.settingsGesturesCategoryItems(
     item {
         SettingsSectionCard(
             title = "Track & Drawer Swipe Gestures",
-            highlighted = activeHighlightKey == "track_swipe"
+            highlighted = false
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Swipe Screen Edge to Open Drawer",
-                subtitle = "Disable if edge swipes conflict with song row swipe gestures",
-                checked = settings.swipeToOpenDrawer,
-                onCheckedChange = onSetSwipeToOpenDrawer,
-                modifier = Modifier.testTag("swipe_open_drawer_switch")
-            )
-            SettingsSwitchRowWithSubtitle(
-                title = "Enable Track Swipe Gestures",
-                subtitle = "Swipe song rows left or right to queue, favorite, tag, or share",
-                checked = settings.trackSwipeEnabled,
-                onCheckedChange = onSetTrackSwipeEnabled,
-                modifier = Modifier.testTag("track_swipe_enabled_switch")
-            )
-            AnimatedVisibility(visible = settings.trackSwipeEnabled) {
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "swipe_open_drawer") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Swipe Screen Edge to Open Drawer",
+                    subtitle = "Disable if edge swipes conflict with song row swipe gestures",
+                    checked = settings.swipeToOpenDrawer,
+                    onCheckedChange = onSetSwipeToOpenDrawer,
+                    modifier = Modifier.testTag("swipe_open_drawer_switch")
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "track_swipe") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SwipeActionDropdownSelector(
-                        title = "Swipe Track Right Action",
-                        selectedAction = settings.swipeRightAction,
-                        onSelectAction = { onSetTrackSwipeActions(null, it) },
-                        isQueueContext = false,
-                        tagPrefix = "track_swipe_right"
+                    SettingsSwitchRowWithSubtitle(
+                        title = "Enable Track Swipe Gestures",
+                        subtitle = "Swipe song rows left or right to queue, favorite, tag, or share",
+                        checked = settings.trackSwipeEnabled,
+                        onCheckedChange = onSetTrackSwipeEnabled,
+                        modifier = Modifier.testTag("track_swipe_enabled_switch")
                     )
-                    SwipeActionDropdownSelector(
-                        title = "Swipe Track Left Action",
-                        selectedAction = settings.swipeLeftAction,
-                        onSelectAction = { onSetTrackSwipeActions(it, null) },
-                        isQueueContext = false,
-                        tagPrefix = "track_swipe_left"
-                    )
+                    AnimatedVisibility(visible = settings.trackSwipeEnabled) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SwipeActionDropdownSelector(
+                                title = "Swipe Track Right Action",
+                                selectedAction = settings.swipeRightAction,
+                                onSelectAction = { onSetTrackSwipeActions(null, it) },
+                                isQueueContext = false,
+                                tagPrefix = "track_swipe_right"
+                            )
+                            SwipeActionDropdownSelector(
+                                title = "Swipe Track Left Action",
+                                selectedAction = settings.swipeLeftAction,
+                                onSelectAction = { onSetTrackSwipeActions(it, null) },
+                                isQueueContext = false,
+                                tagPrefix = "track_swipe_left"
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -141,31 +147,35 @@ internal fun LazyListScope.settingsGesturesCategoryItems(
     item {
         SettingsSectionCard(
             title = "Queue Swipe Gestures",
-            highlighted = activeHighlightKey == "queue_swipe"
+            highlighted = false
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Queue Swipe Gestures",
-                subtitle = "Configure separate left and right swipe actions for tracks in the Play Queue",
-                checked = settings.queueSwipeEnabled,
-                onCheckedChange = onSetQueueSwipeEnabled,
-                modifier = Modifier.testTag("queue_swipe_enabled_switch")
-            )
-            AnimatedVisibility(visible = settings.queueSwipeEnabled) {
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "queue_swipe") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SwipeActionDropdownSelector(
-                        title = "Swipe Queue Right Action",
-                        selectedAction = settings.queueSwipeRightAction,
-                        onSelectAction = { onSetQueueSwipeActions(null, it) },
-                        isQueueContext = true,
-                        tagPrefix = "queue_swipe_right"
+                    SettingsSwitchRowWithSubtitle(
+                        title = "Queue Swipe Gestures",
+                        subtitle = "Configure separate left and right swipe actions for tracks in the Play Queue",
+                        checked = settings.queueSwipeEnabled,
+                        onCheckedChange = onSetQueueSwipeEnabled,
+                        modifier = Modifier.testTag("queue_swipe_enabled_switch")
                     )
-                    SwipeActionDropdownSelector(
-                        title = "Swipe Queue Left Action",
-                        selectedAction = settings.queueSwipeLeftAction,
-                        onSelectAction = { onSetQueueSwipeActions(it, null) },
-                        isQueueContext = true,
-                        tagPrefix = "queue_swipe_left"
-                    )
+                    AnimatedVisibility(visible = settings.queueSwipeEnabled) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SwipeActionDropdownSelector(
+                                title = "Swipe Queue Right Action",
+                                selectedAction = settings.queueSwipeRightAction,
+                                onSelectAction = { onSetQueueSwipeActions(null, it) },
+                                isQueueContext = true,
+                                tagPrefix = "queue_swipe_right"
+                            )
+                            SwipeActionDropdownSelector(
+                                title = "Swipe Queue Left Action",
+                                selectedAction = settings.queueSwipeLeftAction,
+                                onSelectAction = { onSetQueueSwipeActions(it, null) },
+                                isQueueContext = true,
+                                tagPrefix = "queue_swipe_left"
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -7,12 +7,15 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -221,6 +224,46 @@ internal fun formatSizeFilterLabel(kb: Int): String {
             if (mb % 1.0 == 0.0) "${mb.toInt()} MB" else String.format(Locale.US, "%.1f MB", mb)
         }
         else -> "$kb KB"
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun SettingsHighlightableRow(
+    highlighted: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(highlighted) {
+        if (highlighted) {
+            kotlinx.coroutines.delay(140L)
+            runCatching { bringIntoViewRequester.bringIntoView() }
+        }
+    }
+    val borderColor by animateColorAsState(
+        targetValue = if (highlighted) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(durationMillis = 260),
+        label = "row_highlight_border"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (highlighted) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent,
+        animationSpec = tween(durationMillis = 260),
+        label = "row_highlight_bg"
+    )
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoViewRequester)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor)
+            .then(
+                if (highlighted) {
+                    Modifier.border(1.75.dp, borderColor, RoundedCornerShape(12.dp))
+                } else Modifier
+            )
+    ) {
+        content()
     }
 }
 

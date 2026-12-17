@@ -20,7 +20,7 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 object PerTrackArtworkCache {
-    const val CURRENT_CACHE_VERSION = 2
+    const val CURRENT_CACHE_VERSION = 3
     const val FULL_MAX_DIM_PX = 720
     const val THUMB_MAX_DIM_PX = 200
     private const val WEBP_QUALITY = 85
@@ -395,6 +395,12 @@ object PerTrackArtworkCache {
 
                 if (candidateBitmap == null && !song.isVideoTrack()) {
                     val embeddedBytes = runCatching { retriever.embeddedPicture }.getOrNull()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: dev.sagor.mika.media.EmbeddedMediaArtworkExtractor.extractEmbeddedArtworkBytes(
+                            context = context,
+                            contentUri = song.contentUri,
+                            filePath = song.filePath
+                        )
                     if (embeddedBytes != null && embeddedBytes.isNotEmpty()) {
                         candidateBytes = embeddedBytes
                         candidateBitmap = decodeSampledBitmap(embeddedBytes, FULL_MAX_DIM_PX)
@@ -470,8 +476,10 @@ object PerTrackArtworkCache {
             )
         }
 
-        // Priority 3: API 29+ per-item ContentResolver.loadThumbnail (strictly per-URI, no album lookup)
+        // Priority 3: API 29+ MediaStore loadThumbnail (only when album grouping is explicitly enabled,
+        // because MediaStore audio loadThumbnail resolves album_id / folder fallback across tracks)
         if (candidateBitmap == null &&
+            ArtworkManager.groupByAlbumEnabled &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             song.contentUri.isNotBlank()
         ) {

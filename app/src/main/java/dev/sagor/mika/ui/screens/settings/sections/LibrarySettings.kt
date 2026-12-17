@@ -45,6 +45,7 @@ import dev.sagor.mika.model.Song
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.CompactSlimSlider
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
+import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRow
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
@@ -79,56 +80,68 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
     item {
         SettingsSectionCard(
             title = "Auto-Scan & Folders",
-            highlighted = activeHighlightKey == "auto_scan_folders"
+            highlighted = false
         ) {
-            SettingsSwitchRowWithSubtitle(
-                title = "Auto-Scan on Startup",
-                subtitle = "Automatically refresh library when app launches",
-                checked = settings.autoScanOnStartup,
-                onCheckedChange = onSetAutoScanOnStartup,
-                modifier = Modifier.testTag("auto_scan_startup_switch")
-            )
-            SettingsSwitchRowWithSubtitle(
-                title = "Auto-Scan Device Audio",
-                subtitle = "Automatically scan and update music from storage",
-                checked = settings.autoScanAudio,
-                onCheckedChange = { onSetAutoScan(it, null) },
-                modifier = Modifier.testTag("auto_scan_audio_switch")
-            )
-            SettingsSwitchRowWithSubtitle(
-                title = "Obey .nomedia Files",
-                subtitle = "Skip directories containing a .nomedia marker",
-                checked = settings.obeyNoMedia,
-                onCheckedChange = onSetObeyNoMedia,
-                modifier = Modifier.testTag("obey_nomedia_switch")
-            )
-            SettingsSwitchRowWithSubtitle(
-                title = "Group Artwork by Album",
-                subtitle = "Reuse album cover when individual track art is missing",
-                checked = settings.groupArtworkByAlbum,
-                onCheckedChange = onSetGroupArtworkByAlbum,
-                modifier = Modifier.testTag("group_artwork_album_switch")
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            SettingsSwitchRowWithSubtitle(
-                title = "Enable Folders Hierarchy",
-                subtitle = "Browse audio folders nested by directory tree instead of flat folders",
-                checked = settings.enableFoldersHierarchy,
-                onCheckedChange = { enabled ->
-                    onSetFoldersHierarchy(enabled, settings.skipSingleSubfolder)
-                },
-                modifier = Modifier.testTag("enable_folders_hierarchy_switch")
-            )
-            AnimatedVisibility(visible = settings.enableFoldersHierarchy) {
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "auto_scan_startup") {
                 SettingsSwitchRowWithSubtitle(
-                    title = "Skip folders with a single subfolder",
-                    subtitle = "Automatically flatten intermediate folders containing only one subfolder",
-                    checked = settings.skipSingleSubfolder,
-                    onCheckedChange = { skip ->
-                        onSetFoldersHierarchy(settings.enableFoldersHierarchy, skip)
-                    },
-                    modifier = Modifier.testTag("skip_single_subfolder_switch")
+                    title = "Auto-Scan on Startup",
+                    subtitle = "Automatically refresh library when app launches",
+                    checked = settings.autoScanOnStartup,
+                    onCheckedChange = onSetAutoScanOnStartup,
+                    modifier = Modifier.testTag("auto_scan_startup_switch")
                 )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "auto_scan_audio") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Auto-Scan Device Audio",
+                    subtitle = "Automatically scan and update music from storage",
+                    checked = settings.autoScanAudio,
+                    onCheckedChange = { onSetAutoScan(it, null) },
+                    modifier = Modifier.testTag("auto_scan_audio_switch")
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "obey_nomedia") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Obey .nomedia Files",
+                    subtitle = "Skip directories containing a .nomedia marker",
+                    checked = settings.obeyNoMedia,
+                    onCheckedChange = onSetObeyNoMedia,
+                    modifier = Modifier.testTag("obey_nomedia_switch")
+                )
+            }
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "group_artwork_album") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Group Artwork by Album",
+                    subtitle = "Reuse album cover when individual track art is missing",
+                    checked = settings.groupArtworkByAlbum,
+                    onCheckedChange = onSetGroupArtworkByAlbum,
+                    modifier = Modifier.testTag("group_artwork_album_switch")
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "enable_folders_hierarchy") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SettingsSwitchRowWithSubtitle(
+                        title = "Enable Folders Hierarchy",
+                        subtitle = "Browse audio folders nested by directory tree instead of flat folders",
+                        checked = settings.enableFoldersHierarchy,
+                        onCheckedChange = { enabled ->
+                            onSetFoldersHierarchy(enabled, settings.skipSingleSubfolder)
+                        },
+                        modifier = Modifier.testTag("enable_folders_hierarchy_switch")
+                    )
+                    AnimatedVisibility(visible = settings.enableFoldersHierarchy) {
+                        SettingsSwitchRowWithSubtitle(
+                            title = "Skip folders with a single subfolder",
+                            subtitle = "Automatically flatten intermediate folders containing only one subfolder",
+                            checked = settings.skipSingleSubfolder,
+                            onCheckedChange = { skip ->
+                                onSetFoldersHierarchy(settings.enableFoldersHierarchy, skip)
+                            },
+                            modifier = Modifier.testTag("skip_single_subfolder_switch")
+                        )
+                    }
+                }
             }
         }
     }
@@ -136,68 +149,71 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
     item {
         SettingsSectionCard(
             title = "Library Indexing & Filters",
-            highlighted = activeHighlightKey == "indexing_filters"
+            highlighted = false
         ) {
-            SettingsActionRow(
-                icon = MikaIcons.Refresh,
-                title = "Rescan Local Music",
-                subtitle = if (isScanning) "Scanning device audio..." else "$songCount audio files indexed",
-                onClick = { if (!isScanning) onRescanLibrary() }
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "rescan_local_music") {
+                SettingsActionRow(
+                    icon = MikaIcons.Refresh,
+                    title = "Rescan Local Music",
+                    subtitle = if (isScanning) "Scanning device audio..." else "$songCount audio files indexed",
+                    onClick = { if (!isScanning) onRescanLibrary() }
+                )
+            }
 
-            SettingsActionRow(
-                icon = MikaIcons.FolderExclude,
-                title = "Excluded Folders",
-                subtitle = when (settings.excludedFolders.size) {
-                    0 -> "All audio folders included · Tap to filter"
-                    1 -> "1 folder excluded from indexing"
-                    else -> "${settings.excludedFolders.size} folders excluded from indexing"
-                },
-                trailing = {
-                    Icon(
-                        imageVector = MikaIcons.ArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                },
-                onClick = onOpenExcludedFolders
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "excluded_folders") {
+                SettingsActionRow(
+                    icon = MikaIcons.FolderExclude,
+                    title = "Excluded Folders",
+                    subtitle = when (settings.excludedFolders.size) {
+                        0 -> "All audio folders included · Tap to filter"
+                        1 -> "1 folder excluded from indexing"
+                        else -> "${settings.excludedFolders.size} folders excluded from indexing"
+                    },
+                    trailing = {
+                        Icon(
+                            imageVector = MikaIcons.ArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = onOpenExcludedFolders
+                )
+            }
 
-            SettingsActionRow(
-                icon = MikaIcons.EyeSlash,
-                title = "Hidden Songs",
-                subtitle = when (hiddenCount) {
-                    0 -> "No hidden items · Tap to manage"
-                    1 -> "1 hidden item · Tap to manage"
-                    else -> "$hiddenCount hidden items · Tap to manage"
-                },
-                trailing = {
-                    Icon(
-                        imageVector = MikaIcons.ArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                },
-                onClick = onOpenHiddenSongs,
-                modifier = Modifier.testTag("library_hidden_songs_row")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "hidden_songs") {
+                SettingsActionRow(
+                    icon = MikaIcons.EyeSlash,
+                    title = "Hidden Songs",
+                    subtitle = when (hiddenCount) {
+                        0 -> "No hidden items · Tap to manage"
+                        1 -> "1 hidden item · Tap to manage"
+                        else -> "$hiddenCount hidden items · Tap to manage"
+                    },
+                    trailing = {
+                        Icon(
+                            imageVector = MikaIcons.ArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = onOpenHiddenSongs,
+                    modifier = Modifier.testTag("library_hidden_songs_row")
+                )
+            }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             var blacklistInput by remember { mutableStateOf("") }
-            val isBlacklistHighlighted = activeHighlightKey == "extension_blacklist"
             val suggestedExts = remember { listOf("amr", "3gp", "mid", "wma", "ogg") }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isBlacklistHighlighted) accent.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-                border = BorderStroke(
-                    width = if (isBlacklistHighlighted) 1.5.dp else 1.dp,
-                    color = if (isBlacklistHighlighted) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "extension_blacklist") {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -315,100 +331,107 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
                     }
                 }
             }
+            }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "min_track_duration") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(MikaIcons.Clock, null, tint = accent, modifier = Modifier.size(22.dp))
-                        Text("Minimum Track Duration", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    }
-                    Text(
-                        text = if (settings.minDurationSec == 0) "Off" else "${settings.minDurationSec}s",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = accent
-                    )
-                }
-                CompactSlimSlider(
-                    value = settings.minDurationSec.toFloat(),
-                    onValueChange = { onSetMinDurationSec(it.toInt()) },
-                    valueRange = 0f..180f,
-                    accentColor = accent,
-                    modifier = Modifier.testTag("min_duration_slider")
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf(0, 10, 30, 60, 120, 180)) { sec ->
-                        FilterChip(
-                            selected = settings.minDurationSec == sec,
-                            onClick = { onSetMinDurationSec(sec) },
-                            label = {
-                                Text(
-                                    text = when (sec) {
-                                        0 -> "Off"
-                                        120 -> "2m"
-                                        180 -> "3m"
-                                        else -> "${sec}s"
-                                    },
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(MikaIcons.Clock, null, tint = accent, modifier = Modifier.size(22.dp))
+                            Text("Minimum Track Duration", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            text = if (settings.minDurationSec == 0) "Off" else "${settings.minDurationSec}s",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = accent
                         )
+                    }
+                    CompactSlimSlider(
+                        value = settings.minDurationSec.toFloat(),
+                        onValueChange = { onSetMinDurationSec(it.toInt()) },
+                        valueRange = 0f..180f,
+                        accentColor = accent,
+                        modifier = Modifier.testTag("min_duration_slider")
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(listOf(0, 10, 30, 60, 120, 180)) { sec ->
+                            FilterChip(
+                                selected = settings.minDurationSec == sec,
+                                onClick = { onSetMinDurationSec(sec) },
+                                label = {
+                                    Text(
+                                        text = when (sec) {
+                                            0 -> "Off"
+                                            120 -> "2m"
+                                            180 -> "3m"
+                                            else -> "${sec}s"
+                                        },
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "min_file_size") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(MikaIcons.AudioFile, null, tint = accent, modifier = Modifier.size(22.dp))
-                        Text("Minimum File Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    }
-                    Text(
-                        text = formatSizeFilterLabel(settings.minFileSizeKb),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = accent
-                    )
-                }
-                CompactSlimSlider(
-                    value = settings.minFileSizeKb.toFloat(),
-                    onValueChange = { onSetMinFileSizeKb((it / 50f).toInt() * 50) },
-                    valueRange = 0f..5120f,
-                    accentColor = accent,
-                    modifier = Modifier.testTag("min_filesize_slider")
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf(0, 100, 500, 1024, 2048, 5120)) { kb ->
-                        FilterChip(
-                            selected = settings.minFileSizeKb == kb,
-                            onClick = { onSetMinFileSizeKb(kb) },
-                            label = { Text(formatSizeFilterLabel(kb), fontWeight = FontWeight.Bold) }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(MikaIcons.AudioFile, null, tint = accent, modifier = Modifier.size(22.dp))
+                            Text("Minimum File Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            text = formatSizeFilterLabel(settings.minFileSizeKb),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = accent
                         )
+                    }
+                    CompactSlimSlider(
+                        value = settings.minFileSizeKb.toFloat(),
+                        onValueChange = { onSetMinFileSizeKb((it / 50f).toInt() * 50) },
+                        valueRange = 0f..5120f,
+                        accentColor = accent,
+                        modifier = Modifier.testTag("min_filesize_slider")
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(listOf(0, 100, 500, 1024, 2048, 5120)) { kb ->
+                            FilterChip(
+                                selected = settings.minFileSizeKb == kb,
+                                onClick = { onSetMinFileSizeKb(kb) },
+                                label = { Text(formatSizeFilterLabel(kb), fontWeight = FontWeight.Bold) }
+                            )
+                        }
                     }
                 }
             }
 
-            SettingsSwitchRow(
-                title = "Show Lyrics Badges in Lists",
-                checked = settings.showLyricsBadges,
-                onCheckedChange = onSetShowLyricsBadges
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "show_lyrics_badges") {
+                SettingsSwitchRow(
+                    title = "Show Lyrics Badges in Lists",
+                    checked = settings.showLyricsBadges,
+                    onCheckedChange = onSetShowLyricsBadges
+                )
+            }
         }
     }
 

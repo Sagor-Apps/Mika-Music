@@ -49,6 +49,7 @@ import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.ui.components.MikaSlimSlider
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.HighlightableSectionWrapper
+import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.mikaScaledIcon
@@ -62,6 +63,7 @@ internal fun TrackTileCustomizationCard(
     settings: AppSettings,
     accent: Color,
     highlighted: Boolean,
+    activeHighlightKey: String? = null,
     pendingExpandGroupKey: String?,
     onConsumedExpandKey: () -> Unit,
     onSetForceSquaredTrackThumbnail: (Boolean) -> Unit,
@@ -201,52 +203,58 @@ internal fun TrackTileCustomizationCard(
                         guideColor = guideColor,
                         modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    onSetForceSquaredTrackThumbnail(!settings.forceSquaredTrackThumbnail)
-                                }
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.Crop,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(mikaScaledIcon(20.dp))
-                            )
-                            Text(
-                                text = "Force Squared Track Thumbnail",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = settings.forceSquaredTrackThumbnail,
-                                onCheckedChange = onSetForceSquaredTrackThumbnail,
-                                modifier = Modifier.testTag("force_squared_thumb_switch")
+                        SettingsHighlightableRow(highlighted = activeHighlightKey == "force_squared_track_thumbnail") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        onSetForceSquaredTrackThumbnail(!settings.forceSquaredTrackThumbnail)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Crop,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(mikaScaledIcon(20.dp))
+                                )
+                                Text(
+                                    text = "Force Squared Track Thumbnail",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = settings.forceSquaredTrackThumbnail,
+                                    onCheckedChange = onSetForceSquaredTrackThumbnail,
+                                    modifier = Modifier.testTag("force_squared_thumb_switch")
+                                )
+                            }
+                        }
+
+                        SettingsHighlightableRow(highlighted = activeHighlightKey == "track_thumbnail_size") {
+                            NumericValueSettingRow(
+                                icon = MikaIcons.MaximizeSquare,
+                                title = "Size of Track Thumbnail",
+                                valueText = effectiveThumbSize.toString(),
+                                onClick = { showThumbSizeDialog = true },
+                                modifier = Modifier.testTag("track_thumb_size_row")
                             )
                         }
 
-                        NumericValueSettingRow(
-                            icon = MikaIcons.MaximizeSquare,
-                            title = "Size of Track Thumbnail",
-                            valueText = effectiveThumbSize.toString(),
-                            onClick = { showThumbSizeDialog = true },
-                            modifier = Modifier.testTag("track_thumb_size_row")
-                        )
-
-                        NumericValueSettingRow(
-                            icon = MikaIcons.VerticalResize,
-                            title = "Height of Track Tile",
-                            valueText = effectiveTileHeight.toString(),
-                            onClick = { showTileHeightDialog = true },
-                            modifier = Modifier.testTag("track_tile_height_row")
-                        )
+                        SettingsHighlightableRow(highlighted = activeHighlightKey == "track_tile_height") {
+                            NumericValueSettingRow(
+                                icon = MikaIcons.VerticalResize,
+                                title = "Height of Track Tile",
+                                valueText = effectiveTileHeight.toString(),
+                                onClick = { showTileHeightDialog = true },
+                                modifier = Modifier.testTag("track_tile_height_row")
+                            )
+                        }
 
                         Spacer(Modifier.height(4.dp))
 

@@ -41,6 +41,7 @@ import dev.sagor.mika.ui.screens.settings.ExtrasSwitchRow
 import dev.sagor.mika.ui.screens.settings.HighlightableSectionWrapper
 import dev.sagor.mika.ui.screens.settings.PlaybackValueBadge
 import dev.sagor.mika.ui.screens.settings.SettingsBackgroundPlaybackCard
+import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRow
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
@@ -80,7 +81,8 @@ internal fun LazyListScope.settingsAudioCategoryItems(
             onSetOnNotificationTap = onSetOnNotificationTap,
             onSetDismissibleMiniplayer = onSetDismissibleMiniplayer,
             onSetAutoPlayOnNextPrevious = onSetAutoPlayOnNextPrevious,
-            onSetAutoKillIdleMinutes = onSetAutoKillIdleMinutes
+            onSetAutoKillIdleMinutes = onSetAutoKillIdleMinutes,
+            activeHighlightKey = activeHighlightKey
         )
     }
 
@@ -101,7 +103,8 @@ internal fun LazyListScope.settingsAudioCategoryItems(
                 onTogglePreviousReplays = onSetPreviousButtonReplays,
                 onSkipIntervalSec = onSetSkipInterval,
                 onRestoreMinDurationMin = onSetRestorePositionMinDurationMin,
-                onToggleAutoPlayOnNextPrevious = onSetAutoPlayOnNextPrevious
+                onToggleAutoPlayOnNextPrevious = onSetAutoPlayOnNextPrevious,
+                activeHighlightKey = activeHighlightKey
             )
         }
     }
@@ -109,21 +112,25 @@ internal fun LazyListScope.settingsAudioCategoryItems(
     item {
         SettingsSectionCard(
             title = "Session & Audio Focus",
-            highlighted = activeHighlightKey == "session_focus"
+            highlighted = false
         ) {
-            SettingsSwitchRow(
-                title = "Remember Last Position",
-                checked = settings.rememberLastPosition,
-                onCheckedChange = onSetRememberLastPosition
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "remember_last_position") {
+                SettingsSwitchRow(
+                    title = "Remember Last Position",
+                    checked = settings.rememberLastPosition,
+                    onCheckedChange = onSetRememberLastPosition
+                )
+            }
 
-            SettingsSwitchRowWithSubtitle(
-                title = "Play Alongside Other Apps",
-                subtitle = "Continue playing even when another player app starts audio",
-                checked = settings.allowSimultaneousPlayback,
-                onCheckedChange = onSetAllowSimultaneousPlayback,
-                modifier = Modifier.testTag("simultaneous_playback_switch")
-            )
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "simultaneous_playback") {
+                SettingsSwitchRowWithSubtitle(
+                    title = "Play Alongside Other Apps",
+                    subtitle = "Continue playing even when another player app starts audio",
+                    checked = settings.allowSimultaneousPlayback,
+                    onCheckedChange = onSetAllowSimultaneousPlayback,
+                    modifier = Modifier.testTag("simultaneous_playback_switch")
+                )
+            }
         }
     }
 }
@@ -145,7 +152,8 @@ fun PlaybackAudioAndQueueExtras(
     onTogglePreviousReplays: (Boolean) -> Unit,
     onSkipIntervalSec: (Int) -> Unit,
     onRestoreMinDurationMin: (Int) -> Unit,
-    onToggleAutoPlayOnNextPrevious: (Boolean) -> Unit = {}
+    onToggleAutoPlayOnNextPrevious: (Boolean) -> Unit = {},
+    activeHighlightKey: String? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
@@ -153,31 +161,37 @@ fun PlaybackAudioAndQueueExtras(
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                ExtrasSwitchRow(
-                    icon = MikaIcons.NextBold,
-                    title = "Skip Silence",
-                    subtitle = null,
-                    checked = settings.skipSilence,
-                    onCheckedChange = onToggleSkipSilence,
-                    testTag = "skip_silence_switch"
-                )
-                ExtrasSwitchRow(
-                    icon = MikaIcons.Disc,
-                    title = "Gapless Playback",
-                    subtitle = null,
-                    checked = settings.gaplessPlayback,
-                    onCheckedChange = onToggleGapless,
-                    testTag = "gapless_playback_switch"
-                )
+                SettingsHighlightableRow(highlighted = activeHighlightKey == "skip_silence") {
+                    ExtrasSwitchRow(
+                        icon = MikaIcons.NextBold,
+                        title = "Skip Silence",
+                        subtitle = null,
+                        checked = settings.skipSilence,
+                        onCheckedChange = onToggleSkipSilence,
+                        testTag = "skip_silence_switch"
+                    )
+                }
+                SettingsHighlightableRow(highlighted = activeHighlightKey == "gapless_playback") {
+                    ExtrasSwitchRow(
+                        icon = MikaIcons.Disc,
+                        title = "Gapless Playback",
+                        subtitle = null,
+                        checked = settings.gaplessPlayback,
+                        onCheckedChange = onToggleGapless,
+                        testTag = "gapless_playback_switch"
+                    )
+                }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
-                ExtrasSwitchRow(
-                    icon = MikaIcons.PlaylistAdd,
-                    title = "Enable Crossfade Effect",
-                    subtitle = null,
-                    checked = settings.crossfadeEnabled,
-                    onCheckedChange = onToggleCrossfadeEnabled,
-                    testTag = "crossfade_enabled_switch"
-                )
+                SettingsHighlightableRow(highlighted = activeHighlightKey == "crossfade_enabled") {
+                    ExtrasSwitchRow(
+                        icon = MikaIcons.PlaylistAdd,
+                        title = "Enable Crossfade Effect",
+                        subtitle = null,
+                        checked = settings.crossfadeEnabled,
+                        onCheckedChange = onToggleCrossfadeEnabled,
+                        testTag = "crossfade_enabled_switch"
+                    )
+                }
 
                 AnimatedVisibility(visible = settings.crossfadeEnabled) {
                     Row(
@@ -292,14 +306,16 @@ fun PlaybackAudioAndQueueExtras(
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                ExtrasSwitchRow(
-                    icon = MikaIcons.PauseBold,
-                    title = "Enable Fade Effect on Play/Pause",
-                    subtitle = null,
-                    checked = settings.playPauseFadeEnabled,
-                    onCheckedChange = onTogglePlayPauseFade,
-                    testTag = "play_pause_fade_switch"
-                )
+                SettingsHighlightableRow(highlighted = activeHighlightKey == "play_pause_fade") {
+                    ExtrasSwitchRow(
+                        icon = MikaIcons.PauseBold,
+                        title = "Enable Fade Effect on Play/Pause",
+                        subtitle = null,
+                        checked = settings.playPauseFadeEnabled,
+                        onCheckedChange = onTogglePlayPauseFade,
+                        testTag = "play_pause_fade_switch"
+                    )
+                }
                 AnimatedVisibility(visible = settings.playPauseFadeEnabled) {
                     Row(
                         modifier = Modifier
@@ -395,98 +411,108 @@ fun PlaybackAudioAndQueueExtras(
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                ExtrasSwitchRow(
-                    icon = MikaIcons.Repeat,
-                    title = "Jump to first track after finishing queue",
-                    subtitle = null,
-                    checked = settings.jumpToFirstAfterQueue,
-                    onCheckedChange = onToggleJumpToFirst,
-                    testTag = "jump_first_after_queue_switch"
-                )
-                ExtrasSwitchRow(
-                    icon = MikaIcons.Replay,
-                    title = "Previous button replays",
-                    subtitle = "If pressed while current position is greater than seek duration",
-                    checked = settings.previousButtonReplays,
-                    onCheckedChange = onTogglePreviousReplays,
-                    testTag = "previous_replays_switch"
-                )
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                ExtrasSwitchRow(
-                    icon = MikaIcons.PlayNext,
-                    title = "Auto Play on Next/Previous",
-                    subtitle = null,
-                    checked = settings.autoPlayOnNextPrevious,
-                    onCheckedChange = onToggleAutoPlayOnNextPrevious,
-                    testTag = "auto_play_on_next_previous_switch"
-                )
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(MikaIcons.Forward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Seek Duration (Seconds)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text(
-                                text = "Tap current time to rewind or total time to fast-forward",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        PlaybackValueBadge(
-                            text = "${settings.skipIntervalSec}s",
-                            testTag = "seek_duration_dial"
-                        )
-                    }
-                    MikaSlimSlider(
-                        value = settings.skipIntervalSec.toFloat(),
-                        onValueChange = { raw ->
-                            onSkipIntervalSec(raw.roundToInt().coerceIn(3, 60))
-                        },
-                        valueRange = 3f..60f
+                SettingsHighlightableRow(highlighted = activeHighlightKey == "jump_first_after_queue") {
+                    ExtrasSwitchRow(
+                        icon = MikaIcons.Repeat,
+                        title = "Jump to first track after finishing queue",
+                        subtitle = null,
+                        checked = settings.jumpToFirstAfterQueue,
+                        onCheckedChange = onToggleJumpToFirst,
+                        testTag = "jump_first_after_queue_switch"
+                    )
+                }
+                SettingsHighlightableRow(highlighted = activeHighlightKey == "previous_button_replays") {
+                    ExtrasSwitchRow(
+                        icon = MikaIcons.Replay,
+                        title = "Previous button replays",
+                        subtitle = "If pressed while current position is greater than seek duration",
+                        checked = settings.previousButtonReplays,
+                        onCheckedChange = onTogglePreviousReplays,
+                        testTag = "previous_replays_switch"
                     )
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                SettingsHighlightableRow(highlighted = activeHighlightKey == "auto_play_on_next_previous") {
+                    ExtrasSwitchRow(
+                        icon = MikaIcons.PlayNext,
+                        title = "Auto Play on Next/Previous",
+                        subtitle = null,
+                        checked = settings.autoPlayOnNextPrevious,
+                        onCheckedChange = onToggleAutoPlayOnNextPrevious,
+                        testTag = "auto_play_on_next_previous_switch"
+                    )
+                }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                SettingsHighlightableRow(highlighted = activeHighlightKey == "seek_duration_sec") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(MikaIcons.Restore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = "Minimum track duration to restore last played position",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        PlaybackValueBadge(
-                            text = "${settings.restorePositionMinDurationMin}m",
-                            testTag = "restore_min_duration_dial"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(MikaIcons.Forward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Seek Duration (Seconds)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Tap current time to rewind or total time to fast-forward",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            PlaybackValueBadge(
+                                text = "${settings.skipIntervalSec}s",
+                                testTag = "seek_duration_dial"
+                            )
+                        }
+                        MikaSlimSlider(
+                            value = settings.skipIntervalSec.toFloat(),
+                            onValueChange = { raw ->
+                                onSkipIntervalSec(raw.roundToInt().coerceIn(3, 60))
+                            },
+                            valueRange = 3f..60f
                         )
                     }
-                    MikaSlimSlider(
-                        value = settings.restorePositionMinDurationMin.toFloat(),
-                        onValueChange = { raw ->
-                            onRestoreMinDurationMin(raw.roundToInt().coerceIn(0, 60))
-                        },
-                        valueRange = 0f..60f
-                    )
+                }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                SettingsHighlightableRow(highlighted = activeHighlightKey == "restore_min_duration") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(MikaIcons.Restore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = "Minimum track duration to restore last played position",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            PlaybackValueBadge(
+                                text = "${settings.restorePositionMinDurationMin}m",
+                                testTag = "restore_min_duration_dial"
+                            )
+                        }
+                        MikaSlimSlider(
+                            value = settings.restorePositionMinDurationMin.toFloat(),
+                            onValueChange = { raw ->
+                                onRestoreMinDurationMin(raw.roundToInt().coerceIn(0, 60))
+                            },
+                            valueRange = 0f..60f
+                        )
+                    }
                 }
             }
         }

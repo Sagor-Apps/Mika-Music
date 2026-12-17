@@ -143,6 +143,7 @@ fun SettingsScreen(
     onSetGradientTargets: (Boolean, Boolean, Boolean) -> Unit,
     onToggleTabEnabled: (MainTab) -> Unit,
     onMoveTab: (MainTab, Int) -> Unit,
+    onReorderEnabledTabs: (List<MainTab>) -> Unit = {},
     onSetDefaultTab: (MainTab) -> Unit,
     onSetTabActions: (TabTapAction?, TabLongPressAction?) -> Unit = { _, _ -> },
     onRefreshFolders: () -> Unit,
@@ -218,6 +219,7 @@ fun SettingsScreen(
     ) -> Unit = { _, _, _, _ -> },
     onResetListArtworkGestures: () -> Unit = {},
     onMoveBottomNavDest: (BottomNavDest, Int) -> Unit = { _, _ -> },
+    onReorderBottomNavDest: (List<BottomNavDest>) -> Unit = {},
     onToggleBottomNavDestHidden: (BottomNavDest) -> Unit = {},
     onSetAutoScan: (Boolean?, Boolean?) -> Unit = { _, _ -> },
     onSetAppIconScale: (Float) -> Unit = {},
@@ -239,6 +241,7 @@ fun SettingsScreen(
     onSetShowHomeGreeting: (Boolean) -> Unit = {},
     onToggleHomeSectionHidden: (HomeSectionId) -> Unit = {},
     onMoveHomeSection: (HomeSectionId, Int) -> Unit = { _, _ -> },
+    onReorderHomeSections: (List<HomeSectionId>) -> Unit = {},
     onResetHomeSectionLayout: () -> Unit = {},
     onSetFoldersHierarchy: (Boolean, Boolean) -> Unit = { _, _ -> },
     onSetShowStatisticsFeature: (Boolean) -> Unit = {},
@@ -308,20 +311,38 @@ fun SettingsScreen(
             onRefreshCacheBreakdown()
         }
     }
+    val searchableEntries = remember { buildSettingsSearchCatalog() }
+    val resolveExpandKeyForId: (String?) -> String? = { key ->
+        when {
+            key.isNullOrBlank() -> null
+            key in setOf(
+                "home_sections",
+                "stats_sections",
+                "bottom_destinations",
+                "visible_tabs_list",
+                "player_artwork_gestures",
+                "list_artwork_gestures",
+                "track_tile_customization"
+            ) -> key
+            else -> searchableEntries.firstOrNull { it.id == key }?.collapsibleGroupKey
+        }
+    }
     var isSearchPageOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var pendingHighlightKey by remember(initialHighlightKey) { mutableStateOf(initialHighlightKey) }
-    var pendingExpandGroupKey by remember(initialHighlightKey) { mutableStateOf(initialHighlightKey) }
+    var pendingExpandGroupKey by remember(initialHighlightKey) {
+        mutableStateOf(resolveExpandKeyForId(initialHighlightKey))
+    }
     var activeHighlightKey by remember { mutableStateOf<String?>(null) }
 
     val hubListState = rememberLazyListState()
 
     val openCategory: (SettingsCategory, String?, String?) -> Unit = { cat, highlightKey, expandGroupKey ->
         if (onOpenCategory != null) {
-            onOpenCategory(cat.name, expandGroupKey ?: highlightKey)
+            onOpenCategory(cat.name, highlightKey ?: expandGroupKey)
         } else {
             pendingHighlightKey = highlightKey
-            pendingExpandGroupKey = expandGroupKey ?: highlightKey
+            pendingExpandGroupKey = expandGroupKey ?: resolveExpandKeyForId(highlightKey)
             localSelectedCategory = cat
         }
     }
@@ -468,7 +489,6 @@ fun SettingsScreen(
             } else null
 
             if (activeCategory == null) {
-                val searchableEntries = remember { buildSettingsSearchCatalog() }
                 val filteredSearch = remember(searchQuery, searchableEntries) {
                     fuzzySearchSettings(searchQuery, searchableEntries)
                 }
@@ -560,7 +580,7 @@ fun SettingsScreen(
                                                         when {
                                                             entry.category != null -> openCategory(
                                                                 entry.category,
-                                                                entry.sectionKey.ifBlank { null },
+                                                                entry.id,
                                                                 entry.collapsibleGroupKey
                                                             )
                                                             entry.actionKey == "widget" -> onOpenWidgetSettings()
@@ -760,18 +780,16 @@ fun SettingsScreen(
                 LaunchedEffect(activeCategory, pendingHighlightKey) {
                     val targetKey = pendingHighlightKey
                     if (!targetKey.isNullOrBlank()) {
+                        val resolvedSectionKey = searchableEntries
+                            .firstOrNull { it.id == targetKey }
+                            ?.sectionKey
+                            ?.takeIf { it.isNotBlank() }
                         val targetIndex = sectionIndexMap[targetKey]
+                            ?: resolvedSectionKey?.let { sectionIndexMap[it] }
                         if (targetIndex != null) {
                             detailListState.animateScrollToItem(targetIndex)
-                            activeHighlightKey = when (targetKey) {
-                                "home_sections" -> "home_customization"
-                                "stats_sections" -> "statistics_layout"
-                                "bottom_destinations" -> "bottom_nav"
-                                "visible_tabs_list" -> "visible_tabs"
-                                "cache_viewer" -> "cache_breakdown"
-                                else -> targetKey
-                            }
-                            delay(2200L)
+                            activeHighlightKey = targetKey
+                            delay(2400L)
                             activeHighlightKey = null
                         }
                         pendingHighlightKey = null
@@ -842,6 +860,7 @@ fun SettingsScreen(
                                     onResetHomeSectionLayout = onResetHomeSectionLayout,
                                     onToggleHomeSectionHidden = onToggleHomeSectionHidden,
                                     onMoveHomeSection = onMoveHomeSection,
+                                    onReorderHomeSections = onReorderHomeSections,
                                     onSetShowStatisticsFeature = onSetShowStatisticsFeature,
                                     onResetStatsSectionLayout = onResetStatsSectionLayout,
                                     onToggleStatsSectionHidden = onToggleStatsSectionHidden,
@@ -865,9 +884,11 @@ fun SettingsScreen(
                                     onSetBottomNavStyle = onSetBottomNavStyle,
                                     onToggleBottomNavDestHidden = onToggleBottomNavDestHidden,
                                     onMoveBottomNavDest = onMoveBottomNavDest,
+                                    onReorderBottomNavDest = onReorderBottomNavDest,
                                     onSetHideTopLibraryTabs = onSetHideTopLibraryTabs,
                                     onToggleTabEnabled = onToggleTabEnabled,
                                     onMoveTab = onMoveTab,
+                                    onReorderEnabledTabs = onReorderEnabledTabs,
                                     onSetDefaultTab = onSetDefaultTab,
                                     onSetTabActions = onSetTabActions,
                                     onSetLibraryFabAction = onSetLibraryFabAction,
