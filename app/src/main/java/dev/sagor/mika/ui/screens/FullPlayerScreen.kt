@@ -2165,7 +2165,7 @@ fun FullPlayerScreen(
                 )
                 val pillHeight = if (isDesktopPane) (42.dp * paneScale).coerceIn(30.dp, 40.dp) else 44.dp
                 // Full-width dock flush with the screen edges, only top corners softly rounded (phone + desktop pane).
-                val dockShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
+                val dockShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
                 val dockBottomInset = if (isDesktopPane) {
                     Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                 } else {
@@ -2195,8 +2195,8 @@ fun FullPlayerScreen(
                             .then(dockBottomInset)
                             .fillMaxWidth()
                             .padding(
-                                horizontal = if (isDesktopPane) (6.dp * widthScale).coerceIn(4.dp, 8.dp) else 8.dp,
-                                vertical = if (compactVertical) 3.dp else 5.dp
+                                horizontal = if (isDesktopPane) (12.dp * widthScale).coerceIn(8.dp, 14.dp) else 20.dp,
+                                vertical = if (compactVertical) 3.dp else if (isDesktopPane) 9.dp else 14.dp
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (isDesktopPane) (6.dp * widthScale).coerceIn(2.dp, 8.dp) else 6.dp)
