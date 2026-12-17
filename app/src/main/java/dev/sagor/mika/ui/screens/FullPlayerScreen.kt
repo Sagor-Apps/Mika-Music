@@ -481,13 +481,12 @@ fun FullPlayerScreen(
                     if (isDesktopPane) {
                         Modifier.windowInsetsPadding(
                             WindowInsets.safeDrawing.only(
-                                WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+                                WindowInsetsSides.Top + WindowInsetsSides.End
                             )
                         )
                     } else {
                         Modifier
                             .statusBarsPadding()
-                            .navigationBarsPadding()
                             .widthIn(max = 580.dp)
                     }
                 )
@@ -2165,7 +2164,13 @@ fun FullPlayerScreen(
                     if (isDesktopPane) (23.dp * paneScale).coerceIn(17.dp, 23.dp) else 23.dp
                 )
                 val pillHeight = if (isDesktopPane) (42.dp * paneScale).coerceIn(30.dp, 40.dp) else 44.dp
-                val dockShape = RoundedCornerShape(28.dp)
+                // Full-width dock flush with the screen edges, only top corners softly rounded (phone + desktop pane).
+                val dockShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
+                val dockBottomInset = if (isDesktopPane) {
+                    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                } else {
+                    Modifier.navigationBarsPadding()
+                }
                 val dockColor = if (mikaColors.isDark) {
                     Color.White.copy(alpha = 0.08f)
                 } else {
@@ -2183,15 +2188,11 @@ fun FullPlayerScreen(
                     border = BorderStroke(1.dp, dockBorderColor),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(
-                            start = horizontalPad,
-                            end = horizontalPad,
-                            bottom = if (compactVertical) 4.dp else if (isDesktopPane) (12.dp * heightScale).coerceIn(6.dp, 14.dp) else 14.dp
-                        )
                         .testTag("full_player_bottom_utility_dock")
                 ) {
                     Row(
                         modifier = Modifier
+                            .then(dockBottomInset)
                             .fillMaxWidth()
                             .padding(
                                 horizontal = if (isDesktopPane) (6.dp * widthScale).coerceIn(4.dp, 8.dp) else 8.dp,
@@ -2319,7 +2320,14 @@ fun FullPlayerScreen(
                     }
                 }
             } else {
-                Spacer(Modifier.height(if (isDesktopPane) (16.dp * heightScale).coerceIn(6.dp, 20.dp) else 28.dp))
+                Spacer(
+                    Modifier
+                        .then(
+                            if (isDesktopPane) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                            else Modifier.navigationBarsPadding()
+                        )
+                        .height(if (isDesktopPane) (16.dp * heightScale).coerceIn(6.dp, 20.dp) else 28.dp)
+                )
             }
         }
     }
