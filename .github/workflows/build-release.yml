@@ -78,9 +78,9 @@ jobs:
         run: |
           if [ -f "./gradlew" ] && [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
             chmod +x ./gradlew
-            ./gradlew assembleRelease --stacktrace
+            ./gradlew assembleRelease --stacktrace --profile
           else
-            gradle assembleRelease --stacktrace
+            gradle assembleRelease --stacktrace --profile
           fi
 
       - name: Verify APK signature
@@ -142,3 +142,12 @@ jobs:
           path: release-apk/*.apk
           retention-days: 1
           if-no-files-found: error
+
+      - name: Upload Gradle profile report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-profile
+          path: build/reports/profile/
+          retention-days: 1
+          if-no-files-found: warn
