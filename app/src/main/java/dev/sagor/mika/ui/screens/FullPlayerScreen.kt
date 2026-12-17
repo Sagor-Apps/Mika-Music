@@ -1,8 +1,12 @@
 package dev.sagor.mika.ui.screens
 
+import android.graphics.Bitmap
+import android.os.Build
+import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -122,6 +126,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.palette.graphics.Palette
 import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
@@ -831,15 +836,27 @@ fun FullPlayerScreen(
             ) {
                 val artworkScale = fpConfig.artworkScale.coerceIn(0.60f, 1.15f)
                 val maxSquareSize = minOf(maxWidth, maxHeight) * 0.90f * artworkScale
-                val artworkBorderWidth = fpConfig.artworkBorderDp.dp
+                val artworkBorderWidth = if (fpConfig.artworkBorderDp <= 0) 0.dp else 1.dp
                 val artCorner = (settings.cornerRadiusDp.coerceIn(6, 28) * if (isDesktopPane) paneScale else 1f)
                     .coerceAtLeast(4f).dp
-                val artShadow = if (isDesktopPane) (22.dp * paneScale).coerceIn(8.dp, 22.dp) else 22.dp
+                val glowElevation = if (isDesktopPane) (28.dp * paneScale).coerceIn(10.dp, 28.dp) else 28.dp
+                val fallbackShadow = if (isDesktopPane) (8.dp * paneScale).coerceIn(4.dp, 8.dp) else 8.dp
                 val parallaxOffsetState = rememberParallaxOffset(settings.enableParallaxEffect)
 
-                val glowPrimary = artworkAccentPair?.first ?: accent
-                val glowSecondary = artworkAccentPair?.second ?: secondaryAccent
+                val animatedGlowColor by rememberAnimatedArtworkGlowColor(
+                    song = song,
+                    fallbackAccent = accent
+                )
+                val isDarkTheme = mikaColors.isDark
+                val glowShadowOpacity = if (isDarkTheme) 0.56f else 0.28f
                 val borderColor = lerp(accent, fgPrimary, 0.35f)
+                val artworkBorderBrush = remember(isDarkTheme) {
+                    Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = if (isDarkTheme) 0.35f else 0.40f),
+                        0.50f to Color.White.copy(alpha = if (isDarkTheme) 0.11f else 0.12f),
+                        1.0f to if (isDarkTheme) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.04f)
+                    )
+                }
 
                 val vinylRotationState: State<Float>? = if (fpConfig.vinylTurntableArtwork && !song.isVideoTrack() && playbackState.isPlaying && isAppForeground) {
                     val inf = rememberInfiniteTransition(label = "vinyl_turntable_spin")
@@ -890,14 +907,13 @@ fun FullPlayerScreen(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        if (settings.enableGlowEffect) {
-                            ArtworkReactiveGlow(
-                                isPlaying = playbackState.isPlaying && isAppForeground,
-                                maxSquareSize = maxSquareSize,
-                                glowPrimary = glowPrimary,
-                                glowSecondary = glowSecondary
-                            )
-                        }
+                        ArtworkGlowAndBackdrop(
+                            glowColor = animatedGlowColor,
+                            isDark = isDarkTheme,
+                            enableReactivePulse = settings.enableGlowEffect,
+                            isPlaying = playbackState.isPlaying && isAppForeground,
+                            maxSquareSize = maxSquareSize
+                        )
 
                         AnimatedContent(
                             targetState = song,
@@ -1056,9 +1072,23 @@ fun FullPlayerScreen(
                                             rotationZ = dragRotationDeg
                                             alpha = dragAlpha
                                         }
-                                        .shadow(22.dp, videoShape)
+                                        .then(
+                                            artworkGlowShadowModifier(
+                                                shape = videoShape,
+                                                glowElevation = glowElevation,
+                                                fallbackShadow = fallbackShadow,
+                                                glowColor = animatedGlowColor,
+                                                glowAlpha = glowShadowOpacity
+                                            )
+                                        )
                                         .clip(videoShape)
-                                        .border(artworkBorderWidth, borderColor.copy(alpha = 0.9f), videoShape)
+                                        .then(
+                                            if (artworkBorderWidth > 0.dp) {
+                                                Modifier.border(artworkBorderWidth, artworkBorderBrush, videoShape)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .pointerInput(activeSong.id, settings.playerArtworkSwipeAction) {
                                             if (settings.playerArtworkSwipeAction != ArtworkGestureAction.NONE) {
                                                 detectHorizontalDragGestures(
@@ -1235,9 +1265,23 @@ fun FullPlayerScreen(
                                                 rotationZ = dragRotationDeg
                                                 alpha = dragAlpha
                                             }
-                                            .shadow(artShadow, fittedShape)
+                                            .then(
+                                                artworkGlowShadowModifier(
+                                                    shape = fittedShape,
+                                                    glowElevation = glowElevation,
+                                                    fallbackShadow = fallbackShadow,
+                                                    glowColor = animatedGlowColor,
+                                                    glowAlpha = glowShadowOpacity
+                                                )
+                                            )
                                             .clip(fittedShape)
-                                            .border(artworkBorderWidth, borderColor.copy(alpha = 0.9f), fittedShape)
+                                            .then(
+                                                if (artworkBorderWidth > 0.dp) {
+                                                    Modifier.border(artworkBorderWidth, artworkBorderBrush, fittedShape)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
                                             .pointerInput(activeSong.id, settings.playerArtworkSwipeAction) {
                                                 if (settings.playerArtworkSwipeAction != ArtworkGestureAction.NONE) {
                                                     detectHorizontalDragGestures(
@@ -1311,9 +1355,23 @@ fun FullPlayerScreen(
                                                 rotationZ = dragRotationDeg
                                                 alpha = dragAlpha
                                             }
-                                            .shadow(artShadow, RoundedCornerShape(artCorner))
+                                            .then(
+                                                artworkGlowShadowModifier(
+                                                    shape = RoundedCornerShape(artCorner),
+                                                    glowElevation = glowElevation,
+                                                    fallbackShadow = fallbackShadow,
+                                                    glowColor = animatedGlowColor,
+                                                    glowAlpha = glowShadowOpacity
+                                                )
+                                            )
                                             .clip(RoundedCornerShape(artCorner))
-                                            .border(artworkBorderWidth, borderColor.copy(alpha = 0.9f), RoundedCornerShape(artCorner))
+                                            .then(
+                                                if (artworkBorderWidth > 0.dp) {
+                                                    Modifier.border(artworkBorderWidth, artworkBorderBrush, RoundedCornerShape(artCorner))
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
                                             .pointerInput(activeSong.id, settings.playerArtworkSwipeAction) {
                                                 if (settings.playerArtworkSwipeAction != ArtworkGestureAction.NONE) {
                                                     detectHorizontalDragGestures(
@@ -3070,52 +3128,167 @@ private fun LyricsPanel(
     }
 }
 
+private val nowPlayingArtworkGlowCache = LruCache<String, Color>(64)
+
+private fun artworkGlowShadowModifier(
+    shape: androidx.compose.ui.graphics.Shape,
+    glowElevation: Dp,
+    fallbackShadow: Dp,
+    glowColor: Color,
+    glowAlpha: Float
+): Modifier {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val shadowTint = glowColor.copy(alpha = glowAlpha.coerceIn(0f, 1f))
+        Modifier.shadow(
+            elevation = glowElevation,
+            shape = shape,
+            clip = false,
+            ambientColor = shadowTint,
+            spotColor = shadowTint
+        )
+    } else {
+        Modifier.shadow(
+            elevation = fallbackShadow,
+            shape = shape,
+            clip = false
+        )
+    }
+}
+
 @Composable
-private fun ArtworkReactiveGlow(
+private fun rememberAnimatedArtworkGlowColor(
+    song: Song,
+    fallbackAccent: Color
+): State<Color> {
+    val context = LocalContext.current
+    val cacheKey = remember(
+        song.id,
+        song.dateModifiedSec,
+        song.tagRevision,
+        song.hasArtwork,
+        song.artworkExtracted
+    ) {
+        "${song.id}_${song.dateModifiedSec}_${song.tagRevision}_${song.hasArtwork}_${song.artworkExtracted}"
+    }
+    val extractedColorState = produceState<Color?>(
+        initialValue = nowPlayingArtworkGlowCache.get(cacheKey),
+        key1 = cacheKey
+    ) {
+        val cached = nowPlayingArtworkGlowCache.get(cacheKey)
+        if (cached != null) {
+            value = cached
+            return@produceState
+        }
+        if (song.artworkExtracted && !song.hasArtwork) {
+            value = null
+            return@produceState
+        }
+        val resolved = withContext(Dispatchers.IO) {
+            runCatching {
+                val bitmap = ArtworkManager.getOrExtractBitmap(context, song, 128)
+                    ?: return@runCatching null
+                if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+                    return@runCatching null
+                }
+                val safeBitmap = if (
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    bitmap.config == Bitmap.Config.HARDWARE
+                ) {
+                    bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                } else {
+                    bitmap
+                } ?: return@runCatching null
+
+                withContext(Dispatchers.Default) {
+                    val palette = Palette.from(safeBitmap)
+                        .maximumColorCount(16)
+                        .generate()
+                    val swatchRgb = palette.vibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb
+                    swatchRgb?.let { rgb ->
+                        Color(rgb or (0xFF shl 24)).also { color ->
+                            nowPlayingArtworkGlowCache.put(cacheKey, color)
+                        }
+                    }
+                }
+            }.getOrNull()
+        }
+        value = resolved
+    }
+    val targetGlowColor = extractedColorState.value ?: fallbackAccent
+    return animateColorAsState(
+        targetValue = targetGlowColor,
+        animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+        label = "now_playing_artwork_glow_color"
+    )
+}
+
+@Composable
+private fun ArtworkGlowAndBackdrop(
+    glowColor: Color,
+    isDark: Boolean,
+    enableReactivePulse: Boolean,
     isPlaying: Boolean,
-    maxSquareSize: Dp,
-    glowPrimary: Color,
-    glowSecondary: Color
+    maxSquareSize: Dp
 ) {
-    val beatEnergyState = if (isPlaying) {
+    val beatEnergyState = if (enableReactivePulse && isPlaying) {
         AudioSpectrumAnalyzer.beatEnergyFlow.collectAsStateWithLifecycle()
     } else {
         remember { mutableFloatStateOf(0f) }
     }
-    val glowAlphaState = animateFloatAsState(
-        targetValue = if (isPlaying) (0.50f + beatEnergyState.value * 0.50f).coerceIn(0f, 1f) else 0f,
-        animationSpec = tween(durationMillis = if (isPlaying) 140 else 420),
-        label = "artwork_reactive_glow"
+    val pulseFactorState = animateFloatAsState(
+        targetValue = if (enableReactivePulse && isPlaying) beatEnergyState.value else 0f,
+        animationSpec = tween(durationMillis = 140),
+        label = "artwork_glow_pulse"
     )
-    if (isPlaying || glowAlphaState.value > 0.005f) {
-        Spacer(
-            modifier = Modifier
-                .size(maxSquareSize * 1.28f)
-                .graphicsLayer {
-                    val a = glowAlphaState.value
-                    alpha = a
-                    val s = (1.20f + beatEnergyState.value * 0.08f) / 1.28f
-                    scaleX = s
-                    scaleY = s
-                }
-                .drawWithCache {
-                    val radius = size.minDimension / 2f
-                    val brush = Brush.radialGradient(
-                        colors = listOf(
-                            glowPrimary.copy(alpha = 0.72f),
-                            glowSecondary.copy(alpha = 0.42f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width / 2f, size.height / 2f),
-                        radius = radius
+    val glowOpacity = if (isDark) 0.55f else 0.28f
+    val ambientBgOpacity = if (isDark) 0.21f else 0.10f
+
+    Spacer(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val pulse = pulseFactorState.value
+                val s = 1f + pulse * 0.04f
+                scaleX = s
+                scaleY = s
+            }
+            .drawWithCache {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val artSizePx = maxSquareSize.toPx().coerceAtLeast(1f)
+                val ambientRadius = maxOf(artSizePx * 0.98f, size.minDimension * 0.72f).coerceAtLeast(1f)
+                val glowRadius = (artSizePx * 0.68f + 28.dp.toPx()).coerceAtLeast(1f)
+
+                val ambientBrush = Brush.radialGradient(
+                    0.00f to glowColor.copy(alpha = ambientBgOpacity),
+                    0.52f to glowColor.copy(alpha = ambientBgOpacity * 0.45f),
+                    0.82f to glowColor.copy(alpha = ambientBgOpacity * 0.14f),
+                    1.00f to Color.Transparent,
+                    center = center,
+                    radius = ambientRadius
+                )
+                val glowBrush = Brush.radialGradient(
+                    0.00f to glowColor.copy(alpha = glowOpacity),
+                    0.52f to glowColor.copy(alpha = glowOpacity),
+                    0.70f to glowColor.copy(alpha = glowOpacity * 0.70f),
+                    0.87f to glowColor.copy(alpha = glowOpacity * 0.22f),
+                    1.00f to Color.Transparent,
+                    center = center,
+                    radius = glowRadius
+                )
+
+                onDrawBehind {
+                    drawCircle(
+                        brush = ambientBrush,
+                        radius = ambientRadius,
+                        center = center
                     )
-                    onDrawBehind {
-                        if (glowAlphaState.value > 0.005f) {
-                            drawCircle(brush = brush, radius = radius)
-                        }
-                    }
+                    drawCircle(
+                        brush = glowBrush,
+                        radius = glowRadius,
+                        center = center
+                    )
                 }
-                .testTag("full_player_artwork_glow")
-        )
-    }
+            }
+            .testTag("full_player_artwork_glow")
+    )
 }
