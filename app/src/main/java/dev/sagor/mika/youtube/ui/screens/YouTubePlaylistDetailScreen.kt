@@ -75,6 +75,7 @@ import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.mikaReorderLongPressDrag
 import dev.sagor.mika.ui.components.rememberMikaReorderableState
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.youtube.model.Playlist
 import dev.sagor.mika.youtube.model.PlaylistItem
 import dev.sagor.mika.youtube.model.PlaylistPrivacy
@@ -355,10 +356,11 @@ fun YouTubePlaylistDetailScreen(
             }
             is YouTubeUiState.Success -> {
                 val pl = s.data
+                val miniInset = LocalMikaMiniPlayerBottomInset.current
                 LazyColumn(
                     state = listState,
                     userScrollEnabled = reorderState.draggingKey == null,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 100.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 32.dp + miniInset),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxSize()

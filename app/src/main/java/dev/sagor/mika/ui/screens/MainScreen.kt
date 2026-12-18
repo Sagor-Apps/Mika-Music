@@ -139,7 +139,8 @@ import dev.sagor.mika.ui.components.MikaGlassSurface
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaSelectionAction
 import dev.sagor.mika.ui.components.MikaSelectionBottomBar
-import dev.sagor.mika.ui.components.MikaSelectionTopBar
+import dev.sagor.mika.ui.components.MikaGlobalCollapsibleHeader
+import dev.sagor.mika.ui.components.rememberMikaCollapsibleHeaderState
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.SongRow
@@ -835,64 +836,7 @@ fun MainLibraryScreen(
     val tabRowState = rememberLazyListState()
     var programmaticTargetIndex by remember { mutableStateOf<Int?>(null) }
     var scrollToTopCounts by remember { mutableStateOf<Map<MainTab, Int>>(emptyMap()) }
-
-    var headerHeightPx by remember { mutableFloatStateOf(0f) }
-    var headerOffsetPx by remember { mutableFloatStateOf(0f) }
-    var headerSnapJob by remember { mutableStateOf<Job?>(null) }
-
-    LaunchedEffect(selectedSongIds.isNotEmpty()) {
-        if (selectedSongIds.isNotEmpty()) {
-            headerSnapJob?.cancel()
-            headerOffsetPx = 0f
-        }
-    }
-
-    LaunchedEffect(headerHeightPx) {
-        if (headerHeightPx > 0f && headerOffsetPx < -headerHeightPx) {
-            headerOffsetPx = -headerHeightPx
-        }
-    }
-
-    val headerNestedScrollConnection = remember(isDrawerOpen) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (selectedSongIds.isNotEmpty() || isDrawerOpen || headerHeightPx <= 0f) {
-                    return Offset.Zero
-                }
-                val delta = available.y
-                if (delta != 0f) {
-                    headerSnapJob?.cancel()
-                    headerOffsetPx = (headerOffsetPx + delta).coerceIn(-headerHeightPx, 0f)
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (selectedSongIds.isNotEmpty() || isDrawerOpen || headerHeightPx <= 0f) {
-                    return Velocity.Zero
-                }
-                if (headerOffsetPx < 0f && headerOffsetPx > -headerHeightPx) {
-                    val target = when {
-                        consumed.y < -160f -> -headerHeightPx
-                        consumed.y > 160f -> 0f
-                        headerOffsetPx < -headerHeightPx * 0.5f -> -headerHeightPx
-                        else -> 0f
-                    }
-                    headerSnapJob?.cancel()
-                    headerSnapJob = coroutineScope.launch {
-                        animate(
-                            initialValue = headerOffsetPx,
-                            targetValue = target,
-                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
-                        ) { value, _ ->
-                            headerOffsetPx = value
-                        }
-                    }
-                }
-                return Velocity.Zero
-            }
-        }
-    }
+    val headerState = rememberMikaCollapsibleHeaderState(lockExpanded = selectedSongIds.isNotEmpty() || isDrawerOpen)
 
     LaunchedEffect(selectedTab, tabs) {
         val targetIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
@@ -930,16 +874,7 @@ fun MainLibraryScreen(
     LaunchedEffect(externalTabRetapTrigger) {
         if (externalTabRetapTrigger > 0) {
             scrollToTopCounts = scrollToTopCounts + (selectedTab to ((scrollToTopCounts[selectedTab] ?: 0) + 1))
-            headerSnapJob?.cancel()
-            headerSnapJob = coroutineScope.launch {
-                animate(
-                    initialValue = headerOffsetPx,
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                ) { value, _ ->
-                    headerOffsetPx = value
-                }
-            }
+            headerState.expandAnimated()
         }
     }
 
@@ -952,43 +887,23 @@ fun MainLibraryScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(headerNestedScrollConnection)
+                .nestedScroll(headerState.nestedScrollConnection)
         ) {
-            // Solid opaque status bar shield + collapsible header + pinned tab bar on high zIndex
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .zIndex(2f)
-            ) {
-                Spacer(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.statusBars)
-                        .background(MaterialTheme.colorScheme.background)
-                )
-
-                // Collapsible Top Header (collapses cleanly into solid status bar shield; expands on downward scroll)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clipToBounds()
-                        .layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            val measuredH = placeable.height.toFloat()
-                            if (headerHeightPx != measuredH) {
-                                headerHeightPx = measuredH
-                            }
-                            val clampedOffset = headerOffsetPx.coerceIn(-placeable.height.toFloat(), 0f)
-                            val visibleHeight = (placeable.height + clampedOffset)
-                                .roundToInt()
-                                .coerceIn(0, placeable.height)
-                            layout(placeable.width, visibleHeight) {
-                                placeable.placeRelative(0, clampedOffset.roundToInt())
-                            }
-                        }
-                ) {
-                    if (selectedSongIds.isNotEmpty()) {
+            // Shared collapsible global header + pinned tab bar on high zIndex
+            MikaGlobalCollapsibleHeader(
+                headerState = headerState,
+                onOpenDrawer = onOpenDrawer,
+                onOpenSearch = onOpenSearch,
+                onOpenSettings = onOpenSettings,
+                onTitleClick = onOpenAbout,
+                applyStatusBarsPadding = true,
+                backgroundColor = MaterialTheme.colorScheme.background,
+                drawerButtonTag = "drawer_menu_button",
+                searchButtonTag = "top_search_button",
+                settingsButtonTag = "top_settings_button",
+                titleTag = "top_about_title",
+                selectionBar = if (selectedSongIds.isNotEmpty()) {
+                    {
                         MikaSelectionTopBar(
                             selectedCount = selectedSongIds.size,
                             onClearSelection = {
@@ -1009,96 +924,17 @@ fun MainLibraryScreen(
                             onToggleDragSelect = if (onUpdateSongSelection != null) {
                                 { dragSelectActive = !dragSelectActive }
                             } else null,
-                            showQuickActionsInTopBar = false
+                            showQuickActionsInTopBar = false,
+                            applyStatusBarsPadding = false
                         )
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 0.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            MikaTooltipIconButton(
-                                description = "Open navigation menu",
-                                onClick = onOpenDrawer,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .testTag("drawer_menu_button")
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.DrawerMenu,
-                                    contentDescription = "Open navigation menu",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                )
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(onClick = onOpenAbout)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    .testTag("top_about_title")
-                            ) {
-                                Text(
-                                    text = "Mika Player",
-                                    style = MaterialTheme.typography.headlineMedium.copy(
-                                        fontFamily = LocalMikaHeadingFontFamily.current,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 22.sp
-                                    ),
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            MikaTooltipIconButton(
-                                description = "Search music",
-                                onClick = onOpenSearch,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("top_search_button")
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.Search,
-                                    contentDescription = "Search music",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                )
-                            }
-                            if (settings.showStatisticsFeature) {
-                                MikaTooltipIconButton(
-                                    description = "Library statistics",
-                                    onClick = onOpenStatistics,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("top_stats_button")
-                                ) {
-                                    Icon(
-                                        imageVector = MikaIcons.Chart,
-                                        contentDescription = "Library statistics",
-                                        tint = MaterialTheme.colorScheme.onBackground,
-                                        modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                    )
-                                }
-                            }
-                            MikaTooltipIconButton(
-                                description = "Settings",
-                                onClick = onOpenSettings,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("top_settings_button")
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.Settings,
-                                    contentDescription = "Settings",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                )
-                            }
-                        }
                     }
-                }
+                } else null,
+                pinnedContent = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
 
                 // Horizontally Scrollable Navigation Tabs with 5 selectable styles (can be hidden when using Bottom Library Tabs)
                 if (!settings.hideTopLibraryTabs) {
@@ -1188,16 +1024,7 @@ fun MainLibraryScreen(
                                                     }
                                                     TabTapAction.SCROLL_TOP -> {
                                                         scrollToTopCounts = scrollToTopCounts + (tab to ((scrollToTopCounts[tab] ?: 0) + 1))
-                                                        headerSnapJob?.cancel()
-                                                        headerSnapJob = coroutineScope.launch {
-                                                            animate(
-                                                                initialValue = headerOffsetPx,
-                                                                targetValue = 0f,
-                                                                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
-                                                            ) { value, _ ->
-                                                                headerOffsetPx = value
-                                                            }
-                                                        }
+                                                        headerState.expandAnimated()
                                                     }
                                                     TabTapAction.OPEN_TAB -> Unit
                                                 }
@@ -1319,6 +1146,8 @@ fun MainLibraryScreen(
                     )
                 }
             }
+                }
+            )
 
             if (!hasAudioPermission && allSongs.isEmpty() && librarySongs.isEmpty()) {
                 PermissionBanner(
@@ -1814,7 +1643,7 @@ private fun EmbeddedCollectionTab(
                         } else Modifier
                     )
                     .testTag("tab_${title.lowercase().replace(' ', '_')}_list"),
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 172.dp),
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 104.dp + LocalMikaMiniPlayerBottomInset.current),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 items(songs, key = { it.id }, contentType = { "song_row" }) { song ->

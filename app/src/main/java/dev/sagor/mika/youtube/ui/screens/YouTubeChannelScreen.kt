@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.youtube.model.ChannelTab
 import dev.sagor.mika.youtube.model.Video
 import dev.sagor.mika.youtube.model.YouTubeUiState
@@ -165,8 +166,9 @@ fun YouTubeChannelScreen(
             is YouTubeUiState.Success -> {
                 val data = s.data
                 val ch = data.channel
+                val miniInset = LocalMikaMiniPlayerBottomInset.current
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 110.dp),
+                    contentPadding = PaddingValues(bottom = 32.dp + miniInset),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxSize()

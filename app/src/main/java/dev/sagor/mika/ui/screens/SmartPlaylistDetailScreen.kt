@@ -63,6 +63,7 @@ import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.PlaylistCollageArtwork
 import dev.sagor.mika.ui.components.TrackArtwork
@@ -299,7 +300,7 @@ fun SmartPlaylistDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("smart_playlist_detail_screen"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + LocalMikaMiniPlayerBottomInset.current),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {

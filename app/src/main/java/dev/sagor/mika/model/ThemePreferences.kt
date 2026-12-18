@@ -230,7 +230,7 @@ data class AppSettings(
     val artistSortField: ArtistSortField = ArtistSortField.NAME,
     val artistSortDirection: SortDirection = SortDirection.ASCENDING,
     // Customizable bottom navigation bar
-    val showBottomNavBar: Boolean = false,
+    val showBottomNavBar: Boolean = true,
     val bottomNavMode: BottomNavMode = BottomNavMode.DESTINATIONS,
     val hideTopLibraryTabs: Boolean = true,
     val bottomNavStyle: BottomNavStyle = BottomNavStyle.CAPSULE_DOCK,

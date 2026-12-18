@@ -93,6 +93,7 @@ import dev.sagor.mika.ui.components.mikaGlassFillBrush
 import dev.sagor.mika.ui.components.mikaReorderLongPressDrag
 import dev.sagor.mika.ui.components.rememberMikaReorderableState
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.LocalMikaSubpageHeaderStyles
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.UnifiedPlaylistEntry
@@ -239,6 +240,7 @@ fun PlaylistsScreen(
         }
     }
 
+    val miniInset = LocalMikaMiniPlayerBottomInset.current
     val activeItemCount = when (selectedPlaylistsTab) {
         0 -> effectiveUnifiedEntries.size
         1 -> playlists.size
@@ -263,7 +265,12 @@ fun PlaylistsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("playlists_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = 96.dp + miniInset
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Quick Collections Grid (ALWAYS visible above the tabs across All / Normal / Smart)
@@ -462,31 +469,15 @@ fun PlaylistsScreen(
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                                     modifier = Modifier
-                                        .heightIn(min = 42.dp)
+                                        .size(48.dp)
                                         .testTag("playlists_inline_sort_button")
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
+                                    Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = MikaIcons.Sort,
                                             contentDescription = "Sort playlists",
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = currentSortField.label,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Icon(
-                                            imageVector = if (currentSortDirection == SortDirection.ASCENDING) MikaIcons.ArrowUp else MikaIcons.ArrowDown,
-                                            contentDescription = currentSortDirection.label,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(14.dp)
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
@@ -793,19 +784,6 @@ private fun SmartPlaylistCardRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(
-                onClick = onQuickDelete,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("smart_playlist_quick_delete_${spl.id}")
-            ) {
-                Icon(
-                    imageVector = MikaIcons.Trash,
-                    contentDescription = "Delete smart playlist",
-                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
-                    modifier = Modifier.size(20.dp)
                 )
             }
             Box {
@@ -1142,7 +1120,7 @@ fun PlaylistDetailScreen(
                 state = detailListState,
                 userScrollEnabled = reorderState.draggingKey == null,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp + LocalMikaMiniPlayerBottomInset.current),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
             item(key = "playlist_detail_header") {

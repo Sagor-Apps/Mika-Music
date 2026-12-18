@@ -133,6 +133,7 @@ fun MiniPlayer(
             progressFlow = progressFlow,
             microStyle = miniPlayerConfig.microStyle,
             microPosition = miniPlayerConfig.microPosition,
+            cornerRadiusDp = miniPlayerConfig.cornerRadiusDp,
             showProgressIndicator = miniPlayerConfig.showProgressIndicator,
             swipeToChangeTrack = miniPlayerConfig.swipeToChangeTrack,
             playbackIconStyle = playbackIconStyle,
@@ -239,14 +240,17 @@ fun MiniPlayer(
     }
 
     val outerShape = remember(miniPlayerConfig.style, miniPlayerConfig.cornerRadiusDp) {
+        val radius = miniPlayerConfig.cornerRadiusDp.dp
         when (miniPlayerConfig.style) {
-            MiniPlayerStyle.MINIMAL -> RoundedCornerShape(14.dp)
-            else -> RoundedCornerShape(
-                topStart = miniPlayerConfig.cornerRadiusDp.dp,
-                topEnd = miniPlayerConfig.cornerRadiusDp.dp,
-                bottomStart = if (miniPlayerConfig.style == MiniPlayerStyle.CLASSIC) 0.dp else 18.dp,
-                bottomEnd = if (miniPlayerConfig.style == MiniPlayerStyle.CLASSIC) 0.dp else 18.dp
+            MiniPlayerStyle.CLASSIC -> RoundedCornerShape(
+                topStart = radius,
+                topEnd = radius,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp
             )
+            MiniPlayerStyle.ARTWORK_BANNER,
+            MiniPlayerStyle.VINYL_SPIN,
+            MiniPlayerStyle.MINIMAL -> RoundedCornerShape(radius)
         }
     }
 
@@ -272,10 +276,10 @@ fun MiniPlayer(
         ).value
     } else 0f
 
-    val artworkSize = (miniPlayerConfig.artworkSizeDp + if (miniPlayerConfig.compactHeight) -6 else 4)
-        .coerceIn(46, 68).dp
-    val artworkRadius = if (isVinylStyle) artworkSize / 2 else miniPlayerConfig.artworkCornerDp.dp
-    val verticalPad = if (miniPlayerConfig.compactHeight) 7.dp else 12.dp
+    val artworkSize = (miniPlayerConfig.artworkSizeDp + if (miniPlayerConfig.compactHeight) -12 else -5)
+        .coerceIn(36, 48).dp
+    val artworkRadius = if (isVinylStyle) artworkSize / 2 else miniPlayerConfig.artworkCornerDp.coerceAtMost(24).dp
+    val verticalPad = if (miniPlayerConfig.compactHeight) 3.dp else 4.dp
 
     val borderStroke = when {
         isScrubbing -> BorderStroke(1.5.dp, accent)
@@ -288,7 +292,7 @@ fun MiniPlayer(
             .fillMaxWidth()
             .then(
                 if (outerHorizontalPadding > 0.dp) {
-                    Modifier.padding(horizontal = outerHorizontalPadding, vertical = 4.dp)
+                    Modifier.padding(horizontal = outerHorizontalPadding, vertical = 2.dp)
                 } else Modifier
             )
             .graphicsLayer {
@@ -595,14 +599,14 @@ fun MiniPlayer(
                                 description = if (displayFavorite) "Remove favorite" else "Add favorite",
                                 onClick = { onToggleFavorite(song.id) },
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .testTag("mini_player_favorite")
                             ) {
                                 Icon(
                                     imageVector = if (displayFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
                                     contentDescription = if (displayFavorite) "Remove favorite" else "Add favorite",
                                     tint = if (displayFavorite) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(mikaScaledIcon(22.dp))
+                                    modifier = Modifier.size(mikaScaledIcon(20.dp))
                                 )
                             }
                         }
@@ -612,14 +616,14 @@ fun MiniPlayer(
                                 description = "Previous track",
                                 onClick = onSkipPrevious,
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(48.dp)
                                     .testTag("mini_player_prev")
                             ) {
                                 Icon(
                                     imageVector = transportIcons.previous,
                                     contentDescription = "Previous track",
                                     tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                    modifier = Modifier.size(mikaScaledIcon(22.dp))
                                 )
                             }
                         }
@@ -643,14 +647,14 @@ fun MiniPlayer(
                                 description = "Next track",
                                 onClick = onSkipNext,
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(48.dp)
                                     .testTag("mini_player_next")
                             ) {
                                 Icon(
                                     imageVector = transportIcons.next,
                                     contentDescription = "Next track",
                                     tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                    modifier = Modifier.size(mikaScaledIcon(22.dp))
                                 )
                             }
                         }
@@ -771,7 +775,7 @@ private fun MiniPlayerPlayButton(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(56.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onTogglePlayPause)
                 .testTag("mini_player_play_pause")
@@ -782,17 +786,17 @@ private fun MiniPlayerPlayButton(
                     fallbackDurationMs = fallbackDurationMs,
                     isScrubbing = isScrubbing,
                     scrubFraction = scrubFraction,
-                    size = 50.dp,
+                    size = 42.dp,
                     color = accentColor,
                     trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-                    strokeWidth = 2.8.dp
+                    strokeWidth = 2.4.dp
                 )
             }
             Icon(
                 imageVector = if (isPlaying) pauseIcon else playIcon,
                 contentDescription = if (isPlaying) "Pause" else "Play",
                 tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(mikaScaledIcon(30.dp))
+                modifier = Modifier.size(mikaScaledIcon(24.dp))
             )
         }
     }
@@ -805,6 +809,7 @@ fun MicroMiniPlayer(
     progressFlow: StateFlow<PlaybackProgressState>,
     microStyle: MicroMiniPlayerStyle,
     microPosition: MicroMiniPlayerPosition = MicroMiniPlayerPosition.RIGHT,
+    cornerRadiusDp: Int = 20,
     showProgressIndicator: Boolean,
     swipeToChangeTrack: Boolean,
     playbackIconStyle: PlaybackIconStyle,
@@ -1061,7 +1066,7 @@ fun MicroMiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .then(if (applyNavigationBarsPadding) Modifier.navigationBarsPadding() else Modifier)
-            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .padding(horizontal = 14.dp, vertical = 3.dp)
             .graphicsLayer {
                 translationY = dismissVisualOffsetY
                 alpha = (1f - dismissVisualOffsetY / 240f).coerceIn(0.25f, 1f)
@@ -1161,9 +1166,9 @@ fun MicroMiniPlayer(
                     }
                 }
             } else {
-                val dockShape = remember(microStyle) {
+                val dockShape = remember(microStyle, cornerRadiusDp) {
                     when (microStyle) {
-                        MicroMiniPlayerStyle.MINIMAL_TAG -> RoundedCornerShape(16.dp)
+                        MicroMiniPlayerStyle.MINIMAL_TAG -> RoundedCornerShape(cornerRadiusDp.coerceIn(8, 22).dp)
                         else -> RoundedCornerShape(50)
                     }
                 }
@@ -1194,18 +1199,18 @@ fun MicroMiniPlayer(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         val artSize = when (microStyle) {
-                            MicroMiniPlayerStyle.MINIMAL_TAG -> 38.dp
-                            MicroMiniPlayerStyle.VINYL_DISC -> 44.dp
-                            else -> 42.dp
+                            MicroMiniPlayerStyle.MINIMAL_TAG -> 34.dp
+                            MicroMiniPlayerStyle.VINYL_DISC -> 38.dp
+                            else -> 36.dp
                         }
                         val artRadius = when (microStyle) {
-                            MicroMiniPlayerStyle.MINIMAL_TAG -> 11.dp
+                            MicroMiniPlayerStyle.MINIMAL_TAG -> 10.dp
                             else -> artSize / 2
                         }
                         Row(
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             AnimatedContent(
                                 targetState = song,
@@ -1248,7 +1253,7 @@ fun MicroMiniPlayer(
                                     if (isVinyl) {
                                         Box(
                                             modifier = Modifier
-                                                .size(10.dp)
+                                                .size(9.dp)
                                                 .clip(CircleShape)
                                                 .background(mikaColors.surfaceElevated)
                                                 .border(1.2.dp, accent, CircleShape)
@@ -1261,7 +1266,7 @@ fun MicroMiniPlayer(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
                                         .background(
                                             if (microStyle == MicroMiniPlayerStyle.AURORA_PILL || isVinyl) {
@@ -1277,17 +1282,17 @@ fun MicroMiniPlayer(
                                             fallbackDurationMs = song.durationMs,
                                             isScrubbing = isScrubbing,
                                             scrubFraction = scrubFraction,
-                                            size = 40.dp,
+                                            size = 38.dp,
                                             color = accent,
                                             trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f),
-                                            strokeWidth = 2.4.dp
+                                            strokeWidth = 2.2.dp
                                         )
                                     }
                                     Icon(
                                         imageVector = if (isPlaying) transportIcons.pause else transportIcons.play,
                                         contentDescription = if (isPlaying) "Pause" else "Play",
                                         tint = if (microStyle == MicroMiniPlayerStyle.AURORA_PILL) accent else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(mikaScaledIcon(22.dp))
+                                        modifier = Modifier.size(mikaScaledIcon(20.dp))
                                     )
                                 }
                             }

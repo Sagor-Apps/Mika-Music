@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.youtube.data.YouTubeSessionController
 import dev.sagor.mika.youtube.model.Video
 import dev.sagor.mika.youtube.model.YouTubeSearchFilter
@@ -348,8 +349,9 @@ fun YouTubeSearchTabContent(
                         }
                     }
 
+                    val miniInset = LocalMikaMiniPlayerBottomInset.current
                     LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + miniInset),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
                             .fillMaxSize()

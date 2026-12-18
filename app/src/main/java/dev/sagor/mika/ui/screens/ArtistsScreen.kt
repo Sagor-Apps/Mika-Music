@@ -48,6 +48,7 @@ import dev.sagor.mika.ui.components.SongRow
 import dev.sagor.mika.ui.components.SubpageHeader
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.LocalMikaSubpageHeaderStyles
 
 @Composable
@@ -92,7 +93,7 @@ fun ArtistsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("artists_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp + LocalMikaMiniPlayerBottomInset.current),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(artists, key = { "${it.id}_${it.name}" }, contentType = { "artist_row" }) { artist ->
@@ -218,7 +219,7 @@ fun ArtistDetailScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 120.dp),
+                contentPadding = PaddingValues(bottom = 32.dp + LocalMikaMiniPlayerBottomInset.current),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {

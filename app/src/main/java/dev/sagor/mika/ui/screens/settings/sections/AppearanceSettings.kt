@@ -652,15 +652,6 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
             title = "Statistics Layout",
             highlighted = false
         ) {
-            SettingsHighlightableRow(highlighted = activeHighlightKey == "show_statistics_header") {
-                SettingsSwitchRowWithSubtitle(
-                    title = "Show Statistics in App Header",
-                    subtitle = "Add a Statistics shortcut button to the Home and Library top bars",
-                    checked = settings.showStatisticsFeature,
-                    onCheckedChange = onSetShowStatisticsFeature,
-                    modifier = Modifier.testTag("setting_show_statistics_switch")
-                )
-            }
             SettingsHighlightableRow(
                 highlighted = activeHighlightKey == "statistics_layout" || activeHighlightKey == "stats_sections"
             ) {

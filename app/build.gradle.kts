@@ -137,6 +137,9 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.androidx.work.runtime.ktx)
   implementation("androidx.documentfile:documentfile:1.0.1")
+  implementation(libs.androidx.credentials)
+  implementation(libs.androidx.credentials.play.services)
+  implementation(libs.googleid)
 
   testImplementation(libs.junit)
   testImplementation(libs.androidx.junit)

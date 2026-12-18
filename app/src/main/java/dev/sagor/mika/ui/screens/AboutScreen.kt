@@ -73,6 +73,7 @@ import dev.sagor.mika.media.VideoScanner
 import dev.sagor.mika.model.AppIconPreset
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.LibraryStats
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.components.MikaGlassSurface
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
@@ -578,7 +579,7 @@ fun AboutScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("about_screen"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + LocalMikaMiniPlayerBottomInset.current),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Hero Card with Overlapping Centered Circular Icon + Inline Developer Row

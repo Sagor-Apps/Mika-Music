@@ -63,6 +63,7 @@ import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.components.mikaDragSelectVertical
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.util.Formatters
 
 private enum class HiddenMediaFilter(val label: String) {
@@ -330,7 +331,12 @@ fun HiddenSongsScreen(
                                     dragSelectModeEnabled = dragSelectActive,
                                     onSelectionChange = { selectedKeys = it }
                                 ),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 156.dp),
+                            contentPadding = PaddingValues(
+                                start = 12.dp,
+                                end = 12.dp,
+                                top = 6.dp,
+                                bottom = (if (isSelectionMode) 88.dp else 32.dp) + LocalMikaMiniPlayerBottomInset.current
+                            ),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(visibleEntries, key = { it.selectionKey }) { entry ->
@@ -732,7 +738,9 @@ fun HiddenSongsScreen(
                         onClick = trashSelected
                     )
                 ),
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = LocalMikaMiniPlayerBottomInset.current)
             )
         }
     }

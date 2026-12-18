@@ -31,6 +31,7 @@ import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.SongRow
 import dev.sagor.mika.ui.components.mikaDragSelectVertical
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,7 +132,7 @@ fun SongsScreen(
                             } else Modifier
                         )
                         .testTag("songs_list"),
-                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 172.dp),
+                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 104.dp + LocalMikaMiniPlayerBottomInset.current),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     items(

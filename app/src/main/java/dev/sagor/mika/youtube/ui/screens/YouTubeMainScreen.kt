@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.youtube.model.Video
 import dev.sagor.mika.youtube.model.YouTubeTab
@@ -176,14 +177,15 @@ fun YouTubeMainScreen(
         )
     }
 
-    val extraBottomPadding = if (bottomNavVisible) 136.dp else 96.dp
+    val miniInset = LocalMikaMiniPlayerBottomInset.current
+    val extraBottomPadding = (if (bottomNavVisible) 90.dp else 24.dp) + miniInset
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(bottom = if (bottomNavVisible) 84.dp else 16.dp)
+                modifier = Modifier.padding(bottom = (if (bottomNavVisible) 84.dp else 16.dp) + miniInset)
             )
         },
         topBar = {
@@ -372,7 +374,7 @@ fun YouTubeMainScreen(
                     icon = { Icon(MikaIcons.Add, contentDescription = null, modifier = Modifier.size(20.dp)) },
                     text = { Text("New playlist", fontWeight = FontWeight.Bold) },
                     modifier = Modifier
-                        .padding(bottom = if (bottomNavVisible) 76.dp else 12.dp)
+                        .padding(bottom = (if (bottomNavVisible) 76.dp else 16.dp) + miniInset)
                         .testTag("yt_new_playlist_fab")
                 )
             }

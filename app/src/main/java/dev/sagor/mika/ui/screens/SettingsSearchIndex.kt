@@ -304,14 +304,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         category = SettingsCategory.APPEARANCE,
         sectionKey = "playback_icons"
     ),
-    SettingsSearchItem(
-        id = "seek_bar_style",
-        title = "Seek Bar Styles",
-        subtitle = "Capsule, waveform, live flow, wavy or minimal glow in Player settings",
-        keywords = "seek bar slider progress style waveform live flow wavy pulse minimal glow player",
-        icon = MikaIcons.SliderHorizontal,
-        actionKey = "full_player"
-    ),
+
     SettingsSearchItem(
         id = "show_actual_artwork_lists",
         title = "Display Actual Artwork in Lists",
@@ -406,15 +399,6 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         category = SettingsCategory.APPEARANCE,
         sectionKey = "home_sections",
         collapsibleGroupKey = "home_sections"
-    ),
-    SettingsSearchItem(
-        id = "show_statistics_header",
-        title = "Show Statistics in App Header",
-        subtitle = "Add a Statistics shortcut button to the Home and Library top bars",
-        keywords = "statistics app header",
-        icon = MikaIcons.Chart,
-        category = SettingsCategory.APPEARANCE,
-        sectionKey = "statistics_layout"
     ),
     SettingsSearchItem(
         id = "statistics_layout",

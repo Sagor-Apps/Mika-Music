@@ -352,6 +352,8 @@ fun PlayerSettingsScreen(
     @Suppress("UNUSED_VARIABLE")
     val unusedPair = artworkAccentPair
 
+    @Suppress("UNUSED_VARIABLE")
+    val unusedSetSeekBarStyle = onSetSeekBarStyle
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -385,107 +387,6 @@ fun PlayerSettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-
-            item {
-                StudioSectionHeader("SEEK BAR STYLES", accent)
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.testTag("seek_bar_style_section")
-                ) {
-                    val mikaColors = LocalMikaColors.current
-                    var previewProgress by remember { mutableFloatStateOf(0.58f) }
-                    val previewWaveform = remember {
-                        floatArrayOf(
-                            0.28f, 0.55f, 0.82f, 0.44f, 0.91f, 0.65f, 0.36f, 0.76f,
-                            0.95f, 0.52f, 0.40f, 0.84f, 0.68f, 0.31f, 0.74f, 0.88f,
-                            0.59f, 0.43f, 0.79f, 0.61f, 0.33f, 0.70f, 0.90f, 0.48f,
-                            0.37f, 0.66f, 0.85f, 0.50f, 0.38f, 0.72f, 0.54f, 0.29f
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Choose how the playback progress seek bar looks and animates in Full Player.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        SeekBarStyle.entries.forEach { style ->
-                            val selected = settings.seekBarStyle == style
-                            Surface(
-                                onClick = { onSetSeekBarStyle(style) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) {
-                                    accent.copy(alpha = 0.14f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-                                }
-                                ,
-                                border = BorderStroke(
-                                    width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("seek_bar_style_${style.name.lowercase()}")
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = style.label,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (selected) {
-                                            Icon(
-                                                imageVector = MikaIcons.Check,
-                                                contentDescription = "Selected",
-                                                tint = accent,
-                                                modifier = Modifier.size(mikaScaledIcon(18.dp))
-                                            )
-                                        }
-                                    }
-                                    MikaSeekBar(
-                                        value = previewProgress,
-                                        onValueChange = {
-                                            previewProgress = it
-                                            onSetSeekBarStyle(style)
-                                        },
-                                        seekBarStyle = style,
-                                        isPlaying = selected,
-                                        accentColor = accent,
-                                        secondaryColor = mikaColors.accentSecondary,
-                                        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-                                        thumbCenterColor = MaterialTheme.colorScheme.surface,
-                                        trackHeight = 6.dp,
-                                        thumbRadius = 7.dp,
-                                        touchHeight = 32.dp,
-                                        trackWaveform = previewWaveform,
-                                        liveWaveformHistory = previewWaveform
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
 
             item {
                 StudioSectionHeader("AUDIO VISUALIZER STYLE", accent)
@@ -553,18 +454,7 @@ fun PlayerSettingsScreen(
                     }
                 )
             }
-            item {
-                StudioSliderCard(
-                    title = "Waveform Seekbar Bar Count",
-                    valueLabel = "${draftFull.waveformBarCount.coerceIn(40, 120)} bars",
-                    value = draftFull.waveformBarCount.coerceIn(40, 120).toFloat(),
-                    valueRange = 40f..120f,
-                    onValueChange = {
-                        draftFull = draftFull.copy(waveformBarCount = it.roundToInt().coerceIn(40, 120))
-                        onUpdateFullPlayerConfig(draftFull)
-                    }
-                )
-            }
+
             item {
                 StudioSliderCard(
                     title = "Artwork Corner Radius",

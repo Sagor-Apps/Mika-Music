@@ -143,6 +143,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -208,9 +209,11 @@ import dev.sagor.mika.ui.components.FolderTransferDialog
 import dev.sagor.mika.ui.components.FullscreenArtworkViewer
 import dev.sagor.mika.ui.components.LyricsEditorDialog
 import dev.sagor.mika.ui.components.MikaDesktopNavigationRail
+import dev.sagor.mika.ui.components.MikaGlobalCollapsibleHeader
 import dev.sagor.mika.ui.components.MikaSelectionAction
 import dev.sagor.mika.ui.components.MikaSelectionBottomBar
 import dev.sagor.mika.ui.components.MiniPlayer
+import dev.sagor.mika.ui.components.rememberMikaCollapsibleHeaderState
 import dev.sagor.mika.ui.components.isDesktopModeActive
 import dev.sagor.mika.ui.components.resolveEffectiveWidthSizeClass
 import dev.sagor.mika.ui.components.PlayerBackgroundDialog
@@ -1442,7 +1445,7 @@ fun MikaAppRoot(
                 showFloatingOverlayMiniPlayer = false
             }
             NotificationTapAction.OPEN_MINIPLAYER -> {
-                if (playbackState.currentSong != null) {
+                if (playbackState.currentSong != null && playbackState.currentSong?.isVideoTrack() != true) {
                     playerExpansion.snapTo(0f)
                     showQueueSheet = false
                     showFloatingOverlayMiniPlayer = true
@@ -1832,13 +1835,11 @@ fun MikaAppRoot(
                 !isInPipMode &&
                 selectedSongIds.isEmpty() &&
                 !isVideoSelectionActive &&
-                !isOnLyricsRoute &&
-                !isOnYouTubeWatchRoute &&
                 showMiniPlayer &&
                 resolvedMiniSource != ActiveMiniMediaSource.NONE
 
             val miniPlayerBottomInset = if (showUnifiedMini && !showSongSelectionDock) {
-                if (settings.miniPlayerConfig.enableMicroMiniPlayer) 78.dp else 94.dp
+                if (settings.miniPlayerConfig.enableMicroMiniPlayer) 64.dp else 72.dp
             } else {
                 0.dp
             }
@@ -3334,6 +3335,7 @@ fun MikaAppRoot(
                                 onOpenSettings = {
                                     navController.navigate(MikaRoute.Settings()) { launchSingleTop = true }
                                 },
+                                onOpenSearch = { navController.navigate(MikaRoute.Search()) },
                                 onPickVideos = {
                                     pickVideosLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
@@ -3383,110 +3385,31 @@ fun MikaAppRoot(
                             )
                         }
                         composable<MikaRoute.Playlists> {
-                            Scaffold(
-                                containerColor = Color.Transparent,
-                                topBar = {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .statusBarsPadding()
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        MikaTooltipIconButton(
-                                            description = "Open menu",
-                                            onClick = { coroutineScope.launch { drawerState.open() } },
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .testTag("playlists_route_drawer_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = MikaIcons.DrawerMenu,
-                                                contentDescription = "Open menu",
-                                                modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                            )
-                                        }
-                                        Text(
-                                            text = "Playlists",
-                                            style = MaterialTheme.typography.headlineMedium.copy(
-                                                fontFamily = LocalMikaHeadingFontFamily.current,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 22.sp
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .padding(horizontal = 6.dp)
-                                        )
-                                        Box {
-                                            MikaTooltipIconButton(
-                                                description = "Sort playlists",
-                                                onClick = { activeSortSheet = ActiveSortSheet.PLAYLISTS },
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .testTag("playlists_route_sort_button")
-                                            ) {
-                                                Icon(
-                                                    imageVector = MikaIcons.Sort,
-                                                    contentDescription = "Sort playlists",
-                                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                                )
-                                            }
-                                            MikaSortDropdownMenu(
-                                                expanded = !isInPipMode && activeSortSheet == ActiveSortSheet.PLAYLISTS,
-                                                onDismissRequest = { activeSortSheet = null },
-                                                fields = PlaylistSortField.entries,
-                                                currentField = settings.playlistSortField,
-                                                currentDirection = settings.playlistSortDirection,
-                                                labelProvider = { it.label },
-                                                iconProvider = { field ->
-                                                    when (field) {
-                                                        PlaylistSortField.NAME -> MikaIcons.Playlist
-                                                        PlaylistSortField.TRACK_COUNT -> MikaIcons.MusicNote
-                                                        PlaylistSortField.CREATED_AT -> MikaIcons.Calendar
-                                                        PlaylistSortField.UPDATED_AT -> MikaIcons.Edit
-                                                        PlaylistSortField.LAST_PLAYED -> MikaIcons.Clock
-                                                        PlaylistSortField.DURATION -> MikaIcons.Clock
-                                                        PlaylistSortField.AVG_DURATION -> MikaIcons.SliderHorizontal
-                                                    }
-                                                },
-                                                onSelect = viewModel::setPlaylistSort
-                                            )
-                                        }
-                                        MikaTooltipIconButton(
-                                            description = "Search music",
-                                            onClick = { navController.navigate(MikaRoute.Search()) },
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .testTag("playlists_route_search_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = MikaIcons.Search,
-                                                contentDescription = "Search music",
-                                                modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                            )
-                                        }
-                                        MikaTooltipIconButton(
-                                            description = "Settings",
-                                            onClick = {
-                                                navController.navigate(MikaRoute.Settings()) {
-                                                    launchSingleTop = true
-                                                }
-                                            },
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .testTag("playlists_route_settings_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = MikaIcons.Settings,
-                                                contentDescription = "Settings",
-                                                modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                            )
-                                        }
-                                    }
+                            val playlistsHeaderState = rememberMikaCollapsibleHeaderState()
+                            LaunchedEffect(playlistsScrollToTopTrigger) {
+                                if (playlistsScrollToTopTrigger > 0) {
+                                    playlistsHeaderState.expandAnimated()
                                 }
-                            ) { innerPadding ->
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(playlistsHeaderState.nestedScrollConnection)
+                            ) {
+                                MikaGlobalCollapsibleHeader(
+                                    headerState = playlistsHeaderState,
+                                    onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
+                                    onOpenSearch = { navController.navigate(MikaRoute.Search()) },
+                                    onOpenSettings = {
+                                        navController.navigate(MikaRoute.Settings()) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    backgroundColor = MaterialTheme.colorScheme.background,
+                                    drawerButtonTag = "playlists_route_drawer_button",
+                                    searchButtonTag = "playlists_route_search_button",
+                                    settingsButtonTag = "playlists_route_settings_button"
+                                )
                                 PlaylistsScreen(
                                     playlists = sortedPlaylists,
                                     favoritesCount = favorites.size,
@@ -3525,8 +3448,8 @@ fun MikaAppRoot(
                                     currentSortDirection = settings.playlistSortDirection,
                                     onSelectSort = viewModel::setPlaylistSort,
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(innerPadding)
+                                        .weight(1f)
+                                        .fillMaxWidth()
                                 )
                             }
                         }
@@ -5091,7 +5014,10 @@ fun MikaAppRoot(
             }
 
             AnimatedVisibility(
-                visible = showFloatingOverlayMiniPlayer && playbackState.currentSong != null && !isInPipMode,
+                visible = showFloatingOverlayMiniPlayer &&
+                    playbackState.currentSong != null &&
+                    playbackState.currentSong?.isVideoTrack() != true &&
+                    !isInPipMode,
                 enter = slideInVertically { it / 3 } + fadeIn(),
                 exit = slideOutVertically { it / 3 } + fadeOut(),
                 modifier = Modifier.zIndex(23f)
