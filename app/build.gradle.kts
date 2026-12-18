@@ -26,6 +26,11 @@ android {
       ?.trim().orEmpty()
       .filter { it.isLetterOrDigit() || it == '_' || it == '-' }
     buildConfigField("String", "YOUTUBE_API_KEY", "\"$youtubeApiKey\"")
+
+    val googleWebClientId = providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orNull
+      ?.trim().orEmpty()
+      .filter { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' }
+    buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
   }
 
   val releaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH").orNull?.trim().orEmpty()

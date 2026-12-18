@@ -206,9 +206,9 @@ class YouTubeMainViewModel(
         }
     }
 
-    fun signInWithGoogle() {
+    fun signInWithGoogle(account: Account? = null) {
         viewModelScope.launch {
-            val acc = repository.signInWithFakeGoogle()
+            val acc = repository.signInWithGoogleAccount(account)
             _snackbarEvents.tryEmit(YouTubeSnackbarEvent("Signed in as ${acc.name}"))
         }
     }

@@ -253,6 +253,7 @@ fun FullPlayerScreen(
     isDesktopPane: Boolean = false,
     onExpandToFullScreen: (() -> Unit)? = null,
     attachVideoSurfaceWhenDesktopPane: Boolean = true,
+    attachVideoSurfaceWhenFull: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val song = playbackState.currentSong ?: return
@@ -1124,7 +1125,7 @@ fun FullPlayerScreen(
                                         }
                                         .testTag("full_player_video_surface")
                                 ) {
-                                    if (!isDesktopPane || attachVideoSurfaceWhenDesktopPane) {
+                                    if (attachVideoSurfaceWhenFull && (!isDesktopPane || attachVideoSurfaceWhenDesktopPane)) {
                                         androidx.compose.runtime.key(activeSong.id, isDesktopPane) {
                                             AndroidView(
                                                 factory = { ctx ->

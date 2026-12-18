@@ -1416,7 +1416,7 @@ fun MikaAppRoot(
         if (isFullVideoActive) {
             cachedExitVideoState = videoState
         } else if (cachedExitVideoState != null) {
-            delay(250L)
+            delay(320L)
             cachedExitVideoState = null
         }
     }
@@ -1682,9 +1682,9 @@ fun MikaAppRoot(
     val showFullPlayer by remember { derivedStateOf { playerExpansion.value > 0.004f } }
 
     LaunchedEffect(videoState.isFullScreenOpen) {
-        if (videoState.isFullScreenOpen && playerExpansion.value > 0f) {
-            delay(240L)
-            if (videoState.isFullScreenOpen) {
+        if (videoState.isFullScreenOpen && playerExpansion.value > 0f && !returnToFullPlayerAfterVideoExit) {
+            delay(300L)
+            if (videoState.isFullScreenOpen && !returnToFullPlayerAfterVideoExit) {
                 playerExpansion.snapTo(0f)
             }
         }
@@ -3481,7 +3481,11 @@ fun MikaAppRoot(
                             }
                         ) {
                             SoundControlScreen(
-                                currentSpeed = playbackState.playbackSpeed,
+                                currentSpeed = if (videoState.currentVideo != null) {
+                                    videoState.playbackSpeed
+                                } else {
+                                    playbackState.playbackSpeed
+                                },
                                 skipSilence = settings.skipSilence,
                                 soundControl = activeSoundControl,
                                 equalizerState = equalizerState,
@@ -3566,7 +3570,12 @@ fun MikaAppRoot(
                                 YouTubeWatchScreen(
                                     viewModel = watchVm,
                                     onBack = { navController.popBackStack() },
-                                    onOpenChannel = { channelId -> navController.navigate(MikaRoute.YouTubeChannel(channelId)) }
+                                    onOpenChannel = { channelId -> navController.navigate(MikaRoute.YouTubeChannel(channelId)) },
+                                    onOpenSoundControl = {
+                                        if (!isOnSoundControlRoute) {
+                                            navController.navigate(MikaRoute.SoundControl) { launchSingleTop = true }
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -4224,7 +4233,8 @@ fun MikaAppRoot(
             }
 
             // Full-Screen Player Overlay with continuous 1:1 finger-drag expansion/minimize morph
-            if (!isInPipMode && !isFullVideoActive && playbackState.currentSong != null && showFullPlayer) {
+            // Remains composed underneath FullVideoPlayerScreen during transitions so audio <-> video crossfades seamlessly.
+            if (!isInPipMode && playbackState.currentSong != null && showFullPlayer) {
                 val currentFavorite = playbackState.currentSong?.let { song ->
                     song.id in favoriteSongIds || song.isFavorite
                 } == true
@@ -4313,7 +4323,8 @@ fun MikaAppRoot(
                             viewModel.refreshDeviceFolders()
                             folderTransferInitialMove = false
                             folderTransferSongs = listOf(s)
-                        }
+                        },
+                        attachVideoSurfaceWhenFull = !isFullVideoActive && !isInPipMode
                     )
 
                     AnimatedVisibility(
@@ -4394,10 +4405,16 @@ fun MikaAppRoot(
             } else {
                 AnimatedVisibility(
                     visible = isFullVideoActive,
-                    enter = fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)) +
-                        scaleIn(initialScale = 0.96f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
-                    exit = fadeOut(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-                        scaleOut(targetScale = 0.96f, animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                    enter = fadeIn(animationSpec = tween(300, easing = MikaMotion.EmphasizedDecelerate)) +
+                        scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = tween(300, easing = MikaMotion.EmphasizedDecelerate)
+                        ),
+                    exit = fadeOut(animationSpec = tween(250, easing = MikaMotion.EmphasizedAccelerate)) +
+                        scaleOut(
+                            targetScale = 0.94f,
+                            animationSpec = tween(250, easing = MikaMotion.EmphasizedAccelerate)
+                        ),
                     modifier = Modifier.zIndex(20f)
                 ) {
                     val renderState = if (isFullVideoActive) videoState else cachedExitVideoState
@@ -4486,7 +4503,7 @@ fun MikaAppRoot(
                             soundControlContent = { onClose ->
                                 CompositionLocalProvider(LocalMikaMiniPlayerBottomInset provides 0.dp) {
                                     SoundControlScreen(
-                                        currentSpeed = playbackState.playbackSpeed,
+                                        currentSpeed = videoState.playbackSpeed,
                                         skipSilence = settings.skipSilence,
                                         soundControl = activeSoundControl,
                                         equalizerState = equalizerState,

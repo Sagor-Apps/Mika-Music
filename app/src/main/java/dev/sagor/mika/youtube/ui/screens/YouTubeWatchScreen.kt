@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.WatchLater
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,7 +83,8 @@ import dev.sagor.mika.youtube.viewmodel.YouTubeWatchViewModel
 fun YouTubeWatchScreen(
     viewModel: YouTubeWatchViewModel,
     onBack: () -> Unit,
-    onOpenChannel: (String) -> Unit
+    onOpenChannel: (String) -> Unit,
+    onOpenSoundControl: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -99,6 +103,13 @@ fun YouTubeWatchScreen(
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showQualitySheet by remember { mutableStateOf(false) }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
+    var showQueueSheet by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.pauseIfNotBackground()
+        }
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
         viewModel.flushPendingWrites()
@@ -111,6 +122,12 @@ fun YouTubeWatchScreen(
         viewModel.snackbarEvents.collect { ev ->
             snackbarHostState.showSnackbar(ev.message)
         }
+    }
+
+    LaunchedEffect(activeSession?.skippedSponsorEvent) {
+        val msg = activeSession?.skippedSponsorEvent ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearSkippedSponsorBanner()
     }
 
     val currentDetail = (state as? YouTubeUiState.Success)?.data
@@ -152,7 +169,7 @@ fun YouTubeWatchScreen(
     }
 
     if (showSpeedSheet) {
-        val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+        val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.25f, 2.5f)
         ModalBottomSheet(onDismissRequest = { showSpeedSheet = false }) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -160,12 +177,35 @@ fun YouTubeWatchScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                Text(
-                    text = "Playback Speed",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Playback Speed",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                    if (onOpenSoundControl != null) {
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                showSpeedSheet = false
+                                onOpenSoundControl()
+                            },
+                            modifier = Modifier.testTag("yt_speed_open_sound_control")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.SoundControl,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Sound Control", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
                 speeds.forEach { spd ->
-                    val selected = currentSpeed == spd
+                    val selected = kotlin.math.abs(currentSpeed - spd) < 0.02f
                     Surface(
                         onClick = {
                             viewModel.setPlaybackSpeed(spd)
@@ -288,6 +328,90 @@ fun YouTubeWatchScreen(
         }
     }
 
+    if (showQueueSheet) {
+        val queueItems = activeSession?.queue.orEmpty()
+        val currentIdx = activeSession?.currentIndex ?: 0
+        ModalBottomSheet(onDismissRequest = { showQueueSheet = false }) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = "Playing Queue (${queueItems.size})",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                )
+                if (queueItems.isEmpty()) {
+                    Text(
+                        text = "Play a video to build the active queue.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        itemsIndexed(queueItems, key = { idx, v -> "q_${idx}_${v.id}" }) { idx, qVideo ->
+                            val isCurrent = idx == currentIdx
+                            Surface(
+                                onClick = {
+                                    viewModel.playQueueIndex(idx)
+                                    showQueueSheet = false
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("yt_watch_queue_item_$idx")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "${idx + 1}",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = qVideo.title,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${qVideo.channelName} · ${qVideo.durationText}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (isCurrent) {
+                                        Icon(
+                                            imageVector = MikaIcons.PlayBold,
+                                            contentDescription = "Now playing",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -371,6 +495,8 @@ fun YouTubeWatchScreen(
                             qualityLabel = currentQuality.label,
                             isLooping = currentLooping,
                             hasNext = detail.relatedVideos.isNotEmpty(),
+                            adFreeEnabled = ytSettings.adFreeEnabled,
+                            sponsorBlockEnabled = ytSettings.sponsorBlockEnabled,
                             onSeekTo = viewModel::seekTo,
                             onSeekBy = viewModel::seekBy,
                             onSkipNext = viewModel::skipNext,
@@ -544,7 +670,7 @@ fun YouTubeWatchScreen(
                                 )
                             }
                             FilterChip(
-                                selected = currentSpeed != 1.0f,
+                                selected = kotlin.math.abs(currentSpeed - 1.0f) >= 0.02f,
                                 onClick = { showSpeedSheet = true },
                                 label = { Text("Speed ${currentSpeed}x") },
                                 leadingIcon = {
@@ -552,6 +678,17 @@ fun YouTubeWatchScreen(
                                 },
                                 modifier = Modifier.testTag("yt_watch_speed_btn")
                             )
+                            if (onOpenSoundControl != null) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = onOpenSoundControl,
+                                    label = { Text("Sound control") },
+                                    leadingIcon = {
+                                        Icon(MikaIcons.SoundControl, null, modifier = Modifier.size(16.dp))
+                                    },
+                                    modifier = Modifier.testTag("yt_watch_sound_control_btn")
+                                )
+                            }
                             FilterChip(
                                 selected = currentLooping,
                                 onClick = viewModel::toggleLooping,
@@ -579,6 +716,18 @@ fun YouTubeWatchScreen(
                                     Icon(MikaIcons.SleepTimer, null, modifier = Modifier.size(16.dp))
                                 },
                                 modifier = Modifier.testTag("yt_watch_sleep_timer_btn")
+                            )
+                            FilterChip(
+                                selected = showQueueSheet,
+                                onClick = { showQueueSheet = true },
+                                label = {
+                                    val count = activeSession?.queue?.size ?: (detail.relatedVideos.size + 1)
+                                    Text("Queue ($count)")
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.QueueMusic, null, modifier = Modifier.size(16.dp))
+                                },
+                                modifier = Modifier.testTag("yt_watch_queue_btn")
                             )
                         }
                     }

@@ -315,6 +315,15 @@ fun YouTubePlaylistDetailScreen(
                                         }
                                     )
                                     MikaDropdownMenuItem(
+                                        leadingIcon = { Icon(MikaIcons.Filter, null, modifier = Modifier.size(18.dp)) },
+                                        text = { Text("Remove duplicates") },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            viewModel.removeDuplicates()
+                                        },
+                                        modifier = Modifier.testTag("yt_pl_remove_duplicates")
+                                    )
+                                    MikaDropdownMenuItem(
                                         leadingIcon = { Icon(MikaIcons.Trash, null, modifier = Modifier.size(18.dp)) },
                                         text = { Text("Delete playlist") },
                                         destructive = true,

@@ -31,6 +31,12 @@ data class YouTubeChapter(
     val timestampLabel: String
 )
 
+data class YouTubeSponsorSegment(
+    val title: String,
+    val startMs: Long,
+    val endMs: Long
+)
+
 data class ActiveYouTubeSession(
     val video: Video,
     val queue: List<Video> = listOf(video),
@@ -44,11 +50,13 @@ data class ActiveYouTubeSession(
     val isLooping: Boolean = false,
     val autoplayNext: Boolean = true,
     val sleepTimerMinutes: Int? = null,
-    val sleepTimerRemainingSec: Int = 0
+    val sleepTimerRemainingSec: Int = 0,
+    val skippedSponsorEvent: String? = null
 )
 
 class YouTubeSessionController(
-    private val repository: YouTubeRepository
+    private val repository: YouTubeRepository,
+    private val settingsDataStore: dev.sagor.mika.data.prefs.SettingsDataStore? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tickerJob: Job? = null
@@ -59,7 +67,26 @@ class YouTubeSessionController(
     private val _progress = MutableStateFlow(PlaybackProgressState())
     val progress: StateFlow<PlaybackProgressState> = _progress.asStateFlow()
 
+    private val _sharedPlaybackSpeed = MutableStateFlow(1.0f)
+    val sharedSpeedState: StateFlow<Float> = _sharedPlaybackSpeed.asStateFlow()
+
+    @Volatile
+    private var sharedPlaybackSpeed: Float = 1.0f
+
     var onBeforeYouTubePlay: (() -> Unit)? = null
+    var onPlaybackSpeedChangedExternally: ((Float) -> Unit)? = null
+
+    init {
+        settingsDataStore?.let { store ->
+            scope.launch {
+                store.settingsFlow
+                    .collect { settings ->
+                        val synced = settings.playbackSpeed.coerceIn(0.25f, 2.5f)
+                        applyExternalPlaybackSpeed(synced)
+                    }
+            }
+        }
+    }
 
     companion object {
         private val CHAPTER_LINE_REGEX = Regex("""(?:^|\n)\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*[-–:|]?\s*(.+)""")
@@ -85,6 +112,29 @@ class YouTubeSessionController(
                 } else null
             }.distinctBy { it.startMs }.sortedBy { it.startMs }.toList()
             return parsed
+        }
+
+        private val SPONSOR_KEYWORDS = listOf("sponsor", "paid promotion", "ad read", "promo")
+
+        fun parseSponsorSegments(description: String, totalDurationMs: Long): List<YouTubeSponsorSegment> {
+            val chapters = parseChapters(description, totalDurationMs)
+            if (chapters.isEmpty()) return emptyList()
+            return chapters.mapIndexedNotNull { idx, chapter ->
+                val lower = chapter.title.lowercase()
+                if (SPONSOR_KEYWORDS.any { lower.contains(it) }) {
+                    val nextStart = chapters.getOrNull(idx + 1)?.startMs
+                        ?: (chapter.startMs + 45_000L).let { fallback ->
+                            if (totalDurationMs > 0L) fallback.coerceAtMost(totalDurationMs) else fallback
+                        }
+                    if (nextStart > chapter.startMs) {
+                        YouTubeSponsorSegment(
+                            title = chapter.title,
+                            startMs = chapter.startMs,
+                            endMs = nextStart
+                        )
+                    } else null
+                } else null
+            }
         }
     }
 
@@ -116,7 +166,7 @@ class YouTubeSessionController(
             positionMs = effectivePos,
             durationMs = totalMs,
             isLiked = effectiveLiked,
-            playbackSpeed = current?.playbackSpeed ?: 1.0f,
+            playbackSpeed = sharedPlaybackSpeed,
             selectedQuality = current?.selectedQuality ?: settingsSnapshot.defaultQuality,
             isLooping = current?.isLooping ?: false,
             autoplayNext = current?.autoplayNext ?: settingsSnapshot.autoplayNext,
@@ -134,10 +184,50 @@ class YouTubeSessionController(
         }
     }
 
-    fun setPlaybackSpeed(speed: Float) {
-        val clamped = speed.coerceIn(0.25f, 3.0f)
+    fun applyExternalPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.25f, 2.5f)
+        sharedPlaybackSpeed = clamped
+        _sharedPlaybackSpeed.value = clamped
         val cur = _session.value ?: return
-        _session.value = cur.copy(playbackSpeed = clamped)
+        if (kotlin.math.abs(cur.playbackSpeed - clamped) >= 0.005f) {
+            _session.value = cur.copy(playbackSpeed = clamped)
+        }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.25f, 2.5f)
+        sharedPlaybackSpeed = clamped
+        _sharedPlaybackSpeed.value = clamped
+        _session.value?.let { cur ->
+            _session.value = cur.copy(playbackSpeed = clamped)
+        }
+        onPlaybackSpeedChangedExternally?.invoke(clamped)
+    }
+
+    fun clearSkippedSponsorNotice() {
+        val cur = _session.value ?: return
+        if (cur.skippedSponsorEvent != null) {
+            _session.value = cur.copy(skippedSponsorEvent = null)
+        }
+    }
+
+    fun playQueueIndex(index: Int) {
+        val cur = _session.value ?: return
+        if (index !in cur.queue.indices) return
+        val target = cur.queue[index]
+        val dur = parseDurationMs(target.durationText)
+        onBeforeYouTubePlay?.invoke()
+        _session.value = cur.copy(
+            video = target,
+            currentIndex = index,
+            isPlaying = true,
+            positionMs = 0L,
+            durationMs = dur,
+            skippedSponsorEvent = null
+        )
+        _progress.value = PlaybackProgressState(positionMs = 0L, durationMs = dur)
+        startTicker()
+        scope.launch { repository.recordWatch(target, 0L) }
     }
 
     fun setSelectedQuality(quality: dev.sagor.mika.youtube.model.YouTubeVideoQuality) {
@@ -253,7 +343,16 @@ class YouTubeSessionController(
                 if (!cur.isPlaying) break
                 val stepMs = (500L * cur.playbackSpeed).toLong().coerceAtLeast(100L)
                 val rawNext = cur.positionMs + stepMs
-                val nextPos = if (cur.durationMs > 0L) rawNext.coerceAtMost(cur.durationMs) else rawNext
+                var nextPos = if (cur.durationMs > 0L) rawNext.coerceAtMost(cur.durationMs) else rawNext
+                var sponsorNotice = cur.skippedSponsorEvent
+                if (repository.settings.value.sponsorBlockEnabled) {
+                    val sponsorSegments = parseSponsorSegments(cur.video.description, cur.durationMs)
+                    val matched = sponsorSegments.firstOrNull { seg -> nextPos in seg.startMs until seg.endMs }
+                    if (matched != null) {
+                        nextPos = if (cur.durationMs > 0L) matched.endMs.coerceAtMost(cur.durationMs) else matched.endMs
+                        sponsorNotice = "Skipped sponsored segment: ${matched.title}"
+                    }
+                }
                 val reachedEnd = cur.durationMs > 0L && nextPos >= cur.durationMs
 
                 var nextSleepSec = cur.sleepTimerRemainingSec
@@ -304,7 +403,8 @@ class YouTubeSessionController(
                     positionMs = nextPos,
                     isPlaying = !reachedEnd,
                     sleepTimerMinutes = nextSleepMins,
-                    sleepTimerRemainingSec = nextSleepSec
+                    sleepTimerRemainingSec = nextSleepSec,
+                    skippedSponsorEvent = sponsorNotice
                 )
                 _progress.value = PlaybackProgressState(positionMs = nextPos, durationMs = cur.durationMs)
                 persistAccumulatorMs += 500L
@@ -334,7 +434,10 @@ class YouTubeSessionController(
  * - Without a key (for example a local debug build) everything uses [FakeYouTubeRepository].
  * Neither [CachedYouTubeRepository] nor any ViewModel/UI file needs to know which one is active.
  */
-class YouTubeModule(context: Context) {
+class YouTubeModule(
+    context: Context,
+    private val settingsDataStore: dev.sagor.mika.data.prefs.SettingsDataStore? = null
+) {
     private val appContext = context.applicationContext
 
     val storagePaths = YouTubeStoragePaths(appContext)
@@ -362,7 +465,7 @@ class YouTubeModule(context: Context) {
         connectivityObserver = connectivityObserver
     )
 
-    val sessionController = YouTubeSessionController(repository)
+    val sessionController = YouTubeSessionController(repository, settingsDataStore)
 
     val imageLoader: ImageLoader by lazy {
         YouTubeImageLoaderFactory.build(

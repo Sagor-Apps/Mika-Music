@@ -875,15 +875,17 @@ class CachedYouTubeRepository(
         fileStore.writeSearchHistory(emptyList())
     }
 
-    // --- Account (Fake Google Sign-In) ---
-    override suspend fun signInWithFakeGoogle(): Account {
+    // --- Account (Google Sign-In / Local Profile) ---
+    override suspend fun signInWithGoogleAccount(account: Account?): Account {
         ensureInitialized()
-        val signedIn = Account(
-            isSignedIn = true,
-            name = "Mika Listener",
-            email = "mika.listener@example.com",
-            avatarUrl = "https://fake.mika.yt/avatar/account_user.png"
-        )
+        val provided = account?.takeIf { it.name.isNotBlank() || it.email.isNotBlank() }
+            ?: Account(
+                isSignedIn = true,
+                name = "Mika Listener",
+                email = "mika.listener@gmail.com",
+                avatarUrl = ""
+            )
+        val signedIn = provided.copy(isSignedIn = true)
         libraryWriteMutex.withLock {
             val updated = libraryFlow.value.copy(account = signedIn)
             libraryFlow.value = updated
@@ -906,6 +908,9 @@ class CachedYouTubeRepository(
     override suspend fun updateDefaultQuality(quality: YouTubeVideoQuality) = settingsStore.setDefaultQuality(quality)
     override suspend fun updateAutoplayNext(enabled: Boolean) = settingsStore.setAutoplayNext(enabled)
     override suspend fun updatePipEnabled(enabled: Boolean) = settingsStore.setPipEnabled(enabled)
+    override suspend fun updateAdFreeEnabled(enabled: Boolean) = settingsStore.setAdFreeEnabled(enabled)
+    override suspend fun updateSponsorBlockEnabled(enabled: Boolean) = settingsStore.setSponsorBlockEnabled(enabled)
+    override suspend fun updateBackgroundAudioEnabled(enabled: Boolean) = settingsStore.setBackgroundAudioEnabled(enabled)
     override suspend fun updatePauseWatchHistory(paused: Boolean) = settingsStore.setPauseWatchHistory(paused)
     override suspend fun updatePauseSearchHistory(paused: Boolean) = settingsStore.setPauseSearchHistory(paused)
     override suspend fun updateMaxCacheSize(option: CacheLimitOption) {

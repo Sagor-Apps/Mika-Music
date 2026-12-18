@@ -829,6 +829,7 @@ fun StatisticsScreen(
                     }
                 }
             }
+        }
     }
 }
 

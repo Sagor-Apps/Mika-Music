@@ -80,15 +80,26 @@ class MikaApplication : Application(), ImageLoaderFactory {
     private val _isYouTubeInitialized = MutableStateFlow(false)
     val isYouTubeInitialized = _isYouTubeInitialized.asStateFlow()
 
+    @Volatile
+    private var latestSoundControl = dev.sagor.mika.model.SoundControlSettings()
+
     val youTubeModule: dev.sagor.mika.youtube.data.YouTubeModule by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         dev.sagor.mika.util.MikaStartupProfiler.markYouTubeModuleInitialized()
-        dev.sagor.mika.youtube.data.YouTubeModule(this).also { yt ->
+        dev.sagor.mika.youtube.data.YouTubeModule(this, settingsDataStore).also { yt ->
             yt.sessionController.onBeforeYouTubePlay = {
                 _activeMiniMediaSource.value = ActiveMiniMediaSource.YOUTUBE
                 if (!allowSimultaneousPlayback) {
                     playbackController.pausePlayback()
                     videoPlaybackController.pause()
                 }
+            }
+            yt.sessionController.onPlaybackSpeedChangedExternally = { speed ->
+                val sc = latestSoundControl
+                playbackController.setSoundControl(sc, speedOverride = speed)
+                videoPlaybackController.applyUnifiedSoundAndSpeed(
+                    soundControl = sc,
+                    speedOverride = speed
+                )
             }
             _isYouTubeInitialized.value = true
         }
@@ -110,10 +121,10 @@ class MikaApplication : Application(), ImageLoaderFactory {
         videoPlaybackController = VideoPlaybackController(this, repository, audioEffectsController)
 
         appScope.launch {
-            settingsDataStore.settingsFlow
-                .map { it.allowSimultaneousPlayback }
-                .distinctUntilChanged()
-                .collect { allowSimultaneousPlayback = it }
+            settingsDataStore.settingsFlow.collect { s ->
+                allowSimultaneousPlayback = s.allowSimultaneousPlayback
+                latestSoundControl = s.soundControl
+            }
         }
 
         playbackController.onBeforeAudioPlay = {

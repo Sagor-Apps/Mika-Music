@@ -75,13 +75,16 @@ interface YouTubeRepository {
     suspend fun clearSearchHistory()
 
     // Account
-    suspend fun signInWithFakeGoogle(): Account
+    suspend fun signInWithGoogleAccount(account: Account? = null): Account
     suspend fun signOut(): Account
 
     // Settings & Cache Storage
     suspend fun updateDefaultQuality(quality: YouTubeVideoQuality)
     suspend fun updateAutoplayNext(enabled: Boolean)
     suspend fun updatePipEnabled(enabled: Boolean)
+    suspend fun updateAdFreeEnabled(enabled: Boolean)
+    suspend fun updateSponsorBlockEnabled(enabled: Boolean)
+    suspend fun updateBackgroundAudioEnabled(enabled: Boolean)
     suspend fun updatePauseWatchHistory(paused: Boolean)
     suspend fun updatePauseSearchHistory(paused: Boolean)
     suspend fun updateMaxCacheSize(option: CacheLimitOption)
