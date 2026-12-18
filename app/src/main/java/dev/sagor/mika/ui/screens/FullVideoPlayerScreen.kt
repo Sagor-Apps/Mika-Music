@@ -2512,7 +2512,7 @@ fun FullVideoPlayerScreen(
                 title = { Text("Playback Speed", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.25f, 2.5f).forEach { spd ->
+                        listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.7f, 2.0f).forEach { spd ->
                             val selected = abs(videoState.playbackSpeed - spd) < 0.02f
                             TrackOptionRow(
                                 label = "${spd}x",
@@ -2527,19 +2527,6 @@ fun FullVideoPlayerScreen(
                         }
                     }
                 },
-                dismissButton = if (soundControlContent != null) {
-                    {
-                        TextButton(
-                            onClick = {
-                                showSpeedDialog = false
-                                showSoundControlOverlay = true
-                            },
-                            modifier = Modifier.testTag("video_speed_open_sound_control")
-                        ) {
-                            Text("Sound Control")
-                        }
-                    }
-                } else null,
                 confirmButton = {
                     TextButton(onClick = { showSpeedDialog = false }) {
                         Text("Close")

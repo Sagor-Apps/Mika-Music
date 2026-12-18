@@ -153,7 +153,7 @@ fun YouTubeSettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Guest mode", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                                 Text(
-                                    "Sign in with Google to sync playlists & history",
+                                    "Sign in to personalize playlists & sync locally",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -163,32 +163,6 @@ fun YouTubeSettingsScreen(
                             }
                         }
                     }
-                }
-            }
-
-            item(key = "yt_set_premium") {
-                SettingsSectionCard(title = "YouTube Premium") {
-                    SettingsSwitchRowWithSubtitle(
-                        title = "Ad-free playback",
-                        subtitle = "Block pre-roll, mid-roll, and overlay ads on YouTube videos",
-                        checked = settings.adFreeEnabled,
-                        onCheckedChange = viewModel::setAdFreeEnabled,
-                        modifier = Modifier.testTag("yt_ad_free_switch")
-                    )
-                    SettingsSwitchRowWithSubtitle(
-                        title = "SponsorBlock auto-skip",
-                        subtitle = "Automatically skip sponsored segments and paid promotions",
-                        checked = settings.sponsorBlockEnabled,
-                        onCheckedChange = viewModel::setSponsorBlockEnabled,
-                        modifier = Modifier.testTag("yt_sponsor_block_switch")
-                    )
-                    SettingsSwitchRowWithSubtitle(
-                        title = "Background audio play",
-                        subtitle = "Keep YouTube audio playing in the mini player when leaving Watch",
-                        checked = settings.backgroundAudioEnabled,
-                        onCheckedChange = viewModel::setBackgroundAudioEnabled,
-                        modifier = Modifier.testTag("yt_background_audio_switch")
-                    )
                 }
             }
 

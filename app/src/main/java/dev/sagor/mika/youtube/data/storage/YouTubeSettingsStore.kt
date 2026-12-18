@@ -32,9 +32,6 @@ class YouTubeSettingsStore(
         val DEFAULT_QUALITY = stringPreferencesKey("yt_default_quality")
         val AUTOPLAY_NEXT = booleanPreferencesKey("yt_autoplay_next")
         val PIP_ENABLED = booleanPreferencesKey("yt_pip_enabled")
-        val AD_FREE_ENABLED = booleanPreferencesKey("yt_ad_free_enabled")
-        val SPONSOR_BLOCK_ENABLED = booleanPreferencesKey("yt_sponsor_block_enabled")
-        val BACKGROUND_AUDIO_ENABLED = booleanPreferencesKey("yt_background_audio_enabled")
         val PAUSE_WATCH_HISTORY = booleanPreferencesKey("yt_pause_watch_history")
         val PAUSE_SEARCH_HISTORY = booleanPreferencesKey("yt_pause_search_history")
         val MAX_CACHE_SIZE = stringPreferencesKey("yt_max_cache_size")
@@ -60,9 +57,6 @@ class YouTubeSettingsStore(
                     ?: YouTubeVideoQuality.AUTO,
                 autoplayNext = prefs[Keys.AUTOPLAY_NEXT] ?: true,
                 pipEnabled = prefs[Keys.PIP_ENABLED] ?: true,
-                adFreeEnabled = prefs[Keys.AD_FREE_ENABLED] ?: true,
-                sponsorBlockEnabled = prefs[Keys.SPONSOR_BLOCK_ENABLED] ?: true,
-                backgroundAudioEnabled = prefs[Keys.BACKGROUND_AUDIO_ENABLED] ?: true,
                 pauseWatchHistory = prefs[Keys.PAUSE_WATCH_HISTORY] ?: false,
                 pauseSearchHistory = prefs[Keys.PAUSE_SEARCH_HISTORY] ?: false,
                 maxCacheSize = prefs[Keys.MAX_CACHE_SIZE]
@@ -93,18 +87,6 @@ class YouTubeSettingsStore(
 
     suspend fun setPipEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.PIP_ENABLED] = enabled }
-    }
-
-    suspend fun setAdFreeEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.AD_FREE_ENABLED] = enabled }
-    }
-
-    suspend fun setSponsorBlockEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.SPONSOR_BLOCK_ENABLED] = enabled }
-    }
-
-    suspend fun setBackgroundAudioEnabled(enabled: Boolean) {
-        dataStore.edit { it[Keys.BACKGROUND_AUDIO_ENABLED] = enabled }
     }
 
     suspend fun setPauseWatchHistory(paused: Boolean) {

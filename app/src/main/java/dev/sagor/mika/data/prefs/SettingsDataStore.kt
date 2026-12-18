@@ -478,12 +478,12 @@ class SettingsDataStore(private val context: Context) {
             cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 12).coerceIn(4, 28),
             seekBarStyle = prefs[Keys.SEEK_BAR_STYLE]
                 ?.let { raw ->
-                    if (raw == "TICK_RULER" || raw == "LIVE_FLOW_WAVEFORM") SeekBarStyle.SLEEK_CAPSULE
+                    if (raw == "TICK_RULER") SeekBarStyle.SLEEK_CAPSULE
                     else runCatching { SeekBarStyle.valueOf(raw) }.getOrNull()
                 }
                 ?: parsedFullPlayerConfig.seekBarStyle,
             showActualWaveformSeekbar = prefs[Keys.SHOW_ACTUAL_WAVEFORM] ?: false,
-            showLiveWaveformSeekbar = false,
+            showLiveWaveformSeekbar = prefs[Keys.SHOW_LIVE_WAVEFORM] ?: false,
             playbackIconStyle = prefs[Keys.PLAYBACK_ICON_STYLE]
                 ?.let { runCatching { PlaybackIconStyle.valueOf(it) }.getOrNull() }
                 ?: PlaybackIconStyle.BROKEN,
@@ -622,7 +622,7 @@ class SettingsDataStore(private val context: Context) {
                 ?: ArtistSortField.NAME,
             artistSortDirection = prefs[Keys.ARTIST_SORT_DIRECTION]?.let { runCatching { SortDirection.valueOf(it) }.getOrNull() }
                 ?: SortDirection.ASCENDING,
-            showBottomNavBar = prefs[Keys.SHOW_BOTTOM_NAV_BAR] ?: true,
+            showBottomNavBar = prefs[Keys.SHOW_BOTTOM_NAV_BAR] ?: false,
             bottomNavMode = prefs[Keys.BOTTOM_NAV_MODE]?.let { runCatching { BottomNavMode.valueOf(it) }.getOrNull() }
                 ?: BottomNavMode.DESTINATIONS,
             hideTopLibraryTabs = prefs[Keys.HIDE_TOP_LIBRARY_TABS] ?: true,
@@ -1053,9 +1053,9 @@ class SettingsDataStore(private val context: Context) {
         context.mikaDataStore.edit { prefs ->
             prefs[Keys.SEEK_BAR_STYLE] = style.name
             prefs[Keys.SHOW_ACTUAL_WAVEFORM] = (style == SeekBarStyle.REAL_WAVEFORM)
-            prefs[Keys.SHOW_LIVE_WAVEFORM] = false
+            prefs[Keys.SHOW_LIVE_WAVEFORM] = (style == SeekBarStyle.LIVE_FLOW_WAVEFORM)
             val currentCfg = prefs[Keys.FULL_PLAYER_CONFIG_JSON]?.let { raw ->
-                decodeFullPlayerConfigResilient(raw)
+                runCatching { widgetJson.decodeFromString<FullPlayerConfig>(raw) }.getOrNull()
             } ?: FullPlayerConfig()
             prefs[Keys.FULL_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(
                 currentCfg.copy(seekBarStyle = style)
@@ -1077,8 +1077,11 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun updateShowLiveWaveformSeekbar(enabled: Boolean) {
         context.mikaDataStore.edit { prefs ->
-            prefs[Keys.SHOW_LIVE_WAVEFORM] = false
-            if (prefs[Keys.SEEK_BAR_STYLE] == "LIVE_FLOW_WAVEFORM") {
+            prefs[Keys.SHOW_LIVE_WAVEFORM] = enabled
+            if (enabled) {
+                prefs[Keys.SHOW_ACTUAL_WAVEFORM] = false
+                prefs[Keys.SEEK_BAR_STYLE] = SeekBarStyle.LIVE_FLOW_WAVEFORM.name
+            } else if (prefs[Keys.SEEK_BAR_STYLE] == SeekBarStyle.LIVE_FLOW_WAVEFORM.name) {
                 prefs[Keys.SEEK_BAR_STYLE] = SeekBarStyle.SLEEK_CAPSULE.name
             }
         }
@@ -1889,12 +1892,9 @@ class SettingsDataStore(private val context: Context) {
     }
 
     private fun decodeFullPlayerConfigResilient(raw: String): FullPlayerConfig? {
-        val migrated = raw
-            .replace("\"LIVE_FLOW_WAVEFORM\"", "\"SLEEK_CAPSULE\"")
-            .replace("\"TICK_RULER\"", "\"SLEEK_CAPSULE\"")
-        val base = runCatching { widgetJson.decodeFromString<FullPlayerConfig>(migrated) }.getOrNull()
+        val base = runCatching { widgetJson.decodeFromString<FullPlayerConfig>(raw) }.getOrNull()
             ?: return null
-        val obj = runCatching { widgetJson.parseToJsonElement(migrated).jsonObject }.getOrNull()
+        val obj = runCatching { widgetJson.parseToJsonElement(raw).jsonObject }.getOrNull()
             ?: return base
         val legacyStyle = obj["style"]?.jsonPrimitive?.content ?: return base
         return when (legacyStyle) {

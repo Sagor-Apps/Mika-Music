@@ -62,18 +62,6 @@ class YouTubeSettingsViewModel(
         viewModelScope.launch { repository.updatePipEnabled(enabled) }
     }
 
-    fun setAdFreeEnabled(enabled: Boolean) {
-        viewModelScope.launch { repository.updateAdFreeEnabled(enabled) }
-    }
-
-    fun setSponsorBlockEnabled(enabled: Boolean) {
-        viewModelScope.launch { repository.updateSponsorBlockEnabled(enabled) }
-    }
-
-    fun setBackgroundAudioEnabled(enabled: Boolean) {
-        viewModelScope.launch { repository.updateBackgroundAudioEnabled(enabled) }
-    }
-
     fun setPauseWatchHistory(paused: Boolean) {
         viewModelScope.launch { repository.updatePauseWatchHistory(paused) }
     }
@@ -156,9 +144,9 @@ class YouTubeSettingsViewModel(
         }
     }
 
-    fun signInWithGoogle(account: Account? = null) {
+    fun signInWithGoogle() {
         viewModelScope.launch {
-            val acc = repository.signInWithGoogleAccount(account)
+            val acc = repository.signInWithFakeGoogle()
             _snackbarEvents.tryEmit("Signed in as ${acc.name}")
         }
     }

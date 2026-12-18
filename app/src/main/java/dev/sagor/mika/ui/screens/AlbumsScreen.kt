@@ -53,7 +53,6 @@ import dev.sagor.mika.ui.components.SongRow
 import dev.sagor.mika.ui.components.SubpageHeader
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.LocalMikaSubpageHeaderStyles
 
 @Composable
@@ -99,7 +98,7 @@ fun AlbumsScreen(
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp + LocalMikaMiniPlayerBottomInset.current),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -216,7 +215,7 @@ fun AlbumDetailScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp + LocalMikaMiniPlayerBottomInset.current),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 item(key = "album_header", contentType = "album_header") {

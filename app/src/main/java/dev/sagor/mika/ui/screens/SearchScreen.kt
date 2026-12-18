@@ -70,7 +70,6 @@ import dev.sagor.mika.ui.components.PlaylistCollageArtwork
 import dev.sagor.mika.ui.components.SongRow
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.SearchResultsState
 import dev.sagor.mika.util.Formatters
@@ -638,7 +637,7 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp + LocalMikaMiniPlayerBottomInset.current),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (results.songs.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.SONGS)) {

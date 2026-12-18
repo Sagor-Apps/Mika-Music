@@ -53,7 +53,6 @@ fun VideoLibraryHeader(
     onToggleGridView: () -> Unit,
     onOpenSort: () -> Unit,
     modifier: Modifier = Modifier,
-    extraActions: @Composable () -> Unit = {},
     sortMenu: @Composable () -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -183,7 +182,6 @@ fun VideoLibraryHeader(
                     }
                     sortMenu()
                 }
-                extraActions()
             }
         }
     }

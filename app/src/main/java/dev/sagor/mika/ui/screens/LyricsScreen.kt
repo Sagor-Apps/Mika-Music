@@ -80,7 +80,6 @@ import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaColors
-import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.util.Formatters
 import kotlinx.coroutines.flow.StateFlow
 
@@ -105,7 +104,6 @@ fun LyricsScreen(
     val progress by progressFlow.collectAsStateWithLifecycle()
     val accent = MaterialTheme.colorScheme.primary
     val secondaryAccent = LocalMikaColors.current.accentSecondary
-    val miniInset = LocalMikaMiniPlayerBottomInset.current
     val clipboard = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
 
@@ -268,7 +266,7 @@ fun LyricsScreen(
                         MikaTooltipIconButton(
                             description = "Open player",
                             onClick = onOpenPlayer,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Icon(MikaIcons.Disc, contentDescription = "Open player", modifier = Modifier.size(22.dp))
                         }
@@ -302,7 +300,7 @@ fun LyricsScreen(
                                 MikaTooltipIconButton(
                                     description = "Decrease font size",
                                     onClick = { fontSizeSp = (fontSizeSp - 2f).coerceAtLeast(15f) },
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier.size(38.dp)
                                 ) {
                                     Icon(MikaIcons.Remove, contentDescription = "Decrease font size", modifier = Modifier.size(18.dp))
                                 }
@@ -315,7 +313,7 @@ fun LyricsScreen(
                                 MikaTooltipIconButton(
                                     description = "Increase font size",
                                     onClick = { fontSizeSp = (fontSizeSp + 2f).coerceAtMost(28f) },
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier.size(38.dp)
                                 ) {
                                     Icon(MikaIcons.Add, contentDescription = "Increase font size", modifier = Modifier.size(18.dp))
                                 }
@@ -534,7 +532,7 @@ fun LyricsScreen(
                     shape = RoundedCornerShape(12.dp),
                     color = LocalMikaColors.current.surfaceElevated.copy(alpha = 0.94f),
                     border = androidx.compose.foundation.BorderStroke(1.dp, LocalMikaColors.current.glassBorder),
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp + miniInset)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     val safeDuration = progress.durationMs.coerceAtLeast(1L)
                     Column(
@@ -566,7 +564,7 @@ fun LyricsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
-                                MikaTooltipIconButton(description = "Previous", onClick = onSkipPrevious, modifier = Modifier.size(48.dp)) {
+                                MikaTooltipIconButton(description = "Previous", onClick = onSkipPrevious, modifier = Modifier.size(44.dp)) {
                                     Icon(MikaIcons.PreviousBold, contentDescription = "Previous", modifier = Modifier.size(24.dp))
                                 }
                                 MikaIconTooltip(description = if (playbackState.isPlaying) "Pause" else "Play") {
@@ -586,7 +584,7 @@ fun LyricsScreen(
                                         }
                                     }
                                 }
-                                MikaTooltipIconButton(description = "Next", onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
+                                MikaTooltipIconButton(description = "Next", onClick = onSkipNext, modifier = Modifier.size(44.dp)) {
                                     Icon(MikaIcons.NextBold, contentDescription = "Next", modifier = Modifier.size(24.dp))
                                 }
                             }

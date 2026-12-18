@@ -238,32 +238,6 @@ class YouTubePlaylistDetailViewModel(
         }
     }
 
-    fun removeDuplicates() {
-        val before = (_playlistState.value as? YouTubeUiState.Success)?.data ?: return
-        val seenVideoIds = mutableSetOf<String>()
-        val duplicateItemIds = mutableSetOf<String>()
-        before.items.sortedBy { it.position }.forEach { item ->
-            if (!seenVideoIds.add(item.video.id)) {
-                duplicateItemIds.add(item.id)
-            }
-        }
-        if (duplicateItemIds.isEmpty()) {
-            _snackbarEvents.tryEmit(YouTubeSnackbarEvent("No duplicate videos found"))
-            return
-        }
-        viewModelScope.launch {
-            repository.removeItemsFromPlaylist(playlistId, duplicateItemIds)
-            _selectedItemIds.value = _selectedItemIds.value - duplicateItemIds
-            _snackbarEvents.tryEmit(
-                YouTubeSnackbarEvent(
-                    message = "Removed ${duplicateItemIds.size} duplicate(s)",
-                    undoActionLabel = "Undo",
-                    onUndo = { repository.restorePlaylistSnapshot(before) }
-                )
-            )
-        }
-    }
-
     fun removeItems(itemIds: Set<String>) {
         val before = (_playlistState.value as? YouTubeUiState.Success)?.data ?: return
         viewModelScope.launch {
@@ -344,8 +318,7 @@ class YouTubePlaylistDetailViewModel(
 class YouTubeWatchViewModel(
     initialVideoId: String,
     private val repository: YouTubeRepository,
-    private val sessionController: YouTubeSessionController? = null,
-    private val sharedSpeedFlow: StateFlow<Float>? = null
+    private val sessionController: YouTubeSessionController? = null
 ) : ViewModel() {
 
     val isOnline: StateFlow<Boolean> = repository.isOnline
@@ -358,11 +331,7 @@ class YouTubeWatchViewModel(
 
     val settingsState: StateFlow<dev.sagor.mika.youtube.model.YouTubeSettingsState> = repository.settings
 
-    private val _localPlaybackSpeed = MutableStateFlow(
-        sharedSpeedFlow?.value?.coerceIn(0.25f, 2.5f)
-            ?: sessionController?.session?.value?.playbackSpeed
-            ?: 1.0f
-    )
+    private val _localPlaybackSpeed = MutableStateFlow(1.0f)
     val localPlaybackSpeed: StateFlow<Float> = _localPlaybackSpeed.asStateFlow()
 
     private val _localLooping = MutableStateFlow(false)
@@ -380,31 +349,7 @@ class YouTubeWatchViewModel(
     private var watchJob: Job? = null
 
     init {
-        val speedSource = sharedSpeedFlow ?: sessionController?.sharedSpeedState
-        speedSource?.let { flow ->
-            viewModelScope.launch {
-                flow.collect { speed ->
-                    _localPlaybackSpeed.value = speed.coerceIn(0.25f, 2.5f)
-                }
-            }
-        }
         loadVideo(initialVideoId)
-    }
-
-    fun playQueueIndex(index: Int) {
-        val target = sessionController?.session?.value?.queue?.getOrNull(index) ?: return
-        sessionController.playQueueIndex(index)
-        loadVideo(target.id)
-    }
-
-    fun clearSkippedSponsorBanner() {
-        sessionController?.clearSkippedSponsorNotice()
-    }
-
-    fun pauseIfNotBackground() {
-        if (!settingsState.value.backgroundAudioEnabled && activeSession.value?.isPlaying == true) {
-            sessionController?.pause()
-        }
     }
 
     fun openRelatedVideo(videoId: String) {
@@ -499,10 +444,9 @@ class YouTubeWatchViewModel(
     }
 
     fun setPlaybackSpeed(speed: Float) {
-        val clamped = speed.coerceIn(0.25f, 2.5f)
-        _localPlaybackSpeed.value = clamped
-        sessionController?.setPlaybackSpeed(clamped)
-        _snackbarEvents.tryEmit(YouTubeSnackbarEvent("Playback speed ${clamped}x"))
+        _localPlaybackSpeed.value = speed
+        sessionController?.setPlaybackSpeed(speed)
+        _snackbarEvents.tryEmit(YouTubeSnackbarEvent("Playback speed ${speed}x"))
     }
 
     fun setQuality(quality: dev.sagor.mika.youtube.model.YouTubeVideoQuality) {
@@ -603,12 +547,11 @@ class YouTubeWatchViewModel(
     class Factory(
         private val videoId: String,
         private val repository: YouTubeRepository,
-        private val sessionController: YouTubeSessionController? = null,
-        private val sharedSpeedFlow: StateFlow<Float>? = null
+        private val sessionController: YouTubeSessionController? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return YouTubeWatchViewModel(videoId, repository, sessionController, sharedSpeedFlow) as T
+            return YouTubeWatchViewModel(videoId, repository, sessionController) as T
         }
     }
 }

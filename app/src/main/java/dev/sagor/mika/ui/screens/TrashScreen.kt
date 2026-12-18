@@ -66,7 +66,6 @@ import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.components.mikaDragSelectVertical
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.util.Formatters
 
 private enum class TrashTab(val label: String) {
@@ -339,8 +338,7 @@ fun TrashScreen(
             }
             MikaSelectionBottomBar(
                 visible = isSelectionActive,
-                actions = selectionActions,
-                modifier = Modifier.padding(bottom = LocalMikaMiniPlayerBottomInset.current)
+                actions = selectionActions
             )
         }
     ) { padding ->
@@ -463,7 +461,7 @@ fun TrashScreen(
                                 onSelectionChange = { selectedKeys = it }
                             )
                             .testTag(if (activeTab == TrashTab.VIDEOS) "trash_videos_list" else "trash_screen"),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + LocalMikaMiniPlayerBottomInset.current),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item(key = "trash_header_banner") {

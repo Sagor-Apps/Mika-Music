@@ -592,15 +592,11 @@ class FakeYouTubeRepository(
     override suspend fun commitSearchQuery(query: String) = Unit
     override suspend fun removeSearchHistoryItem(query: String) = Unit
     override suspend fun clearSearchHistory() = Unit
-    override suspend fun signInWithGoogleAccount(account: Account?): Account =
-        account?.copy(isSignedIn = true) ?: Account.SignedOut
+    override suspend fun signInWithFakeGoogle(): Account = Account.SignedOut
     override suspend fun signOut(): Account = Account.SignedOut
     override suspend fun updateDefaultQuality(quality: YouTubeVideoQuality) = Unit
     override suspend fun updateAutoplayNext(enabled: Boolean) = Unit
     override suspend fun updatePipEnabled(enabled: Boolean) = Unit
-    override suspend fun updateAdFreeEnabled(enabled: Boolean) = Unit
-    override suspend fun updateSponsorBlockEnabled(enabled: Boolean) = Unit
-    override suspend fun updateBackgroundAudioEnabled(enabled: Boolean) = Unit
     override suspend fun updatePauseWatchHistory(paused: Boolean) = Unit
     override suspend fun updatePauseSearchHistory(paused: Boolean) = Unit
     override suspend fun updateMaxCacheSize(option: CacheLimitOption) = Unit

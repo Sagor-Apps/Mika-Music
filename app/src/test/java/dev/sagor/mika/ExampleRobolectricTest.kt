@@ -448,7 +448,7 @@ class ExampleRobolectricTest {
         assertEquals(dev.sagor.mika.model.WidgetThemeMode.SYSTEM, settings.widgetConfig.theme)
         assertEquals("Internal Storage/Mika/Backups", settings.backupLocationLabel)
         assertEquals(dev.sagor.mika.model.BottomNavStyle.CAPSULE_DOCK, settings.bottomNavStyle)
-        assertTrue(settings.showBottomNavBar)
+        assertFalse(settings.showBottomNavBar)
         assertFalse(settings.previousButtonReplays)
         assertFalse(settings.showActualArtworkInLists)
         assertEquals(0, settings.minDurationSec)
@@ -638,20 +638,21 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `seek bar styles cover all 5 presets without tick ruler or live flow and with distinct labels`() {
+    fun `seek bar styles cover all 6 presets without tick ruler and with distinct labels`() {
         val styles = dev.sagor.mika.model.SeekBarStyle.entries
-        assertEquals(5, styles.size)
+        assertEquals(6, styles.size)
         assertEquals(
             setOf(
                 "SLEEK_CAPSULE",
                 "WAVEFORM_BARS",
                 "REAL_WAVEFORM",
+                "LIVE_FLOW_WAVEFORM",
                 "WAVY_PULSE",
                 "MINIMAL_GLOW"
             ),
             styles.map { it.name }.toSet()
         )
-        assertEquals(5, styles.map { it.label }.toSet().size)
+        assertEquals(6, styles.map { it.label }.toSet().size)
     }
 
     @Test
@@ -897,7 +898,7 @@ class ExampleRobolectricTest {
             listOf("HOME", "FOLDERS", "LIBRARY", "PLAYLISTS", "VIDEOS", "YOUTUBE"),
             dev.sagor.mika.model.BottomNavDest.entries.map { it.name }
         )
-        assertTrue(AppSettings().showBottomNavBar)
+        assertFalse(AppSettings().showBottomNavBar)
     }
 
     @Test
@@ -1502,7 +1503,7 @@ class ExampleRobolectricTest {
         assertEquals(dev.sagor.mika.model.GradientStyle.AURORA_DUAL, fresh.gradientStyle)
         assertEquals(dev.sagor.mika.model.PlaybackIconStyle.BROKEN, fresh.playbackIconStyle)
         assertEquals(dev.sagor.mika.model.PlayerBackgroundMode.NONE, fresh.playerBackgroundMode)
-        assertTrue(fresh.showBottomNavBar)
+        assertFalse(fresh.showBottomNavBar)
         assertEquals(dev.sagor.mika.model.TabTapAction.SCROLL_TOP, fresh.tabTapAction)
         assertEquals(dev.sagor.mika.model.TabLongPressAction.CUSTOMIZE_TABS, fresh.tabLongPressAction)
         assertFalse(fresh.previousButtonReplays)
@@ -1596,7 +1597,7 @@ class ExampleRobolectricTest {
         val defaults = AppSettings()
         assertEquals(dev.sagor.mika.model.BottomNavMode.DESTINATIONS, defaults.bottomNavMode)
         assertTrue(defaults.hideTopLibraryTabs)
-        assertTrue(defaults.showBottomNavBar)
+        assertFalse(defaults.showBottomNavBar)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dataStore = SettingsDataStore(context)
@@ -3475,26 +3476,31 @@ class ExampleRobolectricTest {
 
     @Test
     fun `player settings clamps waveform seekbar bar count between 40 and 120`() {
-        assertEquals(40, FullPlayerConfig(waveformBarCount = 20).sanitized().waveformBarCount)
-        assertEquals(120, FullPlayerConfig(waveformBarCount = 150).sanitized().waveformBarCount)
+        var config by mutableStateOf(FullPlayerConfig(waveformBarCount = 20))
         composeTestRule.setContent {
-            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings(fullPlayerConfig = FullPlayerConfig(waveformBarCount = 20))) {
+            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings(fullPlayerConfig = config)) {
                 dev.sagor.mika.ui.screens.PlayerSettingsScreen(
-                    settings = AppSettings(fullPlayerConfig = FullPlayerConfig(waveformBarCount = 20)),
+                    settings = AppSettings(fullPlayerConfig = config),
                     currentSong = null,
                     artworkAccentPair = null,
                     onBack = {},
-                    onUpdateFullPlayerConfig = {},
+                    onUpdateFullPlayerConfig = { config = it },
                     onResetFullPlayerConfig = {}
                 )
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("player_settings_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("player_settings_screen")
+            .performScrollToNode(hasText("Waveform Seekbar Bar Count"))
+        composeTestRule.onNodeWithText("40 bars").performScrollTo().assertIsDisplayed()
+
+        config = FullPlayerConfig(waveformBarCount = 150)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("120 bars").performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun `full player removes seek bar and preserves spacing between quick actions and transport controls`() {
+    fun `full player progress bar is wider than surrounding rows and has spacing between controls`() {
         val song = sampleHomeSong(
             id = 883L,
             title = "Layout Check",
@@ -3546,13 +3552,25 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("full_player_slider").assertDoesNotExist()
         val quickBounds = composeTestRule.onNodeWithTag("full_player_quick_actions").fetchSemanticsNode().boundsInRoot
+        val sliderBounds = composeTestRule.onNodeWithTag("full_player_slider").fetchSemanticsNode().boundsInRoot
         val transportBounds = composeTestRule.onNodeWithTag("full_player_transport_row").fetchSemanticsNode().boundsInRoot
 
         assertTrue(
-            "Expected vertical gap between quick actions (${quickBounds.bottom}) and transport row (${transportBounds.top})",
-            transportBounds.top - quickBounds.bottom >= 16f
+            "Expected progress bar (${sliderBounds.width}) to be wider than transport row (${transportBounds.width})",
+            sliderBounds.width > transportBounds.width
+        )
+        assertTrue(
+            "Expected progress bar (${sliderBounds.width}) to be wider than quick actions (${quickBounds.width})",
+            sliderBounds.width > quickBounds.width
+        )
+        assertTrue(
+            "Expected vertical gap between quick actions (${quickBounds.bottom}) and progress bar (${sliderBounds.top})",
+            sliderBounds.top - quickBounds.bottom >= 10f
+        )
+        assertTrue(
+            "Expected vertical gap between progress bar (${sliderBounds.bottom}) and transport row (${transportBounds.top})",
+            transportBounds.top - sliderBounds.bottom >= 12f
         )
     }
 
@@ -4654,14 +4672,14 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `settings reorganization removes PLAYER_EFFECTS and keeps player search targets`() {
+    fun `settings reorganization removes PLAYER_EFFECTS and moves seek bar to Player Settings`() {
         assertFalse(dev.sagor.mika.ui.screens.SettingsCategory.entries.any { it.name == "PLAYER_EFFECTS" })
         assertFalse(dev.sagor.mika.model.AppIconPreset.entries.any { it.name == "CUSTOM" })
-        val playerHits = dev.sagor.mika.ui.screens.fuzzySearchSettings(
-            "player",
+        val seekHits = dev.sagor.mika.ui.screens.fuzzySearchSettings(
+            "seek bar",
             dev.sagor.mika.ui.screens.buildSettingsSearchCatalog()
         )
-        assertTrue(playerHits.isNotEmpty())
+        assertTrue(seekHits.any { it.id == "seek_bar_style" && it.actionKey == "full_player" })
         assertNull(dev.sagor.mika.ui.screens.resolveSettingsCategory("PLAYER_EFFECTS"))
     }
 

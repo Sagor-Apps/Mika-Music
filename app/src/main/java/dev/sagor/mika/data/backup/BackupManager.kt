@@ -158,7 +158,7 @@ data class BackupSettingsDto(
     val albumSortDirection: String = SortDirection.ASCENDING.name,
     val artistSortField: String = ArtistSortField.NAME.name,
     val artistSortDirection: String = SortDirection.ASCENDING.name,
-    val showBottomNavBar: Boolean = true,
+    val showBottomNavBar: Boolean = false,
     val bottomNavMode: String = BottomNavMode.DESTINATIONS.name,
     val hideTopLibraryTabs: Boolean = true,
     val bottomNavStyle: String = BottomNavStyle.CAPSULE_DOCK.name,
@@ -1162,10 +1162,10 @@ object BackupManager {
             headingFont = runCatching { MikaFontOption.valueOf(headingFont) }.getOrDefault(MikaFontOption.LEXEND_DECA),
             appIconScale = appIconScale.finiteOr(0.95f).coerceIn(0.80f, 1.30f),
             cornerRadiusDp = cornerRadiusDp.coerceIn(4, 28),
-            seekBarStyle = if (seekBarStyle == "TICK_RULER" || seekBarStyle == "LIVE_FLOW_WAVEFORM") SeekBarStyle.SLEEK_CAPSULE
+            seekBarStyle = if (seekBarStyle == "TICK_RULER") SeekBarStyle.SLEEK_CAPSULE
                 else runCatching { SeekBarStyle.valueOf(seekBarStyle) }.getOrDefault(SeekBarStyle.SLEEK_CAPSULE),
             showActualWaveformSeekbar = showActualWaveformSeekbar,
-            showLiveWaveformSeekbar = false,
+            showLiveWaveformSeekbar = showLiveWaveformSeekbar,
             playbackIconStyle = runCatching { PlaybackIconStyle.valueOf(playbackIconStyle) }.getOrDefault(PlaybackIconStyle.BROKEN),
             enabledTabs = tabs,
             defaultTab = defTab,

@@ -151,8 +151,6 @@ fun YouTubePlayerHost(
     qualityLabel: String = "Auto",
     isLooping: Boolean = false,
     hasNext: Boolean = false,
-    adFreeEnabled: Boolean = true,
-    sponsorBlockEnabled: Boolean = true,
     onSeekTo: ((Long) -> Unit)? = null,
     onSeekBy: ((Long) -> Unit)? = null,
     onSkipNext: (() -> Unit)? = null,
@@ -193,45 +191,6 @@ fun YouTubePlayerHost(
         )
 
         if (isOnline) {
-            if (adFreeEnabled || sponsorBlockEnabled) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                ) {
-                    if (adFreeEnabled) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                            modifier = Modifier.testTag("yt_player_ad_free_badge")
-                        ) {
-                            Text(
-                                text = "Ad-Free",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                    if (sponsorBlockEnabled) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.Black.copy(alpha = 0.62f),
-                            modifier = Modifier.testTag("yt_player_sponsorblock_badge")
-                        ) {
-                            Text(
-                                text = "SponsorBlock",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
             // Top bar badges (Quality, Speed, Loop, Live Equalizer)
             Row(
                 verticalAlignment = Alignment.CenterVertically,

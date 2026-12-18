@@ -41,7 +41,6 @@ import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.SongRow
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,7 +159,7 @@ fun CollectionScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("collection_screen"),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp + LocalMikaMiniPlayerBottomInset.current),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 120.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                 item {

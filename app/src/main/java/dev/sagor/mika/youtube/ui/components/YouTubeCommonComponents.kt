@@ -35,7 +35,6 @@ import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -52,13 +51,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,13 +63,10 @@ import androidx.compose.ui.unit.dp
 import dev.sagor.mika.ui.components.MikaDropdownMenu
 import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.youtube.auth.YouTubeGoogleAuthHelper
-import dev.sagor.mika.youtube.auth.YouTubeGoogleAuthResult
 import dev.sagor.mika.youtube.model.Account
 import dev.sagor.mika.youtube.model.Playlist
 import dev.sagor.mika.youtube.model.PlaylistPrivacy
 import dev.sagor.mika.youtube.model.Video
-import kotlinx.coroutines.launch
 
 @Composable
 fun YouTubeOfflineBanner(
@@ -479,20 +473,11 @@ fun YouTubeStateMessageCard(
 @Composable
 fun YouTubeAccountSheet(
     account: Account,
-    onSignInWithGoogle: (Account) -> Unit,
+    onSignInWithGoogle: () -> Unit,
     onSignOut: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var isAuthenticating by remember { mutableStateOf(false) }
-    var showProfileFallback by remember { mutableStateOf(false) }
-    var profilePrompt by remember { mutableStateOf<String?>(null) }
-    var profileName by remember { mutableStateOf("") }
-    var profileEmail by remember { mutableStateOf("") }
-    var profileError by remember { mutableStateOf<String?>(null) }
-
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -514,27 +499,10 @@ fun YouTubeAccountSheet(
                             .clip(CircleShape)
                     )
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = account.name,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.testTag("yt_account_premium_badge")
-                            ) {
-                                Text(
-                                    text = "Premium Active",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
+                        Text(
+                            text = account.name,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
                         Text(
                             text = account.email,
                             style = MaterialTheme.typography.bodySmall,
@@ -563,11 +531,8 @@ fun YouTubeAccountSheet(
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = {
-                        scope.launch {
-                            YouTubeGoogleAuthHelper.clearGoogleSignIn(context)
-                            onSignOut()
-                            onDismiss()
-                        }
+                        onSignOut()
+                        onDismiss()
                     },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -578,153 +543,31 @@ fun YouTubeAccountSheet(
                     Text("Sign out", fontWeight = FontWeight.Bold)
                 }
             } else {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Sign in to YouTube",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                    ) {
-                        Text(
-                            text = "Ad-Free & Sync",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
+                Text(
+                    text = "Sign in to YouTube",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = profilePrompt
-                        ?: "Sign in with your Google account to sync playlists, watch history, and Premium playback controls.",
+                    text = "Sync playlists, watch history, and channel subscriptions locally in this preview build (no external login SDK yet).",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(Modifier.height(14.dp))
-
-                if (showProfileFallback) {
-                    OutlinedTextField(
-                        value = profileName,
-                        onValueChange = {
-                            profileName = it
-                            profileError = null
-                        },
-                        label = { Text("Display name") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("yt_account_name_input")
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = profileEmail,
-                        onValueChange = {
-                            profileEmail = it
-                            profileError = null
-                        },
-                        label = { Text("Google email") },
-                        singleLine = true,
-                        isError = profileError != null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("yt_account_email_input")
-                    )
-                    profileError?.let { err ->
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = err,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = {
-                            val trimmedName = profileName.trim()
-                            val trimmedEmail = profileEmail.trim()
-                            when {
-                                trimmedName.isEmpty() -> {
-                                    profileError = "Please enter your display name"
-                                }
-                                !YouTubeGoogleAuthHelper.isValidEmail(trimmedEmail) -> {
-                                    profileError = "Please enter a valid Google email address"
-                                }
-                                else -> {
-                                    onSignInWithGoogle(
-                                        Account(
-                                            isSignedIn = true,
-                                            name = trimmedName,
-                                            email = trimmedEmail,
-                                            avatarUrl = ""
-                                        )
-                                    )
-                                    onDismiss()
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("yt_account_profile_confirm")
-                    ) {
-                        Text("Save & Sign In", fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(
-                        onClick = { showProfileFallback = false },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Try Google Sign-In again")
-                    }
-                } else {
-                    Button(
-                        enabled = !isAuthenticating,
-                        onClick = {
-                            isAuthenticating = true
-                            scope.launch {
-                                when (val result = YouTubeGoogleAuthHelper.requestGoogleSignIn(context)) {
-                                    is YouTubeGoogleAuthResult.Success -> {
-                                        isAuthenticating = false
-                                        onSignInWithGoogle(result.account)
-                                        onDismiss()
-                                    }
-                                    is YouTubeGoogleAuthResult.Cancelled -> {
-                                        isAuthenticating = false
-                                    }
-                                    is YouTubeGoogleAuthResult.FallbackToProfileForm -> {
-                                        isAuthenticating = false
-                                        profilePrompt = result.reason
-                                        showProfileFallback = true
-                                    }
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("yt_account_sign_in_google")
-                    ) {
-                        if (isAuthenticating) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Connecting to Google...", fontWeight = FontWeight.Bold)
-                        } else {
-                            Icon(MikaIcons.User, null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Sign in with Google", fontWeight = FontWeight.Bold)
-                        }
-                    }
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    onClick = {
+                        onSignInWithGoogle()
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("yt_account_sign_in_google")
+                ) {
+                    Icon(MikaIcons.User, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Sign in with Google", fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(

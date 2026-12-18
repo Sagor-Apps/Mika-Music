@@ -129,6 +129,11 @@ fun MikaSlimSlider(
         ),
         label = "slim_slider_thumb_r"
     )
+    val haloAlpha by animateFloatAsState(
+        targetValue = if (isDragging) 1f else 0f,
+        animationSpec = tween(durationMillis = 120),
+        label = "slim_slider_halo"
+    )
 
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
@@ -264,8 +269,23 @@ fun MikaSlimSlider(
                 cap = StrokeCap.Round
             )
 
-            // Active track (crisp, no glow)
+            // Active track with soft layered glow
             if (thumbX - startX > 0.5f) {
+                val glowScale = if (isDarkSurface) 1f else 0.62f
+                drawLine(
+                    color = accentColor.copy(alpha = (0.14f + 0.12f * haloAlpha) * glowScale),
+                    start = Offset(startX, centerY),
+                    end = Offset(thumbX, centerY),
+                    strokeWidth = trackH * 3.4f,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = accentColor.copy(alpha = (0.28f + 0.16f * haloAlpha) * glowScale),
+                    start = Offset(startX, centerY),
+                    end = Offset(thumbX, centerY),
+                    strokeWidth = trackH * 1.85f,
+                    cap = StrokeCap.Round
+                )
                 if (activeBrush != null) {
                     drawLine(
                         brush = activeBrush,
@@ -283,6 +303,15 @@ fun MikaSlimSlider(
                         cap = StrokeCap.Round
                     )
                 }
+            }
+
+            // Drag press halo
+            if (haloAlpha > 0.01f) {
+                drawCircle(
+                    color = accentColor.copy(alpha = 0.22f * haloAlpha),
+                    radius = rPx + 5.dp.toPx(),
+                    center = Offset(thumbX, centerY)
+                )
             }
 
             // Soft thumb shadow
@@ -388,11 +417,11 @@ fun MikaSeekBar(
     )
 
     // Continuous frame-delta phase accumulator: preserves continuity on pause/resume
-    val needWaveAnimation = isPlaying && seekBarStyle == SeekBarStyle.WAVY_PULSE
+    val needWaveAnimation = isPlaying && (seekBarStyle == SeekBarStyle.WAVY_PULSE || seekBarStyle == SeekBarStyle.LIVE_FLOW_WAVEFORM)
     var effectivePhase by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(needWaveAnimation, seekBarStyle) {
         if (!needWaveAnimation) return@LaunchedEffect
-        val speedFactor = 1.45f
+        val speedFactor = if (seekBarStyle == SeekBarStyle.WAVY_PULSE) 1.45f else 3.8f
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
@@ -427,14 +456,71 @@ fun MikaSeekBar(
         )
     }
 
-    @Suppress("UNUSED_VARIABLE")
-    val unusedLiveHistory = liveWaveformHistory
+    // Smooth per-bar interpolator for Live Flow Bar so bars glide fluidly without jitter
+    val smoothedLiveBars = remember(trackKey, targetBarCount) { FloatArray(targetBarCount) { 0.16f } }
+    val latestLiveHistory by rememberUpdatedState(liveWaveformHistory)
+    val latestIsPlaying by rememberUpdatedState(isPlaying)
+    LaunchedEffect(
+        seekBarStyle,
+        trackKey,
+        isPlaying,
+        targetBarCount,
+        if (!isPlaying) liveWaveformHistory else null
+    ) {
+        if (seekBarStyle != SeekBarStyle.LIVE_FLOW_WAVEFORM) return@LaunchedEffect
+        while (true) {
+            var settledWhilePaused = false
+            withFrameNanos {
+                val src = latestLiveHistory
+                val hasSamples = src.size >= 8 && src.any { it > 0.06f }
+                var maxDiff = 0f
+                for (i in 0 until targetBarCount) {
+                    val target = when {
+                        hasSamples -> {
+                            val mappedIdx = ((i.toFloat() / targetBarCount.coerceAtLeast(1)) * src.size)
+                                .toInt()
+                                .coerceIn(0, src.lastIndex)
+                            src[mappedIdx].coerceIn(0.08f, 1f)
+                        }
+                        latestIsPlaying -> {
+                            val wave = sin(i * 0.40f - effectivePhase * 1.45f) * 0.28f +
+                                sin(i * 0.82f - effectivePhase * 2.25f) * 0.16f
+                            (0.42f + wave).coerceIn(0.12f, 0.92f)
+                        }
+                        else -> 0.14f
+                    }
+                    val cur = smoothedLiveBars[i]
+                    val rate = if (target > cur) 0.34f else 0.22f
+                    val next = cur + (target - cur) * rate
+                    smoothedLiveBars[i] = next
+                    val diff = abs(target - next)
+                    if (diff > maxDiff) maxDiff = diff
+                }
+                if (!latestIsPlaying && maxDiff < 0.002f) {
+                    if (!hasSamples) {
+                        for (i in 0 until targetBarCount) smoothedLiveBars[i] = 0.14f
+                    }
+                    settledWhilePaused = true
+                }
+            }
+            if (settledWhilePaused) break
+        }
+    }
+
     val wavePath = remember { Path() }
     val activeVerticalBrush = remember(accentColor, secondaryColor) {
         Brush.verticalGradient(listOf(secondaryColor, accentColor))
     }
     val inactiveVerticalBrush = remember(inactiveTrackColor) {
         Brush.verticalGradient(listOf(inactiveTrackColor, inactiveTrackColor))
+    }
+    val liveInactiveVerticalBrush = remember(accentColor, inactiveTrackColor) {
+        Brush.verticalGradient(
+            listOf(
+                accentColor.copy(alpha = 0.28f),
+                inactiveTrackColor.copy(alpha = 0.72f)
+            )
+        )
     }
     val wavyStrokeBrush = remember(accentColor, secondaryColor) {
         Brush.horizontalGradient(listOf(accentColor, secondaryColor))
@@ -630,6 +716,53 @@ fun MikaSeekBar(
                     }
                 }
 
+                SeekBarStyle.LIVE_FLOW_WAVEFORM -> {
+                    val liveCount = minOf(targetBarCount, smoothedLiveBars.size).coerceAtLeast(1)
+                    val step = usableW / liveCount.toFloat()
+                    val barW = (step * 0.62f).coerceIn(1.2.dp.toPx(), 4.5.dp.toPx())
+                    val maxBarH = (size.height * 0.80f).coerceAtLeast(16.dp.toPx())
+
+                    // Subtle progress baseline underneath live flowing bars
+                    val railH = 2.dp.toPx()
+                    drawRoundRect(
+                        color = inactiveTrackColor.copy(alpha = 0.45f),
+                        topLeft = Offset(startX, centerY - railH / 2f),
+                        size = Size(usableW, railH),
+                        cornerRadius = CornerRadius(railH / 2f, railH / 2f)
+                    )
+
+                    val activeBeatScale = if (isPlaying) 0.92f + beatEnergy.coerceIn(0f, 1f) * 0.20f else 1f
+                    for (i in 0 until liveCount) {
+                        val barCenterX = startX + (i + 0.5f) * step
+                        val barFraction = (i + 0.5f) / liveCount.toFloat()
+                        val rawAmp = (smoothedLiveBars[i] * activeBeatScale).coerceIn(0.10f, 1f)
+                        val edgeTaper = sin(barFraction * PI.toFloat()).coerceIn(0.45f, 1f)
+                        val barH = (maxBarH * rawAmp * edgeTaper).coerceAtLeast(3.2.dp.toPx())
+                        val isPast = barFraction <= fraction
+                        val barBrush = if (isPast) activeVerticalBrush else liveInactiveVerticalBrush
+                        drawRoundRect(
+                            brush = barBrush,
+                            topLeft = Offset(barCenterX - barW / 2f, centerY - barH / 2f),
+                            size = Size(barW, barH),
+                            cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                        )
+                    }
+
+                    val needleH = (size.height * 0.74f).coerceAtLeast(20.dp.toPx())
+                    drawRoundRect(
+                        color = accentColor,
+                        topLeft = Offset(thumbX - 2.2.dp.toPx(), centerY - needleH / 2f),
+                        size = Size(4.4.dp.toPx(), needleH),
+                        cornerRadius = CornerRadius(2.2.dp.toPx(), 2.2.dp.toPx())
+                    )
+                    drawRoundRect(
+                        color = thumbCenterColor,
+                        topLeft = Offset(thumbX - 1.2.dp.toPx(), centerY - needleH * 0.40f),
+                        size = Size(2.4.dp.toPx(), needleH * 0.80f),
+                        cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+                    )
+                }
+
                 SeekBarStyle.WAVY_PULSE -> {
                     val strokeW = (trackHeight * 0.92f).toPx().coerceAtLeast(2.8.dp.toPx())
                     if (thumbX < endX - 1f) {
@@ -655,6 +788,13 @@ fun MikaSeekBar(
                             val harmonicWave = 0.14f * sin((px / (wavelength * 0.62f)) * 2f * PI.toFloat() - effectivePhase * 1.15f)
                             val py = centerY + (primaryWave + harmonicWave) * amp * edgeTaper
                             if (s == 0) wavePath.moveTo(px, py) else wavePath.lineTo(px, py)
+                        }
+                        if (isPlaying) {
+                            drawPath(
+                                path = wavePath,
+                                color = accentColor.copy(alpha = 0.16f + beatEnergy * 0.10f),
+                                style = Stroke(width = strokeW * 1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            )
                         }
                         drawPath(
                             path = wavePath,
@@ -687,6 +827,16 @@ fun MikaSeekBar(
                     )
                     val activeW = (thumbX - startX).coerceAtLeast(0f)
                     if (activeW > 0.5f) {
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(accentColor.copy(alpha = 0.25f), secondaryColor.copy(alpha = 0.36f)),
+                                startX = startX,
+                                endX = endX
+                            ),
+                            topLeft = Offset(startX, centerY - beamH * 1.9f),
+                            size = Size(activeW, beamH * 3.8f),
+                            cornerRadius = CornerRadius(beamH * 2f, beamH * 2f)
+                        )
                         drawRoundRect(
                             brush = Brush.horizontalGradient(
                                 colors = listOf(accentColor, secondaryColor),

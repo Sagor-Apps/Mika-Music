@@ -26,11 +26,6 @@ android {
       ?.trim().orEmpty()
       .filter { it.isLetterOrDigit() || it == '_' || it == '-' }
     buildConfigField("String", "YOUTUBE_API_KEY", "\"$youtubeApiKey\"")
-
-    val googleWebClientId = providers.environmentVariable("GOOGLE_WEB_CLIENT_ID").orNull
-      ?.trim().orEmpty()
-      .filter { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' }
-    buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
   }
 
   val releaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH").orNull?.trim().orEmpty()
@@ -142,9 +137,6 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.androidx.work.runtime.ktx)
   implementation("androidx.documentfile:documentfile:1.0.1")
-  implementation(libs.androidx.credentials)
-  implementation(libs.androidx.credentials.play.services)
-  implementation(libs.googleid)
 
   testImplementation(libs.junit)
   testImplementation(libs.androidx.junit)

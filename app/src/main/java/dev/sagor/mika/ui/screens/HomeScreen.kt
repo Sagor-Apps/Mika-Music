@@ -55,7 +55,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -73,17 +72,14 @@ import dev.sagor.mika.model.Playlist
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.ui.components.MikaGlassSurface
-import dev.sagor.mika.ui.components.MikaGlobalCollapsibleHeader
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.PlaylistCollageArtwork
 import dev.sagor.mika.ui.components.TrackArtwork
-import dev.sagor.mika.ui.components.rememberMikaCollapsibleHeaderState
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
 import dev.sagor.mika.ui.theme.LocalMikaColors
-import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.util.Formatters
 import java.util.Calendar
@@ -171,14 +167,13 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     val nowMs = remember(allSongs.size, playHistory.size, recentlyPlayed.size) { System.currentTimeMillis() }
 
-    val isSelectionMode = selectedSongIds.isNotEmpty()
-    val headerState = rememberMikaCollapsibleHeaderState(lockExpanded = isSelectionMode)
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {
-            headerState.expandAnimated()
             listState.animateScrollToItem(0)
         }
     }
+
+    val isSelectionMode = selectedSongIds.isNotEmpty()
     BackHandler(enabled = !isDrawerOpen && isSelectionMode) { onClearSelection() }
 
     val mostPlayedDayWindows = remember { listOf<Int?>(null, 1, 3, 6, 9, 12) }
@@ -325,10 +320,9 @@ fun HomeScreen(
             .filter { it !in settings.hiddenHomeSections }
     }
 
-    val miniInset = LocalMikaMiniPlayerBottomInset.current
-    val bottomClearance = (if (bottomNavVisible) 98.dp else 20.dp) + miniInset
+    val bottomClearance = if (bottomNavVisible) 184.dp else 124.dp
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(
@@ -340,54 +334,122 @@ fun HomeScreen(
                     )
                 )
             )
-            .nestedScroll(headerState.nestedScrollConnection)
     ) {
-        MikaGlobalCollapsibleHeader(
-            headerState = headerState,
-            onOpenDrawer = onOpenDrawer,
-            onOpenSearch = onOpenSearch,
-            onOpenSettings = onOpenSettings,
-            backgroundColor = Color.Transparent,
-            drawerButtonTag = "home_drawer_button",
-            searchButtonTag = "home_search_button",
-            settingsButtonTag = "home_settings_button",
-            selectionBar = if (isSelectionMode) {
-                {
-                    MikaSelectionTopBar(
-                        selectedCount = selectedSongIds.size,
-                        onClearSelection = onClearSelection,
-                        onSelectAllVisible = { onSelectAllVisible(allSongs) },
-                        onInvertSelection = { onInvertSelection(allSongs) },
-                        onBulkFavorite = onBulkFavorite,
-                        onBulkEditTags = onBulkEditTags,
-                        onBulkAddToQueue = onBulkAddToQueue,
-                        onBulkAddToPlaylist = onBulkAddToPlaylist,
-                        onBulkCopyOrMove = onBulkCopyOrMove,
-                        onBulkShare = onBulkShare,
-                        onBulkHide = onBulkHide,
-                        onBulkMoveToTrash = onBulkMoveToTrash,
-                        showQuickActionsInTopBar = false,
-                        applyStatusBarsPadding = false
-                    )
-                }
-            } else null
-        )
-
         MikaVerticalFastScroller(
             listState = listState,
-            totalItems = orderedHomeSections.size + 1,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+            totalItems = orderedHomeSections.size + 2,
+            modifier = Modifier.fillMaxSize()
         ) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("home_screen"),
-                contentPadding = PaddingValues(top = 6.dp, bottom = bottomClearance),
+                contentPadding = PaddingValues(top = 0.dp, bottom = bottomClearance),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Uniform top bar matching Library header (swaps to MikaSelectionTopBar when selecting)
+                item(key = "global_home_header") {
+                    if (isSelectionMode) {
+                        MikaSelectionTopBar(
+                            selectedCount = selectedSongIds.size,
+                            onClearSelection = onClearSelection,
+                            onSelectAllVisible = { onSelectAllVisible(allSongs) },
+                            onInvertSelection = { onInvertSelection(allSongs) },
+                            onBulkFavorite = onBulkFavorite,
+                            onBulkEditTags = onBulkEditTags,
+                            onBulkAddToQueue = onBulkAddToQueue,
+                            onBulkAddToPlaylist = onBulkAddToPlaylist,
+                            onBulkCopyOrMove = onBulkCopyOrMove,
+                            onBulkShare = onBulkShare,
+                            onBulkHide = onBulkHide,
+                            onBulkMoveToTrash = onBulkMoveToTrash,
+                            showQuickActionsInTopBar = false,
+                            applyStatusBarsPadding = true
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MikaTooltipIconButton(
+                                description = "Open navigation menu",
+                                onClick = onOpenDrawer,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("home_drawer_button")
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.DrawerMenu,
+                                    contentDescription = "Open navigation menu",
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                )
+                            }
+                            Text(
+                                text = "Mika Player",
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontFamily = LocalMikaHeadingFontFamily.current,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 22.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 6.dp)
+                            )
+                            MikaTooltipIconButton(
+                                description = "Search media",
+                                onClick = onOpenSearch,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("home_search_button")
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Search,
+                                    contentDescription = "Search media",
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                )
+                            }
+                            if (settings.showStatisticsFeature) {
+                                MikaTooltipIconButton(
+                                    description = "Statistics",
+                                    onClick = onOpenStatistics,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("home_stats_button")
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.Chart,
+                                        contentDescription = "Statistics",
+                                        tint = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                    )
+                                }
+                            }
+                            MikaTooltipIconButton(
+                                description = "Settings",
+                                onClick = onOpenSettings,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("home_settings_button")
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Settings,
+                                    contentDescription = "Settings",
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // Permission Prompt Banner (only when library empty & ungranted)
                 if (!hasAudioPermission && allSongs.isEmpty()) {

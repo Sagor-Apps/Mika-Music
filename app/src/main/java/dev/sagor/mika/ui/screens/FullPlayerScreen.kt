@@ -253,7 +253,6 @@ fun FullPlayerScreen(
     isDesktopPane: Boolean = false,
     onExpandToFullScreen: (() -> Unit)? = null,
     attachVideoSurfaceWhenDesktopPane: Boolean = true,
-    attachVideoSurfaceWhenFull: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val song = playbackState.currentSong ?: return
@@ -283,6 +282,7 @@ fun FullPlayerScreen(
         mutableIntStateOf(maxOf(1, playbackState.remainingTrackRepeats))
     }
     var swipeTransitionDirection by remember { mutableIntStateOf(0) }
+    val sliderDragFractionState = remember(song.id) { mutableStateOf<Float?>(null) }
     val isAppForeground = rememberIsAppForeground()
 
     BackHandler(enabled = showLyricsMode && !isDesktopPane) {
@@ -1125,7 +1125,7 @@ fun FullPlayerScreen(
                                         }
                                         .testTag("full_player_video_surface")
                                 ) {
-                                    if (attachVideoSurfaceWhenFull && (!isDesktopPane || attachVideoSurfaceWhenDesktopPane)) {
+                                    if (!isDesktopPane || attachVideoSurfaceWhenDesktopPane) {
                                         androidx.compose.runtime.key(activeSong.id, isDesktopPane) {
                                             AndroidView(
                                                 factory = { ctx ->
@@ -2024,19 +2024,37 @@ fun FullPlayerScreen(
                 )
             )
 
-            val compactSkipChips = isDesktopPane && paneMaxWidth < 290.dp
-            if (!compactVertical && (compactSkipChips || !fpConfig.showSkipChips)) {
-                FullPlayerTimestampsRow(
-                    progressFlow = progressFlow,
-                    fgPrimary = fgPrimary,
-                    fgSecondary = fgSecondary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = if (isDesktopPane) (18.dp * widthScale).coerceIn(10.dp, 20.dp) else 24.dp)
-                )
+            val effectiveSeekBarStyle = when {
+                settings.showLiveWaveformSeekbar -> SeekBarStyle.LIVE_FLOW_WAVEFORM
+                settings.showActualWaveformSeekbar -> SeekBarStyle.REAL_WAVEFORM
+                else -> settings.seekBarStyle
             }
+            val compactSkipChips = isDesktopPane && paneMaxWidth < 290.dp
+            // Thicker Rounded Seekbar / Waveform (slightly wider than surrounding rows)
+            FullPlayerProgressSection(
+                trackKey = song.id,
+                progressFlow = progressFlow,
+                sliderDragFractionState = sliderDragFractionState,
+                seekBarStyle = effectiveSeekBarStyle,
+                isPlaying = playbackState.isPlaying,
+                trackWaveform = trackWaveform,
+                liveWaveformHistoryFlow = liveWaveformHistoryFlow,
+                waveformBarCount = if (isDesktopPane) (fpConfig.waveformBarCount * widthScale).toInt().coerceAtLeast(18) else fpConfig.waveformBarCount,
+                accentColor = accent,
+                secondaryColor = secondaryAccent,
+                fgPrimary = fgPrimary,
+                fgSecondary = fgSecondary,
+                onSeekTo = onSeekTo,
+                trackHeight = if (isDesktopPane) (8.dp * paneScale).coerceIn(5.dp, 8.dp) else 8.dp,
+                thumbRadius = if (isDesktopPane) (10.dp * paneScale).coerceIn(7.dp, 10.dp) else 10.dp,
+                touchHeight = if (compactVertical) 24.dp else if (isDesktopPane) 30.dp else 40.dp,
+                showCompactTimestamps = !compactVertical && (compactSkipChips || !fpConfig.showSkipChips),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isDesktopPane) (8.dp * widthScale).coerceIn(4.dp, 8.dp) else 8.dp)
+            )
 
-            Spacer(Modifier.height(if (compactVertical) 2.dp else if (isDesktopPane) (16.dp * heightScale).coerceIn(4.dp, 16.dp) else 20.dp))
+            Spacer(Modifier.height(if (compactVertical) 2.dp else if (isDesktopPane) (20.dp * heightScale).coerceIn(4.dp, 18.dp) else 24.dp))
 
             // Primary Playback Controls Row (Duration Backward, Previous, Play/Pause, Next, Duration Forward)
             val ctrlScale = fpConfig.controlsScale.coerceIn(0.82f, 1.18f) * (if (isDesktopPane) paneScale else 1f)
@@ -2083,6 +2101,7 @@ fun FullPlayerScreen(
                         isForward = false,
                         skipIntervalSec = skipIntervalSec,
                         progressFlow = progressFlow,
+                        sliderDragFractionState = sliderDragFractionState,
                         fgPrimary = fgPrimary,
                         fgSecondary = fgSecondary,
                         onSeekRelative = onSeekRelative,
@@ -2181,6 +2200,7 @@ fun FullPlayerScreen(
                         isForward = true,
                         skipIntervalSec = skipIntervalSec,
                         progressFlow = progressFlow,
+                        sliderDragFractionState = sliderDragFractionState,
                         fgPrimary = fgPrimary,
                         fgSecondary = fgSecondary,
                         onSeekRelative = onSeekRelative,
@@ -2372,39 +2392,93 @@ fun FullPlayerScreen(
 }
 
 @Composable
-private fun FullPlayerTimestampsRow(
+private fun FullPlayerProgressSection(
+    trackKey: Long,
     progressFlow: StateFlow<PlaybackProgressState>,
+    sliderDragFractionState: androidx.compose.runtime.MutableState<Float?>,
+    seekBarStyle: SeekBarStyle,
+    isPlaying: Boolean,
+    trackWaveform: FloatArray,
+    liveWaveformHistoryFlow: StateFlow<FloatArray>,
+    waveformBarCount: Int,
+    accentColor: Color,
+    secondaryColor: Color,
     fgPrimary: Color,
     fgSecondary: Color,
+    onSeekTo: (Long) -> Unit,
+    trackHeight: Dp = 8.dp,
+    thumbRadius: Dp = 10.dp,
+    touchHeight: Dp = 40.dp,
+    showCompactTimestamps: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val progressState by progressFlow.collectAsStateWithLifecycle()
-    Row(
-        modifier = modifier.testTag("full_player_timestamps_row"),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = Formatters.formatDuration(progressState.positionMs.coerceAtLeast(0L)),
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFeatureSettings = "tnum"
-            ),
-            color = fgPrimary,
-            maxLines = 1
+    val totalMs = progressState.durationMs.coerceAtLeast(1L)
+    val dragFraction = sliderDragFractionState.value
+    val currentFraction = dragFraction
+        ?: (progressState.positionMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+
+    Column(modifier = modifier) {
+        FullPlayerSeekBarBridge(
+            currentFraction = currentFraction,
+            onValueChange = {
+                sliderDragFractionState.value = it
+            },
+            onValueChangeFinished = {
+                val draft = sliderDragFractionState.value ?: currentFraction
+                onSeekTo((draft * totalMs).toLong())
+                sliderDragFractionState.value = null
+            },
+            seekBarStyle = seekBarStyle,
+            isPlaying = isPlaying,
+            trackKey = trackKey,
+            trackWaveform = trackWaveform,
+            liveWaveformHistoryFlow = liveWaveformHistoryFlow,
+            waveformBarCount = waveformBarCount,
+            accentColor = accentColor,
+            secondaryColor = secondaryColor,
+            fgPrimary = fgPrimary,
+            trackHeight = trackHeight,
+            thumbRadius = thumbRadius,
+            touchHeight = touchHeight,
+            modifier = Modifier.fillMaxWidth()
         )
-        Text(
-            text = Formatters.formatDuration(progressState.durationMs.coerceAtLeast(0L)),
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFeatureSettings = "tnum"
-            ),
-            color = fgSecondary,
-            maxLines = 1
-        )
+        if (showCompactTimestamps) {
+            val shownPosMs = if (dragFraction != null) {
+                (dragFraction * progressState.durationMs.coerceAtLeast(0L)).toLong()
+            } else {
+                progressState.positionMs.coerceAtLeast(0L)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = Formatters.formatDuration(shownPosMs),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = fgPrimary,
+                    maxLines = 1
+                )
+                Text(
+                    text = Formatters.formatDuration(progressState.durationMs.coerceAtLeast(0L)),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = fgSecondary,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
@@ -2413,6 +2487,7 @@ private fun DurationSkipChip(
     isForward: Boolean,
     skipIntervalSec: Int,
     progressFlow: StateFlow<PlaybackProgressState>,
+    sliderDragFractionState: State<Float?>,
     fgPrimary: Color,
     fgSecondary: Color,
     onSeekRelative: (Long) -> Unit,
@@ -2425,7 +2500,12 @@ private fun DurationSkipChip(
     val haptic = LocalHapticFeedback.current
     val progressState by progressFlow.collectAsStateWithLifecycle()
     val totalMs = progressState.durationMs.coerceAtLeast(0L)
-    val displayedPosMs = progressState.positionMs.coerceAtLeast(0L)
+    val dragFrac = sliderDragFractionState.value
+    val displayedPosMs = if (dragFrac != null && totalMs > 0L) {
+        (dragFrac * totalMs).toLong()
+    } else {
+        progressState.positionMs.coerceAtLeast(0L)
+    }
     val labelText = Formatters.formatDuration(if (isForward) totalMs else displayedPosMs)
     val safeSkipSec = skipIntervalSec.coerceIn(3, 120)
     val desc = if (isForward) {
@@ -2508,7 +2588,58 @@ private fun DurationSkipChip(
     }
 }
 
-
+@Composable
+private fun FullPlayerSeekBarBridge(
+    currentFraction: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    seekBarStyle: SeekBarStyle,
+    isPlaying: Boolean,
+    trackKey: Long,
+    trackWaveform: FloatArray,
+    liveWaveformHistoryFlow: StateFlow<FloatArray>,
+    waveformBarCount: Int,
+    accentColor: Color,
+    secondaryColor: Color,
+    fgPrimary: Color,
+    trackHeight: Dp = 8.dp,
+    thumbRadius: Dp = 10.dp,
+    touchHeight: Dp = 40.dp,
+    modifier: Modifier = Modifier
+) {
+    val liveWaveformHistory = if (seekBarStyle == SeekBarStyle.LIVE_FLOW_WAVEFORM) {
+        liveWaveformHistoryFlow.collectAsStateWithLifecycle().value
+    } else {
+        remember { FloatArray(0) }
+    }
+    val beatEnergy = if (isPlaying && (seekBarStyle == SeekBarStyle.LIVE_FLOW_WAVEFORM || seekBarStyle == SeekBarStyle.WAVY_PULSE)) {
+        AudioSpectrumAnalyzer.beatEnergyFlow.collectAsStateWithLifecycle().value
+    } else {
+        0f
+    }
+    MikaSeekBar(
+        value = currentFraction,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        seekBarStyle = seekBarStyle,
+        isPlaying = isPlaying,
+        trackKey = trackKey,
+        beatEnergy = beatEnergy,
+        trackWaveform = trackWaveform,
+        liveWaveformHistory = liveWaveformHistory,
+        waveformBarCount = waveformBarCount,
+        accentColor = accentColor,
+        secondaryColor = secondaryColor,
+        inactiveTrackColor = fgPrimary.copy(alpha = 0.20f),
+        thumbCenterColor = fgPrimary,
+        trackHeight = trackHeight,
+        thumbRadius = thumbRadius,
+        touchHeight = touchHeight,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("full_player_slider")
+    )
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

@@ -2003,28 +2003,12 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun syncSpeedToYouTube(speed: Float) {
-        if (app.isYouTubeInitialized.value) {
-            app.youTubeModule.sessionController.applyExternalPlaybackSpeed(speed)
-        }
-    }
-
     fun setPlaybackSpeedAndPitch(speed: Float, pitch: Float) {
-        val safeSpeed = speed.coerceIn(0.25f, 2.5f)
-        val safePitch = pitch.coerceIn(0.5f, 2.0f)
-        val semitones = (12.0 * kotlin.math.ln(safePitch.toDouble()) / kotlin.math.ln(2.0))
-            .toFloat()
-            .coerceIn(-12f, 12f)
-        val updatedSound = activeSoundControl.value.copy(
-            pitchSemitones = semitones,
-            linkPitchToSpeed = false
-        )
-        playbackController.setSoundControl(updatedSound, speedOverride = safeSpeed)
+        playbackController.setPlaybackSpeedAndPitch(speed, pitch)
         videoPlaybackController.applyUnifiedSoundAndSpeed(
-            soundControl = updatedSound,
-            speedOverride = safeSpeed
+            soundControl = settings.value.soundControl,
+            speedOverride = speed
         )
-        syncSpeedToYouTube(safeSpeed)
     }
 
     // Multi-selection actions
@@ -2704,9 +2688,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             soundControl = soundControl,
             speedOverride = speedOverride
         )
-        if (speedOverride != null) {
-            syncSpeedToYouTube(speedOverride)
-        }
     }
 
     fun setSharedPlaybackSpeed(speed: Float) {
@@ -2717,7 +2698,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             soundControl = sc,
             speedOverride = safe
         )
-        syncSpeedToYouTube(safe)
     }
 
     fun setAllowSimultaneousPlayback(enabled: Boolean) {
