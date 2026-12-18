@@ -1021,6 +1021,9 @@ fun MikaAppRoot(
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val sortedPlaylists by viewModel.sortedPlaylists.collectAsStateWithLifecycle()
     val smartPlaylists by viewModel.smartPlaylists.collectAsStateWithLifecycle()
+    val unifiedPlaylists by viewModel.unifiedPlaylists.collectAsStateWithLifecycle()
+    val allPlaylistNamesLowercase by viewModel.allPlaylistNamesLowercase.collectAsStateWithLifecycle()
+    val smartScopeOptions by viewModel.smartScopeOptions.collectAsStateWithLifecycle()
     val recentPlaylists by viewModel.recentlyPlayedPlaylists.collectAsStateWithLifecycle()
     val trashedSongs by viewModel.trashedSongs.collectAsStateWithLifecycle()
     val hiddenSongs by viewModel.hiddenSongs.collectAsStateWithLifecycle()
@@ -3160,7 +3163,8 @@ fun MikaAppRoot(
                                 onBulkHide = onBulkHideSelected,
                                 onBulkMoveToTrash = viewModel::bulkMoveToTrash,
                                 onBulkCopyOrMove = onBulkCopyOrMoveSelected,
-                                onSongMoreClick = { openSongActionWindow(it) }
+                                onSongMoreClick = { openSongActionWindow(it) },
+                                existingNamesLowercase = allPlaylistNamesLowercase
                             )
                         }
 
@@ -3202,7 +3206,8 @@ fun MikaAppRoot(
                                 onBulkCopyOrMove = onBulkCopyOrMoveSelected,
                                 onBulkHide = onBulkHideSelected,
                                 onBulkMoveToTrash = viewModel::bulkMoveToTrash,
-                                onSongMoreClick = { openSongActionWindow(it) }
+                                onSongMoreClick = { openSongActionWindow(it) },
+                                onRefresh = viewModel::refreshSmartPlaylist
                             )
                         }
 
@@ -3440,6 +3445,7 @@ fun MikaAppRoot(
                                                         PlaylistSortField.NAME -> MikaIcons.Playlist
                                                         PlaylistSortField.TRACK_COUNT -> MikaIcons.MusicNote
                                                         PlaylistSortField.CREATED_AT -> MikaIcons.Calendar
+                                                        PlaylistSortField.UPDATED_AT -> MikaIcons.Edit
                                                         PlaylistSortField.LAST_PLAYED -> MikaIcons.Clock
                                                         PlaylistSortField.DURATION -> MikaIcons.Clock
                                                         PlaylistSortField.AVG_DURATION -> MikaIcons.SliderHorizontal
@@ -3513,6 +3519,11 @@ fun MikaAppRoot(
                                         }
                                     },
                                     scrollToTopTrigger = playlistsScrollToTopTrigger,
+                                    unifiedEntries = unifiedPlaylists,
+                                    existingNamesLowercase = allPlaylistNamesLowercase,
+                                    currentSortField = settings.playlistSortField,
+                                    currentSortDirection = settings.playlistSortDirection,
+                                    onSelectSort = viewModel::setPlaylistSort,
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .padding(innerPadding)
@@ -4977,7 +4988,8 @@ fun MikaAppRoot(
                     songIdsToAdd = ids,
                     onSelectPlaylist = { plId -> viewModel.addSongsToPlaylist(plId, ids) },
                     onCreateNewPlaylist = { name -> viewModel.createPlaylist(name, ids) },
-                    onDismiss = { playlistSongIdsToAdd = null }
+                    onDismiss = { playlistSongIdsToAdd = null },
+                    existingNamesLowercase = allPlaylistNamesLowercase
                 )
             }
 
@@ -4993,7 +5005,11 @@ fun MikaAppRoot(
                     onDismiss = {
                         showCreateSmartPlaylist = false
                         editingSmartPlaylist = null
-                    }
+                    },
+                    observePreview = viewModel::observeSmartPlaylistPreview,
+                    existingPlaylists = smartPlaylists.map { it.smartPlaylist },
+                    existingNamesLowercase = allPlaylistNamesLowercase,
+                    scopeOptions = smartScopeOptions
                 )
             }
 

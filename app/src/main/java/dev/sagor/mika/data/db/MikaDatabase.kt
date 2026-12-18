@@ -21,7 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SongStatsEntity::class,
         SongTextFtsEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class MikaDatabase : RoomDatabase() {
@@ -285,6 +285,34 @@ abstract class MikaDatabase : RoomDatabase() {
             }
         }
 
+        private fun hasColumn(db: SupportSQLiteDatabase, tableName: String, columnName: String): Boolean {
+            db.query("PRAGMA table_info(`$tableName`)").use { cursor ->
+                val nameIdx = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (nameIdx >= 0 && cursor.getString(nameIdx).equals(columnName, ignoreCase = true)) {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                if (!hasColumn(db, "playlists", "updatedAt")) {
+                    db.execSQL("ALTER TABLE playlists ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("UPDATE playlists SET updatedAt = createdAt WHERE updatedAt = 0")
+                }
+                if (!hasColumn(db, "smart_playlists", "updatedAt")) {
+                    db.execSQL("ALTER TABLE smart_playlists ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("UPDATE smart_playlists SET updatedAt = createdAt WHERE updatedAt = 0")
+                }
+                if (!hasColumn(db, "smart_playlists", "extraConfigJson")) {
+                    db.execSQL("ALTER TABLE smart_playlists ADD COLUMN extraConfigJson TEXT NOT NULL DEFAULT '{}'")
+                }
+            }
+        }
+
         fun getInstance(context: Context): MikaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: run {
@@ -309,7 +337,8 @@ abstract class MikaDatabase : RoomDatabase() {
                             MIGRATION_10_11,
                             MIGRATION_11_12,
                             MIGRATION_12_13,
-                            MIGRATION_13_14
+                            MIGRATION_13_14,
+                            MIGRATION_14_15
                         )
                         .build()
                         .also { INSTANCE = it }

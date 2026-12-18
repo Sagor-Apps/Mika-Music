@@ -482,7 +482,7 @@ class ExampleRobolectricTest {
     @Test
     fun `per-tab sort enums and collection types cover all views`() {
         assertEquals(13, SortField.entries.size)
-        assertEquals(6, PlaylistSortField.entries.size)
+        assertEquals(7, PlaylistSortField.entries.size)
         assertEquals(5, FolderSortField.entries.size)
         assertEquals(5, AlbumSortField.entries.size)
         assertEquals(5, ArtistSortField.entries.size)
@@ -782,7 +782,8 @@ class ExampleRobolectricTest {
                 MikaDatabase.MIGRATION_10_11,
                 MikaDatabase.MIGRATION_11_12,
                 MikaDatabase.MIGRATION_12_13,
-                MikaDatabase.MIGRATION_13_14
+                MikaDatabase.MIGRATION_13_14,
+                MikaDatabase.MIGRATION_14_15
             )
             .allowMainThreadQueries()
             .build()
@@ -1312,7 +1313,8 @@ class ExampleRobolectricTest {
                 MikaDatabase.MIGRATION_10_11,
                 MikaDatabase.MIGRATION_11_12,
                 MikaDatabase.MIGRATION_12_13,
-                MikaDatabase.MIGRATION_13_14
+                MikaDatabase.MIGRATION_13_14,
+                MikaDatabase.MIGRATION_14_15
             )
             .allowMainThreadQueries()
             .build()
@@ -4040,7 +4042,8 @@ class ExampleRobolectricTest {
                 MikaDatabase.MIGRATION_10_11,
                 MikaDatabase.MIGRATION_11_12,
                 MikaDatabase.MIGRATION_12_13,
-                MikaDatabase.MIGRATION_13_14
+                MikaDatabase.MIGRATION_13_14,
+                MikaDatabase.MIGRATION_14_15
             )
             .allowMainThreadQueries()
             .build()

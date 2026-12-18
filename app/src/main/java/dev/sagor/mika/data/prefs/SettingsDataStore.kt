@@ -287,6 +287,7 @@ class SettingsDataStore(private val context: Context) {
         val MINI_PLAYER_CONFIG_JSON = stringPreferencesKey("mini_player_config_json")
         val FULL_PLAYER_CONFIG_JSON = stringPreferencesKey("full_player_config_json")
         val SOUND_CONTROL_JSON = stringPreferencesKey("sound_control_json")
+        val HAS_NORMALIZED_DUPLICATE_PLAYLISTS = booleanPreferencesKey("has_normalized_duplicate_PLAYLISTS")
     }
 
     private val defaultLibraryTabs = listOf(
@@ -1631,6 +1632,15 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateAutoPurgeTrash30Days(enabled: Boolean) {
         context.mikaDataStore.edit {
             it[Keys.AUTO_PURGE_TRASH_30_DAYS] = enabled
+        }
+    }
+
+    suspend fun hasNormalizedDuplicatePlaylists(): Boolean =
+        context.mikaDataStore.data.first()[Keys.HAS_NORMALIZED_DUPLICATE_PLAYLISTS] == true
+
+    suspend fun markDuplicatePlaylistsNormalized() {
+        context.mikaDataStore.edit {
+            it[Keys.HAS_NORMALIZED_DUPLICATE_PLAYLISTS] = true
         }
     }
 

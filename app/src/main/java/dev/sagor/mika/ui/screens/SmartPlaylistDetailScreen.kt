@@ -95,7 +95,8 @@ fun SmartPlaylistDetailScreen(
     onBulkCopyOrMove: () -> Unit = {},
     onBulkHide: () -> Unit = {},
     onBulkMoveToTrash: () -> Unit = {},
-    onSongMoreClick: ((Song) -> Unit)? = null
+    onSongMoreClick: ((Song) -> Unit)? = null,
+    onRefresh: (String) -> Unit = {}
 ) {
     LaunchedEffect(smartPlaylistWithSongs == null) {
         if (smartPlaylistWithSongs == null) onBack()
@@ -103,6 +104,7 @@ fun SmartPlaylistDetailScreen(
     if (smartPlaylistWithSongs == null) return
 
     val smartPlaylist = smartPlaylistWithSongs.smartPlaylist
+    val detailAccent = if (smartPlaylist.accentArgb != 0L) Color(smartPlaylist.accentArgb) else MaterialTheme.colorScheme.primary
     val songs = smartPlaylistWithSongs.songs
     val isSelectionMode = selectedSongIds.isNotEmpty()
     BackHandler(enabled = isSelectionMode) { onClearSelection() }
@@ -178,6 +180,22 @@ fun SmartPlaylistDetailScreen(
                     title = smartPlaylist.name,
                     onNavigationClick = onBack,
                     actions = {
+                        if (!smartPlaylist.isAutoUpdate) {
+                            MikaTooltipIconButton(
+                                description = "Refresh playlist tracks",
+                                onClick = { onRefresh(smartPlaylist.id) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("smart_detail_refresh_btn")
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Refresh playlist tracks",
+                                    tint = detailAccent,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
                         MikaTooltipIconButton(
                             description = stringResource(R.string.smart_playlist_edit_rules),
                             onClick = { onEditRules(smartPlaylist) },
@@ -188,7 +206,7 @@ fun SmartPlaylistDetailScreen(
                             Icon(
                                 imageVector = MikaIcons.MagicPen,
                                 contentDescription = stringResource(R.string.smart_playlist_edit_rules),
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = detailAccent,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -210,6 +228,16 @@ fun SmartPlaylistDetailScreen(
                                 expanded = showMoreMenu,
                                 onDismissRequest = { showMoreMenu = false }
                             ) {
+                                MikaDropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(MikaIcons.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    },
+                                    text = { Text("Refresh Tracks") },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onRefresh(smartPlaylist.id)
+                                    }
+                                )
                                 MikaDropdownMenuItem(
                                     leadingIcon = {
                                         Icon(MikaIcons.MagicPen, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -288,8 +316,8 @@ fun SmartPlaylistDetailScreen(
                                 modifier = Modifier.size(164.dp)
                             )
                             Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(10.dp),
+                                color = detailAccent,
                                 border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.background),
                                 modifier = Modifier
                                     .padding(8.dp)
@@ -301,13 +329,13 @@ fun SmartPlaylistDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = MikaIcons.MagicPen,
+                                        imageVector = smartPlaylistIconVector(smartPlaylist.iconKey),
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = stringResource(R.string.smart_playlist_badge),
+                                        text = if (smartPlaylist.isAutoUpdate) stringResource(R.string.smart_playlist_badge) else "MANUAL",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                                         color = MaterialTheme.colorScheme.onPrimary
                                     )
@@ -320,8 +348,22 @@ fun SmartPlaylistDetailScreen(
                             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                             textAlign = TextAlign.Center
                         )
+                        if (smartPlaylist.description.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = smartPlaylist.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Spacer(Modifier.height(4.dp))
-                        val limitLabel = smartPlaylist.limit?.let { " · Max $it" }.orEmpty()
+                        val limitLabel = buildList {
+                            smartPlaylist.limit?.let { add("Max $it") }
+                            smartPlaylist.maxDurationMinutes?.let { add("Max ${it}m") }
+                        }.joinToString(" · ").let { if (it.isNotEmpty()) " · $it" else "" }
                         Text(
                             text = "${songs.size} tracks · ${Formatters.formatDuration(smartPlaylistWithSongs.totalDurationMs)} · $totalRulesCount ${if (totalRulesCount == 1) "rule" else "rules"}$limitLabel",
                             style = MaterialTheme.typography.bodyMedium,
@@ -329,22 +371,42 @@ fun SmartPlaylistDetailScreen(
                             textAlign = TextAlign.Center
                         )
 
-                        val previewRules = smartPlaylist.groups.flatMap { it.rules }.take(3)
-                        if (previewRules.isNotEmpty()) {
+                        val previewRules = smartPlaylist.groups.flatMap { it.allRulesRecursive() }.take(3)
+                        val infoChips = buildList {
+                            previewRules.forEach { rule ->
+                                add("${rule.field.displayName} ${formatSmartRuleSummary(rule)}")
+                            }
+                            smartPlaylist.secondarySortBy?.let { sec ->
+                                add("Then by: ${sec.shortName}")
+                            }
+                            if (smartPlaylist.includeFolders.isNotEmpty()) {
+                                add("${smartPlaylist.includeFolders.size} folder(s)")
+                            }
+                            if (smartPlaylist.excludeFolders.isNotEmpty()) {
+                                add("${smartPlaylist.excludeFolders.size} excluded")
+                            }
+                            if (smartPlaylist.includeAlbums.isNotEmpty()) {
+                                add("${smartPlaylist.includeAlbums.size} album(s)")
+                            }
+                            if (smartPlaylist.includeArtists.isNotEmpty()) {
+                                add("${smartPlaylist.includeArtists.size} artist(s)")
+                            }
+                        }
+                        if (infoChips.isNotEmpty()) {
                             Spacer(Modifier.height(10.dp))
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                previewRules.forEach { rule ->
+                                infoChips.forEach { chipText ->
                                     Surface(
-                                        shape = RoundedCornerShape(50),
+                                        shape = RoundedCornerShape(10.dp),
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                     ) {
                                         Text(
-                                            text = "${rule.field.displayName} ${formatSmartRuleSummary(rule)}",
+                                            text = chipText,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,

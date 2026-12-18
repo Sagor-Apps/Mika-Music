@@ -73,6 +73,7 @@ import dev.sagor.mika.model.SubpageHeaderStyle
 import dev.sagor.mika.model.PlaylistSortField
 import dev.sagor.mika.model.SleepTimerState
 import dev.sagor.mika.model.SmartPlaylist
+import dev.sagor.mika.model.SmartPlaylistPreview
 import dev.sagor.mika.model.SmartPlaylistWithSongs
 import dev.sagor.mika.model.newSmartId
 import dev.sagor.mika.model.TrashedVideoRecord
@@ -190,6 +191,39 @@ private data class FolderBrowserPrefs(
     val enableHierarchy: Boolean,
     val skipSingleSubfolder: Boolean,
     val pinnedFolders: Set<String>
+)
+
+sealed interface UnifiedPlaylistEntry {
+    val name: String
+    val songCount: Int
+    val totalDurationMs: Long
+    val createdAt: Long
+    val updatedAt: Long
+    val lastPlayedAt: Long
+
+    data class Normal(val playlist: Playlist) : UnifiedPlaylistEntry {
+        override val name: String get() = playlist.name
+        override val songCount: Int get() = playlist.songCount
+        override val totalDurationMs: Long get() = playlist.totalDurationMs
+        override val createdAt: Long get() = playlist.createdAt
+        override val updatedAt: Long get() = playlist.updatedAt
+        override val lastPlayedAt: Long get() = playlist.lastPlayedAt
+    }
+
+    data class Smart(val item: SmartPlaylistWithSongs) : UnifiedPlaylistEntry {
+        override val name: String get() = item.smartPlaylist.name
+        override val songCount: Int get() = item.songs.size
+        override val totalDurationMs: Long get() = item.totalDurationMs
+        override val createdAt: Long get() = item.smartPlaylist.createdAt
+        override val updatedAt: Long get() = item.smartPlaylist.updatedAt
+        override val lastPlayedAt: Long get() = item.smartPlaylist.lastPlayedAt
+    }
+}
+
+data class SmartPlaylistScopeOptions(
+    val folders: List<Pair<String, String>> = emptyList(),
+    val albums: List<String> = emptyList(),
+    val artists: List<String> = emptyList()
 )
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -546,9 +580,54 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val smartPlaylists: StateFlow<List<SmartPlaylistWithSongs>> = repository.smartPlaylistsWithSongsFlow
+    val smartPlaylists: StateFlow<List<SmartPlaylistWithSongs>> = combine(
+        repository.smartPlaylistsWithSongsFlow,
+        playlistSortPrefs
+    ) { list, (sortField, sortDir) ->
+        sortSmartPlaylists(list, sortField, sortDir)
+    }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val unifiedPlaylists: StateFlow<List<UnifiedPlaylistEntry>> = combine(
+        playlists,
+        repository.smartPlaylistsWithSongsFlow,
+        playlistSortPrefs
+    ) { normalList, smartList, (sortField, sortDir) ->
+        val combined = normalList.map { UnifiedPlaylistEntry.Normal(it) } +
+            smartList.map { UnifiedPlaylistEntry.Smart(it) }
+        sortUnifiedPlaylists(combined, sortField, sortDir)
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allPlaylistNamesLowercase: StateFlow<Set<String>> = combine(
+        playlists,
+        repository.smartPlaylistsFlow
+    ) { normalList, smartList ->
+        val set = HashSet<String>(normalList.size + smartList.size)
+        normalList.forEach { set.add(it.name.trim().lowercase()) }
+        smartList.forEach { set.add(it.name.trim().lowercase()) }
+        set
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    val smartScopeOptions: StateFlow<SmartPlaylistScopeOptions> = libraryStructuralSongs
+        .map { songList ->
+            val folders = songList
+                .filter { it.folderPath.isNotBlank() }
+                .distinctBy { it.folderPath.lowercase() }
+                .map { it.folderPath to it.folderName.ifBlank { File(it.folderPath).name.ifBlank { it.folderPath } } }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.second })
+            val albums = songList.map { it.album.trim() }.filter { it.isNotBlank() }.distinct()
+                .sortedWith(String.CASE_INSENSITIVE_ORDER)
+            val artists = songList.map { it.artist.trim() }.filter { it.isNotBlank() }.distinct()
+                .sortedWith(String.CASE_INSENSITIVE_ORDER)
+            SmartPlaylistScopeOptions(folders = folders, albums = albums, artists = artists)
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SmartPlaylistScopeOptions())
 
     val libraryStats: StateFlow<LibraryStats> = combine(
         libraryStructuralSongs,
@@ -882,6 +961,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 refreshVideos()
             }
             runCatching { repository.ensureMissingSongStatsBackfilled() }
+            runCatching { repository.normalizeDuplicatePlaylistNamesIfNeeded() }
 
             if (mediaStoreObserver == null) {
                 mediaStoreObserver = MediaStoreContentObserver(
@@ -2268,9 +2348,24 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             .flatMapLatest { repository.observeSmartPlaylistMatchCount(it) }
     }
 
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    fun observeSmartPlaylistPreview(draftFlow: kotlinx.coroutines.flow.Flow<SmartPlaylist>): kotlinx.coroutines.flow.Flow<SmartPlaylistPreview> {
+        return draftFlow
+            .debounce(200L)
+            .distinctUntilChanged()
+            .flatMapLatest { repository.observeSmartPlaylistPreview(it) }
+    }
+
     fun saveSmartPlaylist(playlist: SmartPlaylist) {
         viewModelScope.launch {
             repository.saveSmartPlaylist(playlist)
+        }
+    }
+
+    fun refreshSmartPlaylist(id: String) {
+        viewModelScope.launch {
+            val count = repository.refreshSmartPlaylist(id)
+            _statusMessage.value = "Updated playlist ($count tracks)"
         }
     }
 
@@ -2282,10 +2377,25 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun duplicateSmartPlaylist(playlist: SmartPlaylist) {
         viewModelScope.launch {
+            val taken = allPlaylistNamesLowercase.value
+            val baseName = "${playlist.name.trim().ifBlank { "Smart Playlist" }} Copy"
+            val uniqueName = if (baseName.lowercase() !in taken) {
+                baseName
+            } else {
+                var idx = 2
+                var candidate = "$baseName ($idx)"
+                while (candidate.lowercase() in taken) {
+                    idx++
+                    candidate = "$baseName ($idx)"
+                }
+                candidate
+            }
+            val now = System.currentTimeMillis()
             val copy = playlist.copy(
                 id = newSmartId(),
-                name = "${playlist.name} Copy",
-                createdAt = System.currentTimeMillis(),
+                name = uniqueName,
+                createdAt = now,
+                updatedAt = now,
                 lastPlayedAt = 0L
             )
             repository.saveSmartPlaylist(copy)
@@ -4054,10 +4164,51 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         val cmp: Comparator<Playlist> = when (field) {
             PlaylistSortField.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             PlaylistSortField.TRACK_COUNT -> compareBy<Playlist> { it.songCount }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-            PlaylistSortField.CREATED_AT -> compareBy { it.createdAt }
-            PlaylistSortField.LAST_PLAYED -> compareBy { it.lastPlayedAt }
-            PlaylistSortField.DURATION -> compareBy { it.totalDurationMs }
+            PlaylistSortField.CREATED_AT -> compareBy<Playlist> { it.createdAt }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            PlaylistSortField.UPDATED_AT -> compareBy<Playlist> { it.updatedAt }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            PlaylistSortField.LAST_PLAYED -> compareBy<Playlist> { it.lastPlayedAt }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            PlaylistSortField.DURATION -> compareBy<Playlist> { it.totalDurationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             PlaylistSortField.AVG_DURATION -> compareBy<Playlist> {
+                if (it.songCount > 0) it.totalDurationMs / it.songCount else 0L
+            }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+        }
+        val sorted = list.sortedWith(cmp)
+        return if (direction == SortDirection.DESCENDING) sorted.reversed() else sorted
+    }
+
+    private fun sortSmartPlaylists(
+        list: List<SmartPlaylistWithSongs>,
+        field: PlaylistSortField,
+        direction: SortDirection
+    ): List<SmartPlaylistWithSongs> {
+        val cmp: Comparator<SmartPlaylistWithSongs> = when (field) {
+            PlaylistSortField.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.smartPlaylist.name }
+            PlaylistSortField.TRACK_COUNT -> compareBy<SmartPlaylistWithSongs> { it.songs.size }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.smartPlaylist.name }
+            PlaylistSortField.CREATED_AT -> compareBy<SmartPlaylistWithSongs> { it.smartPlaylist.createdAt }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.smartPlaylist.name }
+            PlaylistSortField.UPDATED_AT -> compareBy<SmartPlaylistWithSongs> { it.smartPlaylist.updatedAt }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.smartPlaylist.name }
+            PlaylistSortField.LAST_PLAYED -> compareBy<SmartPlaylistWithSongs> { it.smartPlaylist.lastPlayedAt }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.smartPlaylist.name }
+            PlaylistSortField.DURATION -> compareBy<SmartPlaylistWithSongs> { it.totalDurationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.smartPlaylist.name }
+            PlaylistSortField.AVG_DURATION -> compareBy<SmartPlaylistWithSongs> {
+                if (it.songs.isNotEmpty()) it.totalDurationMs / it.songs.size else 0L
+            }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.smartPlaylist.name }
+        }
+        val sorted = list.sortedWith(cmp)
+        return if (direction == SortDirection.DESCENDING) sorted.reversed() else sorted
+    }
+
+    private fun sortUnifiedPlaylists(
+        list: List<UnifiedPlaylistEntry>,
+        field: PlaylistSortField,
+        direction: SortDirection
+    ): List<UnifiedPlaylistEntry> {
+        val cmp: Comparator<UnifiedPlaylistEntry> = when (field) {
+            PlaylistSortField.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            PlaylistSortField.TRACK_COUNT -> compareBy<UnifiedPlaylistEntry> { it.songCount }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            PlaylistSortField.CREATED_AT -> compareBy<UnifiedPlaylistEntry> { it.createdAt }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            PlaylistSortField.UPDATED_AT -> compareBy<UnifiedPlaylistEntry> { it.updatedAt }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            PlaylistSortField.LAST_PLAYED -> compareBy<UnifiedPlaylistEntry> { it.lastPlayedAt }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            PlaylistSortField.DURATION -> compareBy<UnifiedPlaylistEntry> { it.totalDurationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            PlaylistSortField.AVG_DURATION -> compareBy<UnifiedPlaylistEntry> {
                 if (it.songCount > 0) it.totalDurationMs / it.songCount else 0L
             }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
         }

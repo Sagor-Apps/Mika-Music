@@ -153,9 +153,6 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             minWidthDp: Int = 250,
             minHeightDp: Int = 90
         ): RemoteViews {
-            val isCompactWidget = false
-            val isSquareWidget = false
-            val isExpandedWidget = false
             val isCompactWidth = minWidthDp < 210
             val isUltraCompact = minWidthDp < 165
             val isShortHeight = minHeightDp < 78
@@ -211,15 +208,7 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             if (config.showArtwork && !isUltraCompact) {
                 views.setViewVisibility(R.id.widget_artwork, View.VISIBLE)
                 val artScale = (config.artworkSizePct / 100f).coerceIn(0.6f, 1.3f)
-                val basePx = when {
-                    isExpandedWidget -> 124f
-                    isSquareWidget -> minOf(minWidthDp, minHeightDp).let { dim ->
-                        if (dim < 100) 76f else 92f
-                    }
-                    isCompactWidget -> 92f
-                    isShortHeight -> 88f
-                    else -> 112f
-                }
+                val basePx = if (isShortHeight) 88f else 112f
                 val artBitmapPx = (basePx * artScale).roundToInt().coerceIn(72, 160)
                 val artBmp = renderRoundedArtworkBitmap(config, safeRawArt, baseEnd, artBitmapPx)
                 views.setImageViewBitmap(R.id.widget_artwork, artBmp)
@@ -236,12 +225,7 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
 
             views.setViewVisibility(R.id.widget_title, if (config.showTitle) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.widget_title, title)
-            val showSub = when {
-                !config.showSubtitle -> false
-                isSquareWidget -> minHeightDp >= 132
-                isExpandedWidget || isCompactWidget -> true
-                else -> !isShortHeight && !isUltraCompact
-            }
+            val showSub = config.showSubtitle && !isShortHeight && !isUltraCompact
             views.setViewVisibility(R.id.widget_subtitle, if (showSub) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.widget_subtitle, subtitle)
 
@@ -249,20 +233,12 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             views.setTextViewTextSize(
                 R.id.widget_title,
                 android.util.TypedValue.COMPLEX_UNIT_SP,
-                (when {
-                    isExpandedWidget -> 16f
-                    isSquareWidget -> if (minHeightDp < 108) 10.5f else 11.5f
-                    else -> 15f
-                }) * contentScale
+                15f * contentScale
             )
             views.setTextViewTextSize(
                 R.id.widget_subtitle,
                 android.util.TypedValue.COMPLEX_UNIT_SP,
-                (when {
-                    isExpandedWidget -> 13f
-                    isSquareWidget -> 9.2f
-                    else -> 12f
-                }) * contentScale
+                12f * contentScale
             )
 
             val accentColor = accentArgb ?: if (isDark) Color.rgb(96, 165, 250) else Color.rgb(37, 99, 235)
@@ -282,62 +258,46 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_btn_play_pause, broadcastIntent(context, ACTION_PLAY_PAUSE, 104))
             views.setOnClickPendingIntent(R.id.widget_btn_next, broadcastIntent(context, ACTION_NEXT, 105))
 
-            when {
-                isCompactWidget -> {
-                    views.setViewVisibility(R.id.widget_btn_play_pause, if (config.showPlayPause) View.VISIBLE else View.GONE)
-                    views.setViewVisibility(R.id.widget_btn_next, if (config.showNext) View.VISIBLE else View.GONE)
-                }
-                isSquareWidget -> {
-                    // Square 2x2 widget always displays strictly 3 centered transport buttons: Prev, Play/Pause, Next
-                    views.setViewVisibility(R.id.widget_btn_prev, View.VISIBLE)
-                    views.setViewVisibility(R.id.widget_btn_play_pause, View.VISIBLE)
-                    views.setViewVisibility(R.id.widget_btn_next, View.VISIBLE)
-                    views.setInt(R.id.widget_btn_prev, "setColorFilter", fgColor)
-                    views.setOnClickPendingIntent(R.id.widget_btn_prev, broadcastIntent(context, ACTION_PREV, 103))
-                }
-                else -> {
-                    views.setViewVisibility(R.id.widget_btn_favorite, if (config.showFavourite && (!isCompactWidth || isExpandedWidget)) View.VISIBLE else View.GONE)
-                    views.setViewVisibility(R.id.widget_btn_shuffle, if (config.showShuffle && (!isCompactWidth || isExpandedWidget)) View.VISIBLE else View.GONE)
-                    views.setViewVisibility(R.id.widget_btn_prev, if (config.showPrevious) View.VISIBLE else View.GONE)
-                    views.setViewVisibility(R.id.widget_btn_play_pause, if (config.showPlayPause) View.VISIBLE else View.GONE)
-                    views.setViewVisibility(R.id.widget_btn_next, if (config.showNext) View.VISIBLE else View.GONE)
-                    views.setViewVisibility(R.id.widget_btn_repeat, if (config.showRepeat && (!isCompactWidth || isExpandedWidget)) View.VISIBLE else View.GONE)
-                    views.setViewVisibility(R.id.widget_btn_stop, if (config.showStop && (!isUltraCompact || isExpandedWidget)) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_btn_favorite, if (config.showFavourite && !isCompactWidth) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_btn_shuffle, if (config.showShuffle && !isCompactWidth) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_btn_prev, if (config.showPrevious) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_btn_play_pause, if (config.showPlayPause) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_btn_next, if (config.showNext) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_btn_repeat, if (config.showRepeat && !isCompactWidth) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_btn_stop, if (config.showStop && !isUltraCompact) View.VISIBLE else View.GONE)
 
-                    views.setImageViewResource(
-                        R.id.widget_btn_favorite,
-                        if (song?.isFavorite == true) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline
-                    )
-                    views.setImageViewResource(
-                        R.id.widget_btn_repeat,
-                        if (repeatMode == RepeatMode.ONE) R.drawable.ic_widget_repeat_one else R.drawable.ic_widget_repeat
-                    )
+            views.setImageViewResource(
+                R.id.widget_btn_favorite,
+                if (song?.isFavorite == true) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline
+            )
+            views.setImageViewResource(
+                R.id.widget_btn_repeat,
+                if (repeatMode == RepeatMode.ONE) R.drawable.ic_widget_repeat_one else R.drawable.ic_widget_repeat
+            )
 
-                    views.setInt(
-                        R.id.widget_btn_favorite,
-                        "setColorFilter",
-                        if (song?.isFavorite == true) accentColor else mutedFg
-                    )
-                    views.setInt(
-                        R.id.widget_btn_shuffle,
-                        "setColorFilter",
-                        if (shuffleEnabled) accentColor else mutedFg
-                    )
-                    views.setInt(R.id.widget_btn_prev, "setColorFilter", fgColor)
-                    views.setInt(
-                        R.id.widget_btn_repeat,
-                        "setColorFilter",
-                        if (repeatMode != RepeatMode.OFF) accentColor else mutedFg
-                    )
-                    views.setInt(R.id.widget_btn_stop, "setColorFilter", mutedFg)
+            views.setInt(
+                R.id.widget_btn_favorite,
+                "setColorFilter",
+                if (song?.isFavorite == true) accentColor else mutedFg
+            )
+            views.setInt(
+                R.id.widget_btn_shuffle,
+                "setColorFilter",
+                if (shuffleEnabled) accentColor else mutedFg
+            )
+            views.setInt(R.id.widget_btn_prev, "setColorFilter", fgColor)
+            views.setInt(
+                R.id.widget_btn_repeat,
+                "setColorFilter",
+                if (repeatMode != RepeatMode.OFF) accentColor else mutedFg
+            )
+            views.setInt(R.id.widget_btn_stop, "setColorFilter", mutedFg)
 
-                    views.setOnClickPendingIntent(R.id.widget_btn_favorite, broadcastIntent(context, ACTION_FAVORITE, 101))
-                    views.setOnClickPendingIntent(R.id.widget_btn_shuffle, broadcastIntent(context, ACTION_SHUFFLE, 102))
-                    views.setOnClickPendingIntent(R.id.widget_btn_prev, broadcastIntent(context, ACTION_PREV, 103))
-                    views.setOnClickPendingIntent(R.id.widget_btn_repeat, broadcastIntent(context, ACTION_REPEAT, 106))
-                    views.setOnClickPendingIntent(R.id.widget_btn_stop, broadcastIntent(context, ACTION_STOP, 107))
-                }
-            }
+            views.setOnClickPendingIntent(R.id.widget_btn_favorite, broadcastIntent(context, ACTION_FAVORITE, 101))
+            views.setOnClickPendingIntent(R.id.widget_btn_shuffle, broadcastIntent(context, ACTION_SHUFFLE, 102))
+            views.setOnClickPendingIntent(R.id.widget_btn_prev, broadcastIntent(context, ACTION_PREV, 103))
+            views.setOnClickPendingIntent(R.id.widget_btn_repeat, broadcastIntent(context, ACTION_REPEAT, 106))
+            views.setOnClickPendingIntent(R.id.widget_btn_stop, broadcastIntent(context, ACTION_STOP, 107))
 
             applyTapAction(context, views, R.id.widget_root, config.widgetTapAction, 201)
             applyTapAction(context, views, R.id.widget_artwork, config.artworkTapAction, 202)

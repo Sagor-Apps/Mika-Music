@@ -332,8 +332,11 @@ interface MikaDao {
     @Insert
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
 
-    @Query("UPDATE playlists SET name = :name WHERE id = :playlistId")
-    suspend fun renamePlaylist(playlistId: Long, name: String)
+    @Query("UPDATE playlists SET name = :name, updatedAt = :updatedAt WHERE id = :playlistId")
+    suspend fun renamePlaylist(playlistId: Long, name: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE playlists SET updatedAt = :timestamp WHERE id = :playlistId")
+    suspend fun touchPlaylistUpdatedAt(playlistId: Long, timestamp: Long = System.currentTimeMillis())
 
     @Query("UPDATE playlists SET lastPlayedAt = :timestamp WHERE id = :playlistId")
     suspend fun markPlaylistPlayed(playlistId: Long, timestamp: Long)
@@ -365,6 +368,7 @@ interface MikaDao {
         if (refs.isNotEmpty()) {
             insertPlaylistSongs(refs)
         }
+        touchPlaylistUpdatedAt(playlistId)
     }
 
     // Search History

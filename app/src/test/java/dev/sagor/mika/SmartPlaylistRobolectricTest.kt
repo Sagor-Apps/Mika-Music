@@ -29,9 +29,14 @@ import dev.sagor.mika.data.db.SmartPlaylistQueryBuilder
 import dev.sagor.mika.data.db.SongEntity
 import dev.sagor.mika.data.db.SongStatsEntity
 import dev.sagor.mika.data.db.SongTextFtsEntity
+import dev.sagor.mika.data.prefs.SettingsDataStore
+import dev.sagor.mika.data.repository.MusicRepository
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.DateRelativeUnit
+import dev.sagor.mika.model.LimitSelectionMode
 import dev.sagor.mika.model.MatchType
+import dev.sagor.mika.model.Playlist
+import dev.sagor.mika.model.PlaylistSortField
 import dev.sagor.mika.model.Rule
 import dev.sagor.mika.model.RuleField
 import dev.sagor.mika.model.RuleGroup
@@ -40,10 +45,16 @@ import dev.sagor.mika.model.RuleValue
 import dev.sagor.mika.model.SmartPlaylist
 import dev.sagor.mika.model.SmartPlaylistWithSongs
 import dev.sagor.mika.model.SmartSortOption
+import dev.sagor.mika.model.SortDirection
+import dev.sagor.mika.model.WidgetConfig
+import dev.sagor.mika.model.WidgetPreviewSize
 import dev.sagor.mika.ui.screens.PlaylistsScreen
 import dev.sagor.mika.ui.screens.SmartPlaylistBuilderContent
+import dev.sagor.mika.ui.screens.SmartPlaylistBuilderDialog
 import dev.sagor.mika.ui.screens.SmartPlaylistDetailScreen
+import dev.sagor.mika.ui.screens.WidgetSettingsScreen
 import dev.sagor.mika.ui.theme.MikaTheme
+import dev.sagor.mika.ui.viewmodel.UnifiedPlaylistEntry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -675,7 +686,11 @@ class SmartPlaylistRobolectricTest {
 
         // Open via Room at v13 with MIGRATION_12_13
         val migratedDb = Room.databaseBuilder(context, MikaDatabase::class.java, dbName)
-            .addMigrations(MikaDatabase.MIGRATION_12_13, MikaDatabase.MIGRATION_13_14)
+            .addMigrations(
+                MikaDatabase.MIGRATION_12_13,
+                MikaDatabase.MIGRATION_13_14,
+                MikaDatabase.MIGRATION_14_15
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -854,5 +869,410 @@ class SmartPlaylistRobolectricTest {
         composeTestRule.onNodeWithTag("smart_playlist_card_spl_ui_1").performClick()
         composeTestRule.waitForIdle()
         assertEquals("spl_ui_1", openedId)
+    }
+
+    @Test
+    fun `database migrates cleanly from v14 to v15 preserving playlists and smart_playlists`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "mika_test_v14_to_v15.db"
+        context.deleteDatabase(dbName)
+
+        val factory = FrameworkSQLiteOpenHelperFactory()
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(14) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE songs (
+                            id INTEGER PRIMARY KEY NOT NULL,
+                            title TEXT NOT NULL,
+                            artist TEXT NOT NULL,
+                            albumArtist TEXT NOT NULL,
+                            album TEXT NOT NULL,
+                            albumId INTEGER NOT NULL,
+                            artistId INTEGER NOT NULL,
+                            genre TEXT NOT NULL,
+                            year INTEGER NOT NULL,
+                            durationMs INTEGER NOT NULL,
+                            contentUri TEXT NOT NULL,
+                            filePath TEXT NOT NULL,
+                            folderPath TEXT NOT NULL,
+                            folderName TEXT NOT NULL,
+                            mimeType TEXT NOT NULL,
+                            sizeBytes INTEGER NOT NULL,
+                            dateAddedSec INTEGER NOT NULL,
+                            dateModifiedSec INTEGER NOT NULL,
+                            isFavorite INTEGER NOT NULL,
+                            playCount INTEGER NOT NULL,
+                            lastPlayedAt INTEGER NOT NULL,
+                            trackNumber INTEGER NOT NULL,
+                            bitrate INTEGER NOT NULL,
+                            hasLyrics INTEGER NOT NULL,
+                            isTrashed INTEGER NOT NULL,
+                            trashedAt INTEGER NOT NULL,
+                            isHidden INTEGER NOT NULL,
+                            mood TEXT NOT NULL,
+                            rating INTEGER NOT NULL,
+                            lastPlaybackPositionMs INTEGER NOT NULL,
+                            trackKey TEXT NOT NULL,
+                            hasArtwork INTEGER NOT NULL,
+                            artworkExtracted INTEGER NOT NULL,
+                            extractedAt INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                    db.execSQL("CREATE INDEX index_songs_albumId ON songs (albumId)")
+                    db.execSQL("CREATE INDEX index_songs_artistId ON songs (artistId)")
+                    db.execSQL("CREATE INDEX index_songs_folderPath ON songs (folderPath)")
+                    db.execSQL("CREATE INDEX index_songs_title ON songs (title)")
+                    db.execSQL("CREATE INDEX index_songs_artist ON songs (artist)")
+                    db.execSQL("CREATE INDEX index_songs_album ON songs (album)")
+                    db.execSQL("CREATE INDEX index_songs_trackKey ON songs (trackKey)")
+                    db.execSQL("CREATE INDEX index_songs_artworkExtracted ON songs (artworkExtracted)")
+                    db.execSQL("CREATE INDEX index_songs_isTrashed ON songs (isTrashed)")
+                    db.execSQL("CREATE INDEX index_songs_isHidden ON songs (isHidden)")
+                    db.execSQL("CREATE INDEX index_songs_isFavorite ON songs (isFavorite)")
+                    db.execSQL("CREATE INDEX index_songs_lastPlayedAt ON songs (lastPlayedAt)")
+                    db.execSQL("CREATE INDEX index_songs_playCount ON songs (playCount)")
+                    db.execSQL("CREATE INDEX index_songs_dateAddedSec ON songs (dateAddedSec)")
+                    db.execSQL("CREATE INDEX index_songs_isTrashed_isHidden_dateAddedSec ON songs (isTrashed, isHidden, dateAddedSec)")
+                    db.execSQL("CREATE INDEX index_songs_isTrashed_isHidden_lastPlayedAt ON songs (isTrashed, isHidden, lastPlayedAt)")
+                    db.execSQL("CREATE INDEX index_songs_isTrashed_isHidden_playCount_lastPlayedAt ON songs (isTrashed, isHidden, playCount, lastPlayedAt)")
+                    db.execSQL("CREATE INDEX index_songs_isTrashed_isHidden_isFavorite ON songs (isTrashed, isHidden, isFavorite)")
+                    db.execSQL("CREATE UNIQUE INDEX index_songs_contentUri ON songs (contentUri)")
+                    db.execSQL("CREATE TABLE playlists (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, createdAt INTEGER NOT NULL, lastPlayedAt INTEGER NOT NULL)")
+                    db.execSQL("CREATE TABLE playlist_songs (playlistId INTEGER NOT NULL, songId INTEGER NOT NULL, sortOrder INTEGER NOT NULL, PRIMARY KEY(playlistId, songId))")
+                    db.execSQL("CREATE INDEX index_playlist_songs_playlistId ON playlist_songs (playlistId)")
+                    db.execSQL("CREATE INDEX index_playlist_songs_songId ON playlist_songs (songId)")
+                    db.execSQL("CREATE TABLE play_history (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, songId INTEGER NOT NULL, playedAt INTEGER NOT NULL)")
+                    db.execSQL("CREATE INDEX index_play_history_playedAt ON play_history (playedAt)")
+                    db.execSQL("CREATE TABLE search_history (query TEXT PRIMARY KEY NOT NULL, searchedAt INTEGER NOT NULL)")
+                    db.execSQL("CREATE TABLE saved_queue (positionIndex INTEGER PRIMARY KEY NOT NULL, songId INTEGER NOT NULL)")
+                    db.execSQL("CREATE TABLE track_tag_overrides (songId INTEGER PRIMARY KEY NOT NULL, title TEXT, artist TEXT, album TEXT, genre TEXT, year INTEGER, trackNumber INTEGER, customArtworkPath TEXT, artworkCleared INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL)")
+                    db.execSQL("CREATE TABLE videos (id TEXT PRIMARY KEY NOT NULL, contentUri TEXT NOT NULL, title TEXT NOT NULL, durationMs INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, sizeBytes INTEGER NOT NULL, mimeType TEXT NOT NULL, folderName TEXT NOT NULL, dateAddedSec INTEGER NOT NULL, dateModifiedSec INTEGER NOT NULL, thumbnailPath TEXT, lastPositionMs INTEGER NOT NULL, lastPlayedAt INTEGER NOT NULL, isFavorite INTEGER NOT NULL, rating INTEGER NOT NULL, mood TEXT NOT NULL)")
+                    db.execSQL("CREATE UNIQUE INDEX index_videos_contentUri ON videos (contentUri)")
+                    db.execSQL("CREATE INDEX index_videos_folderName ON videos (folderName)")
+                    db.execSQL("CREATE INDEX index_videos_dateAddedSec ON videos (dateAddedSec)")
+                    db.execSQL("CREATE INDEX index_videos_lastPlayedAt ON videos (lastPlayedAt)")
+                    MikaDatabase.MIGRATION_12_13.migrate(db)
+                    MikaDatabase.MIGRATION_13_14.migrate(db)
+                    db.execSQL("INSERT INTO playlists (id, name, createdAt, lastPlayedAt) VALUES (7, 'Legacy', 123456, 789)")
+                    db.execSQL("INSERT INTO smart_playlists (id, name, groupMatchType, groupsJson, trackLimit, sortBy, createdAt, lastPlayedAt) VALUES ('s7', 'Smart7', 'ALL', '[]', NULL, 'DATE_ADDED_DESC', 123456, 0)")
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+        factory.create(config).writableDatabase.close()
+
+        val roomDb = Room.databaseBuilder(context, MikaDatabase::class.java, dbName)
+            .addMigrations(MikaDatabase.MIGRATION_14_15)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val writable = roomDb.openHelper.writableDatabase
+            writable.query("SELECT updatedAt FROM playlists WHERE id = 7").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(123456L, c.getLong(0))
+            }
+            writable.query("SELECT updatedAt, extraConfigJson FROM smart_playlists WHERE id = 's7'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(123456L, c.getLong(0))
+                assertEquals("{}", c.getString(1))
+            }
+        } finally {
+            roomDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun `playlists screen keeps quick collections visible across all tabs and shows mixed unified list without subheaders`() {
+        val normal = Playlist(id = 1L, name = "Alpha Mix", createdAt = 100L, lastPlayedAt = 0L, updatedAt = 500L)
+        val smart = SmartPlaylistWithSongs(
+            smartPlaylist = SmartPlaylist(id = "spl_1", name = "Beta Smart", updatedAt = 600L),
+            songs = emptyList(),
+            matchingCount = 3
+        )
+        val unified = listOf(
+            UnifiedPlaylistEntry.Smart(smart),
+            UnifiedPlaylistEntry.Normal(normal)
+        )
+
+        composeTestRule.setContent {
+            MikaTheme(settings = AppSettings()) {
+                PlaylistsScreen(
+                    playlists = listOf(normal),
+                    favoritesCount = 1,
+                    lyricsCount = 2,
+                    mostPlayedCount = 3,
+                    recentlyPlayedCount = 4,
+                    onCreatePlaylist = {},
+                    onRenamePlaylist = { _, _ -> },
+                    onDeletePlaylist = {},
+                    onOpenPlaylist = {},
+                    onOpenCollection = {},
+                    smartPlaylists = listOf(smart),
+                    unifiedEntries = unified,
+                    currentSortField = PlaylistSortField.UPDATED_AT,
+                    currentSortDirection = SortDirection.DESCENDING,
+                    onSelectSort = { _, _ -> }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // All tab keeps Quick Collections visible and renders both entries without subheaders
+        composeTestRule.onNodeWithTag("default_playlists_grid").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Normal Playlists").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Smart Playlists").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("playlists_screen").performScrollToNode(hasTestTag("smart_playlist_card_spl_1"))
+        composeTestRule.onNodeWithTag("smart_playlist_card_spl_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("playlists_screen").performScrollToNode(hasTestTag("playlist_card_1"))
+        composeTestRule.onNodeWithTag("playlist_card_1").assertIsDisplayed()
+
+        // Switch to Normal tab: Quick Collections remains visible above tabs
+        composeTestRule.onNodeWithTag("playlists_screen").performScrollToNode(hasTestTag("playlists_tab_normal"))
+        composeTestRule.onNodeWithTag("playlists_tab_normal").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("playlists_screen").performScrollToNode(hasTestTag("default_playlists_grid"))
+        composeTestRule.onNodeWithTag("default_playlists_grid").assertIsDisplayed()
+
+        // Switch to Smart tab: Quick Collections still remains visible
+        composeTestRule.onNodeWithTag("playlists_screen").performScrollToNode(hasTestTag("playlists_tab_smart"))
+        composeTestRule.onNodeWithTag("playlists_tab_smart").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("playlists_screen").performScrollToNode(hasTestTag("default_playlists_grid"))
+        composeTestRule.onNodeWithTag("default_playlists_grid").assertIsDisplayed()
+    }
+
+    @Test
+    fun `smart builder validates duplicate playlist names case-insensitively and confirms duplicate rules`() {
+        val existing = SmartPlaylist(
+            id = "spl_existing",
+            name = "Existing Rules",
+            groups = listOf(
+                RuleGroup(
+                    id = "g1",
+                    rules = listOf(
+                        Rule(
+                            id = "r1",
+                            field = RuleField.FAVOURITE,
+                            operator = RuleOperator.IS,
+                            value = RuleValue.BooleanValue(true)
+                        )
+                    )
+                )
+            )
+        )
+        val initialDraft = SmartPlaylist(
+            id = "spl_new",
+            name = "Draft Init",
+            groups = existing.groups
+        )
+        var saveCount = 0
+
+        composeTestRule.setContent {
+            MikaTheme(settings = AppSettings()) {
+                SmartPlaylistBuilderDialog(
+                    initialPlaylist = initialDraft,
+                    observeLiveCount = { kotlinx.coroutines.flow.flowOf(2) },
+                    onSave = { saveCount++ },
+                    onDismiss = {},
+                    existingPlaylists = listOf(existing),
+                    existingNamesLowercase = setOf("existing rules")
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Typing a duplicate name (case-insensitive) shows Bangla error and disables save
+        composeTestRule.onNodeWithTag("smart_playlist_name_input").performScrollTo().performTextReplacement("existing rules")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("এই নামে প্লেলিস্ট আগেই আছে").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("smart_builder_save").assertIsNotEnabled()
+
+        // Change to unique name -> save enabled -> clicking triggers duplicate-rule confirmation
+        composeTestRule.onNodeWithTag("smart_playlist_name_input").performScrollTo().performTextReplacement("Unique Name")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("smart_builder_save").performScrollTo().assertIsEnabled().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("একই নিয়মের প্লেলিস্ট আগেই আছে। তবুও তৈরি করবেন?").assertIsDisplayed()
+        assertEquals(0, saveCount)
+
+        composeTestRule.onNodeWithText("তবুও তৈরি করো").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1, saveCount)
+    }
+
+    @Test
+    fun `smart engine supports regex, weeks, negation, disabled rules, nested child groups, duration caps, and manual freeze refresh`() = runBlocking {
+        val allSongs = dao.observeAllSongs().first().map { it.toDomain() }
+        val statsById = dao.getAllSongStatsOnce().associateBy { it.songId }
+
+        // REGEX + isNegated + disabled + WEEKS + nested childGroup
+        val advancedPlaylist = SmartPlaylist(
+            id = "adv_1",
+            name = "Advanced Query",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    id = "root",
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(
+                            id = "regex_title",
+                            field = RuleField.TITLE,
+                            operator = RuleOperator.REGEX,
+                            value = RuleValue.TextValue("^(Midnight|Sunburst)"),
+                            isNegated = false,
+                            isEnabled = true
+                        ),
+                        Rule(
+                            id = "disabled_ignore",
+                            field = RuleField.TITLE,
+                            operator = RuleOperator.EQUALS_TEXT,
+                            value = RuleValue.TextValue("Impossible"),
+                            isEnabled = false
+                        )
+                    ),
+                    childGroups = listOf(
+                        RuleGroup(
+                            id = "nested",
+                            matchType = MatchType.ALL,
+                            rules = listOf(
+                                Rule(
+                                    id = "days_added",
+                                    field = RuleField.DATE_ADDED,
+                                    operator = RuleOperator.WITHIN_LAST,
+                                    value = RuleValue.RelativeDateValue(1, DateRelativeUnit.DAYS)
+                                ),
+                                Rule(
+                                    id = "not_pop",
+                                    field = RuleField.GENRE,
+                                    operator = RuleOperator.EQUALS_TEXT,
+                                    value = RuleValue.TextValue("Synthwave"),
+                                    isNegated = true
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        val matched = SmartPlaylistQueryBuilder.evaluateSongs(
+            allSongs = allSongs,
+            playlist = advancedPlaylist,
+            evalContext = SmartPlaylistQueryBuilder.EvaluationContext(statsBySongId = statsById, nowMs = nowMs)
+        )
+        // Song 1 is 3d ago, Song 2 is 5d ago -> neither matches within last 1 day
+        assertTrue(matched.isEmpty())
+
+        val withinOneWeek = advancedPlaylist.copy(
+            groups = listOf(
+                advancedPlaylist.groups.first().copy(
+                    childGroups = listOf(
+                        advancedPlaylist.groups.first().childGroups.first().copy(
+                            rules = listOf(
+                                Rule(
+                                    id = "weeks_added",
+                                    field = RuleField.DATE_ADDED,
+                                    operator = RuleOperator.WITHIN_LAST,
+                                    value = RuleValue.RelativeDateValue(1, DateRelativeUnit.WEEKS)
+                                ),
+                                Rule(
+                                    id = "not_synth",
+                                    field = RuleField.GENRE,
+                                    operator = RuleOperator.EQUALS_TEXT,
+                                    value = RuleValue.TextValue("Synthwave"),
+                                    isNegated = true
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        val matchedOneWeek = SmartPlaylistQueryBuilder.evaluateSongs(
+            allSongs = allSongs,
+            playlist = withinOneWeek,
+            evalContext = SmartPlaylistQueryBuilder.EvaluationContext(statsBySongId = statsById, nowMs = nowMs)
+        )
+        assertEquals(listOf(2L), matchedOneWeek.map { it.id })
+
+        // Duration cap (song 1=240s=4m, song 2=180s=3m) -> 4 minutes cap keeps at most 1 song when ordered by duration desc
+        val durationCapped = SmartPlaylist(
+            id = "cap_1",
+            name = "Short Mix",
+            sortBy = SmartSortOption.DURATION_DESC,
+            maxDurationMinutes = 4,
+            limitSelectionMode = LimitSelectionMode.TOP_BY_SORT
+        )
+        val cappedSongs = SmartPlaylistQueryBuilder.evaluateSongs(
+            allSongs = allSongs,
+            playlist = durationCapped,
+            evalContext = SmartPlaylistQueryBuilder.EvaluationContext(statsBySongId = statsById, nowMs = nowMs)
+        )
+        assertEquals(1, cappedSongs.size)
+
+        // Manual freeze + refreshSmartPlaylist + normalizeDuplicatePlaylistNamesIfNeeded
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = MusicRepository(context, dao, SettingsDataStore(context))
+        val frozen = SmartPlaylist(
+            id = "frozen_1",
+            name = "Frozen Mix",
+            isAutoUpdate = false,
+            groups = listOf(
+                RuleGroup(
+                    rules = listOf(
+                        Rule(
+                            field = RuleField.FAVOURITE,
+                            operator = RuleOperator.IS,
+                            value = RuleValue.BooleanValue(true)
+                        )
+                    )
+                )
+            )
+        )
+        repo.saveSmartPlaylist(frozen)
+        val initialFrozen = repo.observeSmartPlaylistSongs(repo.getSmartPlaylistById("frozen_1")!!).first()
+        val initialIds = initialFrozen.map { it.id }
+
+        // Toggle song 2 to favorite -> frozen playlist shouldn't change until refreshSmartPlaylist()
+        dao.setFavorite(2L, true)
+        val stillFrozen = repo.observeSmartPlaylistSongs(repo.getSmartPlaylistById("frozen_1")!!).first()
+        assertEquals(initialIds, stillFrozen.map { it.id })
+
+        val refreshedCount = repo.refreshSmartPlaylist("frozen_1")
+        assertTrue(refreshedCount > initialIds.size)
+
+        // Duplicate name normalization appends (2) cleanly across normal & smart playlists
+        dao.insertPlaylist(PlaylistEntity(name = "Shared Name", createdAt = 10L))
+        dao.upsertSmartPlaylist(dev.sagor.mika.data.db.SmartPlaylistEntity.fromDomain(SmartPlaylist(id = "dup_s", name = "shared name", createdAt = 20L)))
+        repo.normalizeDuplicatePlaylistNamesIfNeeded()
+        val savedSmart = repo.getSmartPlaylistById("dup_s")!!
+        assertEquals("shared name (2)", savedSmart.name)
+    }
+
+    @Test
+    fun `widget settings screen omits dead arrangement dropdown and provides wallpaper toggle`() {
+        composeTestRule.setContent {
+            MikaTheme(settings = AppSettings()) {
+                WidgetSettingsScreen(
+                    initialConfig = WidgetConfig(previewSize = WidgetPreviewSize.WIDE),
+                    currentSong = null,
+                    isPlaying = false,
+                    artworkAccentPair = null,
+                    onSave = {},
+                    onReset = {},
+                    onBack = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_arrangement_dropdown").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_preview_wallpaper_toggle").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
     }
 }

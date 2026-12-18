@@ -1243,10 +1243,18 @@ fun CreateOrRenamePlaylistDialog(
     title: String,
     initialName: String = "",
     confirmLabel: String = "Save",
+    existingNamesLowercase: Set<String> = emptySet(),
+    excludeOriginalName: String? = null,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
+    val trimmed = name.trim()
+    val originalNorm = excludeOriginalName?.trim()?.lowercase()
+    val isDuplicate = trimmed.isNotEmpty() &&
+        trimmed.lowercase() in existingNamesLowercase &&
+        trimmed.lowercase() != originalNorm
+    val canConfirm = trimmed.isNotEmpty() && !isDuplicate
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1257,6 +1265,17 @@ fun CreateOrRenamePlaylistDialog(
                 onValueChange = { name = it },
                 label = { Text("Playlist name") },
                 singleLine = true,
+                isError = isDuplicate,
+                supportingText = if (isDuplicate) {
+                    {
+                        Text(
+                            text = "এই নামে প্লেলিস্ট আগেই আছে",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.testTag("playlist_duplicate_error")
+                        )
+                    }
+                } else null,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1266,12 +1285,12 @@ fun CreateOrRenamePlaylistDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (name.isNotBlank()) {
-                        onConfirm(name.trim())
+                    if (canConfirm) {
+                        onConfirm(trimmed)
                         onDismiss()
                     }
                 },
-                enabled = name.isNotBlank(),
+                enabled = canConfirm,
                 modifier = Modifier.testTag("playlist_confirm_button")
             ) {
                 Text(confirmLabel)
@@ -1292,14 +1311,19 @@ fun AddToPlaylistSheet(
     songIdsToAdd: List<Long>,
     onSelectPlaylist: (Long) -> Unit,
     onCreateNewPlaylist: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    existingNamesLowercase: Set<String> = emptySet()
 ) {
     var showCreate by remember { mutableStateOf(false) }
+    val effectiveNames = remember(playlists, existingNamesLowercase) {
+        existingNamesLowercase + playlists.map { it.name.trim().lowercase() }
+    }
 
     if (showCreate) {
         CreateOrRenamePlaylistDialog(
             title = "New Playlist",
             confirmLabel = "Create & Add",
+            existingNamesLowercase = effectiveNames,
             onConfirm = { name ->
                 onCreateNewPlaylist(name)
                 onDismiss()

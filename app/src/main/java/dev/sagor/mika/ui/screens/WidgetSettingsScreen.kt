@@ -55,7 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sagor.mika.model.Song
-import dev.sagor.mika.model.WidgetArrangement
 import dev.sagor.mika.model.WidgetArtworkEffect
 import dev.sagor.mika.model.WidgetBackgroundStyle
 import dev.sagor.mika.model.WidgetConfig
@@ -66,8 +65,6 @@ import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaSlimSlider
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
-import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import kotlin.math.roundToInt
 
@@ -90,6 +87,7 @@ fun WidgetSettingsScreen(
     onBack: () -> Unit
 ) {
     var draft by remember(initialConfig) { mutableStateOf(initialConfig) }
+    var useWallpaperBackdrop by remember { mutableStateOf(false) }
     val accent = MaterialTheme.colorScheme.primary
     val quickPresets = remember {
         listOf(
@@ -224,10 +222,26 @@ fun WidgetSettingsScreen(
                 .testTag("widget_settings_screen")
         ) {
             // Sticky Live Preview Panel
+            val previewBackdropBrush = if (useWallpaperBackdrop) {
+                Brush.linearGradient(
+                    listOf(
+                        Color(0xFF1D2671),
+                        Color(0xFF6B2D5C),
+                        Color(0xFF0F2027)
+                    )
+                )
+            } else {
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surfaceContainerLowest,
+                        MaterialTheme.colorScheme.surfaceContainerLowest
+                    )
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .background(previewBackdropBrush)
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -242,30 +256,59 @@ fun WidgetSettingsScreen(
                         artworkAccentPair = artworkAccentPair
                     )
 
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                         ) {
-                            WidgetPreviewSize.entries.forEach { sizeOption ->
-                                val selected = draft.previewSize == sizeOption
-                                Surface(
-                                    onClick = { draft = draft.copy(previewSize = sizeOption) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (selected) accent.copy(alpha = 0.22f) else Color.Transparent
-                                ) {
-                                    Text(
-                                        text = sizeOption.label,
-                                        color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
-                                    )
+                            Row(
+                                modifier = Modifier.padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                WidgetPreviewSize.entries.forEach { sizeOption ->
+                                    val selected = draft.previewSize == sizeOption
+                                    Surface(
+                                        onClick = { draft = draft.copy(previewSize = sizeOption) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) accent.copy(alpha = 0.22f) else Color.Transparent
+                                    ) {
+                                        Text(
+                                            text = sizeOption.label,
+                                            color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                        )
+                                    }
                                 }
+                            }
+                        }
+
+                        Surface(
+                            onClick = { useWallpaperBackdrop = !useWallpaperBackdrop },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (useWallpaperBackdrop) accent.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp,
+                                if (useWallpaperBackdrop) accent.copy(alpha = 0.6f)
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            ),
+                            modifier = Modifier.testTag("widget_preview_wallpaper_toggle")
+                        ) {
+                            Box(
+                                modifier = Modifier.size(48.dp, 40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.ArtworkImage,
+                                    contentDescription = "Toggle wallpaper backdrop",
+                                    tint = if (useWallpaperBackdrop) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
@@ -397,29 +440,6 @@ fun WidgetSettingsScreen(
                     WidgetSectionHeader("LAYOUT", accent)
                 }
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-                    ) {
-                        SettingsDropdownRow(
-                            title = "Arrangement",
-                            selectedValue = draft.arrangement,
-                            options = WidgetArrangement.entries.map { item ->
-                                SettingsDropdownOption(
-                                    value = item,
-                                    label = item.label,
-                                    testTag = "widget_arrangement_${item.name.lowercase()}"
-                                )
-                            },
-                            onSelect = { draft = draft.copy(arrangement = it) },
-                            rowTestTag = "widget_arrangement_dropdown",
-                            popupTestTag = "widget_arrangement_popup",
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
-                        )
-                    }
-                }
-                item {
                     WidgetSliderCard(
                         title = "Content size",
                         valueLabel = "${draft.contentSizePct}%",
@@ -528,9 +548,7 @@ private fun LiveWidgetPreviewCard(
         WidgetPreviewSize.SQUARE_2X2 -> Modifier.size(148.dp)
         WidgetPreviewSize.SMALL -> Modifier.width(216.dp)
     }
-    val isCardLayout = isSquarePreview ||
-        config.arrangement == WidgetArrangement.CARD ||
-        (config.arrangement == WidgetArrangement.AUTO && config.previewSize == WidgetPreviewSize.LARGE)
+    val isCardLayout = isSquarePreview
     val baseArtDp = if (isSquarePreview) 60f else 58f
     val artSize = (baseArtDp * (config.artworkSizePct / 100f)).dp
     val artCorner = artSize * (config.artworkRoundingPct / 100f)

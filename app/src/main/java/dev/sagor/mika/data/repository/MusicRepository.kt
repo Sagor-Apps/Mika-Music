@@ -48,11 +48,13 @@ import dev.sagor.mika.model.LyricsData
 import dev.sagor.mika.model.Playlist
 import dev.sagor.mika.model.RepeatMode
 import dev.sagor.mika.model.SmartPlaylist
+import dev.sagor.mika.model.SmartPlaylistPreview
 import dev.sagor.mika.model.SmartPlaylistWithSongs
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.computeTrackKey
 import dev.sagor.mika.model.toLibrarySong
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -203,7 +205,8 @@ class MusicRepository(
                 name = pl.name,
                 createdAt = pl.createdAt,
                 lastPlayedAt = pl.lastPlayedAt,
-                songs = orderedSongs
+                songs = orderedSongs,
+                updatedAt = if (pl.updatedAt > 0L) pl.updatedAt else pl.createdAt
             )
         }
     }
@@ -239,28 +242,141 @@ class MusicRepository(
         }
 
     fun observeSmartPlaylistSongs(playlist: SmartPlaylist): Flow<List<Song>> {
+        if (!playlist.isAutoUpdate) {
+            return allSongsFlow.map { songs ->
+                if (playlist.cachedSongIds.isEmpty()) {
+                    emptyList()
+                } else {
+                    val byId = songs.associateBy { it.id }
+                    playlist.cachedSongIds.mapNotNull { byId[it] }
+                }
+            }
+        }
+        if (playlist.hasActiveRegexRule()) {
+            return combine(
+                dao.observeAllSongs(),
+                overridesByIdFlow,
+                playHistoryFlow,
+                dao.observeAllPlaylistSongRefs()
+            ) { entities, overrides, history, refs ->
+                val songs = entities.map { applyOverride(it, overrides[it.id]) }
+                val statsById = dao.getAllSongStatsOnce().associateBy { it.songId }
+                val playlistCountById = refs.groupBy { it.songId }.mapValues { (_, list) ->
+                    list.map { it.playlistId }.distinct().size
+                }
+                val historyById = history.groupBy({ it.songId }, { it.playedAt })
+                SmartPlaylistQueryBuilder.evaluateSongs(
+                    allSongs = songs,
+                    playlist = playlist,
+                    evalContext = SmartPlaylistQueryBuilder.EvaluationContext(
+                        statsBySongId = statsById,
+                        playlistCountBySongId = playlistCountById,
+                        playHistoryBySongId = historyById
+                    )
+                )
+            }
+        }
         val query = SmartPlaylistQueryBuilder.buildSongsQuery(playlist)
         return combine(
             dao.observeSongsByRawQuery(query),
             overridesByIdFlow
         ) { entities, overrides ->
-            entities.map { applyOverride(it, overrides[it.id]) }
+            val mapped = entities.map { applyOverride(it, overrides[it.id]) }
+            if (SmartPlaylistQueryBuilder.needsKotlinPostProcessing(playlist)) {
+                val statsById = dao.getAllSongStatsOnce().associateBy { it.songId }
+                SmartPlaylistQueryBuilder.applyLimitsAndShuffle(
+                    sortedMatchedSongs = mapped,
+                    playlist = playlist,
+                    evalContext = SmartPlaylistQueryBuilder.EvaluationContext(statsBySongId = statsById)
+                )
+            } else {
+                mapped
+            }
         }
     }
 
+    fun observeSmartPlaylistPreview(playlist: SmartPlaylist): Flow<SmartPlaylistPreview> =
+        observeSmartPlaylistSongs(playlist).map { songs ->
+            SmartPlaylistPreview(
+                matchingCount = songs.size,
+                totalDurationMs = songs.sumOf { it.durationMs.coerceAtLeast(0L) },
+                previewSongs = songs
+            )
+        }
+
     fun observeSmartPlaylistMatchCount(playlist: SmartPlaylist): Flow<Int> {
+        if (!playlist.isAutoUpdate ||
+            playlist.hasActiveRegexRule() ||
+            SmartPlaylistQueryBuilder.needsKotlinPostProcessing(playlist)
+        ) {
+            return observeSmartPlaylistSongs(playlist).map { it.size }
+        }
         val query = SmartPlaylistQueryBuilder.buildCountQuery(playlist)
         return dao.observeCountByRawQuery(query)
+    }
+
+    private suspend fun evaluateSmartPlaylistSongsOnce(playlist: SmartPlaylist): List<Song> {
+        val overrides = dao.observeAllTagOverrides().first().associateBy { it.songId }
+        val statsById = dao.getAllSongStatsOnce().associateBy { it.songId }
+        return if (playlist.hasActiveRegexRule()) {
+            val songs = dao.observeAllSongs().first().map { applyOverride(it, overrides[it.id]) }
+            val refs = dao.getAllPlaylistSongRefsOnce()
+            val history = dao.getAllPlayHistoryOnce()
+            val playlistCountById = refs.groupBy { it.songId }.mapValues { (_, list) ->
+                list.map { it.playlistId }.distinct().size
+            }
+            val historyById = history.groupBy({ it.songId }, { it.playedAt })
+            SmartPlaylistQueryBuilder.evaluateSongs(
+                allSongs = songs,
+                playlist = playlist,
+                evalContext = SmartPlaylistQueryBuilder.EvaluationContext(
+                    statsBySongId = statsById,
+                    playlistCountBySongId = playlistCountById,
+                    playHistoryBySongId = historyById
+                )
+            )
+        } else {
+            val mapped = dao.getSongsByRawQueryOnce(SmartPlaylistQueryBuilder.buildSongsQuery(playlist))
+                .map { applyOverride(it, overrides[it.id]) }
+            if (SmartPlaylistQueryBuilder.needsKotlinPostProcessing(playlist)) {
+                SmartPlaylistQueryBuilder.applyLimitsAndShuffle(
+                    sortedMatchedSongs = mapped,
+                    playlist = playlist,
+                    evalContext = SmartPlaylistQueryBuilder.EvaluationContext(statsBySongId = statsById)
+                )
+            } else {
+                mapped
+            }
+        }
     }
 
     suspend fun getSmartPlaylistById(id: String): SmartPlaylist? =
         dao.getSmartPlaylistById(id)?.toDomain()
 
     suspend fun saveSmartPlaylist(playlist: SmartPlaylist) {
-        val cleaned = playlist.copy(
-            name = playlist.name.trim().ifBlank { "Smart Playlist" }
+        val now = System.currentTimeMillis()
+        val base = playlist.copy(
+            name = playlist.name.trim().ifBlank { "Smart Playlist" },
+            updatedAt = now
         )
+        val cleaned = if (!base.isAutoUpdate && base.cachedSongIds.isEmpty()) {
+            val frozenIds = evaluateSmartPlaylistSongsOnce(base.copy(isAutoUpdate = true)).map { it.id }
+            base.copy(cachedSongIds = frozenIds)
+        } else {
+            base
+        }
         dao.upsertSmartPlaylist(SmartPlaylistEntity.fromDomain(cleaned))
+    }
+
+    suspend fun refreshSmartPlaylist(id: String): Int {
+        val current = dao.getSmartPlaylistById(id)?.toDomain() ?: return 0
+        val matched = evaluateSmartPlaylistSongsOnce(current.copy(isAutoUpdate = true))
+        val updated = current.copy(
+            cachedSongIds = matched.map { it.id },
+            updatedAt = System.currentTimeMillis()
+        )
+        dao.upsertSmartPlaylist(SmartPlaylistEntity.fromDomain(updated))
+        return matched.size
     }
 
     suspend fun deleteSmartPlaylist(id: String) {
@@ -269,6 +385,42 @@ class MusicRepository(
 
     suspend fun markSmartPlaylistPlayed(id: String) {
         dao.markSmartPlaylistPlayed(id, System.currentTimeMillis())
+    }
+
+    suspend fun normalizeDuplicatePlaylistNamesIfNeeded() {
+        if (settingsDataStore.hasNormalizedDuplicatePlaylists()) return
+        val seenKeys = HashSet<String>()
+        val normalPlaylists = dao.getPlaylistsOnce().sortedBy { it.createdAt }
+        for (pl in normalPlaylists) {
+            val trimmed = pl.name.trim().ifBlank { "Playlist" }
+            val key = trimmed.lowercase(Locale.ROOT)
+            if (!seenKeys.add(key) || pl.name != trimmed) {
+                val unique = generateUniquePlaylistName(trimmed, seenKeys)
+                seenKeys.add(unique.lowercase(Locale.ROOT))
+                dao.renamePlaylist(pl.id, unique, pl.updatedAt.takeIf { it > 0L } ?: pl.createdAt)
+            }
+        }
+        val smartPlaylists = dao.getSmartPlaylistsOnce().sortedBy { it.createdAt }
+        for (spl in smartPlaylists) {
+            val trimmed = spl.name.trim().ifBlank { "Smart Playlist" }
+            val key = trimmed.lowercase(Locale.ROOT)
+            if (!seenKeys.add(key) || spl.name != trimmed) {
+                val unique = generateUniquePlaylistName(trimmed, seenKeys)
+                seenKeys.add(unique.lowercase(Locale.ROOT))
+                dao.upsertSmartPlaylist(spl.copy(name = unique))
+            }
+        }
+        settingsDataStore.markDuplicatePlaylistsNormalized()
+    }
+
+    private fun generateUniquePlaylistName(base: String, takenLowercaseNames: Set<String>): String {
+        if (base.lowercase(Locale.ROOT) !in takenLowercaseNames) return base
+        var suffix = 2
+        while (true) {
+            val candidate = "$base ($suffix)"
+            if (candidate.lowercase(Locale.ROOT) !in takenLowercaseNames) return candidate
+            suffix++
+        }
     }
 
     val searchHistoryFlow: Flow<List<String>> = dao.observeSearchHistory().map { entries ->
@@ -1889,11 +2041,13 @@ class MusicRepository(
         }
         if (toAdd.isNotEmpty()) {
             dao.insertPlaylistSongs(toAdd)
+            dao.touchPlaylistUpdatedAt(playlistId)
         }
     }
 
     suspend fun removeSongFromPlaylist(playlistId: Long, songId: Long) {
         dao.removeSongFromPlaylist(playlistId, songId)
+        dao.touchPlaylistUpdatedAt(playlistId)
     }
 
     suspend fun reorderPlaylistSongs(playlistId: Long, orderedSongIds: List<Long>) {

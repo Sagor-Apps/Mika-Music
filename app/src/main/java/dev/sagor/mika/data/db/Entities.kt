@@ -9,12 +9,14 @@ import androidx.room.Index
 import androidx.room.Junction
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import dev.sagor.mika.model.LimitSelectionMode
 import dev.sagor.mika.model.MatchType
 import dev.sagor.mika.model.RuleGroup
 import dev.sagor.mika.model.SmartPlaylist
 import dev.sagor.mika.model.SmartSortOption
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.computeTrackKey
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Entity(
@@ -122,7 +124,8 @@ data class PlaylistEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val name: String,
     val createdAt: Long = System.currentTimeMillis(),
-    val lastPlayedAt: Long = 0L
+    val lastPlayedAt: Long = 0L,
+    val updatedAt: Long = createdAt
 )
 
 @Entity(
@@ -238,6 +241,25 @@ private val smartPlaylistJson = Json {
     encodeDefaults = true
 }
 
+@Serializable
+private data class SmartPlaylistExtraConfigDto(
+    val sortAscending: Boolean? = null,
+    val secondarySortBy: String? = null,
+    val secondarySortAscending: Boolean? = null,
+    val shuffleResult: Boolean = false,
+    val maxDurationMinutes: Int? = null,
+    val limitSelectionMode: String = LimitSelectionMode.TOP_BY_SORT.name,
+    val isAutoUpdate: Boolean = true,
+    val cachedSongIds: List<Long> = emptyList(),
+    val includeFolders: List<String> = emptyList(),
+    val excludeFolders: List<String> = emptyList(),
+    val includeAlbums: List<String> = emptyList(),
+    val includeArtists: List<String> = emptyList(),
+    val iconKey: String = "magic",
+    val accentArgb: Long = 0L,
+    val description: String = ""
+)
+
 @Entity(
     tableName = "smart_playlists",
     indices = [
@@ -253,7 +275,9 @@ data class SmartPlaylistEntity(
     val trackLimit: Int? = null,
     val sortBy: String = SmartSortOption.DATE_ADDED_DESC.name,
     val createdAt: Long = System.currentTimeMillis(),
-    val lastPlayedAt: Long = 0L
+    val lastPlayedAt: Long = 0L,
+    val updatedAt: Long = createdAt,
+    val extraConfigJson: String = "{}"
 ) {
     fun toDomain(): SmartPlaylist {
         val parsedMatchType = runCatching { MatchType.valueOf(groupMatchType) }.getOrDefault(MatchType.ALL)
@@ -261,6 +285,14 @@ data class SmartPlaylistEntity(
         val parsedGroups = runCatching {
             smartPlaylistJson.decodeFromString<List<RuleGroup>>(groupsJson)
         }.getOrDefault(emptyList())
+        val extra = runCatching {
+            smartPlaylistJson.decodeFromString<SmartPlaylistExtraConfigDto>(extraConfigJson)
+        }.getOrDefault(SmartPlaylistExtraConfigDto())
+        val parsedSecondarySort = extra.secondarySortBy?.let {
+            runCatching { SmartSortOption.valueOf(it) }.getOrNull()
+        }
+        val parsedLimitMode = runCatching { LimitSelectionMode.valueOf(extra.limitSelectionMode) }
+            .getOrDefault(LimitSelectionMode.TOP_BY_SORT)
         return SmartPlaylist(
             id = id,
             name = name,
@@ -269,13 +301,46 @@ data class SmartPlaylistEntity(
             limit = trackLimit,
             sortBy = parsedSortBy,
             createdAt = createdAt,
-            lastPlayedAt = lastPlayedAt
+            lastPlayedAt = lastPlayedAt,
+            updatedAt = if (updatedAt > 0L) updatedAt else createdAt,
+            sortAscending = extra.sortAscending,
+            secondarySortBy = parsedSecondarySort,
+            secondarySortAscending = extra.secondarySortAscending,
+            shuffleResult = extra.shuffleResult,
+            maxDurationMinutes = extra.maxDurationMinutes,
+            limitSelectionMode = parsedLimitMode,
+            isAutoUpdate = extra.isAutoUpdate,
+            cachedSongIds = extra.cachedSongIds,
+            includeFolders = extra.includeFolders,
+            excludeFolders = extra.excludeFolders,
+            includeAlbums = extra.includeAlbums,
+            includeArtists = extra.includeArtists,
+            iconKey = extra.iconKey.ifBlank { "magic" },
+            accentArgb = extra.accentArgb,
+            description = extra.description
         )
     }
 
     companion object {
         fun fromDomain(domain: SmartPlaylist): SmartPlaylistEntity {
             val encodedGroups = smartPlaylistJson.encodeToString(domain.groups)
+            val extra = SmartPlaylistExtraConfigDto(
+                sortAscending = domain.sortAscending,
+                secondarySortBy = domain.secondarySortBy?.name,
+                secondarySortAscending = domain.secondarySortAscending,
+                shuffleResult = domain.shuffleResult,
+                maxDurationMinutes = domain.maxDurationMinutes,
+                limitSelectionMode = domain.limitSelectionMode.name,
+                isAutoUpdate = domain.isAutoUpdate,
+                cachedSongIds = domain.cachedSongIds,
+                includeFolders = domain.includeFolders,
+                excludeFolders = domain.excludeFolders,
+                includeAlbums = domain.includeAlbums,
+                includeArtists = domain.includeArtists,
+                iconKey = domain.iconKey,
+                accentArgb = domain.accentArgb,
+                description = domain.description
+            )
             return SmartPlaylistEntity(
                 id = domain.id,
                 name = domain.name,
@@ -284,7 +349,9 @@ data class SmartPlaylistEntity(
                 trackLimit = domain.limit,
                 sortBy = domain.sortBy.name,
                 createdAt = domain.createdAt,
-                lastPlayedAt = domain.lastPlayedAt
+                lastPlayedAt = domain.lastPlayedAt,
+                updatedAt = domain.updatedAt,
+                extraConfigJson = smartPlaylistJson.encodeToString(extra)
             )
         }
     }

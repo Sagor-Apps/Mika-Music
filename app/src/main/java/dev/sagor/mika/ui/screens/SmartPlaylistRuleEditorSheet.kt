@@ -7,6 +7,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +36,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -68,7 +71,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SmartPlaylistRuleEditorSheet(
     initialRule: Rule?,
@@ -83,6 +86,12 @@ fun SmartPlaylistRuleEditorSheet(
     }
     var ruleValue by remember(initialRule) {
         mutableStateOf(initialRule?.value ?: defaultValueFor(selectedField, selectedOperator))
+    }
+    var isNegated by remember(initialRule) {
+        mutableStateOf(initialRule?.isNegated ?: false)
+    }
+    var isEnabled by remember(initialRule) {
+        mutableStateOf(initialRule?.isEnabled ?: true)
     }
 
     var showFieldPicker by remember { mutableStateOf(false) }
@@ -403,10 +412,9 @@ fun SmartPlaylistRuleEditorSheet(
                         RuleOperator.WITHIN_LAST -> {
                             val rel = (ruleValue as? RuleValue.RelativeDateValue)
                                 ?: RuleValue.RelativeDateValue()
-                            Row(
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 OutlinedTextField(
                                     value = relAmountText,
@@ -421,16 +429,22 @@ fun SmartPlaylistRuleEditorSheet(
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .testTag("rule_relative_amount_input")
                                 )
-                                DateRelativeUnit.entries.forEach { unit ->
-                                    FilterChip(
-                                        selected = rel.unit == unit,
-                                        onClick = { ruleValue = rel.copy(unit = unit) },
-                                        label = { Text(unit.displayName) },
-                                        modifier = Modifier.testTag("rule_relative_unit_${unit.name}")
-                                    )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    DateRelativeUnit.entries.forEach { unit ->
+                                        FilterChip(
+                                            selected = rel.unit == unit,
+                                            onClick = { ruleValue = rel.copy(unit = unit) },
+                                            label = { Text(unit.displayName) },
+                                            modifier = Modifier.testTag("rule_relative_unit_${unit.name}")
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -649,12 +663,48 @@ fun SmartPlaylistRuleEditorSheet(
 
                     RuleFieldType.TEXT -> {
                         val tv = (ruleValue as? RuleValue.TextValue) ?: RuleValue.TextValue("")
+                        val regexError = remember(selectedOperator, tv.text) {
+                            if (selectedOperator == RuleOperator.REGEX && tv.text.trim().isNotEmpty()) {
+                                runCatching { Regex(tv.text.trim()) }.exceptionOrNull()?.localizedMessage
+                                    ?: "Invalid regular expression"
+                            } else null
+                        }
+                        val hasRegexSyntaxError = selectedOperator == RuleOperator.REGEX &&
+                            tv.text.trim().isNotEmpty() &&
+                            runCatching { Regex(tv.text.trim()) }.isFailure
                         OutlinedTextField(
                             value = tv.text,
                             onValueChange = { ruleValue = RuleValue.TextValue(it) },
                             label = { Text(selectedField.displayName) },
-                            placeholder = { Text("Enter text...") },
+                            placeholder = {
+                                Text(
+                                    if (selectedOperator == RuleOperator.REGEX) "e.g. ^(Remix|Live).*"
+                                    else "Enter text..."
+                                )
+                            },
                             singleLine = true,
+                            isError = hasRegexSyntaxError,
+                            supportingText = when {
+                                hasRegexSyntaxError -> {
+                                    {
+                                        Text(
+                                            text = "Invalid regex: ${regexError ?: "Syntax error"}",
+                                            color = MaterialTheme.colorScheme.error,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.testTag("rule_regex_error")
+                                        )
+                                    }
+                                }
+                                selectedOperator == RuleOperator.REGEX -> {
+                                    {
+                                        Text(
+                                            text = "Case-insensitive regex pattern",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                                else -> null
+                            },
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -663,6 +713,71 @@ fun SmartPlaylistRuleEditorSheet(
                     }
                 }
             }
+
+            // Rule flags: NOT (Exclude) & Enabled
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Invert / Exclude (NOT)",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            Text(
+                                text = "Exclude tracks that satisfy this rule",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isNegated,
+                            onCheckedChange = { isNegated = it },
+                            modifier = Modifier.testTag("rule_negated_switch")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Rule Enabled",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            Text(
+                                text = if (isEnabled) "Active in evaluation" else "Temporarily skipped without deleting",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = isEnabled,
+                            onCheckedChange = { isEnabled = it },
+                            modifier = Modifier.testTag("rule_enabled_switch")
+                        )
+                    }
+                }
+            }
+
+            val isRegexInvalidForSave = selectedField.type == RuleFieldType.TEXT &&
+                selectedOperator == RuleOperator.REGEX &&
+                ((ruleValue as? RuleValue.TextValue)?.text?.trim().orEmpty().isNotEmpty()) &&
+                runCatching { Regex((ruleValue as RuleValue.TextValue).text.trim()) }.isFailure
 
             // Action Buttons
             Row(
@@ -702,10 +817,13 @@ fun SmartPlaylistRuleEditorSheet(
                                 id = initialRule?.id ?: newSmartId(),
                                 field = selectedField,
                                 operator = selectedOperator,
-                                value = finalizedValue
+                                value = finalizedValue,
+                                isNegated = isNegated,
+                                isEnabled = isEnabled
                             )
                         )
                     },
+                    enabled = !isRegexInvalidForSave,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .weight(1f)

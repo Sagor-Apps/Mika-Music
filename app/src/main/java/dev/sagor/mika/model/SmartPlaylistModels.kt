@@ -108,14 +108,25 @@ enum class RuleOperator(val displayName: String, val shortSymbol: String) {
     DOES_NOT_CONTAIN("Does Not Contain", "Does Not Contain"),
     EQUALS_TEXT("Equals", "Equals"),
     STARTS_WITH("Starts With", "Starts With"),
-    ENDS_WITH("Ends With", "Ends With")
+    ENDS_WITH("Ends With", "Ends With"),
+    REGEX("Regex", "Matches Regex")
 }
 
 @Serializable
 enum class DateRelativeUnit(val displayName: String, val approxDays: Long) {
     DAYS("Days", 1L),
+    WEEKS("Weeks", 7L),
     MONTHS("Months", 30L),
     YEARS("Years", 365L)
+}
+
+@Serializable
+enum class LimitSelectionMode(val label: String, val description: String) {
+    TOP_BY_SORT("Top by sort", "Keep tracks from the top of the sorted list"),
+    RANDOM("Random selection", "Pick random tracks from matching results"),
+    NEWEST_ADDED("Newest added", "Keep most recently added matching tracks"),
+    OLDEST_ADDED("Oldest added", "Keep oldest added matching tracks"),
+    MOST_PLAYED("Most played", "Keep highest play-count matching tracks")
 }
 
 @Serializable
@@ -160,21 +171,25 @@ sealed interface RuleValue {
 }
 
 @Serializable
-enum class SmartSortOption(val displayName: String, val shortName: String) {
-    DATE_ADDED_DESC("Date Added (Newest)", "Date Added"),
-    DATE_ADDED_ASC("Date Added (Oldest)", "Date Added ↑"),
-    DATE_MODIFIED_DESC("Date Modified", "Modified"),
-    MOST_PLAYED("Most Played", "Most Played"),
-    RECENTLY_PLAYED("Recently Played", "Rec. Played"),
-    TITLE_ASC("Title (A–Z)", "Title"),
-    ARTIST_ASC("Artist (A–Z)", "Artist"),
-    ALBUM_ASC("Album (A–Z)", "Album"),
-    DURATION_DESC("Duration (Longest)", "Duration"),
-    DURATION_ASC("Duration (Shortest)", "Duration ↑"),
-    YEAR_DESC("Year (Newest)", "Year"),
-    RATING_DESC("Highest Rated", "Rating"),
-    PLAYED_PERCENT_DESC("Played Percentage", "Played %"),
-    RANDOM("Random", "Random")
+enum class SmartSortOption(
+    val displayName: String,
+    val shortName: String,
+    val defaultAscending: Boolean = false
+) {
+    DATE_ADDED_DESC("Date Added (Newest)", "Date Added", false),
+    DATE_ADDED_ASC("Date Added (Oldest)", "Date Added ↑", true),
+    DATE_MODIFIED_DESC("Date Modified", "Modified", false),
+    MOST_PLAYED("Most Played", "Most Played", false),
+    RECENTLY_PLAYED("Recently Played", "Rec. Played", false),
+    TITLE_ASC("Title (A–Z)", "Title", true),
+    ARTIST_ASC("Artist (A–Z)", "Artist", true),
+    ALBUM_ASC("Album (A–Z)", "Album", true),
+    DURATION_DESC("Duration (Longest)", "Duration", false),
+    DURATION_ASC("Duration (Shortest)", "Duration ↑", true),
+    YEAR_DESC("Year (Newest)", "Year", false),
+    RATING_DESC("Highest Rated", "Rating", false),
+    PLAYED_PERCENT_DESC("Played Percentage", "Played %", false),
+    RANDOM("Random", "Random", false)
 }
 
 @Immutable
@@ -183,16 +198,51 @@ data class Rule(
     val id: String = newSmartId(),
     val field: RuleField,
     val operator: RuleOperator,
-    val value: RuleValue
-)
+    val value: RuleValue,
+    val isNegated: Boolean = false,
+    val isEnabled: Boolean = true
+) {
+    fun hasIncompleteValue(): Boolean {
+        if (!isEnabled) return false
+        return when (field.type) {
+            RuleFieldType.TEXT -> {
+                val txt = (value as? RuleValue.TextValue)?.text?.trim().orEmpty()
+                if (txt.isEmpty()) true
+                else if (operator == RuleOperator.REGEX) runCatching { Regex(txt) }.isFailure
+                else false
+            }
+            RuleFieldType.NUMBER -> {
+                val nv = value as? RuleValue.NumberValue ?: return true
+                nv.number.isNaN() || (operator == RuleOperator.NUM_BETWEEN && nv.secondaryNumber.isNaN())
+            }
+            RuleFieldType.DATE -> when (operator) {
+                RuleOperator.WITHIN_LAST -> ((value as? RuleValue.RelativeDateValue)?.amount ?: 0) <= 0
+                RuleOperator.BEFORE, RuleOperator.AFTER -> ((value as? RuleValue.DateValue)?.epochMs ?: 0L) <= 0L
+                RuleOperator.DATE_BETWEEN -> {
+                    val dr = value as? RuleValue.DateRangeValue ?: return true
+                    dr.startEpochMs <= 0L || dr.endEpochMs <= 0L
+                }
+                else -> false
+            }
+            RuleFieldType.CONDITION -> false
+        }
+    }
+}
 
 @Immutable
 @Serializable
 data class RuleGroup(
     val id: String = newSmartId(),
     val matchType: MatchType = MatchType.ALL,
-    val rules: List<Rule> = emptyList()
-)
+    val rules: List<Rule> = emptyList(),
+    val childGroups: List<RuleGroup> = emptyList()
+) {
+    fun totalRuleCount(): Int = rules.size + childGroups.sumOf { it.totalRuleCount() }
+
+    fun allRulesRecursive(): List<Rule> = rules + childGroups.flatMap { it.allRulesRecursive() }
+
+    fun isEmpty(): Boolean = rules.isEmpty() && childGroups.all { it.isEmpty() }
+}
 
 @Immutable
 @Serializable
@@ -204,8 +254,79 @@ data class SmartPlaylist(
     val limit: Int? = null,
     val sortBy: SmartSortOption = SmartSortOption.DATE_ADDED_DESC,
     val createdAt: Long = System.currentTimeMillis(),
-    val lastPlayedAt: Long = 0L
-)
+    val lastPlayedAt: Long = 0L,
+    val updatedAt: Long = createdAt,
+    val sortAscending: Boolean? = null,
+    val secondarySortBy: SmartSortOption? = null,
+    val secondarySortAscending: Boolean? = null,
+    val shuffleResult: Boolean = false,
+    val maxDurationMinutes: Int? = null,
+    val limitSelectionMode: LimitSelectionMode = LimitSelectionMode.TOP_BY_SORT,
+    val isAutoUpdate: Boolean = true,
+    val cachedSongIds: List<Long> = emptyList(),
+    val includeFolders: List<String> = emptyList(),
+    val excludeFolders: List<String> = emptyList(),
+    val includeAlbums: List<String> = emptyList(),
+    val includeArtists: List<String> = emptyList(),
+    val iconKey: String = "magic",
+    val accentArgb: Long = 0L,
+    val description: String = ""
+) {
+    fun effectivePrimaryAscending(): Boolean = sortAscending ?: sortBy.defaultAscending
+
+    fun effectiveSecondaryAscending(): Boolean =
+        secondarySortAscending ?: (secondarySortBy?.defaultAscending ?: true)
+
+    fun totalRuleCount(): Int = groups.sumOf { it.totalRuleCount() }
+
+    fun allRulesRecursive(): List<Rule> = groups.flatMap { it.allRulesRecursive() }
+
+    fun hasActiveRegexRule(): Boolean = allRulesRecursive().any {
+        it.isEnabled && it.operator == RuleOperator.REGEX && !it.hasIncompleteValue()
+    }
+
+    fun hasSameRulesAs(other: SmartPlaylist): Boolean {
+        return canonicalSignature() == other.canonicalSignature()
+    }
+
+    private fun canonicalSignature(): String = buildString {
+        append(groupMatchType.name).append('|')
+        append(limit ?: -1).append('|')
+        append(maxDurationMinutes ?: -1).append('|')
+        append(limitSelectionMode.name).append('|')
+        append(sortBy.name).append(':').append(effectivePrimaryAscending()).append('|')
+        append(secondarySortBy?.name ?: "").append(':').append(effectiveSecondaryAscending()).append('|')
+        append(shuffleResult).append('|')
+        append(includeFolders.map { it.trim().lowercase(Locale.ROOT) }.sorted().joinToString(",")).append('|')
+        append(excludeFolders.map { it.trim().lowercase(Locale.ROOT) }.sorted().joinToString(",")).append('|')
+        append(includeAlbums.map { it.trim().lowercase(Locale.ROOT) }.sorted().joinToString(",")).append('|')
+        append(includeArtists.map { it.trim().lowercase(Locale.ROOT) }.sorted().joinToString(",")).append('|')
+        append(canonicalGroupsSignature(groups))
+    }
+
+    private fun canonicalGroupsSignature(list: List<RuleGroup>): String {
+        return list.mapNotNull { g ->
+            val enabledRules = g.rules.filter { it.isEnabled }.map { r ->
+                "${r.isNegated}:${r.field.name}:${r.operator.name}:${canonicalValueSignature(r.value)}"
+            }.sorted()
+            val nested = canonicalGroupsSignature(g.childGroups)
+            if (enabledRules.isEmpty() && nested.isEmpty()) null
+            else "${g.matchType.name}[${enabledRules.joinToString(";")}]($nested)"
+        }.let { parts ->
+            if (groupMatchType == MatchType.ANY) parts.sorted() else parts
+        }.joinToString("+")
+    }
+
+    private fun canonicalValueSignature(value: RuleValue): String = when (value) {
+        is RuleValue.RelativeDateValue -> "rel:${value.amount}:${value.unit.name}"
+        is RuleValue.DateValue -> "date:${value.epochMs}"
+        is RuleValue.DateRangeValue -> "range:${value.startEpochMs}:${value.endEpochMs}"
+        RuleValue.EmptyDatePresenceValue -> "empty"
+        is RuleValue.NumberValue -> "num:${value.number}:${value.secondaryNumber}:${value.startDateEpochMs}:${value.endDateEpochMs}"
+        is RuleValue.BooleanValue -> "bool:${value.flag}"
+        is RuleValue.TextValue -> "txt:${value.text.trim().lowercase(Locale.ROOT)}"
+    }
+}
 
 @Immutable
 data class SmartPlaylistWithSongs(
@@ -215,6 +336,156 @@ data class SmartPlaylistWithSongs(
 ) {
     val totalDurationMs: Long get() = songs.sumOf { it.durationMs }
 }
+
+@Immutable
+data class SmartPlaylistPreview(
+    val matchingCount: Int = 0,
+    val totalDurationMs: Long = 0L,
+    val previewSongs: List<Song> = emptyList()
+)
+
+data class SmartPlaylistTemplate(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val build: () -> SmartPlaylist
+)
+
+val smartPlaylistTemplates: List<SmartPlaylistTemplate> = listOf(
+    SmartPlaylistTemplate(
+        id = "recent_unlistened",
+        title = "Recent Unlistened",
+        subtitle = "Added in last 14 days with 0 plays"
+    ) {
+        SmartPlaylist(
+            name = "Recent Unlistened",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.ANY_LISTEN, operator = RuleOperator.MISSING, value = RuleValue.EmptyDatePresenceValue),
+                        Rule(field = RuleField.DATE_ADDED, operator = RuleOperator.WITHIN_LAST, value = RuleValue.RelativeDateValue(14, DateRelativeUnit.DAYS))
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.DATE_ADDED_DESC,
+            iconKey = "clock"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "most_played_month",
+        title = "Most Played This Month",
+        subtitle = "Top played tracks from the last 30 days"
+    ) {
+        val now = System.currentTimeMillis()
+        SmartPlaylist(
+            name = "Most Played This Month",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(
+                            field = RuleField.TOTAL_LISTENS_BETWEEN_DATES,
+                            operator = RuleOperator.GREATER_OR_EQUAL,
+                            value = RuleValue.NumberValue(
+                                number = 2.0,
+                                startDateEpochMs = now - 30L * 86_400_000L,
+                                endDateEpochMs = now
+                            )
+                        )
+                    )
+                )
+            ),
+            limit = 50,
+            sortBy = SmartSortOption.MOST_PLAYED,
+            iconKey = "chart"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "never_played",
+        title = "Never Played",
+        subtitle = "Fresh library tracks waiting to be heard"
+    ) {
+        SmartPlaylist(
+            name = "Never Played",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.ANY_LISTEN, operator = RuleOperator.MISSING, value = RuleValue.EmptyDatePresenceValue)
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.DATE_ADDED_DESC,
+            iconKey = "sparkle"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "long_tracks",
+        title = "Long Tracks (5m+)",
+        subtitle = "Extended mixes & long-form sessions"
+    ) {
+        SmartPlaylist(
+            name = "Long Tracks",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.DURATION, operator = RuleOperator.GREATER_OR_EQUAL, value = RuleValue.NumberValue(number = 300.0))
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.DURATION_DESC,
+            iconKey = "disc"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "fav_not_recent",
+        title = "Forgotten Favorites",
+        subtitle = "Loved tracks you haven't played recently"
+    ) {
+        val thirtyDaysAgo = System.currentTimeMillis() - 30L * 86_400_000L
+        SmartPlaylist(
+            name = "Forgotten Favorites",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.FAVOURITE, operator = RuleOperator.IS, value = RuleValue.BooleanValue(true)),
+                        Rule(field = RuleField.LAST_LISTEN, operator = RuleOperator.BEFORE, value = RuleValue.DateValue(thirtyDaysAgo))
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.RATING_DESC,
+            iconKey = "heart"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "lossless_hi_res",
+        title = "Lossless Audio",
+        subtitle = "FLAC, WAV & lossless quality tracks"
+    ) {
+        SmartPlaylist(
+            name = "Lossless Audio",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.LOSSLESS, operator = RuleOperator.IS, value = RuleValue.BooleanValue(true))
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.TITLE_ASC,
+            iconKey = "music"
+        )
+    }
+)
 
 fun newSmartId(): String = UUID.randomUUID().toString()
 
@@ -251,7 +522,8 @@ fun operatorsForField(field: RuleField): List<RuleOperator> = when (field.type) 
         RuleOperator.DOES_NOT_CONTAIN,
         RuleOperator.EQUALS_TEXT,
         RuleOperator.STARTS_WITH,
-        RuleOperator.ENDS_WITH
+        RuleOperator.ENDS_WITH,
+        RuleOperator.REGEX
     )
 }
 
@@ -340,7 +612,7 @@ fun formatSmartRuleSummary(rule: Rule): String {
     val op = rule.operator
     val field = rule.field
     val unitSuffix = if (field.unitHint.isNotBlank()) " ${field.unitHint}" else ""
-    return when (val v = rule.value) {
+    val body = when (val v = rule.value) {
         is RuleValue.RelativeDateValue -> {
             val unitWord = if (v.amount == 1) v.unit.displayName.removeSuffix("s") else v.unit.displayName
             "${op.shortSymbol} ${v.amount} $unitWord"
@@ -370,6 +642,7 @@ fun formatSmartRuleSummary(rule: Rule): String {
             if (txt.isEmpty()) "${op.displayName} \"\"" else "${op.displayName} \"$txt\""
         }
     }
+    return if (rule.isNegated) "NOT ($body)" else body
 }
 
 internal fun formatRuleNumber(value: Double): String {

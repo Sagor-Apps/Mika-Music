@@ -32,11 +32,12 @@ enum class SortDirection(val label: String) {
 }
 
 enum class PlaylistSortField(val label: String) {
-    NAME("Playlist name"),
+    NAME("Name"),
     TRACK_COUNT("Track count"),
+    DURATION("Total duration"),
     CREATED_AT("Date created"),
+    UPDATED_AT("Recently modified"),
     LAST_PLAYED("Recently played"),
-    DURATION("Duration"),
     AVG_DURATION("Avg length")
 }
 
@@ -182,7 +183,8 @@ data class Playlist(
     val name: String,
     val createdAt: Long,
     val lastPlayedAt: Long,
-    val songs: List<Song> = emptyList()
+    val songs: List<Song> = emptyList(),
+    val updatedAt: Long = createdAt
 ) {
     val songCount: Int get() = songs.size
     private var cachedTotalDurationMs: Long = -1L

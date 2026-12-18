@@ -3,15 +3,19 @@ package dev.sagor.mika.data.db
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
 import dev.sagor.mika.model.DateRelativeUnit
+import dev.sagor.mika.model.LimitSelectionMode
 import dev.sagor.mika.model.MatchType
 import dev.sagor.mika.model.Rule
 import dev.sagor.mika.model.RuleField
+import dev.sagor.mika.model.RuleGroup
 import dev.sagor.mika.model.RuleOperator
 import dev.sagor.mika.model.RuleValue
 import dev.sagor.mika.model.SmartPlaylist
 import dev.sagor.mika.model.SmartSortOption
+import dev.sagor.mika.model.Song
 import java.util.Calendar
 import java.util.Locale
+import kotlin.random.Random
 
 object SmartPlaylistQueryBuilder {
 
@@ -27,6 +31,12 @@ object SmartPlaylistQueryBuilder {
 
     private const val BASE_WHERE = "s.isTrashed = 0 AND s.isHidden = 0"
 
+    fun needsKotlinPostProcessing(playlist: SmartPlaylist): Boolean {
+        return playlist.maxDurationMinutes != null ||
+            playlist.limitSelectionMode != LimitSelectionMode.TOP_BY_SORT ||
+            playlist.shuffleResult
+    }
+
     fun buildSongsQuery(
         playlist: SmartPlaylist,
         nowMs: Long = System.currentTimeMillis()
@@ -39,9 +49,9 @@ object SmartPlaylistQueryBuilder {
             append(" WHERE ")
             append(whereAndArgs.sql)
             append(" ORDER BY ")
-            append(orderByClause(playlist.sortBy))
+            append(fullOrderByClause(playlist))
             val limit = playlist.limit
-            if (limit != null && limit > 0) {
+            if (limit != null && limit > 0 && !needsKotlinPostProcessing(playlist)) {
                 append(" LIMIT ?")
                 args.add(limit)
             }
@@ -57,7 +67,7 @@ object SmartPlaylistQueryBuilder {
         val args = whereAndArgs.args.toMutableList()
         val limit = playlist.limit
         val sql = buildString {
-            if (limit != null && limit > 0) {
+            if (limit != null && limit > 0 && !needsKotlinPostProcessing(playlist)) {
                 append("SELECT MIN(COUNT(*), ?) ")
             } else {
                 append("SELECT COUNT(*) ")
@@ -66,7 +76,7 @@ object SmartPlaylistQueryBuilder {
             append(" WHERE ")
             append(whereAndArgs.sql)
         }
-        val finalArgs = if (limit != null && limit > 0) {
+        val finalArgs = if (limit != null && limit > 0 && !needsKotlinPostProcessing(playlist)) {
             listOf<Any>(limit) + args
         } else {
             args
@@ -76,31 +86,89 @@ object SmartPlaylistQueryBuilder {
 
     private fun buildWhereClause(playlist: SmartPlaylist, nowMs: Long): SqlFragment {
         val args = mutableListOf<Any>()
+        val scopeClauses = mutableListOf<String>()
+
+        if (playlist.includeFolders.isNotEmpty()) {
+            val cleaned = playlist.includeFolders.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()
+            if (cleaned.isNotEmpty()) {
+                val placeholders = cleaned.joinToString(",") { "?" }
+                scopeClauses.add("(LOWER(s.folderPath) IN ($placeholders) OR LOWER(s.folderName) IN ($placeholders))")
+                args.addAll(cleaned)
+                args.addAll(cleaned)
+            }
+        }
+        if (playlist.excludeFolders.isNotEmpty()) {
+            val cleaned = playlist.excludeFolders.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()
+            if (cleaned.isNotEmpty()) {
+                val placeholders = cleaned.joinToString(",") { "?" }
+                scopeClauses.add("(LOWER(s.folderPath) NOT IN ($placeholders) AND LOWER(s.folderName) NOT IN ($placeholders))")
+                args.addAll(cleaned)
+                args.addAll(cleaned)
+            }
+        }
+        if (playlist.includeAlbums.isNotEmpty()) {
+            val cleaned = playlist.includeAlbums.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()
+            if (cleaned.isNotEmpty()) {
+                val placeholders = cleaned.joinToString(",") { "?" }
+                scopeClauses.add("LOWER(COALESCE(ovr.album, s.album)) IN ($placeholders)")
+                args.addAll(cleaned)
+            }
+        }
+        if (playlist.includeArtists.isNotEmpty()) {
+            val cleaned = playlist.includeArtists.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.distinct()
+            if (cleaned.isNotEmpty()) {
+                val placeholders = cleaned.joinToString(",") { "?" }
+                scopeClauses.add("LOWER(COALESCE(ovr.artist, s.artist)) IN ($placeholders)")
+                args.addAll(cleaned)
+            }
+        }
+
         val groupSqls = mutableListOf<String>()
-
         for (group in playlist.groups) {
-            if (group.rules.isEmpty()) continue
-            val ruleSqls = mutableListOf<String>()
-            for (rule in group.rules) {
-                val frag = buildRuleFragment(rule, nowMs)
-                if (frag != null) {
-                    ruleSqls.add(frag.sql)
-                    args.addAll(frag.args)
-                }
-            }
-            if (ruleSqls.isNotEmpty()) {
-                val connector = if (group.matchType == MatchType.ALL) " AND " else " OR "
-                groupSqls.add("(${ruleSqls.joinToString(connector)})")
+            val frag = buildGroupFragment(group, nowMs)
+            if (frag != null) {
+                groupSqls.add(frag.sql)
+                args.addAll(frag.args)
             }
         }
 
-        val combinedRulesSql = if (groupSqls.isEmpty()) {
-            BASE_WHERE
-        } else {
-            val topConnector = if (playlist.groupMatchType == MatchType.ALL) " AND " else " OR "
-            "$BASE_WHERE AND (${groupSqls.joinToString(topConnector)})"
+        val sql = buildString {
+            append(BASE_WHERE)
+            scopeClauses.forEach { clause ->
+                append(" AND ")
+                append(clause)
+            }
+            if (groupSqls.isNotEmpty()) {
+                val topConnector = if (playlist.groupMatchType == MatchType.ALL) " AND " else " OR "
+                append(" AND (")
+                append(groupSqls.joinToString(topConnector))
+                append(")")
+            }
         }
-        return SqlFragment(combinedRulesSql, args)
+        return SqlFragment(sql, args)
+    }
+
+    private fun buildGroupFragment(group: RuleGroup, nowMs: Long): SqlFragment? {
+        val parts = mutableListOf<String>()
+        val args = mutableListOf<Any>()
+
+        for (rule in group.rules) {
+            if (!rule.isEnabled || rule.hasIncompleteValue()) continue
+            val frag = buildRuleFragment(rule, nowMs) ?: continue
+            val wrappedSql = if (rule.isNegated) "NOT (${frag.sql})" else frag.sql
+            parts.add(wrappedSql)
+            args.addAll(frag.args)
+        }
+
+        for (child in group.childGroups) {
+            val childFrag = buildGroupFragment(child, nowMs) ?: continue
+            parts.add(childFrag.sql)
+            args.addAll(childFrag.args)
+        }
+
+        if (parts.isEmpty()) return null
+        val connector = if (group.matchType == MatchType.ALL) " AND " else " OR "
+        return SqlFragment("(${parts.joinToString(connector)})", args)
     }
 
     private fun buildRuleFragment(rule: Rule, nowMs: Long): SqlFragment? {
@@ -510,6 +578,7 @@ object SmartPlaylistQueryBuilder {
             RuleOperator.EQUALS_TEXT -> SqlFragment("LOWER(TRIM($expr)) = ?", listOf(lower))
             RuleOperator.STARTS_WITH -> SqlFragment("LOWER($expr) LIKE ? ESCAPE '\\'", listOf("$escaped%"))
             RuleOperator.ENDS_WITH -> SqlFragment("LOWER($expr) LIKE ? ESCAPE '\\'", listOf("%$escaped"))
+            RuleOperator.REGEX -> null // Evaluated via Kotlin engine when REGEX rule is active
             else -> null
         }
     }
@@ -520,11 +589,12 @@ object SmartPlaylistQueryBuilder {
             .replace("%", "\\%")
             .replace("_", "\\_")
 
-    private fun computeRelativeCutoffMs(nowMs: Long, rel: RuleValue.RelativeDateValue): Long {
+    fun computeRelativeCutoffMs(nowMs: Long, rel: RuleValue.RelativeDateValue): Long {
         val amount = rel.amount.coerceAtLeast(0)
         val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
         when (rel.unit) {
             DateRelativeUnit.DAYS -> cal.add(Calendar.DAY_OF_YEAR, -amount)
+            DateRelativeUnit.WEEKS -> cal.add(Calendar.WEEK_OF_YEAR, -amount)
             DateRelativeUnit.MONTHS -> cal.add(Calendar.MONTH, -amount)
             DateRelativeUnit.YEARS -> cal.add(Calendar.YEAR, -amount)
         }
@@ -536,23 +606,456 @@ object SmartPlaylistQueryBuilder {
         return cal.get(Calendar.YEAR)
     }
 
-    private fun orderByClause(sortBy: SmartSortOption): String = when (sortBy) {
-        SmartSortOption.DATE_ADDED_DESC -> "s.dateAddedSec DESC, s.id DESC"
-        SmartSortOption.DATE_ADDED_ASC -> "s.dateAddedSec ASC, s.id ASC"
-        SmartSortOption.DATE_MODIFIED_DESC -> "s.dateModifiedSec DESC, s.id DESC"
-        SmartSortOption.MOST_PLAYED -> "MAX(s.playCount, COALESCE(st.totalListens, 0)) DESC, s.lastPlayedAt DESC"
-        SmartSortOption.RECENTLY_PLAYED -> "MAX(s.lastPlayedAt, COALESCE(st.lastPlayedAt, 0)) DESC, s.id DESC"
-        SmartSortOption.TITLE_ASC -> "COALESCE(ovr.title, s.title) COLLATE NOCASE ASC"
-        SmartSortOption.ARTIST_ASC -> "COALESCE(ovr.artist, s.artist) COLLATE NOCASE ASC, s.album COLLATE NOCASE ASC, s.trackNumber ASC"
-        SmartSortOption.ALBUM_ASC -> "COALESCE(ovr.album, s.album) COLLATE NOCASE ASC, s.trackNumber ASC"
-        SmartSortOption.DURATION_DESC -> "s.durationMs DESC, s.title COLLATE NOCASE ASC"
-        SmartSortOption.DURATION_ASC -> "s.durationMs ASC, s.title COLLATE NOCASE ASC"
-        SmartSortOption.YEAR_DESC -> "s.year DESC, COALESCE(ovr.album, s.album) COLLATE NOCASE ASC, s.trackNumber ASC"
-        SmartSortOption.RATING_DESC -> "s.rating DESC, MAX(s.playCount, COALESCE(st.totalListens, 0)) DESC"
-        SmartSortOption.PLAYED_PERCENT_DESC ->
-            "CASE WHEN COALESCE(st.playedPercentage, 0.0) > 0.0 THEN st.playedPercentage " +
-                "WHEN s.durationMs > 0 AND s.lastPlaybackPositionMs > 0 " +
-                "THEN MIN(100.0, (s.lastPlaybackPositionMs * 100.0) / s.durationMs) ELSE 0.0 END DESC, s.lastPlayedAt DESC"
-        SmartSortOption.RANDOM -> "RANDOM()"
+    private fun fullOrderByClause(playlist: SmartPlaylist): String {
+        val primary = orderByClause(playlist.sortBy, playlist.effectivePrimaryAscending())
+        val secondary = playlist.secondarySortBy
+        return if (secondary != null &&
+            playlist.sortBy != SmartSortOption.RANDOM &&
+            secondary != SmartSortOption.RANDOM
+        ) {
+            "$primary, ${orderByClause(secondary, playlist.effectiveSecondaryAscending())}"
+        } else {
+            primary
+        }
+    }
+
+    private fun orderByClause(sortBy: SmartSortOption, ascending: Boolean): String {
+        val dir = if (ascending) "ASC" else "DESC"
+        return when (sortBy) {
+            SmartSortOption.DATE_ADDED_DESC,
+            SmartSortOption.DATE_ADDED_ASC -> "s.dateAddedSec $dir, s.id $dir"
+            SmartSortOption.DATE_MODIFIED_DESC -> "s.dateModifiedSec $dir, s.id $dir"
+            SmartSortOption.MOST_PLAYED -> "MAX(s.playCount, COALESCE(st.totalListens, 0)) $dir, s.lastPlayedAt DESC"
+            SmartSortOption.RECENTLY_PLAYED -> "MAX(s.lastPlayedAt, COALESCE(st.lastPlayedAt, 0)) $dir, s.id $dir"
+            SmartSortOption.TITLE_ASC -> "COALESCE(ovr.title, s.title) COLLATE NOCASE $dir"
+            SmartSortOption.ARTIST_ASC -> "COALESCE(ovr.artist, s.artist) COLLATE NOCASE $dir, s.album COLLATE NOCASE ASC, s.trackNumber ASC"
+            SmartSortOption.ALBUM_ASC -> "COALESCE(ovr.album, s.album) COLLATE NOCASE $dir, s.trackNumber ASC"
+            SmartSortOption.DURATION_DESC,
+            SmartSortOption.DURATION_ASC -> "s.durationMs $dir, s.title COLLATE NOCASE ASC"
+            SmartSortOption.YEAR_DESC -> "s.year $dir, COALESCE(ovr.album, s.album) COLLATE NOCASE ASC, s.trackNumber ASC"
+            SmartSortOption.RATING_DESC -> "s.rating $dir, MAX(s.playCount, COALESCE(st.totalListens, 0)) DESC"
+            SmartSortOption.PLAYED_PERCENT_DESC ->
+                "CASE WHEN COALESCE(st.playedPercentage, 0.0) > 0.0 THEN st.playedPercentage " +
+                    "WHEN s.durationMs > 0 AND s.lastPlaybackPositionMs > 0 " +
+                    "THEN MIN(100.0, (s.lastPlaybackPositionMs * 100.0) / s.durationMs) ELSE 0.0 END $dir, s.lastPlayedAt DESC"
+            SmartSortOption.RANDOM -> "RANDOM()"
+        }
+    }
+
+    // ───────────────────────────────────────────────────────────────────────────
+    // Kotlin Evaluation Engine (REGEX, Multi-level Sort, Selection Modes, Caps)
+    // ───────────────────────────────────────────────────────────────────────────
+
+    data class EvaluationContext(
+        val statsBySongId: Map<Long, SongStatsEntity> = emptyMap(),
+        val playlistCountBySongId: Map<Long, Int> = emptyMap(),
+        val playHistoryBySongId: Map<Long, List<Long>> = emptyMap(),
+        val nowMs: Long = System.currentTimeMillis()
+    )
+
+    fun evaluateSongs(
+        allSongs: List<Song>,
+        playlist: SmartPlaylist,
+        evalContext: EvaluationContext
+    ): List<Song> {
+        val incFolders = playlist.includeFolders.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.toSet()
+        val excFolders = playlist.excludeFolders.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.toSet()
+        val incAlbums = playlist.includeAlbums.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.toSet()
+        val incArtists = playlist.includeArtists.map { it.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }.toSet()
+
+        val filtered = allSongs.filter { song ->
+            if (song.isTrashed || song.isHidden) return@filter false
+            val fPath = song.folderPath.trim().lowercase(Locale.ROOT)
+            val fName = song.folderName.trim().lowercase(Locale.ROOT)
+            if (incFolders.isNotEmpty() && fPath !in incFolders && fName !in incFolders) return@filter false
+            if (excFolders.isNotEmpty() && (fPath in excFolders || fName in excFolders)) return@filter false
+            if (incAlbums.isNotEmpty() && song.album.trim().lowercase(Locale.ROOT) !in incAlbums) return@filter false
+            if (incArtists.isNotEmpty() && song.artist.trim().lowercase(Locale.ROOT) !in incArtists) return@filter false
+
+            val nonEmptyGroupResults = playlist.groups.mapNotNull { g ->
+                evalGroup(song, g, evalContext)
+            }
+            if (nonEmptyGroupResults.isEmpty()) true
+            else if (playlist.groupMatchType == MatchType.ALL) nonEmptyGroupResults.all { it }
+            else nonEmptyGroupResults.any { it }
+        }
+
+        val sorted = sortSongsInMemory(filtered, playlist, evalContext)
+        return applyLimitsAndShuffle(sorted, playlist, evalContext)
+    }
+
+    fun applyLimitsAndShuffle(
+        sortedMatchedSongs: List<Song>,
+        playlist: SmartPlaylist,
+        evalContext: EvaluationContext = EvaluationContext()
+    ): List<Song> {
+        if (sortedMatchedSongs.isEmpty()) return emptyList()
+        val selectionPool = when (playlist.limitSelectionMode) {
+            LimitSelectionMode.TOP_BY_SORT -> sortedMatchedSongs
+            LimitSelectionMode.RANDOM -> sortedMatchedSongs.shuffled(Random(playlist.id.hashCode().toLong() xor playlist.updatedAt))
+            LimitSelectionMode.NEWEST_ADDED -> sortedMatchedSongs.sortedByDescending { it.dateAddedSec }
+            LimitSelectionMode.OLDEST_ADDED -> sortedMatchedSongs.sortedBy { it.dateAddedSec }
+            LimitSelectionMode.MOST_PLAYED -> sortedMatchedSongs.sortedWith(
+                compareByDescending<Song> {
+                    maxOf(it.playCount, evalContext.statsBySongId[it.id]?.totalListens ?: 0)
+                }.thenByDescending { it.lastPlayedAt }
+            )
+        }
+
+        val trackLimited = playlist.limit?.takeIf { it > 0 }?.let { maxCount ->
+            selectionPool.take(maxCount)
+        } ?: selectionPool
+
+        val durationLimited = playlist.maxDurationMinutes?.takeIf { it > 0 }?.let { maxMin ->
+            val maxMs = maxMin * 60_000L
+            var accMs = 0L
+            buildList {
+                for (song in trackLimited) {
+                    val d = song.durationMs.coerceAtLeast(0L)
+                    if (isNotEmpty() && accMs + d > maxMs) continue
+                    if (isEmpty() && d > maxMs && trackLimited.size > 1) {
+                        add(song)
+                        accMs += d
+                        break
+                    }
+                    add(song)
+                    accMs += d
+                    if (accMs >= maxMs) break
+                }
+            }
+        } ?: trackLimited
+
+        val restoredOrder = if (playlist.limitSelectionMode == LimitSelectionMode.TOP_BY_SORT) {
+            durationLimited
+        } else {
+            val allowedIds = durationLimited.map { it.id }.toSet()
+            sortedMatchedSongs.filter { it.id in allowedIds }
+        }
+
+        return if (playlist.shuffleResult && playlist.sortBy != SmartSortOption.RANDOM) {
+            restoredOrder.shuffled(Random(playlist.updatedAt xor playlist.id.hashCode().toLong()))
+        } else {
+            restoredOrder
+        }
+    }
+
+    private fun sortSongsInMemory(
+        songs: List<Song>,
+        playlist: SmartPlaylist,
+        evalContext: EvaluationContext
+    ): List<Song> {
+        if (playlist.sortBy == SmartSortOption.RANDOM) {
+            return songs.shuffled(Random(System.currentTimeMillis()))
+        }
+        val primaryCmp = songComparatorFor(playlist.sortBy, playlist.effectivePrimaryAscending(), evalContext)
+        val secondary = playlist.secondarySortBy
+        val combinedCmp = if (secondary != null && secondary != SmartSortOption.RANDOM) {
+            primaryCmp.then(songComparatorFor(secondary, playlist.effectiveSecondaryAscending(), evalContext))
+        } else {
+            primaryCmp
+        }
+        return songs.sortedWith(combinedCmp)
+    }
+
+    private fun songComparatorFor(
+        sortBy: SmartSortOption,
+        ascending: Boolean,
+        evalContext: EvaluationContext
+    ): Comparator<Song> {
+        val base: Comparator<Song> = when (sortBy) {
+            SmartSortOption.DATE_ADDED_DESC,
+            SmartSortOption.DATE_ADDED_ASC -> compareBy<Song> { it.dateAddedSec }.thenBy { it.id }
+            SmartSortOption.DATE_MODIFIED_DESC -> compareBy<Song> { it.dateModifiedSec }.thenBy { it.id }
+            SmartSortOption.MOST_PLAYED -> compareBy<Song> {
+                maxOf(it.playCount, evalContext.statsBySongId[it.id]?.totalListens ?: 0)
+            }.thenBy { it.lastPlayedAt }
+            SmartSortOption.RECENTLY_PLAYED -> compareBy<Song> {
+                maxOf(it.lastPlayedAt, evalContext.statsBySongId[it.id]?.lastPlayedAt ?: 0L)
+            }.thenBy { it.id }
+            SmartSortOption.TITLE_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            SmartSortOption.ARTIST_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.artist }
+            SmartSortOption.ALBUM_ASC -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.album }
+            SmartSortOption.DURATION_DESC,
+            SmartSortOption.DURATION_ASC -> compareBy<Song> { it.durationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            SmartSortOption.YEAR_DESC -> compareBy<Song> { it.year }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.album }
+            SmartSortOption.RATING_DESC -> compareBy<Song> { it.rating }.thenBy {
+                maxOf(it.playCount, evalContext.statsBySongId[it.id]?.totalListens ?: 0)
+            }
+            SmartSortOption.PLAYED_PERCENT_DESC -> compareBy { playedPercentOf(it, evalContext.statsBySongId[it.id]) }
+            SmartSortOption.RANDOM -> compareBy { it.id }
+        }
+        return if (ascending) base else base.reversed()
+    }
+
+    private fun evalGroup(song: Song, group: RuleGroup, ctx: EvaluationContext): Boolean? {
+        val outcomes = mutableListOf<Boolean>()
+        for (rule in group.rules) {
+            if (!rule.isEnabled || rule.hasIncompleteValue()) continue
+            val raw = evalRule(song, rule, ctx)
+            outcomes.add(if (rule.isNegated) !raw else raw)
+        }
+        for (child in group.childGroups) {
+            evalGroup(song, child, ctx)?.let { outcomes.add(it) }
+        }
+        if (outcomes.isEmpty()) return null
+        return if (group.matchType == MatchType.ALL) outcomes.all { it } else outcomes.any { it }
+    }
+
+    private fun evalRule(song: Song, rule: Rule, ctx: EvaluationContext): Boolean {
+        val st = ctx.statsBySongId[song.id]
+        val nowMs = ctx.nowMs
+        return when (rule.field) {
+            RuleField.DATE_ADDED -> evalEpochSecDate(song.dateAddedSec, rule.operator, rule.value, nowMs)
+            RuleField.DATE_MODIFIED -> evalEpochSecDate(song.dateModifiedSec, rule.operator, rule.value, nowMs)
+            RuleField.YEAR -> evalYear(song.year, rule.operator, rule.value, nowMs)
+            RuleField.ANY_LISTEN -> evalAnyListen(song, st, ctx.playHistoryBySongId[song.id].orEmpty(), rule.operator, rule.value, nowMs)
+            RuleField.FIRST_LISTEN -> {
+                val ts = (st?.firstPlayedAt?.takeIf { it > 0L }) ?: song.lastPlayedAt
+                evalEpochMsEvent(ts, rule.operator, rule.value, nowMs)
+            }
+            RuleField.LAST_LISTEN -> {
+                val ts = maxOf(song.lastPlayedAt, st?.lastPlayedAt ?: 0L)
+                evalEpochMsEvent(ts, rule.operator, rule.value, nowMs)
+            }
+            RuleField.FAVOURITED_DATE -> {
+                val ts = st?.favouritedAt?.takeIf { it > 0L }
+                    ?: if (song.isFavorite) song.dateAddedSec * 1000L else 0L
+                when (rule.operator) {
+                    RuleOperator.MISSING -> !song.isFavorite && (st?.favouritedAt ?: 0L) == 0L
+                    RuleOperator.PRESENT -> song.isFavorite || (st?.favouritedAt ?: 0L) > 0L
+                    else -> song.isFavorite && evalEpochMsEvent(ts, rule.operator, rule.value, nowMs)
+                }
+            }
+            RuleField.TOTAL_LISTENS -> evalNumber(
+                maxOf(song.playCount, st?.totalListens ?: 0).toDouble(),
+                rule.operator,
+                rule.value
+            )
+            RuleField.TOTAL_LISTENS_BETWEEN_DATES -> {
+                val nv = rule.value as? RuleValue.NumberValue ?: return false
+                val startMs = nv.startDateEpochMs ?: (nowMs - 30L * 86_400_000L)
+                val endMs = nv.endDateEpochMs ?: nowMs
+                val low = minOf(startMs, endMs)
+                val high = maxOf(startMs, endMs)
+                val count = ctx.playHistoryBySongId[song.id].orEmpty().count { it in low..high }
+                evalNumber(count.toDouble(), rule.operator, nv)
+            }
+            RuleField.LISTENS_PER_MONTH -> {
+                val listens = maxOf(song.playCount, st?.totalListens ?: 0).toDouble()
+                val months = maxOf(1.0, (nowMs - song.dateAddedSec * 1000.0) / 2_592_000_000.0)
+                evalNumber(listens / months, rule.operator, rule.value)
+            }
+            RuleField.RATING -> evalNumber(song.rating.toDouble(), rule.operator, rule.value)
+            RuleField.LAST_PLAYED_POSITION -> evalNumber(song.lastPlaybackPositionMs / 1000.0, rule.operator, rule.value)
+            RuleField.PLAYED_PERCENTAGE -> evalNumber(playedPercentOf(song, st), rule.operator, rule.value)
+            RuleField.DURATION -> evalNumber(song.durationMs / 1000.0, rule.operator, rule.value)
+            RuleField.SIZE -> evalNumber(song.sizeBytes / 1_048_576.0, rule.operator, rule.value)
+            RuleField.BITRATE -> {
+                val kbps = if (song.bitrate > 10_000) song.bitrate / 1000.0 else song.bitrate.toDouble()
+                evalNumber(kbps, rule.operator, rule.value)
+            }
+            RuleField.SAMPLE_RATE -> evalNumber((st?.sampleRate ?: 0).toDouble(), rule.operator, rule.value)
+            RuleField.BIT_DEPTH -> evalNumber((st?.bitDepth ?: 0).toDouble(), rule.operator, rule.value)
+            RuleField.TRACK_NUMBER -> evalNumber(song.trackNumber.toDouble(), rule.operator, rule.value)
+            RuleField.TRACK_TOTAL -> evalNumber((st?.trackTotal ?: 0).toDouble(), rule.operator, rule.value)
+            RuleField.DISC_NUMBER -> evalNumber((st?.discNumber ?: 0).toDouble(), rule.operator, rule.value)
+            RuleField.DISC_TOTAL -> evalNumber((st?.discTotal ?: 0).toDouble(), rule.operator, rule.value)
+            RuleField.PLAYLISTS_COUNT -> evalNumber((ctx.playlistCountBySongId[song.id] ?: 0).toDouble(), rule.operator, rule.value)
+            RuleField.LOSSLESS -> {
+                val isLossless = (st?.isLossless == true) ||
+                    song.mimeType.contains("flac", true) ||
+                    song.mimeType.contains("alac", true) ||
+                    song.mimeType.contains("wav", true) ||
+                    song.filePath.endsWith(".flac", true) ||
+                    song.filePath.endsWith(".wav", true) ||
+                    song.filePath.endsWith(".aiff", true) ||
+                    (st?.fileExtension?.lowercase(Locale.ROOT) in setOf("flac", "alac", "wav", "aiff", "ape", "dsd", "dsf"))
+                evalBool(isLossless, rule.operator, rule.value)
+            }
+            RuleField.FAVOURITE -> evalBool(song.isFavorite, rule.operator, rule.value)
+            RuleField.SINGLE -> evalBool((st?.isSingle == true) || (st?.trackTotal == 1), rule.operator, rule.value)
+            RuleField.EXPLICIT -> evalBool(st?.isExplicit == true, rule.operator, rule.value)
+            RuleField.TITLE -> evalText(song.title, rule.operator, rule.value)
+            RuleField.ALBUM -> evalText(song.album, rule.operator, rule.value)
+            RuleField.ARTIST -> evalText(song.artist, rule.operator, rule.value)
+            RuleField.ALBUM_ARTIST -> evalText(song.albumArtist, rule.operator, rule.value)
+            RuleField.COMPOSER -> evalText(st?.composer.orEmpty(), rule.operator, rule.value)
+            RuleField.GENRE -> evalText(song.genre, rule.operator, rule.value)
+            RuleField.STYLE -> evalText(st?.style.orEmpty(), rule.operator, rule.value)
+            RuleField.COMMENT -> evalText(st?.comment.orEmpty(), rule.operator, rule.value)
+            RuleField.LANGUAGE -> evalText(st?.language.orEmpty(), rule.operator, rule.value)
+            RuleField.FORMAT -> evalText(st?.format?.takeIf { it.isNotBlank() } ?: song.mimeType, rule.operator, rule.value)
+            RuleField.LYRICS -> evalText(st?.lyricsText.orEmpty(), rule.operator, rule.value)
+            RuleField.MOODS -> evalText(st?.moodsText?.takeIf { it.isNotBlank() } ?: song.mood, rule.operator, rule.value)
+            RuleField.FILE_NAME -> evalText(st?.fileName?.takeIf { it.isNotBlank() } ?: song.filePath, rule.operator, rule.value)
+            RuleField.FILENAME_WITHOUT_EXTENSION -> evalText(st?.fileNameNoExt.orEmpty(), rule.operator, rule.value)
+            RuleField.FILE_FULL_PATH -> evalText(song.filePath, rule.operator, rule.value)
+            RuleField.FOLDER_NAME -> evalText(song.folderName, rule.operator, rule.value)
+            RuleField.FOLDER_PATH -> evalText(song.folderPath, rule.operator, rule.value)
+            RuleField.EXTENSION -> evalText(st?.fileExtension.orEmpty(), rule.operator, rule.value)
+        }
+    }
+
+    private fun playedPercentOf(song: Song, st: SongStatsEntity?): Double {
+        val sp = st?.playedPercentage ?: 0.0
+        return when {
+            sp > 0.0 -> sp
+            song.durationMs > 0L && song.lastPlaybackPositionMs > 0L ->
+                minOf(100.0, (song.lastPlaybackPositionMs * 100.0) / song.durationMs.toDouble())
+            else -> 0.0
+        }
+    }
+
+    private fun evalEpochSecDate(sec: Long, op: RuleOperator, value: RuleValue, nowMs: Long): Boolean = when (op) {
+        RuleOperator.WITHIN_LAST -> {
+            val rel = value as? RuleValue.RelativeDateValue ?: return false
+            sec >= computeRelativeCutoffMs(nowMs, rel) / 1000L
+        }
+        RuleOperator.BEFORE -> {
+            val dv = value as? RuleValue.DateValue ?: return false
+            sec < dv.epochMs / 1000L
+        }
+        RuleOperator.AFTER -> {
+            val dv = value as? RuleValue.DateValue ?: return false
+            sec > dv.epochMs / 1000L
+        }
+        RuleOperator.DATE_BETWEEN -> {
+            val dr = value as? RuleValue.DateRangeValue ?: return false
+            val low = minOf(dr.startEpochMs, dr.endEpochMs) / 1000L
+            val high = maxOf(dr.startEpochMs, dr.endEpochMs) / 1000L
+            sec in low..high
+        }
+        RuleOperator.MISSING -> sec <= 0L
+        RuleOperator.PRESENT -> sec > 0L
+        else -> false
+    }
+
+    private fun evalEpochMsEvent(ms: Long, op: RuleOperator, value: RuleValue, nowMs: Long): Boolean = when (op) {
+        RuleOperator.MISSING -> ms <= 0L
+        RuleOperator.PRESENT -> ms > 0L
+        RuleOperator.WITHIN_LAST -> {
+            val rel = value as? RuleValue.RelativeDateValue ?: return false
+            ms >= computeRelativeCutoffMs(nowMs, rel)
+        }
+        RuleOperator.BEFORE -> {
+            val dv = value as? RuleValue.DateValue ?: return false
+            ms > 0L && ms < dv.epochMs
+        }
+        RuleOperator.AFTER -> {
+            val dv = value as? RuleValue.DateValue ?: return false
+            ms > dv.epochMs
+        }
+        RuleOperator.DATE_BETWEEN -> {
+            val dr = value as? RuleValue.DateRangeValue ?: return false
+            val low = minOf(dr.startEpochMs, dr.endEpochMs)
+            val high = maxOf(dr.startEpochMs, dr.endEpochMs)
+            ms in low..high
+        }
+        else -> false
+    }
+
+    private fun evalYear(year: Int, op: RuleOperator, value: RuleValue, nowMs: Long): Boolean {
+        val currentYear = yearFromEpochMs(nowMs)
+        return when (op) {
+            RuleOperator.WITHIN_LAST -> {
+                val rel = value as? RuleValue.RelativeDateValue ?: return false
+                val cutoffYear = yearFromEpochMs(computeRelativeCutoffMs(nowMs, rel))
+                year > 0 && year in cutoffYear..currentYear
+            }
+            RuleOperator.BEFORE -> {
+                val dv = value as? RuleValue.DateValue ?: return false
+                year > 0 && year < yearFromEpochMs(dv.epochMs)
+            }
+            RuleOperator.AFTER -> {
+                val dv = value as? RuleValue.DateValue ?: return false
+                year > yearFromEpochMs(dv.epochMs)
+            }
+            RuleOperator.DATE_BETWEEN -> {
+                val dr = value as? RuleValue.DateRangeValue ?: return false
+                val y1 = yearFromEpochMs(minOf(dr.startEpochMs, dr.endEpochMs))
+                val y2 = yearFromEpochMs(maxOf(dr.startEpochMs, dr.endEpochMs))
+                year in y1..y2
+            }
+            RuleOperator.MISSING -> year <= 0
+            RuleOperator.PRESENT -> year > 0
+            else -> false
+        }
+    }
+
+    private fun evalAnyListen(
+        song: Song,
+        st: SongStatsEntity?,
+        history: List<Long>,
+        op: RuleOperator,
+        value: RuleValue,
+        nowMs: Long
+    ): Boolean {
+        val lastMs = maxOf(song.lastPlayedAt, st?.lastPlayedAt ?: 0L)
+        val hasAny = song.playCount > 0 || song.lastPlayedAt > 0L || (st?.totalListens ?: 0) > 0 || history.isNotEmpty()
+        return when (op) {
+            RuleOperator.MISSING -> !hasAny
+            RuleOperator.PRESENT -> hasAny
+            RuleOperator.WITHIN_LAST -> {
+                val rel = value as? RuleValue.RelativeDateValue ?: return false
+                val cutoff = computeRelativeCutoffMs(nowMs, rel)
+                history.any { it >= cutoff } || lastMs >= cutoff
+            }
+            RuleOperator.BEFORE -> {
+                val dv = value as? RuleValue.DateValue ?: return false
+                history.any { it < dv.epochMs } || (lastMs > 0L && lastMs < dv.epochMs)
+            }
+            RuleOperator.AFTER -> {
+                val dv = value as? RuleValue.DateValue ?: return false
+                history.any { it > dv.epochMs } || lastMs > dv.epochMs
+            }
+            RuleOperator.DATE_BETWEEN -> {
+                val dr = value as? RuleValue.DateRangeValue ?: return false
+                val low = minOf(dr.startEpochMs, dr.endEpochMs)
+                val high = maxOf(dr.startEpochMs, dr.endEpochMs)
+                history.any { it in low..high } || (lastMs in low..high)
+            }
+            else -> false
+        }
+    }
+
+    private fun evalNumber(num: Double, op: RuleOperator, value: RuleValue): Boolean {
+        val nv = value as? RuleValue.NumberValue ?: return false
+        val n1 = nv.number
+        val n2 = nv.secondaryNumber
+        return when (op) {
+            RuleOperator.EQUALS_NUM -> num == n1
+            RuleOperator.NOT_EQUALS_NUM -> num != n1
+            RuleOperator.GREATER_THAN -> num > n1
+            RuleOperator.LESS_THAN -> num < n1
+            RuleOperator.GREATER_OR_EQUAL -> num >= n1
+            RuleOperator.LESS_OR_EQUAL -> num <= n1
+            RuleOperator.NUM_BETWEEN -> num in minOf(n1, n2)..maxOf(n1, n2)
+            else -> false
+        }
+    }
+
+    private fun evalBool(actual: Boolean, op: RuleOperator, value: RuleValue): Boolean {
+        val flag = (value as? RuleValue.BooleanValue)?.flag ?: true
+        val wantTrue = when (op) {
+            RuleOperator.IS -> flag
+            RuleOperator.IS_NOT -> !flag
+            else -> return false
+        }
+        return actual == wantTrue
+    }
+
+    private fun evalText(candidate: String, op: RuleOperator, value: RuleValue): Boolean {
+        val raw = (value as? RuleValue.TextValue)?.text?.trim().orEmpty()
+        return when (op) {
+            RuleOperator.CONTAINS -> candidate.contains(raw, ignoreCase = true)
+            RuleOperator.DOES_NOT_CONTAIN -> !candidate.contains(raw, ignoreCase = true)
+            RuleOperator.EQUALS_TEXT -> candidate.trim().equals(raw, ignoreCase = true)
+            RuleOperator.STARTS_WITH -> candidate.startsWith(raw, ignoreCase = true)
+            RuleOperator.ENDS_WITH -> candidate.endsWith(raw, ignoreCase = true)
+            RuleOperator.REGEX -> runCatching {
+                Regex(raw, setOf(RegexOption.IGNORE_CASE)).containsMatchIn(candidate)
+            }.getOrDefault(false)
+            else -> false
+        }
     }
 }
