@@ -53,7 +53,8 @@ fun VideoLibraryHeader(
     onToggleGridView: () -> Unit,
     onOpenSort: () -> Unit,
     modifier: Modifier = Modifier,
-    sortMenu: @Composable () -> Unit = {}
+    sortMenu: @Composable () -> Unit = {},
+    overflowAction: (@Composable () -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val safeTabCount = tabs.size.coerceAtLeast(1)
@@ -182,6 +183,7 @@ fun VideoLibraryHeader(
                     }
                     sortMenu()
                 }
+                overflowAction?.invoke()
             }
         }
     }

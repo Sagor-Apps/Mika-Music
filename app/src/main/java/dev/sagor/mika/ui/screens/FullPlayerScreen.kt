@@ -2025,7 +2025,6 @@ fun FullPlayerScreen(
             )
 
             val effectiveSeekBarStyle = when {
-                settings.showLiveWaveformSeekbar -> SeekBarStyle.LIVE_FLOW_WAVEFORM
                 settings.showActualWaveformSeekbar -> SeekBarStyle.REAL_WAVEFORM
                 else -> settings.seekBarStyle
             }
@@ -2607,12 +2606,8 @@ private fun FullPlayerSeekBarBridge(
     touchHeight: Dp = 40.dp,
     modifier: Modifier = Modifier
 ) {
-    val liveWaveformHistory = if (seekBarStyle == SeekBarStyle.LIVE_FLOW_WAVEFORM) {
-        liveWaveformHistoryFlow.collectAsStateWithLifecycle().value
-    } else {
-        remember { FloatArray(0) }
-    }
-    val beatEnergy = if (isPlaying && (seekBarStyle == SeekBarStyle.LIVE_FLOW_WAVEFORM || seekBarStyle == SeekBarStyle.WAVY_PULSE)) {
+    val liveWaveformHistory = remember { FloatArray(0) }
+    val beatEnergy = if (isPlaying && seekBarStyle == SeekBarStyle.WAVY_PULSE) {
         AudioSpectrumAnalyzer.beatEnergyFlow.collectAsStateWithLifecycle().value
     } else {
         0f

@@ -80,7 +80,10 @@ import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.VideoSortField
 import dev.sagor.mika.ui.components.MediaInfoDialog
 import dev.sagor.mika.ui.components.MediaInfoTarget
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import dev.sagor.mika.ui.components.MikaAutoHideHeaderContainer
 import dev.sagor.mika.ui.components.MikaGlassSurface
+import dev.sagor.mika.ui.components.MikaGlobalHeader
 import dev.sagor.mika.ui.components.MikaSelectionAction
 import dev.sagor.mika.ui.components.MikaSelectionBottomBar
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
@@ -89,6 +92,7 @@ import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.MikaSortDropdownMenu
 import dev.sagor.mika.ui.components.VideoLibraryHeader
 import dev.sagor.mika.ui.components.mikaDragSelectVertical
+import dev.sagor.mika.ui.components.rememberMikaAutoHideHeaderState
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
@@ -291,6 +295,11 @@ fun VideosScreen(
 
     val effectiveSortField = if (sortField in sortFields) sortField else VideoSortField.DATE_ADDED
 
+    val headerState = rememberMikaAutoHideHeaderState()
+    LaunchedEffect(isSelectionMode, searchExpanded) {
+        if (isSelectionMode || searchExpanded) headerState.show()
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -309,6 +318,7 @@ fun VideosScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (!isSelectionMode) Modifier.statusBarsPadding() else Modifier)
+                .nestedScroll(headerState.nestedScrollConnection)
         ) {
             if (isSelectionMode) {
                 MikaSelectionTopBar(
@@ -333,52 +343,10 @@ fun VideosScreen(
                     applyStatusBarsPadding = true
                 )
             } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MikaTooltipIconButton(
-                        description = "Open menu",
-                        onClick = onOpenDrawer,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.DrawerMenu,
-                            contentDescription = "Open menu",
-                            modifier = Modifier.size(mikaScaledIcon(24.dp))
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 6.dp)
-                    ) {
-                        Text(
-                            text = "Videos",
-                            style = MaterialTheme.typography.headlineMedium.copy(
-                                fontFamily = LocalMikaHeadingFontFamily.current,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        AnimatedVisibility(visible = isLoading) {
-                            Text(
-                                text = "Updating…",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accent,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                modifier = Modifier.testTag("videos_updating_indicator")
-                            )
-                        }
-                    }
-                    MikaTooltipIconButton(
-                        description = if (searchExpanded) "Close search" else "Search videos",
-                        onClick = {
+                MikaAutoHideHeaderContainer(state = headerState, forceVisible = searchExpanded) {
+                    MikaGlobalHeader(
+                        onOpenDrawer = onOpenDrawer,
+                        onOpenSearch = {
                             if (searchExpanded) {
                                 searchExpanded = false
                                 query = ""
@@ -386,88 +354,14 @@ fun VideosScreen(
                                 searchExpanded = true
                             }
                         },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (searchExpanded) MikaIcons.Close else MikaIcons.Search,
-                            contentDescription = "Search videos",
-                            tint = if (searchExpanded) accent else MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(mikaScaledIcon(24.dp))
-                        )
-                    }
-                    MikaTooltipIconButton(
-                        description = "Settings",
-                        onClick = onOpenSettings,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.Settings,
-                            contentDescription = "Settings",
-                            modifier = Modifier.size(mikaScaledIcon(24.dp))
-                        )
-                    }
-                    Box {
-                        MikaTooltipIconButton(
-                            description = "More options",
-                            onClick = { showOverflowMenu = true },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("videos_more_menu")
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.MoreVert,
-                                contentDescription = "More options",
-                                modifier = Modifier.size(mikaScaledIcon(24.dp))
-                            )
-                        }
-                        MikaDropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false }
-                        ) {
-                            MikaDropdownMenuItem(
-                                text = { Text("Refresh") },
-                                leadingIcon = {
-                                    Icon(MikaIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onRefresh()
-                                },
-                                modifier = Modifier.testTag("videos_refresh_action")
-                            )
-                            MikaDropdownMenuItem(
-                                text = { Text("Deep scan") },
-                                leadingIcon = {
-                                    Icon(MikaIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onDeepScan()
-                                },
-                                modifier = Modifier.testTag("videos_deep_scan_action")
-                            )
-                            MikaDropdownMenuItem(
-                                text = { Text("Add Folder") },
-                                leadingIcon = {
-                                    Icon(MikaIcons.FolderAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onPickVideoFolder()
-                                }
-                            )
-                            MikaDropdownMenuItem(
-                                text = { Text("Pick Videos") },
-                                leadingIcon = {
-                                    Icon(MikaIcons.VideoLinear, contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onPickVideos()
-                                }
-                            )
-                        }
-                    }
+                        onOpenSettings = onOpenSettings,
+                        drawerButtonTestTag = "videos_drawer_button",
+                        searchButtonTestTag = "videos_search_button",
+                        settingsButtonTestTag = "videos_settings_button",
+                        searchActive = searchExpanded,
+                        searchDescription = if (searchExpanded) "Close search" else "Search videos",
+                        searchIconOverride = true
+                    )
                 }
             }
 
@@ -565,6 +459,70 @@ fun VideosScreen(
                         },
                         onSelect = onSetSort
                     )
+                },
+                overflowAction = {
+                    Box {
+                        MikaTooltipIconButton(
+                            description = "More options",
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("videos_more_menu")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.MoreVert,
+                                contentDescription = "More options",
+                                modifier = Modifier.size(mikaScaledIcon(22.dp))
+                            )
+                        }
+                        MikaDropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            MikaDropdownMenuItem(
+                                text = { Text("Refresh") },
+                                leadingIcon = {
+                                    Icon(MikaIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onRefresh()
+                                },
+                                modifier = Modifier.testTag("videos_refresh_action")
+                            )
+                            MikaDropdownMenuItem(
+                                text = { Text("Deep scan") },
+                                leadingIcon = {
+                                    Icon(MikaIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onDeepScan()
+                                },
+                                modifier = Modifier.testTag("videos_deep_scan_action")
+                            )
+                            MikaDropdownMenuItem(
+                                text = { Text("Add Folder") },
+                                leadingIcon = {
+                                    Icon(MikaIcons.FolderAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onPickVideoFolder()
+                                }
+                            )
+                            MikaDropdownMenuItem(
+                                text = { Text("Pick Videos") },
+                                leadingIcon = {
+                                    Icon(MikaIcons.VideoLinear, contentDescription = null, modifier = Modifier.size(18.dp))
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onPickVideos()
+                                }
+                            )
+                        }
+                    }
                 }
             )
 

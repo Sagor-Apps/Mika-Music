@@ -1,0 +1,222 @@
+package dev.sagor.mika.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
+import dev.sagor.mika.ui.theme.mikaScaledIcon
+import kotlin.math.roundToInt
+
+/**
+ * Scroll state controller for [MikaAutoHideHeaderContainer].
+ * Smoothly slides and fades the global header up on scroll-down,
+ * and brings it back into view on scroll-up.
+ */
+@Stable
+class MikaAutoHideHeaderState {
+    var heightPx by mutableFloatStateOf(0f)
+        internal set
+
+    var offsetPx by mutableFloatStateOf(0f)
+        internal set
+
+    val visibleFraction: Float
+        get() = if (heightPx <= 1f) 1f else (1f + offsetPx / heightPx).coerceIn(0f, 1f)
+
+    fun show() {
+        offsetPx = 0f
+    }
+
+    val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            val h = heightPx
+            if (h <= 1f) return Offset.Zero
+            val dy = available.y
+            if (dy == 0f) return Offset.Zero
+            // Consume only vertical delta that actually shifts the header so nested scrolling stays responsive.
+            val prevOffset = offsetPx
+            val nextOffset = (prevOffset + dy).coerceIn(-h, 0f)
+            val consumedY = nextOffset - prevOffset
+            offsetPx = nextOffset
+            return if (dy < 0f && prevOffset > -h) Offset(0f, consumedY) else Offset.Zero
+        }
+    }
+}
+
+@Composable
+fun rememberMikaAutoHideHeaderState(): MikaAutoHideHeaderState =
+    remember { MikaAutoHideHeaderState() }
+
+/**
+ * Collapsing container that clips and shrinks its layout height smoothly as
+ * [state.offsetPx] slides from 0f (expanded) to `-heightPx` (hidden).
+ */
+@Composable
+fun MikaAutoHideHeaderContainer(
+    state: MikaAutoHideHeaderState,
+    modifier: Modifier = Modifier,
+    forceVisible: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val activeFraction = if (forceVisible) 1f else state.visibleFraction
+    val activeOffset = if (forceVisible) 0f else state.offsetPx
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                val measuredHeight = placeable.height.toFloat()
+                if (measuredHeight > 0f && state.heightPx != measuredHeight) {
+                    state.heightPx = measuredHeight
+                    state.offsetPx = state.offsetPx.coerceIn(-measuredHeight, 0f)
+                }
+                val visibleHeight = if (forceVisible || measuredHeight <= 0f) {
+                    placeable.height
+                } else {
+                    (measuredHeight + activeOffset).roundToInt().coerceIn(0, placeable.height)
+                }
+                layout(placeable.width, visibleHeight) {
+                    placeable.placeRelative(0, activeOffset.roundToInt())
+                }
+            }
+            .graphicsLayer {
+                alpha = activeFraction
+            }
+    ) {
+        content()
+    }
+}
+
+/**
+ * Shared global header used across all bottom-navigation main pages (Home, Folders,
+ * Library, Playlists, Videos). Excludes Settings, Search, and YouTube.
+ *
+ * Content: Iconsax Broken grid drawer icon on the left, fixed app name "Mika Player",
+ * and Search + Settings icons on the right.
+ */
+@Composable
+fun MikaGlobalHeader(
+    onOpenDrawer: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    onTitleClick: (() -> Unit)? = null,
+    drawerButtonTestTag: String = "global_drawer_button",
+    titleTestTag: String = "global_header_title",
+    searchButtonTestTag: String = "global_search_button",
+    settingsButtonTestTag: String = "global_settings_button",
+    searchActive: Boolean = false,
+    searchDescription: String = "Search",
+    searchIconOverride: Boolean = false
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .testTag("mika_global_header"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MikaTooltipIconButton(
+            description = "Open navigation menu",
+            onClick = onOpenDrawer,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag(drawerButtonTestTag)
+        ) {
+            Icon(
+                imageVector = MikaIcons.DrawerMenu,
+                contentDescription = "Open navigation menu",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(mikaScaledIcon(24.dp))
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (onTitleClick != null) {
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onTitleClick)
+                    } else Modifier
+                )
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .testTag(titleTestTag)
+        ) {
+            Text(
+                text = "Mika Player",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontFamily = LocalMikaHeadingFontFamily.current,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        MikaTooltipIconButton(
+            description = searchDescription,
+            onClick = onOpenSearch,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag(searchButtonTestTag)
+        ) {
+            Icon(
+                imageVector = if (searchIconOverride && searchActive) MikaIcons.Close else MikaIcons.Search,
+                contentDescription = searchDescription,
+                tint = if (searchActive) accent else MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(mikaScaledIcon(24.dp))
+            )
+        }
+
+        MikaTooltipIconButton(
+            description = "Settings",
+            onClick = onOpenSettings,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag(settingsButtonTestTag)
+        ) {
+            Icon(
+                imageVector = MikaIcons.Settings,
+                contentDescription = "Settings",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(mikaScaledIcon(24.dp))
+            )
+        }
+    }
+}

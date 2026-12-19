@@ -71,12 +71,16 @@ import dev.sagor.mika.model.HomeSectionId
 import dev.sagor.mika.model.Playlist
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.VideoItem
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import dev.sagor.mika.ui.components.MikaAutoHideHeaderContainer
 import dev.sagor.mika.ui.components.MikaGlassSurface
+import dev.sagor.mika.ui.components.MikaGlobalHeader
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.PlaylistCollageArtwork
 import dev.sagor.mika.ui.components.TrackArtwork
+import dev.sagor.mika.ui.components.rememberMikaAutoHideHeaderState
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
 import dev.sagor.mika.ui.theme.LocalMikaColors
@@ -321,6 +325,10 @@ fun HomeScreen(
     }
 
     val bottomClearance = if (bottomNavVisible) 184.dp else 124.dp
+    val headerState = rememberMikaAutoHideHeaderState()
+    LaunchedEffect(isSelectionMode) {
+        if (isSelectionMode) headerState.show()
+    }
 
     Box(
         modifier = modifier
@@ -335,121 +343,58 @@ fun HomeScreen(
                 )
             )
     ) {
-        MikaVerticalFastScroller(
-            listState = listState,
-            totalItems = orderedHomeSections.size + 2,
-            modifier = Modifier.fillMaxSize()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .nestedScroll(headerState.nestedScrollConnection)
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("home_screen"),
-                contentPadding = PaddingValues(top = 0.dp, bottom = bottomClearance),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Uniform top bar matching Library header (swaps to MikaSelectionTopBar when selecting)
-                item(key = "global_home_header") {
-                    if (isSelectionMode) {
-                        MikaSelectionTopBar(
-                            selectedCount = selectedSongIds.size,
-                            onClearSelection = onClearSelection,
-                            onSelectAllVisible = { onSelectAllVisible(allSongs) },
-                            onInvertSelection = { onInvertSelection(allSongs) },
-                            onBulkFavorite = onBulkFavorite,
-                            onBulkEditTags = onBulkEditTags,
-                            onBulkAddToQueue = onBulkAddToQueue,
-                            onBulkAddToPlaylist = onBulkAddToPlaylist,
-                            onBulkCopyOrMove = onBulkCopyOrMove,
-                            onBulkShare = onBulkShare,
-                            onBulkHide = onBulkHide,
-                            onBulkMoveToTrash = onBulkMoveToTrash,
-                            showQuickActionsInTopBar = false,
-                            applyStatusBarsPadding = true
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            MikaTooltipIconButton(
-                                description = "Open navigation menu",
-                                onClick = onOpenDrawer,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("home_drawer_button")
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.DrawerMenu,
-                                    contentDescription = "Open navigation menu",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                )
-                            }
-                            Text(
-                                text = "Mika Player",
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontFamily = LocalMikaHeadingFontFamily.current,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 22.sp
-                                ),
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 6.dp)
-                            )
-                            MikaTooltipIconButton(
-                                description = "Search media",
-                                onClick = onOpenSearch,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("home_search_button")
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.Search,
-                                    contentDescription = "Search media",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                )
-                            }
-                            if (settings.showStatisticsFeature) {
-                                MikaTooltipIconButton(
-                                    description = "Statistics",
-                                    onClick = onOpenStatistics,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("home_stats_button")
-                                ) {
-                                    Icon(
-                                        imageVector = MikaIcons.Chart,
-                                        contentDescription = "Statistics",
-                                        tint = MaterialTheme.colorScheme.onBackground,
-                                        modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                    )
-                                }
-                            }
-                            MikaTooltipIconButton(
-                                description = "Settings",
-                                onClick = onOpenSettings,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("home_settings_button")
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.Settings,
-                                    contentDescription = "Settings",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(mikaScaledIcon(24.dp))
-                                )
-                            }
-                        }
-                    }
+            if (isSelectionMode) {
+                MikaSelectionTopBar(
+                    selectedCount = selectedSongIds.size,
+                    onClearSelection = onClearSelection,
+                    onSelectAllVisible = { onSelectAllVisible(allSongs) },
+                    onInvertSelection = { onInvertSelection(allSongs) },
+                    onBulkFavorite = onBulkFavorite,
+                    onBulkEditTags = onBulkEditTags,
+                    onBulkAddToQueue = onBulkAddToQueue,
+                    onBulkAddToPlaylist = onBulkAddToPlaylist,
+                    onBulkCopyOrMove = onBulkCopyOrMove,
+                    onBulkShare = onBulkShare,
+                    onBulkHide = onBulkHide,
+                    onBulkMoveToTrash = onBulkMoveToTrash,
+                    showQuickActionsInTopBar = false,
+                    applyStatusBarsPadding = false
+                )
+            } else {
+                MikaAutoHideHeaderContainer(state = headerState) {
+                    MikaGlobalHeader(
+                        onOpenDrawer = onOpenDrawer,
+                        onOpenSearch = onOpenSearch,
+                        onOpenSettings = onOpenSettings,
+                        drawerButtonTestTag = "home_drawer_button",
+                        searchButtonTestTag = "home_search_button",
+                        settingsButtonTestTag = "home_settings_button",
+                        searchDescription = "Search media"
+                    )
                 }
+            }
+
+            MikaVerticalFastScroller(
+                listState = listState,
+                totalItems = orderedHomeSections.size + 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("home_screen"),
+                    contentPadding = PaddingValues(top = 0.dp, bottom = bottomClearance),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
 
                 // Permission Prompt Banner (only when library empty & ungranted)
                 if (!hasAudioPermission && allSongs.isEmpty()) {
@@ -1225,6 +1170,7 @@ fun HomeScreen(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -1465,151 +1411,3 @@ private fun HomeArtworkTileCard(
     }
 }
 
-private fun formatRelativeBadge(elapsedMs: Long): String {
-    val sec = (elapsedMs / 1000L).coerceAtLeast(0L)
-    return when {
-        sec < 45L -> "a few seconds"
-        sec < 90L -> "a minute"
-        sec < 3600L -> "${sec / 60L} min"
-        sec < 86_400L -> "${sec / 3600L} hours"
-        else -> "${sec / 86_400L} days"
-    }
-}
-
-private fun formatDaysAgoBadge(elapsedMs: Long): String {
-    val days = (elapsedMs / 86_400_000L).coerceAtLeast(0L)
-    return when {
-        days == 0L -> "today"
-        days == 1L -> "1 day"
-        else -> "$days days"
-    }
-}
-
-internal fun computeRandomSongs(
-    allSongs: List<Song>,
-    seed: Long,
-    limit: Int = 18
-): List<Song> {
-    if (allSongs.isEmpty() || limit <= 0) return emptyList()
-    return allSongs.shuffled(kotlin.random.Random(seed)).take(limit)
-}
-
-internal fun computeUnplayedSongs(
-    allSongs: List<Song>,
-    limit: Int = 18
-): List<Song> {
-    if (allSongs.isEmpty() || limit <= 0) return emptyList()
-    return allSongs
-        .filter { it.playCount <= 0 && it.lastPlayedAt <= 0L }
-        .sortedByDescending { it.dateAddedSec }
-        .take(limit)
-}
-
-internal fun computeMostPlayedSongs(
-    allSongs: List<Song>,
-    playHistory: List<PlayHistoryEntity>,
-    mostPlayedFallback: List<Song>,
-    dayWindow: Int?,
-    nowMs: Long,
-    limit: Int = 18
-): List<Song> {
-    if (allSongs.isEmpty() || limit <= 0) return emptyList()
-    if (dayWindow == null) {
-        val ranked = allSongs
-            .filter { it.playCount > 0 }
-            .sortedWith(compareByDescending<Song> { it.playCount }.thenByDescending { it.lastPlayedAt })
-        return ranked.ifEmpty { mostPlayedFallback }.take(limit)
-    }
-    val songMap = allSongs.associateBy { it.id }
-    val cutoffMs = nowMs - dayWindow * 86_400_000L
-    val fromHistory = playHistory
-        .filter { it.playedAt >= cutoffMs }
-        .groupBy { it.songId }
-        .entries
-        .mapNotNull { (id, entries) -> songMap[id]?.let { it to entries.size } }
-        .sortedByDescending { it.second }
-        .map { (song, cnt) -> song.copy(playCount = maxOf(song.playCount, cnt)) }
-
-    if (fromHistory.isNotEmpty()) {
-        return fromHistory.take(limit)
-    }
-    val playedInWindow = allSongs
-        .filter { it.playCount > 0 && (it.lastPlayedAt == 0L || it.lastPlayedAt >= cutoffMs) }
-        .sortedByDescending { it.playCount }
-    return playedInWindow.ifEmpty { mostPlayedFallback }.take(limit)
-}
-
-internal fun computeTopArtists(
-    artists: List<Artist>,
-    allSongs: List<Song>,
-    playHistory: List<PlayHistoryEntity>,
-    limit: Int = 15
-): List<Artist> {
-    if (artists.isEmpty() || limit <= 0) return emptyList()
-    val historyBySong = playHistory.groupingBy { it.songId }.eachCount()
-    val playsByArtistId = HashMap<Long, Int>()
-    allSongs.forEach { song ->
-        val plays = maxOf(song.playCount, historyBySong[song.id] ?: 0)
-        playsByArtistId[song.artistId] = (playsByArtistId[song.artistId] ?: 0) + plays
-    }
-    return artists
-        .filter { it.songCount > 0 }
-        .sortedWith(
-            compareByDescending<Artist> { playsByArtistId[it.id] ?: 0 }
-                .thenByDescending { it.songCount }
-                .thenBy { it.name.lowercase() }
-        )
-        .take(limit)
-}
-
-internal fun computeTopAlbums(
-    albums: List<Album>,
-    allSongs: List<Song>,
-    playHistory: List<PlayHistoryEntity>,
-    limit: Int = 15
-): List<Album> {
-    if (albums.isEmpty() || limit <= 0) return emptyList()
-    val historyBySong = playHistory.groupingBy { it.songId }.eachCount()
-    val playsByAlbumId = HashMap<Long, Int>()
-    allSongs.forEach { song ->
-        val plays = maxOf(song.playCount, historyBySong[song.id] ?: 0)
-        playsByAlbumId[song.albumId] = (playsByAlbumId[song.albumId] ?: 0) + plays
-    }
-    return albums
-        .filter { it.trackCount > 0 }
-        .sortedWith(
-            compareByDescending<Album> { playsByAlbumId[it.id] ?: 0 }
-                .thenByDescending { it.trackCount }
-                .thenBy { it.name.lowercase() }
-        )
-        .take(limit)
-}
-
-internal fun computeMoodSongs(
-    allSongs: List<Song>,
-    selectedMood: String = "All",
-    limit: Int = 18
-): List<Song> {
-    if (allSongs.isEmpty() || limit <= 0) return emptyList()
-    val tagged = allSongs.filter { it.mood.isNotBlank() }
-    val filtered = if (selectedMood.equals("All", ignoreCase = true)) {
-        tagged.sortedWith(compareByDescending<Song> { it.playCount }.thenByDescending { it.rating })
-    } else {
-        tagged.filter { it.mood.trim().equals(selectedMood.trim(), ignoreCase = true) }
-            .sortedWith(compareByDescending<Song> { it.playCount }.thenByDescending { it.rating })
-    }
-    return filtered.take(limit)
-}
-
-internal fun computeRatedSongs(
-    allSongs: List<Song>,
-    minRating: Int = 1,
-    limit: Int = 18
-): List<Song> {
-    if (allSongs.isEmpty() || limit <= 0) return emptyList()
-    val threshold = minRating.coerceAtLeast(1)
-    return allSongs
-        .filter { it.rating >= threshold }
-        .sortedWith(compareByDescending<Song> { it.rating }.thenByDescending { it.playCount })
-        .take(limit)
-}

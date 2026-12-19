@@ -246,7 +246,6 @@ enum class SeekBarStyle(val label: String, val description: String) {
     SLEEK_CAPSULE("Sleek Capsule", "Gradient capsule track with glowing ring thumb"),
     WAVEFORM_BARS("Waveform Bars", "Audio spectrum bars lighting up along playback"),
     REAL_WAVEFORM("Track Waveform", "Actual audio peaks rendered across track"),
-    LIVE_FLOW_WAVEFORM("Live Flow Bars", "Poweramp-style bars flowing right to left"),
     WAVY_PULSE("Wavy Pulse", "Flowing sinusoidal progress wave & capsule thumb"),
     MINIMAL_GLOW("Minimal Glow", "Razor-thin neon beam with crisp ring handle")
 }
@@ -286,9 +285,6 @@ enum class StatsSectionId(val label: String) {
     HABITS("Listening Habits"),
     OBSESSION("Biggest Obsession"),
     DISCOVERIES("Fresh Discoveries"),
-    TOP_TRACKS("Top Tracks"),
-    MOST_PLAYED("Most Played"),
-    TOP_ARTISTS("Top Artists"),
     COMPLETED_ALBUMS("Completed Albums"),
     GENRE_BREAKDOWN("Genre Breakdown"),
     YEAR_DISTRIBUTION("Release Year Span"),

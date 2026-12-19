@@ -69,13 +69,17 @@ import dev.sagor.mika.model.SortDirection
 import dev.sagor.mika.model.SortField
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoItem
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import dev.sagor.mika.ui.components.MikaAutoHideHeaderContainer
 import dev.sagor.mika.ui.components.MikaGlassSurface
+import dev.sagor.mika.ui.components.MikaGlobalHeader
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.SongRow
 import dev.sagor.mika.ui.components.SongSortDropdownMenu
 import dev.sagor.mika.ui.components.TrackArtwork
+import dev.sagor.mika.ui.components.rememberMikaAutoHideHeaderState
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
@@ -308,6 +312,11 @@ fun FoldersScreen(
         }
     }
 
+    val headerState = rememberMikaAutoHideHeaderState()
+    LaunchedEffect(isSelectionMode) {
+        if (isSelectionMode) headerState.show()
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -321,6 +330,7 @@ fun FoldersScreen(
                 )
             )
             .statusBarsPadding()
+            .nestedScroll(headerState.nestedScrollConnection)
             .testTag("folders_page_root")
     ) {
         if (isSelectionMode) {
@@ -339,84 +349,16 @@ fun FoldersScreen(
                 applyStatusBarsPadding = false
             )
         } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MikaTooltipIconButton(
-                    description = "Open navigation menu",
-                    onClick = onOpenDrawer,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("folders_drawer_button")
-                ) {
-                    Icon(
-                        imageVector = MikaIcons.DrawerMenu,
-                        contentDescription = "Open navigation menu",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(mikaScaledIcon(24.dp))
-                    )
-                }
-                Text(
-                    text = "Folders",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = LocalMikaHeadingFontFamily.current,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 6.dp)
+            MikaAutoHideHeaderContainer(state = headerState) {
+                MikaGlobalHeader(
+                    onOpenDrawer = onOpenDrawer,
+                    onOpenSearch = onOpenSearch,
+                    onOpenSettings = onOpenSettings,
+                    drawerButtonTestTag = "folders_drawer_button",
+                    searchButtonTestTag = "folders_top_search_button",
+                    settingsButtonTestTag = "folders_top_settings_button",
+                    searchDescription = "Search music"
                 )
-                MikaTooltipIconButton(
-                    description = "Search music",
-                    onClick = onOpenSearch,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("folders_top_search_button")
-                ) {
-                    Icon(
-                        imageVector = MikaIcons.Search,
-                        contentDescription = "Search music",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(mikaScaledIcon(24.dp))
-                    )
-                }
-                if (showStatisticsFeature) {
-                    MikaTooltipIconButton(
-                        description = "Library statistics",
-                        onClick = onOpenStatistics,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("folders_top_stats_button")
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.Chart,
-                            contentDescription = "Library statistics",
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(mikaScaledIcon(24.dp))
-                        )
-                    }
-                }
-                MikaTooltipIconButton(
-                    description = "Settings",
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("folders_top_settings_button")
-                ) {
-                    Icon(
-                        imageVector = MikaIcons.Settings,
-                        contentDescription = "Settings",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(mikaScaledIcon(24.dp))
-                    )
-                }
             }
             Row(
                 modifier = Modifier
