@@ -567,6 +567,40 @@ fun SmartPlaylistRuleEditorSheet(
                             )
                         }
 
+                        // Shared slim slider for quick numeric dialing
+                        val sliderRange: ClosedFloatingPointRange<Float>? = if (selectedOperator != RuleOperator.NUM_BETWEEN) {
+                            when (selectedField) {
+                                RuleField.RATING -> 0f..5f
+                                RuleField.PLAYED_PERCENTAGE -> 0f..100f
+                                RuleField.DURATION -> 0f..900f
+                                RuleField.SIZE -> 0f..200f
+                                RuleField.BITRATE -> 64f..1411f
+                                RuleField.TOTAL_LISTENS,
+                                RuleField.TOTAL_LISTENS_BETWEEN_DATES,
+                                RuleField.LISTENS_PER_MONTH -> 0f..100f
+                                else -> null
+                            }
+                        } else null
+                        if (sliderRange != null) {
+                            CompactSlimSlider(
+                                value = nv.number.toFloat().coerceIn(sliderRange.start, sliderRange.endInclusive),
+                                onValueChange = { raw ->
+                                    val snapped = if (selectedField == RuleField.RATING) {
+                                        (Math.round(raw * 2f) / 2.0)
+                                    } else {
+                                        Math.round(raw).toDouble()
+                                    }
+                                    numPrimaryText = trimDoubleForInput(snapped)
+                                    ruleValue = nv.copy(number = snapped)
+                                },
+                                valueRange = sliderRange,
+                                accentColor = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("rule_number_slider")
+                            )
+                        }
+
                         // Quick presets for Rating / Bitrate / Played %
                         val presets = when (selectedField) {
                             RuleField.RATING -> listOf(1.0, 2.0, 3.0, 4.0, 5.0)

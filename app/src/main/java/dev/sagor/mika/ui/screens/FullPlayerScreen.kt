@@ -10,6 +10,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -903,6 +904,46 @@ fun FullPlayerScreen(
                     val containerMaxWidth = maxWidth
                     val containerMaxHeight = maxHeight
 
+                    val isVinylMode = fpConfig.vinylTurntableArtwork && !song.isVideoTrack()
+                    val videoRatioForGlow = playbackVideoAspectRatio.coerceIn(0.45f, 2.4f)
+                    val videoAvailW = containerMaxWidth * 0.92f * artworkScale
+                    val videoAvailH = containerMaxHeight * 0.92f * artworkScale
+                    val (videoGlowW, videoGlowH) = if (videoAvailW / videoRatioForGlow <= videoAvailH) {
+                        videoAvailW.coerceAtLeast(1.dp) to (videoAvailW / videoRatioForGlow).coerceAtLeast(1.dp)
+                    } else {
+                        (videoAvailH * videoRatioForGlow).coerceAtLeast(1.dp) to videoAvailH.coerceAtLeast(1.dp)
+                    }
+                    val videoGlowCorner = (minOf(videoGlowW, videoGlowH) * 0.10f).coerceAtLeast(6.dp)
+                    var actualRatioGlowSize by remember(song.id) {
+                        mutableStateOf<Triple<Dp, Dp, Dp>?>(null)
+                    }
+                    val glowWidth: Dp
+                    val glowHeight: Dp
+                    val glowCornerRadius: Dp
+                    when {
+                        song.isVideoTrack() -> {
+                            glowWidth = videoGlowW
+                            glowHeight = videoGlowH
+                            glowCornerRadius = videoGlowCorner
+                        }
+                        isVinylMode -> {
+                            glowWidth = maxSquareSize
+                            glowHeight = maxSquareSize
+                            glowCornerRadius = maxSquareSize / 2
+                        }
+                        settings.showActualArtworkRatio && actualRatioGlowSize != null -> {
+                            val measured = actualRatioGlowSize!!
+                            glowWidth = measured.first
+                            glowHeight = measured.second
+                            glowCornerRadius = measured.third
+                        }
+                        else -> {
+                            glowWidth = maxSquareSize
+                            glowHeight = maxSquareSize
+                            glowCornerRadius = artCorner
+                        }
+                    }
+
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.fillMaxSize()
@@ -912,7 +953,10 @@ fun FullPlayerScreen(
                             isDark = isDarkTheme,
                             enableReactivePulse = settings.enableGlowEffect,
                             isPlaying = playbackState.isPlaying && isAppForeground,
-                            maxSquareSize = maxSquareSize
+                            glowWidth = glowWidth,
+                            glowHeight = glowHeight,
+                            glowCornerRadius = glowCornerRadius,
+                            isCircle = isVinylMode
                         )
 
                         AnimatedContent(
@@ -1057,7 +1101,6 @@ fun FullPlayerScreen(
                                 }
                                 val videoCorner = (minOf(fitW, fitH) * 0.10f).coerceAtLeast(6.dp)
                                 val videoShape = RoundedCornerShape(videoCorner)
-                                var heldSurface by remember(activeSong.id) { mutableStateOf<SurfaceView?>(null) }
 
                                 Box(
                                     contentAlignment = Alignment.Center,
@@ -1131,24 +1174,18 @@ fun FullPlayerScreen(
                                                 factory = { ctx ->
                                                     SurfaceView(ctx).apply {
                                                         holder.setKeepScreenOn(true)
-                                                        heldSurface = this
+                                                        onAttachVideoSurface(this)
                                                     }
+                                                },
+                                                update = { sv ->
+                                                    sv.holder.setKeepScreenOn(true)
                                                 },
                                                 onRelease = { sv ->
                                                     sv.holder.setKeepScreenOn(false)
                                                     onDetachVideoSurface(sv)
-                                                    if (heldSurface === sv) {
-                                                        heldSurface = null
-                                                    }
                                                 },
                                                 modifier = Modifier.fillMaxSize()
                                             )
-                                        }
-                                        DisposableEffect(heldSurface, activeSong.id) {
-                                            heldSurface?.let(onAttachVideoSurface)
-                                            onDispose {
-                                                heldSurface?.let(onDetachVideoSurface)
-                                            }
                                         }
                                     } else {
                                         TrackArtwork(
@@ -1252,6 +1289,11 @@ fun FullPlayerScreen(
                                     val maxAllowedCorner = (minOf(fitW, fitH) * 0.45f).coerceAtLeast(4.dp)
                                     val adaptiveCorner = (minOf(fitW, fitH) * 0.10f).coerceIn(4.dp, maxAllowedCorner)
                                     val fittedShape = RoundedCornerShape(adaptiveCorner)
+                                    LaunchedEffect(activeSong.id, song.id, fitW, fitH, adaptiveCorner) {
+                                        if (activeSong.id == song.id) {
+                                            actualRatioGlowSize = Triple(fitW, fitH, adaptiveCorner)
+                                        }
+                                    }
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
@@ -2214,7 +2256,7 @@ fun FullPlayerScreen(
 
             // Bottom Utility Bar with frosted rounded dock
             if (fpConfig.showBottomUtilityBar) {
-                Spacer(Modifier.height(if (compactVertical) 2.dp else if (isDesktopPane) (20.dp * heightScale).coerceIn(4.dp, 18.dp) else 24.dp))
+                Spacer(Modifier.height(if (compactVertical) 10.dp else if (isDesktopPane) (26.dp * heightScale).coerceIn(10.dp, 26.dp) else 34.dp))
 
                 val utilityBtnWidth = if (isDesktopPane) (48.dp * paneScale).coerceIn(36.dp, 48.dp) else 48.dp
                 val utilityIconSize = mikaScaledIcon(
@@ -2835,6 +2877,8 @@ private fun FullPlayerVisualizerCanvas(
             .fillMaxWidth()
             .height(26.dp)
     ) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+
         @Suppress("UNUSED_EXPRESSION")
         frameTickState.intValue
 
@@ -2843,11 +2887,12 @@ private fun FullPlayerVisualizerCanvas(
             VisualizerStyle.BARS -> {
                 val slotWidth = size.width / barCount
                 val barWidth = (slotWidth * 0.56f).coerceIn(2.dp.toPx(), 4.dp.toPx())
+                val minBarH = 3.5.dp.toPx().coerceAtMost(size.height)
                 val centerY = size.height / 2f
                 for (i in 0 until barCount) {
                     val centerBias = 1f - abs((i - (barCount - 1) / 2f) / (barCount / 2f)) * 0.22f
                     val amp = renderedBands[i]
-                    val barHeight = (size.height * amp * centerBias).coerceIn(3.5.dp.toPx(), size.height)
+                    val barHeight = (size.height * amp * centerBias).coerceIn(minBarH, size.height)
                     val x = i * slotWidth + (slotWidth - barWidth) / 2f
                     val y = centerY - barHeight / 2f
                     val t = i.toFloat() / (barCount - 1).coerceAtLeast(1)
@@ -2906,10 +2951,11 @@ private fun FullPlayerVisualizerCanvas(
                 val half = barCount / 2
                 val slotW = size.width / barCount
                 val bw = (slotW * 0.5f).coerceIn(2.dp.toPx(), 4.dp.toPx())
+                val minPeakH = 3.dp.toPx().coerceAtMost(size.height)
                 for (i in 0 until barCount) {
                     val mirIdx = abs(i - half)
                     val amp = renderedBands[mirIdx.coerceIn(0, barCount - 1)]
-                    val h = (size.height * amp).coerceIn(3.dp.toPx(), size.height)
+                    val h = (size.height * amp).coerceIn(minPeakH, size.height)
                     val x = i * slotW + (slotW - bw) / 2f
                     drawRoundRect(
                         color = if (isPlaying) lerp(accentColor, secondaryColor, mirIdx.toFloat() / half.coerceAtLeast(1)) else fgSecondary.copy(alpha = 0.45f),
@@ -3223,7 +3269,10 @@ private fun ArtworkGlowAndBackdrop(
     isDark: Boolean,
     enableReactivePulse: Boolean,
     isPlaying: Boolean,
-    maxSquareSize: Dp
+    glowWidth: Dp,
+    glowHeight: Dp,
+    glowCornerRadius: Dp,
+    isCircle: Boolean
 ) {
     val beatEnergyState = if (enableReactivePulse && isPlaying) {
         AudioSpectrumAnalyzer.beatEnergyFlow.collectAsStateWithLifecycle()
@@ -3235,8 +3284,23 @@ private fun ArtworkGlowAndBackdrop(
         animationSpec = tween(durationMillis = 140),
         label = "artwork_glow_pulse"
     )
+    val animatedGlowW by animateDpAsState(
+        targetValue = glowWidth.coerceAtLeast(1.dp),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "artwork_glow_width"
+    )
+    val animatedGlowH by animateDpAsState(
+        targetValue = glowHeight.coerceAtLeast(1.dp),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "artwork_glow_height"
+    )
+    val animatedGlowCorner by animateDpAsState(
+        targetValue = glowCornerRadius.coerceAtLeast(4.dp),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "artwork_glow_corner"
+    )
     val glowOpacity = if (isDark) 0.55f else 0.28f
-    val ambientBgOpacity = if (isDark) 0.21f else 0.10f
+    val ambientBgOpacity = if (isDark) 0.22f else 0.11f
 
     Spacer(
         modifier = Modifier
@@ -3249,39 +3313,80 @@ private fun ArtworkGlowAndBackdrop(
             }
             .drawWithCache {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val artSizePx = maxSquareSize.toPx().coerceAtLeast(1f)
-                val ambientRadius = maxOf(artSizePx * 0.98f, size.minDimension * 0.72f).coerceAtLeast(1f)
-                val glowRadius = (artSizePx * 0.68f + 28.dp.toPx()).coerceAtLeast(1f)
+                val wPx = animatedGlowW.toPx().coerceAtLeast(1f)
+                val hPx = animatedGlowH.toPx().coerceAtLeast(1f)
+                val baseCornerPx = animatedGlowCorner.toPx().coerceAtLeast(4f)
 
-                val ambientBrush = Brush.radialGradient(
-                    0.00f to glowColor.copy(alpha = ambientBgOpacity),
-                    0.52f to glowColor.copy(alpha = ambientBgOpacity * 0.45f),
-                    0.82f to glowColor.copy(alpha = ambientBgOpacity * 0.14f),
-                    1.00f to Color.Transparent,
-                    center = center,
-                    radius = ambientRadius
-                )
-                val glowBrush = Brush.radialGradient(
-                    0.00f to glowColor.copy(alpha = glowOpacity),
-                    0.52f to glowColor.copy(alpha = glowOpacity),
-                    0.70f to glowColor.copy(alpha = glowOpacity * 0.70f),
-                    0.87f to glowColor.copy(alpha = glowOpacity * 0.22f),
-                    1.00f to Color.Transparent,
-                    center = center,
-                    radius = glowRadius
-                )
+                if (isCircle) {
+                    val baseR = minOf(wPx, hPx) / 2f
+                    val ambientRadius = maxOf(baseR * 1.92f, size.minDimension * 0.62f).coerceAtLeast(1f)
+                    val glowRadius = (baseR + 30.dp.toPx()).coerceAtLeast(1f)
 
-                onDrawBehind {
-                    drawCircle(
-                        brush = ambientBrush,
-                        radius = ambientRadius,
-                        center = center
+                    val ambientBrush = Brush.radialGradient(
+                        0.00f to glowColor.copy(alpha = ambientBgOpacity),
+                        0.52f to glowColor.copy(alpha = ambientBgOpacity * 0.45f),
+                        0.82f to glowColor.copy(alpha = ambientBgOpacity * 0.14f),
+                        1.00f to Color.Transparent,
+                        center = center,
+                        radius = ambientRadius
                     )
-                    drawCircle(
-                        brush = glowBrush,
-                        radius = glowRadius,
-                        center = center
+                    val glowBrush = Brush.radialGradient(
+                        0.00f to glowColor.copy(alpha = glowOpacity),
+                        0.58f to glowColor.copy(alpha = glowOpacity * 0.90f),
+                        0.76f to glowColor.copy(alpha = glowOpacity * 0.56f),
+                        0.90f to glowColor.copy(alpha = glowOpacity * 0.18f),
+                        1.00f to Color.Transparent,
+                        center = center,
+                        radius = glowRadius
                     )
+                    onDrawBehind {
+                        drawCircle(brush = ambientBrush, radius = ambientRadius, center = center)
+                        drawCircle(brush = glowBrush, radius = glowRadius, center = center)
+                    }
+                } else {
+                    // Shape-hugging multi-layered rounded-rect halo scaled strictly to the rendered artwork box
+                    val steps = 12
+                    val maxSpreadPx = (minOf(wPx, hPx) * 0.22f).coerceIn(24.dp.toPx(), 64.dp.toPx())
+                    val outerSpreadPx = (minOf(wPx, hPx) * 0.42f).coerceIn(48.dp.toPx(), 110.dp.toPx())
+
+                    val layerRects = Array(steps) { i ->
+                        val t = (i + 1).toFloat() / steps.toFloat()
+                        val spread = if (t <= 0.65f) {
+                            (t / 0.65f) * maxSpreadPx
+                        } else {
+                            maxSpreadPx + ((t - 0.65f) / 0.35f) * (outerSpreadPx - maxSpreadPx)
+                        }
+                        val lw = wPx + spread * 2f
+                        val lh = hPx + spread * 2f
+                        val cr = baseCornerPx + spread * 0.92f
+                        val layerAlpha = if (t <= 0.65f) {
+                            val u = 1f - (t / 0.65f)
+                            (glowOpacity * 0.20f) * (u * u * 0.8f + 0.2f)
+                        } else {
+                            val u = 1f - ((t - 0.65f) / 0.35f)
+                            (ambientBgOpacity * 0.32f) * (u * u)
+                        }
+                        Triple(
+                            Offset(center.x - lw / 2f, center.y - lh / 2f),
+                            Size(lw, lh),
+                            Pair(CornerRadius(cr, cr), layerAlpha)
+                        )
+                    }
+
+                    onDrawBehind {
+                        for (idx in steps - 1 downTo 0) {
+                            val (topLeft, rectSize, style) = layerRects[idx]
+                            val (corner, alpha) = style
+                            if (alpha > 0.002f) {
+                                drawRoundRect(
+                                    color = glowColor.copy(alpha = alpha),
+                                    topLeft = topLeft,
+                                    size = rectSize,
+                                    cornerRadius = corner
+                                )
+                            }
+                        }
+                    }
                 }
             }
             .testTag("full_player_artwork_glow")

@@ -67,7 +67,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -468,156 +471,195 @@ fun SmartPlaylistBuilderContent(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top bar: Icon + Title + Undo/Redo + Templates + Sort pill + Collapse
-            Row(
+            // Header Row 1: Icon + Title + Undo/Redo + Collapse
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(accent.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = smartPlaylistIconVector(draft.iconKey),
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = smartPlaylistIconVector(draft.iconKey),
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     Text(
                         text = if (isEditingExisting) "Edit Smart Playlist" else stringResource(R.string.smart_playlist_title),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = if (preview.totalDurationMs > 0L) {
-                            "${stringResource(R.string.smart_playlist_tracks_count_fmt, liveCount)} · ${Formatters.formatDuration(preview.totalDurationMs)}"
-                        } else {
-                            stringResource(R.string.smart_playlist_tracks_count_fmt, liveCount)
-                        },
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = accent,
-                        modifier = Modifier
-                            .clickable { showPreviewSheet = true }
-                            .testTag("smart_builder_live_count")
-                    )
-                }
 
-                if (canUndo || canRedo) {
-                    IconButton(
-                        onClick = onUndo,
-                        enabled = canUndo,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("smart_undo_button")
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.Restore,
-                            contentDescription = "Undo",
-                            tint = if (canUndo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onRedo,
-                        enabled = canRedo,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("smart_redo_button")
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.Forward,
-                            contentDescription = "Redo",
-                            tint = if (canRedo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                // Sort By pill
-                Box {
-                    Surface(
-                        onClick = { showSortMenu = true },
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("smart_sort_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    if (canUndo || canRedo) {
+                        IconButton(
+                            onClick = onUndo,
+                            enabled = canUndo,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("smart_undo_button")
                         ) {
                             Icon(
-                                imageVector = MikaIcons.Sort,
-                                contentDescription = stringResource(R.string.smart_playlist_sort_by),
-                                tint = MaterialTheme.colorScheme.onSurface,
+                                imageVector = MikaIcons.Restore,
+                                contentDescription = "Undo",
+                                tint = if (canUndo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onRedo,
+                            enabled = canRedo,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("smart_redo_button")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Forward,
+                                contentDescription = "Redo",
+                                tint = if (canRedo) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { rulesExpanded = !rulesExpanded },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("smart_collapse_button")
+                    ) {
+                        Icon(
+                            imageVector = if (rulesExpanded) MikaIcons.ArrowUp else MikaIcons.ArrowDown,
+                            contentDescription = if (rulesExpanded) "Collapse rules" else "Expand rules",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                // Header Row 2: Horizontal live count/duration + Sort dropdown pill (never wraps vertically)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = { showPreviewSheet = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = accent.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.30f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.MusicNote,
+                                contentDescription = null,
+                                tint = accent,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = draft.sortBy.shortName,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                text = if (preview.totalDurationMs > 0L) {
+                                    "${stringResource(R.string.smart_playlist_tracks_count_fmt, liveCount)} · ${Formatters.formatDuration(preview.totalDurationMs)}"
+                                } else {
+                                    stringResource(R.string.smart_playlist_tracks_count_fmt, liveCount)
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = accent,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("smart_builder_live_count")
                             )
                         }
                     }
-                    MikaDropdownMenu(
-                        expanded = showSortMenu,
-                        onDismissRequest = { showSortMenu = false }
-                    ) {
-                        SmartSortOption.entries.forEach { option ->
-                            val isSelected = option == draft.sortBy
-                            MikaDropdownMenuItem(
-                                text = { Text(option.displayName) },
-                                selected = isSelected,
-                                trailingIcon = if (isSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = MikaIcons.Check,
-                                            contentDescription = "Selected",
-                                            tint = accent,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                } else null,
-                                onClick = {
-                                    onUpdateDraft(
-                                        draft.copy(
-                                            sortBy = option,
-                                            sortAscending = option.defaultAscending
-                                        )
-                                    )
-                                    showSortMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
 
-                // Collapse/Expand rules button
-                IconButton(
-                    onClick = { rulesExpanded = !rulesExpanded },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("smart_collapse_button")
-                ) {
-                    Icon(
-                        imageVector = if (rulesExpanded) MikaIcons.ArrowUp else MikaIcons.ArrowDown,
-                        contentDescription = if (rulesExpanded) "Collapse rules" else "Expand rules",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    // Sort By pill using shared MikaDropdownMenu
+                    Box {
+                        Surface(
+                            onClick = { showSortMenu = true },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("smart_sort_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Sort,
+                                    contentDescription = stringResource(R.string.smart_playlist_sort_by),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = draft.sortBy.shortName,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = MikaIcons.ArrowDown,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                        MikaDropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false }
+                        ) {
+                            SmartSortOption.entries.forEach { option ->
+                                val isSelected = option == draft.sortBy
+                                MikaDropdownMenuItem(
+                                    text = { Text(option.displayName) },
+                                    selected = isSelected,
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = MikaIcons.Check,
+                                                contentDescription = "Selected",
+                                                tint = accent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        onUpdateDraft(
+                                            draft.copy(
+                                                sortBy = option,
+                                                sortAscending = option.defaultAscending
+                                            )
+                                        )
+                                        showSortMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1086,19 +1128,44 @@ fun SmartPlaylistBuilderContent(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Box(modifier = Modifier.weight(1f)) {
-                                            OutlinedButton(
+                                            Surface(
                                                 onClick = { showSecondarySortMenu = true },
-                                                shape = RoundedCornerShape(10.dp),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .heightIn(min = 48.dp)
                                                     .testTag("smart_secondary_sort_button")
                                             ) {
-                                                Text(
-                                                    text = "Then by: ${draft.secondarySortBy?.shortName ?: "None"}",
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.Sort,
+                                                        contentDescription = null,
+                                                        tint = accent,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Text(
+                                                        text = "Then by: ${draft.secondarySortBy?.shortName ?: "None"}",
+                                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Icon(
+                                                        imageVector = MikaIcons.ArrowDown,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             }
                                             MikaDropdownMenu(
                                                 expanded = showSecondarySortMenu,
@@ -1107,15 +1174,36 @@ fun SmartPlaylistBuilderContent(
                                                 MikaDropdownMenuItem(
                                                     text = { Text("None") },
                                                     selected = draft.secondarySortBy == null,
+                                                    trailingIcon = if (draft.secondarySortBy == null) {
+                                                        {
+                                                            Icon(
+                                                                imageVector = MikaIcons.Check,
+                                                                contentDescription = "Selected",
+                                                                tint = accent,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                    } else null,
                                                     onClick = {
                                                         onUpdateDraft(draft.copy(secondarySortBy = null))
                                                         showSecondarySortMenu = false
                                                     }
                                                 )
                                                 SmartSortOption.entries.filter { it != SmartSortOption.RANDOM }.forEach { opt ->
+                                                    val isSecSelected = draft.secondarySortBy == opt
                                                     MikaDropdownMenuItem(
                                                         text = { Text(opt.displayName) },
-                                                        selected = draft.secondarySortBy == opt,
+                                                        selected = isSecSelected,
+                                                        trailingIcon = if (isSecSelected) {
+                                                            {
+                                                                Icon(
+                                                                    imageVector = MikaIcons.Check,
+                                                                    contentDescription = "Selected",
+                                                                    tint = accent,
+                                                                    modifier = Modifier.size(18.dp)
+                                                                )
+                                                            }
+                                                        } else null,
                                                         onClick = {
                                                             onUpdateDraft(
                                                                 draft.copy(
@@ -1441,11 +1529,26 @@ private fun RuleGroupCard(
 ) {
     var groupExpanded by remember { mutableStateOf(true) }
 
+    val depthColor = when {
+        depth == 0 -> MaterialTheme.colorScheme.surfaceContainer
+        depth == 1 -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.88f)
+    }
+    val depthAccentBar = when {
+        depth == 0 -> Color.Transparent
+        depth == 1 -> accent.copy(alpha = 0.70f)
+        else -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f)
+    }
+    val depthBorder = when {
+        depth == 0 -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+        depth == 1 -> BorderStroke(1.1.dp, accent.copy(alpha = 0.36f))
+        else -> BorderStroke(1.1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.42f))
+    }
+
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (depth == 0) MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f)
-        else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        color = depthColor,
+        border = depthBorder,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("smart_group_card_$groupTagSuffix")
@@ -1453,7 +1556,16 @@ private fun RuleGroupCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .drawBehind {
+                    if (depth > 0) {
+                        drawRect(
+                            color = depthAccentBar,
+                            topLeft = Offset.Zero,
+                            size = Size(3.dp.toPx(), size.height)
+                        )
+                    }
+                }
+                .padding(start = if (depth > 0) 13.dp else 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Group Header Row
@@ -1560,12 +1672,13 @@ private fun RuleGroupCard(
                             items = group.rules,
                             keySelector = { it.id },
                             accent = accent,
-                            spacing = 6.dp,
+                            spacing = 8.dp,
                             allowLongPressDrag = true,
                             onReorder = { ordered -> onReorderRules(group.id, ordered) },
                             rowContainerColor = { rule, isDragging ->
                                 when {
                                     isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    rule.hasIncompleteValue() -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f)
                                     !rule.isEnabled -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
                                     else -> MaterialTheme.colorScheme.surfaceContainerHigh
                                 }
@@ -1581,6 +1694,12 @@ private fun RuleGroupCard(
                                 Modifier.testTag("smart_rule_item_${groupTagSuffix}_${ruleIndex}")
                             }
                         ) { rule, ruleIndex, _, handleModifier ->
+                            val isInvalid = rule.hasIncompleteValue()
+                            val cardBgColor = when {
+                                isInvalid -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.24f)
+                                !rule.isEnabled -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f)
+                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            }
                             val dismissState = rememberSwipeToDismissBoxState(
                                 confirmValueChange = { value ->
                                     if (value == SwipeToDismissBoxValue.EndToStart) {
@@ -1593,138 +1712,209 @@ private fun RuleGroupCard(
                                 state = dismissState,
                                 enableDismissFromStartToEnd = false,
                                 backgroundContent = {
+                                    val isSwiping = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart ||
+                                        dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(MaterialTheme.colorScheme.errorContainer)
+                                            .background(
+                                                if (isSwiping) MaterialTheme.colorScheme.errorContainer
+                                                else Color.Transparent
+                                            )
                                             .padding(horizontal = 16.dp),
                                         contentAlignment = Alignment.CenterEnd
                                     ) {
-                                        Icon(
-                                            imageVector = MikaIcons.Trash,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                        if (isSwiping) {
+                                            Icon(
+                                                imageVector = MikaIcons.Trash,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     }
                                 }
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .background(cardBgColor)
                                         .clickable { onEditRule(group.id, rule) }
-                                        .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        .padding(top = 8.dp, bottom = 2.dp, start = 4.dp, end = 4.dp)
                                 ) {
-                                    if (group.rules.size > 1) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(end = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        // Dedicated left drag-handle slot (always 48dp touch target)
+                                        if (group.rules.size > 1) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .then(handleModifier),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = MikaIcons.DragHandle,
+                                                    contentDescription = "Drag to reorder rule",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        } else {
+                                            Spacer(Modifier.width(8.dp))
+                                        }
                                         Box(
+                                            contentAlignment = Alignment.Center,
                                             modifier = Modifier
-                                                .size(36.dp)
-                                                .then(handleModifier),
-                                            contentAlignment = Alignment.Center
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    if (isInvalid) MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
+                                                    else accent.copy(alpha = 0.13f)
+                                                )
                                         ) {
                                             Icon(
-                                                imageVector = MikaIcons.DragHandle,
-                                                contentDescription = "Drag to reorder rule",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
+                                                imageVector = fieldTypeIcon(rule.field.type),
+                                                contentDescription = null,
+                                                tint = when {
+                                                    isInvalid -> MaterialTheme.colorScheme.error
+                                                    rule.isEnabled -> accent
+                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
-                                    }
-                                    Icon(
-                                        imageVector = fieldTypeIcon(rule.field.type),
-                                        contentDescription = null,
-                                        tint = if (rule.isEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = rule.field.displayName,
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = if (isInvalid) MaterialTheme.colorScheme.error
+                                                    else if (rule.isEnabled) MaterialTheme.colorScheme.onSurface
+                                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (rule.isNegated) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+                                                    ) {
+                                                        Text(
+                                                            text = "NOT",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                            color = MaterialTheme.colorScheme.error,
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                                if (!rule.isEnabled) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = MaterialTheme.colorScheme.surfaceContainerHighest
+                                                    ) {
+                                                        Text(
+                                                            text = "OFF",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             Text(
-                                                text = rule.field.displayName,
-                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                                color = if (rule.isEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
+                                                text = if (isInvalid) "Incomplete value · ${formatSmartRuleSummary(rule)}"
+                                                else formatSmartRuleSummary(rule),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (isInvalid) MaterialTheme.colorScheme.error
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                            if (rule.isNegated) {
-                                                Text(
-                                                    text = "NOT",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                                    color = MaterialTheme.colorScheme.error
-                                                )
-                                            }
-                                            if (!rule.isEnabled) {
-                                                Text(
-                                                    text = "OFF",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
                                         }
-                                        Text(
-                                            text = formatSmartRuleSummary(rule),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (rule.hasIncompleteValue()) MaterialTheme.colorScheme.error
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
                                     }
-                                    IconButton(
-                                        onClick = { onEditRule(group.id, rule) },
+                                    // Separated bottom-right action strip (Edit, Duplicate, Delete)
+                                    Row(
                                         modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("edit_rule_${groupTagSuffix}_${ruleIndex}")
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = MikaIcons.Edit,
-                                            contentDescription = "Edit rule",
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onDuplicateRule(group.id, rule) },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("duplicate_rule_${groupTagSuffix}_${ruleIndex}")
-                                    ) {
-                                        Icon(
-                                            imageVector = MikaIcons.Copy,
-                                            contentDescription = "Duplicate rule",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onDeleteRule(group.id, rule.id) },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("delete_rule_${groupTagSuffix}_${ruleIndex}")
-                                    ) {
-                                        Icon(
-                                            imageVector = MikaIcons.Remove,
-                                            contentDescription = "Remove rule",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                        if (isInvalid) {
+                                            Text(
+                                                text = "Tap to fix",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onEditRule(group.id, rule) },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("edit_rule_${groupTagSuffix}_${ruleIndex}")
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.Edit,
+                                                contentDescription = "Edit rule",
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDuplicateRule(group.id, rule) },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("duplicate_rule_${groupTagSuffix}_${ruleIndex}")
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.Copy,
+                                                contentDescription = "Duplicate rule",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteRule(group.id, rule.id) },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("delete_rule_${groupTagSuffix}_${ruleIndex}")
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.Trash,
+                                                contentDescription = "Remove rule",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
-                    // Nested childGroups (up to depth 3)
+                    // Nested childGroups (up to depth 3) with progressive visual indent
                     if (group.childGroups.isNotEmpty()) {
+                        val nestIndent = when (depth) {
+                            0 -> 12.dp
+                            else -> 14.dp
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 10.dp),
+                                .padding(start = nestIndent),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             group.childGroups.forEachIndexed { childIdx, childGroup ->

@@ -149,6 +149,7 @@ import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.components.MikaSleekSlider
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.util.Formatters
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
@@ -1347,9 +1348,6 @@ fun FullVideoPlayerScreen(
                                     isOpaque = true
                                     keepScreenOn = videoState.isPlaying && canAttachSurface
                                     attachedTextureView = this
-                                    if (canAttachSurface) {
-                                        onAttachTextureView?.invoke(this)
-                                    }
                                     onLogSurfaceCount?.invoke("AndroidView:TextureView:factory")
                                 }
                             },
@@ -1360,11 +1358,6 @@ fun FullVideoPlayerScreen(
                                 }
                                 if (attachedTextureView !== tv) {
                                     attachedTextureView = tv
-                                    if (canAttachSurface) {
-                                        onAttachTextureView?.invoke(tv)
-                                    } else {
-                                        onDetachTextureView?.invoke(tv)
-                                    }
                                 }
                             },
                             onRelease = { tv ->
@@ -1413,9 +1406,6 @@ fun FullVideoPlayerScreen(
                                 SurfaceView(ctx).apply {
                                     keepScreenOn = videoState.isPlaying && canAttachSurface
                                     attachedSurfaceView = this
-                                    if (canAttachSurface) {
-                                        onAttachSurface(this)
-                                    }
                                     onLogSurfaceCount?.invoke("AndroidView:factory")
                                 }
                             },
@@ -1426,11 +1416,6 @@ fun FullVideoPlayerScreen(
                                 }
                                 if (attachedSurfaceView !== sv) {
                                     attachedSurfaceView = sv
-                                    if (canAttachSurface) {
-                                        onAttachSurface(sv)
-                                    } else {
-                                        onDetachSurface(sv)
-                                    }
                                 }
                             },
                             onRelease = { sv ->
@@ -2505,34 +2490,132 @@ fun FullVideoPlayerScreen(
             }
         }
 
-        // Playback Speed Dialog (launched from More (⋮) -> Speed)
+        // Playback Speed Dialog (dark themed to match shared Mika popups)
         if (showSpeedDialog && !isInPipMode) {
-            AlertDialog(
-                onDismissRequest = { showSpeedDialog = false },
-                title = { Text("Playback Speed", fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.7f, 2.0f).forEach { spd ->
-                            val selected = abs(videoState.playbackSpeed - spd) < 0.02f
-                            TrackOptionRow(
-                                label = "${spd}x",
-                                selected = selected,
-                                accent = accent,
-                                onClick = {
-                                    showSpeedDialog = false
-                                    bumpInteraction()
-                                    onSetSpeed(spd)
-                                }
+            val mikaColors = LocalMikaColors.current
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { showSpeedDialog = false }
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = mikaColors.actionDialogSurface,
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+                    shadowElevation = 18.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 320.dp)
+                        .testTag("video_speed_dialog")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(accent.copy(alpha = 0.16f))
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Speedometer,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Text(
+                                text = "Playback Speed",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${videoState.playbackSpeed}x",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = accent
                             )
                         }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showSpeedDialog = false }) {
-                        Text("Close")
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.7f, 2.0f).forEach { spd ->
+                                val selected = abs(videoState.playbackSpeed - spd) < 0.02f
+                                val rowBg = if (selected) accent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.04f)
+                                val rowBorder = if (selected) BorderStroke(1.dp, accent.copy(alpha = 0.55f)) else BorderStroke(0.5.dp, Color.White.copy(alpha = 0.07f))
+                                Surface(
+                                    onClick = {
+                                        showSpeedDialog = false
+                                        bumpInteraction()
+                                        onSetSpeed(spd)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = rowBg,
+                                    border = rowBorder,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("video_speed_option_${spd.toString().replace('.', '_')}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text(
+                                            text = if (spd == 1.0f) "1.0x (Normal)" else "${spd}x",
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                            ),
+                                            color = if (selected) Color.White else Color.White.copy(alpha = 0.86f),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = MikaIcons.Check,
+                                                contentDescription = "Selected",
+                                                tint = accent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Surface(
+                                onClick = { showSpeedDialog = false },
+                                shape = RoundedCornerShape(50),
+                                color = Color.White.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "Close",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-            )
+            }
         }
 
         // Audio Track Modal Bottom Sheet

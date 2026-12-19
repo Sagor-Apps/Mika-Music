@@ -2342,8 +2342,127 @@ class MusicRepository(
         dao.moveSongsToTrash(songIds, System.currentTimeMillis())
     }
 
+    suspend fun moveAudioFilesToStorageTrash(songs: List<Song>) = withContext(Dispatchers.IO) {
+        if (songs.isEmpty()) return@withContext
+        val trashDir = File(context.filesDir, "mika_trash").apply { mkdirs() }
+        val manifestFile = File(trashDir, "manifest.properties")
+        val props = java.util.Properties().apply {
+            if (manifestFile.exists()) {
+                runCatching { manifestFile.inputStream().use { load(it) } }
+            }
+        }
+        val pathsToRescan = mutableListOf<String>()
+        songs.forEach { song ->
+            val rawPath = song.filePath.takeIf { it.isNotBlank() }
+                ?: runCatching {
+                    val u = Uri.parse(song.contentUri)
+                    if (u.scheme.equals("file", ignoreCase = true)) u.path else null
+                }.getOrNull()
+            val src = rawPath?.let { File(it) }
+            if (src != null && src.exists() && src.isFile) {
+                val dest = File(trashDir, "${song.id}_${src.name}")
+                val moved = runCatching {
+                    if (src.renameTo(dest)) {
+                        true
+                    } else {
+                        src.inputStream().use { input ->
+                            dest.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        if (dest.exists() && dest.length() == src.length()) {
+                            src.delete()
+                        } else {
+                            dest.delete()
+                            false
+                        }
+                    }
+                }.getOrDefault(false)
+                if (moved) {
+                    props.setProperty(song.id.toString(), "${dest.absolutePath}|${src.absolutePath}")
+                    pathsToRescan.add(src.absolutePath)
+                }
+            } else {
+                // Fall back to removing the MediaStore entry when direct file access isn't available
+                runCatching {
+                    val uri = Uri.parse(song.contentUri)
+                    if (uri.scheme.equals("content", ignoreCase = true)) {
+                        context.contentResolver.delete(uri, null, null)
+                    }
+                }
+            }
+        }
+        runCatching { manifestFile.outputStream().use { props.store(it, "Mika trashed audio") } }
+        if (pathsToRescan.isNotEmpty()) {
+            runCatching {
+                android.media.MediaScannerConnection.scanFile(
+                    context,
+                    pathsToRescan.toTypedArray(),
+                    null,
+                    null
+                )
+            }
+        }
+    }
+
+    suspend fun restoreAudioFilesFromStorageTrash(songIds: List<Long>) = withContext(Dispatchers.IO) {
+        if (songIds.isEmpty()) return@withContext
+        val trashDir = File(context.filesDir, "mika_trash")
+        val manifestFile = File(trashDir, "manifest.properties")
+        if (!manifestFile.exists()) return@withContext
+        val props = java.util.Properties().apply {
+            runCatching { manifestFile.inputStream().use { load(it) } }
+        }
+        val pathsToRescan = mutableListOf<String>()
+        var changed = false
+        songIds.forEach { id ->
+            val key = id.toString()
+            val entry = props.getProperty(key) ?: return@forEach
+            val sep = entry.indexOf('|')
+            if (sep <= 0) return@forEach
+            val trashedPath = entry.substring(0, sep)
+            val originalPath = entry.substring(sep + 1)
+            val src = File(trashedPath)
+            val dest = File(originalPath)
+            if (src.exists()) {
+                dest.parentFile?.mkdirs()
+                val restored = runCatching {
+                    if (src.renameTo(dest)) {
+                        true
+                    } else {
+                        src.inputStream().use { input ->
+                            dest.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        if (dest.exists() && dest.length() == src.length()) {
+                            src.delete()
+                        } else {
+                            false
+                        }
+                    }
+                }.getOrDefault(false)
+                if (restored) {
+                    pathsToRescan.add(dest.absolutePath)
+                }
+            }
+            props.remove(key)
+            changed = true
+        }
+        if (changed) {
+            runCatching { manifestFile.outputStream().use { props.store(it, "Mika trashed audio") } }
+        }
+        if (pathsToRescan.isNotEmpty()) {
+            runCatching {
+                android.media.MediaScannerConnection.scanFile(
+                    context,
+                    pathsToRescan.toTypedArray(),
+                    null,
+                    null
+                )
+            }
+        }
+    }
+
     suspend fun restoreSongsFromTrash(songIds: List<Long>) {
         if (songIds.isEmpty()) return
+        restoreAudioFilesFromStorageTrash(songIds)
         dao.restoreSongsFromTrash(songIds)
     }
 

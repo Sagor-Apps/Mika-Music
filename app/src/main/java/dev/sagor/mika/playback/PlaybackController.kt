@@ -736,30 +736,33 @@ class PlaybackController(
     }
 
     fun attachVideoSurfaceView(surfaceView: SurfaceView) {
-        if (attachedVideoSurfaceView === surfaceView) return
+        if (attachedVideoSurfaceView === surfaceView) {
+            return
+        }
         val prev = attachedVideoSurfaceView
-        mediaController?.let { controller ->
-            if (prev != null) {
+        if (prev != null) {
+            mediaController?.let { controller ->
                 runCatching { controller.clearVideoSurfaceView(prev) }
-                runCatching { controller.clearVideoSurface() }
             }
-            attachedVideoSurfaceView = surfaceView
+            attachedVideoSurfaceView = null
+        }
+        attachedVideoSurfaceView = surfaceView
+        mediaController?.let { controller ->
             runCatching { controller.setVideoSurfaceView(surfaceView) }
-        } ?: run {
-            attachedVideoSurfaceView = surfaceView
         }
         logAttachedVideoSurfaceCount("shared:attachVideoSurfaceView")
     }
 
     fun detachVideoSurfaceView(surfaceView: SurfaceView) {
-        if (attachedVideoSurfaceView === surfaceView) {
-            mediaController?.let { controller ->
-                runCatching { controller.clearVideoSurfaceView(surfaceView) }
-                runCatching { controller.clearVideoSurface() }
-            }
-            attachedVideoSurfaceView = null
-            logAttachedVideoSurfaceCount("shared:detachVideoSurfaceView")
+        if (attachedVideoSurfaceView !== surfaceView) {
+            return
         }
+        mediaController?.let { controller ->
+            runCatching { controller.clearVideoSurfaceView(surfaceView) }
+            runCatching { controller.clearVideoSurface() }
+        }
+        attachedVideoSurfaceView = null
+        logAttachedVideoSurfaceCount("shared:detachVideoSurfaceView")
     }
 
     private fun restoreSavedPlaybackIfEmpty() {

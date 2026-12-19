@@ -2,11 +2,8 @@ package dev.sagor.mika.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -14,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalIconButton
@@ -35,19 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.example.R
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.DEFAULT_AUTO_KILL_IDLE_MINUTES
@@ -58,6 +49,8 @@ import dev.sagor.mika.model.NotificationTapAction
 import dev.sagor.mika.model.clampAutoKillIdleMinutes
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.CompactSlimSlider
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import kotlin.math.roundToInt
 
 @Composable
@@ -72,8 +65,6 @@ internal fun SettingsBackgroundPlaybackCard(
     activeHighlightKey: String? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    var showKillModePopup by remember { mutableStateOf(false) }
-    var showNotificationTapPopup by remember { mutableStateOf(false) }
     var lastPositiveIdleMinutes by remember {
         mutableIntStateOf(
             if (settings.autoKillIdleMinutes > 0) {
@@ -111,66 +102,46 @@ internal fun SettingsBackgroundPlaybackCard(
     ) {
         // 1. Kill player after dismissing app
         SettingsHighlightableRow(highlighted = activeHighlightKey == "kill_player_dismiss") {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                BackgroundOptionSelectorRow(
+            val killOptions = KillPlayerOnDismissMode.entries.map { mode ->
+                SettingsDropdownOption(
+                    value = mode,
+                    label = killModeLabel(mode),
                     icon = MikaIcons.Stop,
-                    title = stringResource(R.string.settings_kill_player_dismiss_title),
-                    selectedLabel = killModeLabel(settings.killPlayerOnDismiss),
-                    onClick = { showKillModePopup = true },
-                    modifier = Modifier.testTag("kill_player_dismiss_row")
+                    testTag = "kill_player_dismiss_option_${mode.name.lowercase()}"
                 )
-                if (showKillModePopup) {
-                    AnchoredSelectionPopup(
-                        onDismissRequest = { showKillModePopup = false },
-                        modifier = Modifier.testTag("kill_player_dismiss_popup")
-                    ) {
-                        KillPlayerOnDismissMode.entries.forEach { mode ->
-                            AnchoredPopupOptionItem(
-                                icon = MikaIcons.Stop,
-                                label = killModeLabel(mode),
-                                selected = settings.killPlayerOnDismiss == mode,
-                                onClick = {
-                                    onSetKillPlayerOnDismiss(mode)
-                                    showKillModePopup = false
-                                },
-                                modifier = Modifier.testTag("kill_player_dismiss_option_${mode.name.lowercase()}")
-                            )
-                        }
-                    }
-                }
             }
+            SettingsDropdownRow(
+                title = stringResource(R.string.settings_kill_player_dismiss_title),
+                selectedValue = settings.killPlayerOnDismiss,
+                options = killOptions,
+                onSelect = onSetKillPlayerOnDismiss,
+                leadingIcon = MikaIcons.Stop,
+                leadingIconTint = accent.copy(alpha = 0.85f),
+                rowTestTag = "kill_player_dismiss_row",
+                popupTestTag = "kill_player_dismiss_popup"
+            )
         }
 
         // 2. On Notification Tap
         SettingsHighlightableRow(highlighted = activeHighlightKey == "notification_tap") {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                BackgroundOptionSelectorRow(
+            val notificationTapOptions = NotificationTapAction.entries.map { action ->
+                SettingsDropdownOption(
+                    value = action,
+                    label = notificationTapLabel(action),
                     icon = MikaIcons.NotificationCard,
-                    title = stringResource(R.string.settings_notification_tap_title),
-                    selectedLabel = notificationTapLabel(settings.onNotificationTap),
-                    onClick = { showNotificationTapPopup = true },
-                    modifier = Modifier.testTag("notification_tap_row")
+                    testTag = "notification_tap_option_${action.name.lowercase()}"
                 )
-                if (showNotificationTapPopup) {
-                    AnchoredSelectionPopup(
-                        onDismissRequest = { showNotificationTapPopup = false },
-                        modifier = Modifier.testTag("notification_tap_popup")
-                    ) {
-                        NotificationTapAction.entries.forEach { action ->
-                            AnchoredPopupOptionItem(
-                                icon = MikaIcons.NotificationCard,
-                                label = notificationTapLabel(action),
-                                selected = settings.onNotificationTap == action,
-                                onClick = {
-                                    onSetOnNotificationTap(action)
-                                    showNotificationTapPopup = false
-                                },
-                                modifier = Modifier.testTag("notification_tap_option_${action.name.lowercase()}")
-                            )
-                        }
-                    }
-                }
             }
+            SettingsDropdownRow(
+                title = stringResource(R.string.settings_notification_tap_title),
+                selectedValue = settings.onNotificationTap,
+                options = notificationTapOptions,
+                onSelect = onSetOnNotificationTap,
+                leadingIcon = MikaIcons.NotificationCard,
+                leadingIconTint = accent.copy(alpha = 0.85f),
+                rowTestTag = "notification_tap_row",
+                popupTestTag = "notification_tap_popup"
+            )
         }
 
         // 3. Dismissible Miniplayer
@@ -351,49 +322,6 @@ internal fun SettingsBackgroundPlaybackCard(
 }
 
 @Composable
-private fun BackgroundOptionSelectorRow(
-    icon: ImageVector,
-    title: String,
-    selectedLabel: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-            modifier = Modifier.size(22.dp)
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = selectedLabel,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 8.dp)
-        )
-    }
-}
-
-@Composable
 private fun BackgroundSwitchRow(
     icon: ImageVector,
     title: String,
@@ -429,94 +357,6 @@ private fun BackgroundSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(switchTestTag)
-        )
-    }
-}
-
-@Composable
-private fun AnchoredSelectionPopup(
-    onDismissRequest: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    val density = LocalDensity.current
-    val yOffsetPx = with(density) { 42.dp.roundToPx() }
-    val caretColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
-
-    Popup(
-        alignment = Alignment.TopEnd,
-        offset = IntOffset(0, yOffsetPx),
-        onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = true)
-    ) {
-        Column(
-            modifier = modifier.widthIn(min = 210.dp, max = 260.dp),
-            horizontalAlignment = Alignment.End
-        ) {
-            Canvas(
-                modifier = Modifier
-                    .padding(end = 36.dp)
-                    .size(width = 16.dp, height = 8.dp)
-            ) {
-                val triangle = Path().apply {
-                    moveTo(size.width / 2f, 0f)
-                    lineTo(size.width, size.height)
-                    lineTo(0f, size.height)
-                    close()
-                }
-                drawPath(path = triangle, color = caretColor)
-            }
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                shadowElevation = 10.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    content()
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnchoredPopupOptionItem(
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) highlightColor else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
         )
     }
 }

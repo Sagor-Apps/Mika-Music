@@ -662,6 +662,7 @@ class VideoPlaybackController(
     }
 
     fun clearCurrentSurface(reason: String) {
+        if (attachedVideoOutput == null) return
         clearPreviousSurfaceLocked(exoPlayer)
         logAttachedSurfaceCount("clearCurrentSurface:$reason")
     }
@@ -676,12 +677,11 @@ class VideoPlaybackController(
     }
 
     fun detachSurfaceView(surfaceView: SurfaceView) {
-        if (attachedVideoOutput === surfaceView) {
-            exoPlayer?.clearVideoSurfaceView(surfaceView)
-            exoPlayer?.clearVideoSurface()
-            attachedVideoOutput = null
-            logAttachedSurfaceCount("detachSurfaceView")
-        }
+        if (attachedVideoOutput !== surfaceView) return
+        exoPlayer?.clearVideoSurfaceView(surfaceView)
+        exoPlayer?.clearVideoSurface()
+        attachedVideoOutput = null
+        logAttachedSurfaceCount("detachSurfaceView")
     }
 
     fun attachTextureView(textureView: TextureView) {
@@ -694,12 +694,11 @@ class VideoPlaybackController(
     }
 
     fun detachTextureView(textureView: TextureView) {
-        if (attachedVideoOutput === textureView) {
-            exoPlayer?.clearVideoTextureView(textureView)
-            exoPlayer?.clearVideoSurface()
-            attachedVideoOutput = null
-            logAttachedSurfaceCount("detachTextureView")
-        }
+        if (attachedVideoOutput !== textureView) return
+        exoPlayer?.clearVideoTextureView(textureView)
+        exoPlayer?.clearVideoSurface()
+        attachedVideoOutput = null
+        logAttachedSurfaceCount("detachTextureView")
     }
 
     fun setUiVisibilityState(visible: Boolean, inPipMode: Boolean) {

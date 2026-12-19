@@ -2109,22 +2109,30 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (req.isTrash) {
-            finalizeMoveToTrash(req.songs)
+            finalizeMoveToTrash(req.songs, trashedBySystemPrompt = true)
         } else {
             finalizeRestoreFromTrash(req.songs)
         }
     }
 
-    fun finalizeMoveToTrash(songs: List<Song>) {
+    fun finalizeMoveToTrash(songs: List<Song>, trashedBySystemPrompt: Boolean = false) {
         if (songs.isEmpty()) return
         val ids = songs.map { it.id }
         playbackController.removeSongsFromQueue(ids.toSet())
+        val needsFileTrash = if (trashedBySystemPrompt && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            songs.filterNot(::isMediaStoreBacked)
+        } else {
+            songs
+        }
         viewModelScope.launch {
+            if (needsFileTrash.isNotEmpty()) {
+                repository.moveAudioFilesToStorageTrash(needsFileTrash)
+            }
             repository.moveSongsToTrash(ids)
             val label = if (songs.size == 1) {
-                "Deleted \"${songs.first().title}\""
+                "Moved \"${songs.first().title}\" to Trash"
             } else {
-                "Deleted ${songs.size} tracks"
+                "Moved ${songs.size} tracks to Trash"
             }
             _statusMessage.value = label
             clearSelection()
@@ -2179,64 +2187,17 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun moveSongToTrash(song: Song) {
-        softMoveSongsToTrash(listOf(song))
+        requestMoveToTrash(listOf(song))
     }
 
     /**
-     * Soft-moves tracks directly into the in-app Trash Bin with zero confirmation dialog
-     * and emits an UNDO Snackbar event to restore immediately.
+     * Moves tracks to device storage Trash (MediaStore.createTrashRequest on Android 11+,
+     * real file move to private trash on API < 30 or non-MediaStore URIs) so deleted files
+     * actually disappear from file managers and galleries.
      */
     fun softMoveSongsToTrash(songs: List<Song>) {
         if (songs.isEmpty()) return
-        val ids = songs.map { it.id }
-        playbackController.removeSongsFromQueue(ids.toSet())
-        val (videoTracks, audioTracks) = songs.partition { it.isVideoTrack() }
-        if (videoTracks.isNotEmpty()) {
-            val uris = videoTracks.map { it.contentUri }.toSet()
-            if (videoState.value.currentVideo?.contentUri in uris) {
-                videoPlaybackController.stopAndDismiss()
-            }
-            viewModelScope.launch {
-                val updated = settings.value.hiddenVideoUris + uris
-                repository.settingsDataStore.updateHiddenVideoUris(updated)
-            }
-        }
-        val audioIds = audioTracks.map { it.id }.filter { it > 0L }
-        viewModelScope.launch {
-            if (audioIds.isNotEmpty()) {
-                repository.moveSongsToTrash(audioIds)
-            }
-            clearSelection()
-            if (_duplicateGroups.value.isNotEmpty()) {
-                scanDuplicates()
-            }
-            val msg = if (songs.size == 1) {
-                "Moved \"${songs.first().title}\" to Trash"
-            } else {
-                "Moved ${songs.size} tracks to Trash"
-            }
-            _undoSnackbarEvents.tryEmit(
-                SnackbarUndoEvent(
-                    message = msg,
-                    actionLabel = "UNDO",
-                    onUndo = {
-                        if (audioIds.isNotEmpty()) {
-                            viewModelScope.launch {
-                                repository.restoreSongsFromTrash(audioIds)
-                                _statusMessage.value = if (audioIds.size == 1) {
-                                    "Restored \"${songs.first().title}\""
-                                } else {
-                                    "Restored ${audioIds.size} tracks"
-                                }
-                            }
-                        }
-                        if (videoTracks.isNotEmpty()) {
-                            unhideVideos(videoTracks.map { it.contentUri }.toSet())
-                        }
-                    }
-                )
-            )
-        }
+        requestMoveToTrash(songs)
     }
 
     fun hideSongs(songIds: List<Long>) {

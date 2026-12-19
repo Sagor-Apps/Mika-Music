@@ -81,8 +81,11 @@ data class MikaExtendedColors(
         overrideEnd: Color? = null,
         alphaScale: Float = 1f
     ): Brush {
-        val s = (overrideStart ?: gradientStart)
-        val e = (overrideEnd ?: gradientEnd)
+        val rawS = overrideStart ?: gradientStart
+        val rawE = overrideEnd ?: gradientEnd
+        // Never allow translucent override colors to drag an opaque baseColor toward transparency.
+        val s = if (rawS.alpha < 1f && baseColor.alpha >= 1f) lerp(baseColor, rawS.copy(alpha = 1f), rawS.alpha) else rawS
+        val e = if (rawE.alpha < 1f && baseColor.alpha >= 1f) lerp(baseColor, rawE.copy(alpha = 1f), rawE.alpha) else rawE
         return when (gradientStyle) {
             GradientStyle.NONE -> Brush.linearGradient(listOf(baseColor, baseColor))
             GradientStyle.SUBTLE_LINEAR -> Brush.linearGradient(

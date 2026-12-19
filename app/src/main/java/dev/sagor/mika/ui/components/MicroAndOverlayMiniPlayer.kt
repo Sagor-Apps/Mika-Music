@@ -472,7 +472,7 @@ fun MicroMiniPlayer(
                     border = borderStroke,
                     tonalElevation = 8.dp,
                     shadowElevation = 12.dp,
-                    color = Color.Transparent
+                    color = mikaColors.surfaceElevated
                 ) {
                     Column(
                         modifier = Modifier
@@ -490,7 +490,7 @@ fun MicroMiniPlayer(
                             else -> artSize / 2
                         }
                         Row(
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.5.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {

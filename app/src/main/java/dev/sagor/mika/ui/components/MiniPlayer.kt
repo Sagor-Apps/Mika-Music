@@ -213,8 +213,8 @@ fun MiniPlayer(
             mikaColors.applyGradientToMiniPlayer || miniPlayerConfig.style == MiniPlayerStyle.VINYL_SPIN -> {
                 mikaColors.surfaceBrush(
                     baseColor = mikaColors.surfaceElevated,
-                    overrideStart = artworkAccentPair?.first ?: accent.copy(alpha = 0.28f),
-                    overrideEnd = artworkAccentPair?.second ?: secondaryAccent.copy(alpha = 0.20f),
+                    overrideStart = artworkAccentPair?.first ?: lerp(mikaColors.surfaceElevated, accent, 0.28f),
+                    overrideEnd = artworkAccentPair?.second ?: lerp(mikaColors.surfaceElevated, secondaryAccent, 0.20f),
                     alphaScale = if (miniPlayerConfig.style == MiniPlayerStyle.MINIMAL) 0.55f else 0.88f
                 )
             }
@@ -238,8 +238,13 @@ fun MiniPlayer(
         Brush.horizontalGradient(listOf(accent, secondaryAccent))
     }
 
-    val outerShape = remember(miniPlayerConfig.cornerRadiusDp) {
-        RoundedCornerShape(miniPlayerConfig.cornerRadiusDp.dp)
+    val outerShape = remember(miniPlayerConfig.style, miniPlayerConfig.cornerRadiusDp) {
+        val r = miniPlayerConfig.cornerRadiusDp.dp
+        if (miniPlayerConfig.style == MiniPlayerStyle.CLASSIC) {
+            RoundedCornerShape(topStart = r, topEnd = r, bottomStart = 0.dp, bottomEnd = 0.dp)
+        } else {
+            RoundedCornerShape(r)
+        }
     }
 
     val outerHorizontalPadding = when (miniPlayerConfig.style) {
@@ -267,7 +272,7 @@ fun MiniPlayer(
     val artworkSize = (miniPlayerConfig.artworkSizeDp + if (miniPlayerConfig.compactHeight) -6 else 4)
         .coerceIn(46, 68).dp
     val artworkRadius = if (isVinylStyle) artworkSize / 2 else miniPlayerConfig.artworkCornerDp.dp
-    val verticalPad = if (miniPlayerConfig.compactHeight) 5.5.dp else 10.5.dp
+    val verticalPad = if (miniPlayerConfig.compactHeight) 3.5.dp else 8.5.dp
 
     val borderStroke = when {
         isScrubbing -> BorderStroke(1.5.dp, accent)
@@ -439,7 +444,7 @@ fun MiniPlayer(
             border = borderStroke,
             tonalElevation = 8.dp,
             shadowElevation = 14.dp,
-            color = Color.Transparent
+            color = mikaColors.surfaceElevated
         ) {
             Box(
                 modifier = Modifier

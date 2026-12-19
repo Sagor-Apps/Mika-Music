@@ -30,7 +30,7 @@ enum class RuleField(
     DATE_ADDED("Date Added", RuleFieldType.DATE),
     DATE_MODIFIED("Date Modified", RuleFieldType.DATE),
     YEAR("Year", RuleFieldType.DATE),
-    ANY_LISTEN("Any Listen / All Listens", RuleFieldType.DATE),
+    ANY_LISTEN("Listen History", RuleFieldType.DATE),
     FIRST_LISTEN("First Listen", RuleFieldType.DATE),
     LAST_LISTEN("Last Listen", RuleFieldType.DATE),
     FAVOURITED_DATE("Favourited Date", RuleFieldType.DATE),
@@ -619,7 +619,11 @@ fun formatSmartRuleSummary(rule: Rule): String {
         }
         is RuleValue.DateValue -> "${op.displayName} ${formatShortDate(v.epochMs)}"
         is RuleValue.DateRangeValue -> "${formatShortDate(v.startEpochMs)} – ${formatShortDate(v.endEpochMs)}"
-        RuleValue.EmptyDatePresenceValue -> op.displayName
+        RuleValue.EmptyDatePresenceValue -> when (op) {
+            RuleOperator.MISSING -> "Never recorded"
+            RuleOperator.PRESENT -> "Has been recorded"
+            else -> op.displayName
+        }
         is RuleValue.NumberValue -> {
             val numStr = formatRuleNumber(v.number)
             val base = if (op == RuleOperator.NUM_BETWEEN) {
