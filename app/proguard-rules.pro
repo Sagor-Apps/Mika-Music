@@ -54,4 +54,11 @@
 -dontwarn org.jsoup.**
 -dontwarn javax.lang.model.**
 -dontwarn java.beans.**
+# Rhino's optional JSR-223 (javax.script) ScriptEngine integration and the Nashorn-era
+# jdk.dynalink linker classes it references are desktop-JVM-only and absent on Android.
+# NewPipeExtractor only uses Rhino as a plain JS interpreter (for YouTube signature/"n"
+# parameter deciphering) and never touches this optional integration, so these classes are
+# unreachable at runtime — safe to silence rather than keep.
+-dontwarn javax.script.**
+-dontwarn jdk.dynalink.**
 
