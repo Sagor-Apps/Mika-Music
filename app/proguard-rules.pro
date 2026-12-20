@@ -44,3 +44,14 @@
 -dontwarn kotlinx.coroutines.debug.**
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+
+# NewPipeExtractor & Mozilla Rhino JS engine
+-keep class org.schabi.newpipe.** { *; }
+-dontwarn org.schabi.newpipe.**
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.ClassFileWriter
+-dontwarn org.mozilla.javascript.tools.**
+-dontwarn org.jsoup.**
+-dontwarn javax.lang.model.**
+-dontwarn java.beans.**
+

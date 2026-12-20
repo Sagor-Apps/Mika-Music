@@ -1,5 +1,6 @@
 package dev.sagor.mika.youtube.ui.components
 
+import android.view.TextureView
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -29,12 +30,14 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -52,6 +55,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.exoplayer.ExoPlayer
 import coil.ImageLoader
 import coil.compose.SubcomposeAsyncImage
 import coil.imageLoader
@@ -60,8 +65,10 @@ import dev.sagor.mika.ui.components.MikaSlimSlider
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.util.Formatters
 import dev.sagor.mika.youtube.data.YouTubeSessionController
+import dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin
 
 val LocalYouTubeImageLoader = compositionLocalOf<ImageLoader?> { null }
+val LocalYouTubeSessionLogin = compositionLocalOf<GoogleSessionWebViewLogin?> { null }
 
 @Composable
 fun YouTubeImage(
@@ -135,7 +142,8 @@ private fun YouTubePlaceholderBox(
 
 /**
  * Isolated player host slot for Watch screen.
- * Future real ExoPlayer/YouTube player view can replace the inner body without touching Watch screen layout.
+ * Renders real Media3 ExoPlayer video via [TextureView] when a stream is active, while keeping
+ * thumbnail preview, resolving spinner, error/retry, and offline states cleanly layered.
  */
 @Composable
 fun YouTubePlayerHost(
@@ -156,6 +164,11 @@ fun YouTubePlayerHost(
     onSkipNext: (() -> Unit)? = null,
     onOpenSpeedPicker: (() -> Unit)? = null,
     onOpenQualityPicker: (() -> Unit)? = null,
+    player: ExoPlayer? = null,
+    isResolving: Boolean = false,
+    streamError: String? = null,
+    hasVideoSurface: Boolean = false,
+    onRetryStream: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val totalDurationMs = remember(durationText, resumePositionMs) {
@@ -176,15 +189,44 @@ fun YouTubePlayerHost(
             modifier = Modifier.fillMaxSize()
         )
 
+        if (isOnline && player != null && hasVideoSurface && streamError == null) {
+            var textureRef by remember(player, videoId) { mutableStateOf<TextureView?>(null) }
+            DisposableEffect(player, videoId) {
+                onDispose {
+                    textureRef?.let { view ->
+                        runCatching { player.clearVideoTextureView(view) }
+                    }
+                    textureRef = null
+                }
+            }
+            AndroidView(
+                factory = { ctx ->
+                    TextureView(ctx).apply {
+                        textureRef = this
+                        player.setVideoTextureView(this)
+                    }
+                },
+                update = { view ->
+                    if (textureRef !== view) {
+                        textureRef = view
+                        player.setVideoTextureView(view)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("youtube_player_video_surface")
+            )
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.Black.copy(alpha = if (isOnline) 0.50f else 0.72f),
-                            Color.Black.copy(alpha = if (isOnline) 0.30f else 0.62f),
-                            Color.Black.copy(alpha = if (isOnline) 0.72f else 0.78f)
+                            Color.Black.copy(alpha = if (hasVideoSurface && isPlaying) 0.34f else if (isOnline) 0.50f else 0.72f),
+                            Color.Black.copy(alpha = if (hasVideoSurface && isPlaying) 0.08f else if (isOnline) 0.30f else 0.62f),
+                            Color.Black.copy(alpha = if (hasVideoSurface && isPlaying) 0.52f else if (isOnline) 0.72f else 0.78f)
                         )
                     )
                 )
@@ -281,16 +323,38 @@ fun YouTubePlayerHost(
                         modifier = Modifier
                             .size(58.dp)
                             .clip(CircleShape)
-                            .clickable { onRetry() }
+                            .clickable(enabled = !isResolving) {
+                                if (streamError != null && onRetryStream != null) {
+                                    onRetryStream()
+                                } else {
+                                    onRetry()
+                                }
+                            }
                             .testTag("yt_player_play_pause_btn")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isPlaying) MikaIcons.PauseBold else Icons.Rounded.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause video" else "Play video",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(34.dp)
-                            )
+                            if (isResolving) {
+                                CircularProgressIndicator(
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = when {
+                                        streamError != null -> MikaIcons.Refresh
+                                        isPlaying -> MikaIcons.PauseBold
+                                        else -> Icons.Rounded.PlayArrow
+                                    },
+                                    contentDescription = when {
+                                        streamError != null -> "Retry playback"
+                                        isPlaying -> "Pause video"
+                                        else -> "Play video"
+                                    },
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(34.dp)
+                                )
+                            }
                         }
                     }
 
@@ -332,11 +396,19 @@ fun YouTubePlayerHost(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = if (isPlaying) "Playing · Mini player synced" else "Tap play to start theater & mini player",
+                    text = when {
+                        isResolving -> "Resolving stream..."
+                        streamError != null -> streamError
+                        isPlaying && hasVideoSurface -> "Playing · $qualityLabel"
+                        isPlaying -> "Playing · Audio synced"
+                        else -> "Tap play to start theater & mini player"
+                    },
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White.copy(alpha = 0.92f),
+                    color = if (streamError != null) MaterialTheme.colorScheme.errorContainer else Color.White.copy(alpha = 0.92f),
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.testTag("youtube_player_online_placeholder")
+                    modifier = Modifier.testTag(
+                        if (streamError != null) "youtube_player_stream_error" else "youtube_player_online_placeholder"
+                    )
                 )
             }
 

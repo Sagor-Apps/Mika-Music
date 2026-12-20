@@ -283,6 +283,7 @@ import dev.sagor.mika.youtube.data.ActiveYouTubeSession
 import dev.sagor.mika.youtube.data.YouTubeModule
 import dev.sagor.mika.youtube.data.YouTubeSessionController
 import dev.sagor.mika.youtube.ui.components.LocalYouTubeImageLoader
+import dev.sagor.mika.youtube.ui.components.LocalYouTubeSessionLogin
 import dev.sagor.mika.youtube.ui.screens.YouTubeCacheSettingsScreen
 import dev.sagor.mika.youtube.ui.screens.YouTubeChannelScreen
 import dev.sagor.mika.youtube.ui.screens.YouTubeMainScreen
@@ -3501,7 +3502,10 @@ fun MikaAppRoot(
                             val youTubeMainViewModel: YouTubeMainViewModel = viewModel(
                                 factory = YouTubeMainViewModel.Factory(ytModule.repository)
                             )
-                            CompositionLocalProvider(LocalYouTubeImageLoader provides ytModule.imageLoader) {
+                            CompositionLocalProvider(
+                                LocalYouTubeImageLoader provides ytModule.imageLoader,
+                                LocalYouTubeSessionLogin provides ytModule.sessionLogin
+                            ) {
                                 YouTubeMainScreen(
                                     viewModel = youTubeMainViewModel,
                                     bottomNavVisible = showCompactBottomNav,
@@ -3575,11 +3579,16 @@ fun MikaAppRoot(
                             val youTubeSettingsViewModel: YouTubeSettingsViewModel = viewModel(
                                 factory = YouTubeSettingsViewModel.Factory(ytModule.repository)
                             )
-                            YouTubeSettingsScreen(
-                                viewModel = youTubeSettingsViewModel,
-                                onBack = { navController.popBackStack() },
-                                onOpenCacheStorage = { navController.navigate(MikaRoute.YouTubeCacheStorage) }
-                            )
+                            CompositionLocalProvider(
+                                LocalYouTubeImageLoader provides ytModule.imageLoader,
+                                LocalYouTubeSessionLogin provides ytModule.sessionLogin
+                            ) {
+                                YouTubeSettingsScreen(
+                                    viewModel = youTubeSettingsViewModel,
+                                    onBack = { navController.popBackStack() },
+                                    onOpenCacheStorage = { navController.navigate(MikaRoute.YouTubeCacheStorage) }
+                                )
+                            }
                         }
 
                         composable<MikaRoute.YouTubeCacheStorage> {

@@ -549,9 +549,10 @@ fun YouTubeAccountSheet(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Sync playlists, watch history, and channel subscriptions locally in this preview build (no external login SDK yet).",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin.ACCOUNT_RISK_DISCLOSURE,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("yt_account_risk_disclosure")
                 )
                 Spacer(Modifier.height(18.dp))
                 Button(

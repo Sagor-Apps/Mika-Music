@@ -1,0 +1,20 @@
+# Third-Party Licenses
+
+## NewPipeExtractor
+- **Project:** TeamNewPipe/NewPipeExtractor
+- **Repository:** https://github.com/TeamNewPipe/NewPipeExtractor
+- **License:** GNU General Public License v3.0 (GPLv3) — https://www.gnu.org/licenses/gpl-3.0.html
+- **Usage:** Used in Mika Player's YouTube data source (`dev.sagor.mika.youtube.data.newpipe`) for extracting public YouTube metadata, search results, channels, playlists, and playable audio/video stream URLs without relying on the YouTube Data API v3.
+- **Compliance note:** Because NewPipeExtractor is licensed under the GPLv3 (copyleft), distributing a build that links against NewPipeExtractor requires compliance with the terms of the GPLv3, including making the corresponding complete source code available under a GPLv3-compatible license and preserving copyright/license notices.
+
+## Mozilla Rhino (transitive dependency of NewPipeExtractor)
+- **Project:** mozilla/rhino
+- **License:** Mozilla Public License 2.0 (MPL-2.0)
+
+## OkHttp
+- **Project:** square/okhttp
+- **License:** Apache License 2.0
+
+## AndroidX Media3 (ExoPlayer & DASH)
+- **Project:** androidx/media
+- **License:** Apache License 2.0

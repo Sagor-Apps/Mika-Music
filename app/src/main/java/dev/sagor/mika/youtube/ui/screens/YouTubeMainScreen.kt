@@ -62,9 +62,11 @@ import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
 import dev.sagor.mika.ui.theme.mikaScaledIcon
+import dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLoginDialog
 import dev.sagor.mika.youtube.model.Video
 import dev.sagor.mika.youtube.model.YouTubeTab
 import dev.sagor.mika.youtube.ui.components.AddToYouTubePlaylistSheet
+import dev.sagor.mika.youtube.ui.components.LocalYouTubeSessionLogin
 import dev.sagor.mika.youtube.ui.components.YouTubeAccountSheet
 import dev.sagor.mika.youtube.ui.components.YouTubeImage
 import dev.sagor.mika.youtube.ui.components.YouTubeOfflineBanner
@@ -104,7 +106,9 @@ fun YouTubeMainScreen(
     val playlists by viewModel.userPlaylists.collectAsStateWithLifecycle()
     val playlistSortOrder by viewModel.playlistSortOrder.collectAsStateWithLifecycle()
 
+    val sessionLogin = LocalYouTubeSessionLogin.current
     var showAccountSheet by remember { mutableStateOf(false) }
+    var showGoogleLoginDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var playlistTargetVideo by remember { mutableStateOf<Video?>(null) }
 
@@ -146,10 +150,27 @@ fun YouTubeMainScreen(
         }
     }
 
+    if (showGoogleLoginDialog && sessionLogin != null) {
+        GoogleSessionWebViewLoginDialog(
+            sessionLogin = sessionLogin,
+            onSignedIn = {
+                showGoogleLoginDialog = false
+                viewModel.signInWithGoogle()
+            },
+            onDismiss = { showGoogleLoginDialog = false }
+        )
+    }
+
     if (showAccountSheet) {
         YouTubeAccountSheet(
             account = account,
-            onSignInWithGoogle = viewModel::signInWithGoogle,
+            onSignInWithGoogle = {
+                if (sessionLogin != null) {
+                    showGoogleLoginDialog = true
+                } else {
+                    viewModel.signInWithGoogle()
+                }
+            },
             onSignOut = viewModel::signOut,
             onOpenSettings = onOpenYouTubeSettings,
             onDismiss = { showAccountSheet = false }

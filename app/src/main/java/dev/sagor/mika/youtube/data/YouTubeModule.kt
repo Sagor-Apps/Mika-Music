@@ -1,19 +1,36 @@
 package dev.sagor.mika.youtube.data
 
 import android.content.Context
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import coil.ImageLoader
-import com.example.BuildConfig
+import dev.sagor.mika.model.PlaybackProgressState
+import dev.sagor.mika.youtube.data.auth.EncryptedCookieJar
+import dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin
+import dev.sagor.mika.youtube.data.auth.InnerTubeAuthClient
 import dev.sagor.mika.youtube.data.cache.CachedYouTubeRepository
 import dev.sagor.mika.youtube.data.cache.ConnectivityObserver
 import dev.sagor.mika.youtube.data.cache.YouTubeImageLoaderFactory
-import dev.sagor.mika.youtube.data.remote.RealYouTubeRepository
-import dev.sagor.mika.youtube.data.remote.YouTubeApiClient
+import dev.sagor.mika.youtube.data.newpipe.NewPipeDownloader
+import dev.sagor.mika.youtube.data.newpipe.NewPipeInit
+import dev.sagor.mika.youtube.data.newpipe.NewPipeStreamResolver
+import dev.sagor.mika.youtube.data.newpipe.NewPipeYouTubeRepository
+import dev.sagor.mika.youtube.data.newpipe.ResolvedStream
 import dev.sagor.mika.youtube.data.storage.YouTubeFileStore
 import dev.sagor.mika.youtube.data.storage.YouTubeSettingsStore
 import dev.sagor.mika.youtube.data.storage.YouTubeStoragePaths
-
-import dev.sagor.mika.model.PlaybackProgressState
 import dev.sagor.mika.youtube.model.Video
+import dev.sagor.mika.youtube.model.YouTubeVideoQuality
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,7 +57,7 @@ data class ActiveYouTubeSession(
     val durationMs: Long = 0L,
     val isLiked: Boolean = false,
     val playbackSpeed: Float = 1.0f,
-    val selectedQuality: dev.sagor.mika.youtube.model.YouTubeVideoQuality = dev.sagor.mika.youtube.model.YouTubeVideoQuality.AUTO,
+    val selectedQuality: YouTubeVideoQuality = YouTubeVideoQuality.AUTO,
     val isLooping: Boolean = false,
     val autoplayNext: Boolean = true,
     val sleepTimerMinutes: Int? = null,
@@ -48,10 +65,13 @@ data class ActiveYouTubeSession(
 )
 
 class YouTubeSessionController(
-    private val repository: YouTubeRepository
+    private val repository: YouTubeRepository,
+    private val appContext: Context? = null,
+    private val streamResolver: NewPipeStreamResolver? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tickerJob: Job? = null
+    private var resolveJob: Job? = null
 
     private val _session = MutableStateFlow<ActiveYouTubeSession?>(null)
     val session: StateFlow<ActiveYouTubeSession?> = _session.asStateFlow()
@@ -59,7 +79,22 @@ class YouTubeSessionController(
     private val _progress = MutableStateFlow(PlaybackProgressState())
     val progress: StateFlow<PlaybackProgressState> = _progress.asStateFlow()
 
+    private val _resolvedStream = MutableStateFlow<ResolvedStream?>(null)
+    val resolvedStream: StateFlow<ResolvedStream?> = _resolvedStream.asStateFlow()
+
+    private val _isResolvingStream = MutableStateFlow(false)
+    val isResolvingStream: StateFlow<Boolean> = _isResolvingStream.asStateFlow()
+
+    private val _streamError = MutableStateFlow<String?>(null)
+    val streamError: StateFlow<String?> = _streamError.asStateFlow()
+
+    private val _playerFlow = MutableStateFlow<ExoPlayer?>(null)
+    val playerFlow: StateFlow<ExoPlayer?> = _playerFlow.asStateFlow()
+
     var onBeforeYouTubePlay: (() -> Unit)? = null
+
+    private var activeVideoIdForPlayer: String? = null
+    private var activeQualityForPlayer: YouTubeVideoQuality? = null
 
     companion object {
         private val CHAPTER_LINE_REGEX = Regex("""(?:^|\n)\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*[-–:|]?\s*(.+)""")
@@ -88,6 +123,54 @@ class YouTubeSessionController(
         }
     }
 
+    private fun ensurePlayer(): ExoPlayer? {
+        val ctx = appContext ?: return null
+        _playerFlow.value?.let { return it }
+        return runCatching {
+            val audioAttributes = AudioAttributes.Builder()
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .setUsage(C.USAGE_MEDIA)
+                .build()
+            ExoPlayer.Builder(ctx)
+                .setAudioAttributes(audioAttributes, true)
+                .setHandleAudioBecomingNoisy(true)
+                .build()
+                .also { player ->
+                    player.addListener(object : Player.Listener {
+                        override fun onPlayerError(error: PlaybackException) {
+                            _streamError.value = error.localizedMessage
+                                ?: "Playback failed. Tap Retry to reload the stream."
+                            _session.value = _session.value?.copy(isPlaying = false)
+                            stopTicker()
+                        }
+
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            val cur = _session.value ?: return
+                            if (playbackState == Player.STATE_READY) {
+                                val playerDur = player.duration.takeIf { it > 0L } ?: cur.durationMs
+                                _session.value = cur.copy(durationMs = playerDur)
+                                _progress.value = PlaybackProgressState(
+                                    positionMs = player.currentPosition.coerceAtLeast(0L),
+                                    durationMs = playerDur
+                                )
+                            } else if (playbackState == Player.STATE_ENDED) {
+                                if (cur.isLooping) {
+                                    player.seekTo(0L)
+                                    player.playWhenReady = true
+                                } else if (cur.autoplayNext && cur.currentIndex + 1 in cur.queue.indices) {
+                                    skipNext()
+                                } else {
+                                    _session.value = cur.copy(isPlaying = false, positionMs = cur.durationMs)
+                                    stopTicker()
+                                }
+                            }
+                        }
+                    })
+                    _playerFlow.value = player
+                }
+        }.getOrNull()
+    }
+
     fun activateVideo(
         video: Video,
         relatedVideos: List<Video> = emptyList(),
@@ -103,6 +186,14 @@ class YouTubeSessionController(
         val effectivePlaying = if (isSameVideo) (current!!.isPlaying || autoPlay) else autoPlay
         val effectiveLiked = if (isSameVideo) current!!.isLiked else isLiked
         val settingsSnapshot = repository.settings.value
+        val quality = current?.selectedQuality ?: settingsSnapshot.defaultQuality
+
+        if (!isSameVideo) {
+            _streamError.value = null
+            _resolvedStream.value = null
+            activeVideoIdForPlayer = null
+            _playerFlow.value?.pause()
+        }
 
         if (effectivePlaying) {
             onBeforeYouTubePlay?.invoke()
@@ -117,14 +208,102 @@ class YouTubeSessionController(
             durationMs = totalMs,
             isLiked = effectiveLiked,
             playbackSpeed = current?.playbackSpeed ?: 1.0f,
-            selectedQuality = current?.selectedQuality ?: settingsSnapshot.defaultQuality,
+            selectedQuality = quality,
             isLooping = current?.isLooping ?: false,
             autoplayNext = current?.autoplayNext ?: settingsSnapshot.autoplayNext,
             sleepTimerMinutes = current?.sleepTimerMinutes,
             sleepTimerRemainingSec = current?.sleepTimerRemainingSec ?: 0
         )
         _progress.value = PlaybackProgressState(positionMs = effectivePos, durationMs = totalMs)
-        if (effectivePlaying) startTicker() else stopTicker()
+        if (effectivePlaying) {
+            startStreamAndPlay(video.id, quality, effectivePos)
+            startTicker()
+        } else {
+            stopTicker()
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun startStreamAndPlay(
+        videoId: String,
+        quality: YouTubeVideoQuality,
+        startPositionMs: Long
+    ) {
+        val resolver = streamResolver ?: return
+        val existingPlayer = _playerFlow.value
+        if (existingPlayer != null &&
+            activeVideoIdForPlayer == videoId &&
+            activeQualityForPlayer == quality &&
+            _resolvedStream.value?.isPlayable == true &&
+            _streamError.value == null
+        ) {
+            existingPlayer.setPlaybackSpeed(_session.value?.playbackSpeed ?: 1.0f)
+            existingPlayer.repeatMode = if (_session.value?.isLooping == true) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            existingPlayer.playWhenReady = true
+            return
+        }
+
+        resolveJob?.cancel()
+        _isResolvingStream.value = true
+        _streamError.value = null
+        resolveJob = scope.launch {
+            try {
+                val resolved = resolver.resolvePlayableStream(
+                    videoId = videoId,
+                    preferredQuality = quality,
+                    audioOnly = false
+                )
+                if (_session.value?.video?.id != videoId) return@launch
+                _resolvedStream.value = resolved
+                _isResolvingStream.value = false
+
+                val player = ensurePlayer()
+                if (player != null) {
+                    val dataSourceFactory = DefaultHttpDataSource.Factory()
+                        .setUserAgent(NewPipeDownloader.DEFAULT_USER_AGENT)
+                        .setAllowCrossProtocolRedirects(true)
+                        .setConnectTimeoutMs(15_000)
+                        .setReadTimeoutMs(20_000)
+
+                    val mediaSource = when {
+                        !resolved.isProgressive && !resolved.videoUrl.isNullOrBlank() && !resolved.audioUrl.isNullOrBlank() -> {
+                            val videoSource = ProgressiveMediaSource.Factory(dataSourceFactory)
+                                .createMediaSource(MediaItem.fromUri(resolved.videoUrl))
+                            val audioSource = ProgressiveMediaSource.Factory(dataSourceFactory)
+                                .createMediaSource(MediaItem.fromUri(resolved.audioUrl))
+                            MergingMediaSource(videoSource, audioSource)
+                        }
+                        !resolved.videoUrl.isNullOrBlank() -> {
+                            ProgressiveMediaSource.Factory(dataSourceFactory)
+                                .createMediaSource(MediaItem.fromUri(resolved.videoUrl))
+                        }
+                        !resolved.audioUrl.isNullOrBlank() -> {
+                            ProgressiveMediaSource.Factory(dataSourceFactory)
+                                .createMediaSource(MediaItem.fromUri(resolved.audioUrl))
+                        }
+                        else -> throw java.io.IOException("No playable stream URL returned.")
+                    }
+
+                    activeVideoIdForPlayer = videoId
+                    activeQualityForPlayer = quality
+                    player.setMediaSource(mediaSource)
+                    if (startPositionMs > 0L) player.seekTo(startPositionMs)
+                    player.setPlaybackSpeed(_session.value?.playbackSpeed ?: 1.0f)
+                    player.repeatMode = if (_session.value?.isLooping == true) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                    player.prepare()
+                    player.playWhenReady = _session.value?.isPlaying == true
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                if (_session.value?.video?.id != videoId) return@launch
+                _isResolvingStream.value = false
+                _streamError.value = t.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not start playback. Tap Retry."
+                _session.value = _session.value?.copy(isPlaying = false)
+                stopTicker()
+            }
+        }
     }
 
     fun updateLike(videoId: String, isLiked: Boolean) {
@@ -138,16 +317,24 @@ class YouTubeSessionController(
         val clamped = speed.coerceIn(0.25f, 3.0f)
         val cur = _session.value ?: return
         _session.value = cur.copy(playbackSpeed = clamped)
+        _playerFlow.value?.setPlaybackSpeed(clamped)
     }
 
-    fun setSelectedQuality(quality: dev.sagor.mika.youtube.model.YouTubeVideoQuality) {
+    fun setSelectedQuality(quality: YouTubeVideoQuality) {
         val cur = _session.value ?: return
+        if (cur.selectedQuality == quality) return
         _session.value = cur.copy(selectedQuality = quality)
+        if (cur.isPlaying && streamResolver != null) {
+            activeQualityForPlayer = null
+            startStreamAndPlay(cur.video.id, quality, cur.positionMs)
+        }
     }
 
     fun toggleLooping() {
         val cur = _session.value ?: return
-        _session.value = cur.copy(isLooping = !cur.isLooping)
+        val next = !cur.isLooping
+        _session.value = cur.copy(isLooping = next)
+        _playerFlow.value?.repeatMode = if (next) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
 
     fun setAutoplayNext(enabled: Boolean) {
@@ -173,8 +360,10 @@ class YouTubeSessionController(
         _session.value = cur.copy(isPlaying = nextPlaying, positionMs = restartPos)
         _progress.value = PlaybackProgressState(positionMs = restartPos, durationMs = cur.durationMs)
         if (nextPlaying) {
+            startStreamAndPlay(cur.video.id, cur.selectedQuality, restartPos)
             startTicker()
         } else {
+            _playerFlow.value?.pause()
             stopTicker()
             repository.updateResumePosition(cur.video.id, restartPos)
         }
@@ -183,6 +372,7 @@ class YouTubeSessionController(
     fun pause() {
         val cur = _session.value ?: return
         if (!cur.isPlaying) return
+        _playerFlow.value?.pause()
         stopTicker()
         _session.value = cur.copy(isPlaying = false)
         repository.updateResumePosition(cur.video.id, cur.positionMs)
@@ -193,6 +383,7 @@ class YouTubeSessionController(
         val clamped = if (cur.durationMs > 0L) positionMs.coerceIn(0L, cur.durationMs) else positionMs.coerceAtLeast(0L)
         _session.value = cur.copy(positionMs = clamped)
         _progress.value = PlaybackProgressState(positionMs = clamped, durationMs = cur.durationMs)
+        _playerFlow.value?.seekTo(clamped)
         repository.updateResumePosition(cur.video.id, clamped)
     }
 
@@ -202,6 +393,9 @@ class YouTubeSessionController(
         if (nextIdx in cur.queue.indices) {
             val nextVideo = cur.queue[nextIdx]
             val dur = parseDurationMs(nextVideo.durationText)
+            _streamError.value = null
+            _resolvedStream.value = null
+            activeVideoIdForPlayer = null
             if (cur.isPlaying) onBeforeYouTubePlay?.invoke()
             _session.value = cur.copy(
                 video = nextVideo,
@@ -210,6 +404,9 @@ class YouTubeSessionController(
                 durationMs = dur
             )
             _progress.value = PlaybackProgressState(positionMs = 0L, durationMs = dur)
+            if (cur.isPlaying) {
+                startStreamAndPlay(nextVideo.id, cur.selectedQuality, 0L)
+            }
             scope.launch { repository.recordWatch(nextVideo, 0L) }
         }
     }
@@ -223,6 +420,9 @@ class YouTubeSessionController(
         val prevIdx = cur.currentIndex - 1
         val prevVideo = cur.queue[prevIdx]
         val dur = parseDurationMs(prevVideo.durationText)
+        _streamError.value = null
+        _resolvedStream.value = null
+        activeVideoIdForPlayer = null
         if (cur.isPlaying) onBeforeYouTubePlay?.invoke()
         _session.value = cur.copy(
             video = prevVideo,
@@ -231,15 +431,41 @@ class YouTubeSessionController(
             durationMs = dur
         )
         _progress.value = PlaybackProgressState(positionMs = 0L, durationMs = dur)
+        if (cur.isPlaying) {
+            startStreamAndPlay(prevVideo.id, cur.selectedQuality, 0L)
+        }
+    }
+
+    fun retryPlayback() {
+        val cur = _session.value ?: return
+        _streamError.value = null
+        activeVideoIdForPlayer = null
+        _session.value = cur.copy(isPlaying = true)
+        onBeforeYouTubePlay?.invoke()
+        startStreamAndPlay(cur.video.id, cur.selectedQuality, cur.positionMs)
+        startTicker()
     }
 
     fun dismiss() {
+        resolveJob?.cancel()
         stopTicker()
+        _playerFlow.value?.pause()
+        _playerFlow.value?.stop()
         _session.value?.let { cur ->
             repository.updateResumePosition(cur.video.id, cur.positionMs)
         }
         _session.value = null
+        _resolvedStream.value = null
+        _streamError.value = null
+        _isResolvingStream.value = false
+        activeVideoIdForPlayer = null
         _progress.value = PlaybackProgressState()
+    }
+
+    fun release() {
+        dismiss()
+        _playerFlow.value?.release()
+        _playerFlow.value = null
     }
 
     private fun startTicker() {
@@ -251,10 +477,20 @@ class YouTubeSessionController(
                 delay(500L)
                 val cur = _session.value ?: break
                 if (!cur.isPlaying) break
-                val stepMs = (500L * cur.playbackSpeed).toLong().coerceAtLeast(100L)
-                val rawNext = cur.positionMs + stepMs
-                val nextPos = if (cur.durationMs > 0L) rawNext.coerceAtMost(cur.durationMs) else rawNext
-                val reachedEnd = cur.durationMs > 0L && nextPos >= cur.durationMs
+
+                val player = _playerFlow.value
+                val usingRealPlayer = player != null && activeVideoIdForPlayer == cur.video.id && _resolvedStream.value != null
+                val nextPos = if (usingRealPlayer) {
+                    player!!.currentPosition.coerceAtLeast(0L)
+                } else if (streamResolver != null && _isResolvingStream.value) {
+                    cur.positionMs
+                } else {
+                    val stepMs = (500L * cur.playbackSpeed).toLong().coerceAtLeast(100L)
+                    val rawNext = cur.positionMs + stepMs
+                    if (cur.durationMs > 0L) rawNext.coerceAtMost(cur.durationMs) else rawNext
+                }
+                val durMs = if (usingRealPlayer && player!!.duration > 0L) player.duration else cur.durationMs
+                val reachedEnd = !usingRealPlayer && durMs > 0L && nextPos >= durMs
 
                 var nextSleepSec = cur.sleepTimerRemainingSec
                 var nextSleepMins = cur.sleepTimerMinutes
@@ -271,13 +507,15 @@ class YouTubeSessionController(
                 }
 
                 if (sleepTriggeredPause) {
+                    player?.pause()
                     _session.value = cur.copy(
                         positionMs = nextPos,
+                        durationMs = durMs,
                         isPlaying = false,
                         sleepTimerMinutes = null,
                         sleepTimerRemainingSec = 0
                     )
-                    _progress.value = PlaybackProgressState(positionMs = nextPos, durationMs = cur.durationMs)
+                    _progress.value = PlaybackProgressState(positionMs = nextPos, durationMs = durMs)
                     repository.updateResumePosition(cur.video.id, nextPos)
                     break
                 }
@@ -289,7 +527,7 @@ class YouTubeSessionController(
                         sleepTimerMinutes = nextSleepMins,
                         sleepTimerRemainingSec = nextSleepSec
                     )
-                    _progress.value = PlaybackProgressState(positionMs = 0L, durationMs = cur.durationMs)
+                    _progress.value = PlaybackProgressState(positionMs = 0L, durationMs = durMs)
                     repository.updateResumePosition(cur.video.id, 0L)
                     continue
                 }
@@ -302,11 +540,12 @@ class YouTubeSessionController(
 
                 _session.value = cur.copy(
                     positionMs = nextPos,
+                    durationMs = durMs,
                     isPlaying = !reachedEnd,
                     sleepTimerMinutes = nextSleepMins,
                     sleepTimerRemainingSec = nextSleepSec
                 )
-                _progress.value = PlaybackProgressState(positionMs = nextPos, durationMs = cur.durationMs)
+                _progress.value = PlaybackProgressState(positionMs = nextPos, durationMs = durMs)
                 persistAccumulatorMs += 500L
                 if (reachedEnd || persistAccumulatorMs >= 3000L) {
                     persistAccumulatorMs = 0L
@@ -327,12 +566,10 @@ class YouTubeSessionController(
 /**
  * Single wiring entry point for the YouTube feature.
  *
- * Data source selection:
- * - When the build contains a YouTube API key (`YOUTUBE_API_KEY` secret), [RealYouTubeRepository] serves
- *   real public YouTube data (feed, search, videos, channels, playlists). Parts that need a Google login
- *   (subscriptions, "my" playlists, library) still use the built-in sample data.
- * - Without a key (for example a local debug build) everything uses [FakeYouTubeRepository].
- * Neither [CachedYouTubeRepository] nor any ViewModel/UI file needs to know which one is active.
+ * Uses **NewPipeExtractor** ([NewPipeYouTubeRepository] + [NewPipeStreamResolver]) for anonymous
+ * public YouTube metadata, search, channels, playlists, and playable audio/video streams, with
+ * an optional separate WebView cookie-session auth layer ([GoogleSessionWebViewLogin] +
+ * [InnerTubeAuthClient]) for signed-in YouTube account features.
  */
 class YouTubeModule(context: Context) {
     private val appContext = context.applicationContext
@@ -342,18 +579,21 @@ class YouTubeModule(context: Context) {
     val fileStore = YouTubeFileStore(storagePaths)
     val connectivityObserver = ConnectivityObserver(appContext, settingsStore)
 
-    private val fakeSource: YouTubeRepository = FakeYouTubeRepository(settingsStore)
+    private val httpClient = NewPipeDownloader.defaultOkHttpClient()
+    val cookieJar = EncryptedCookieJar(appContext)
+    val sessionLogin = GoogleSessionWebViewLogin(cookieJar)
+    private val innerTubeAuth = InnerTubeAuthClient(httpClient, cookieJar)
 
-    // SWAP POINT: real YouTube Data API when a key is available, sample data otherwise.
-    private val remoteSource: YouTubeRepository =
-        if (BuildConfig.YOUTUBE_API_KEY.isBlank()) {
-            fakeSource
-        } else {
-            RealYouTubeRepository(
-                api = YouTubeApiClient(BuildConfig.YOUTUBE_API_KEY),
-                fallback = fakeSource
-            )
-        }
+    init {
+        NewPipeInit.ensureInitialized(httpClient)
+    }
+
+    val streamResolver = NewPipeStreamResolver()
+
+    private val remoteSource: YouTubeRepository = NewPipeYouTubeRepository(
+        sessionLogin = sessionLogin,
+        authClient = innerTubeAuth
+    )
 
     val repository: YouTubeRepository = CachedYouTubeRepository(
         source = remoteSource,
@@ -362,7 +602,11 @@ class YouTubeModule(context: Context) {
         connectivityObserver = connectivityObserver
     )
 
-    val sessionController = YouTubeSessionController(repository)
+    val sessionController = YouTubeSessionController(
+        repository = repository,
+        appContext = appContext,
+        streamResolver = streamResolver
+    )
 
     val imageLoader: ImageLoader by lazy {
         YouTubeImageLoaderFactory.build(

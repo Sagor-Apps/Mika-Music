@@ -494,4 +494,140 @@ class YouTubeFeatureRobolectricTest {
         composeTestRule.waitForIdle()
         }
     }
+
+    @Test
+    fun `EncryptedCookieJar filters allowlist persists via backend and clears cleanly`() {
+        var persistedPayload: String? = null
+        val backend = object : dev.sagor.mika.youtube.data.auth.EncryptedCookieJar.StorageBackend {
+            override fun read(): String? = persistedPayload
+            override fun write(value: String) {
+                persistedPayload = value
+            }
+            override fun clear() {
+                persistedPayload = null
+            }
+        }
+        val jar = dev.sagor.mika.youtube.data.auth.EncryptedCookieJar(backend = backend)
+        assertFalse(jar.hasRequiredSessionCookies())
+
+        val parsed = dev.sagor.mika.youtube.data.auth.EncryptedCookieJar.parseCookieHeader(
+            "SAPISID=abc123; SID=xyz789; HSID=h1; TRACKER_COOKIE=ignored; __Secure-3PAPISID=sec_api"
+        )
+        jar.saveCookies(parsed)
+
+        assertTrue(jar.hasRequiredSessionCookies())
+        assertEquals("abc123", jar.getSapisid())
+        assertFalse(jar.getCookieHeader().contains("TRACKER_COOKIE"))
+        assertTrue(jar.getCookieHeader().contains("SAPISID=abc123"))
+        assertNotNull(persistedPayload)
+
+        // Fresh instance reads back persisted cookies
+        val reloaded = dev.sagor.mika.youtube.data.auth.EncryptedCookieJar(backend = backend)
+        assertTrue(reloaded.hasRequiredSessionCookies())
+        assertEquals("abc123", reloaded.getSapisid())
+
+        // Clearing wipes both memory and backend
+        reloaded.clear()
+        assertFalse(reloaded.hasRequiredSessionCookies())
+        assertNull(persistedPayload)
+    }
+
+    @Test
+    fun `InnerTubeAuthClient computes RFC-accurate SAPISIDHASH authorization header`() {
+        val ts = 1700000000L
+        val sapisid = "test_sapisid_value"
+        val origin = "https://www.youtube.com"
+        val expectedHash = java.security.MessageDigest.getInstance("SHA-1")
+            .digest("$ts $sapisid $origin".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+        val actual = dev.sagor.mika.youtube.data.auth.InnerTubeAuthClient.computeSapisidHash(
+            sapisid = sapisid,
+            origin = origin,
+            timestampSec = ts
+        )
+        assertEquals("SAPISIDHASH ${ts}_$expectedHash", actual)
+    }
+
+    @Test
+    fun `GoogleSessionWebViewLogin enforces HTTPS host allowlist and post-login detection`() {
+        assertTrue(dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin.isAllowedAuthHost("accounts.google.com"))
+        assertTrue(dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin.isAllowedAuthHost("www.youtube.com"))
+        assertTrue(dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin.isAllowedAuthHost("myaccount.google.com"))
+        assertFalse(dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin.isAllowedAuthHost("evil.example.com"))
+        assertFalse(dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin.isAllowedAuthHost("youtube.com.evil.org"))
+
+        assertTrue(dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin.isPostLoginDestination("https://www.youtube.com/"))
+        assertTrue(dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin.isPostLoginDestination("https://myaccount.google.com/"))
+        assertFalse(dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin.isPostLoginDestination("http://www.youtube.com/"))
+        assertFalse(dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin.isPostLoginDestination("https://accounts.google.com/ServiceLogin"))
+
+        val jar = dev.sagor.mika.youtube.data.auth.EncryptedCookieJar(backend = null)
+        val login = dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin(jar)
+        assertFalse(login.hasActiveSession())
+        assertTrue(login.captureRawCookies("SAPISID=s1; __Secure-3PSID=p1"))
+        assertTrue(login.hasActiveSession())
+        login.signOut(clearWebViewCookies = false)
+        assertFalse(login.hasActiveSession())
+    }
+
+    @Test
+    fun `NewPipeDownloader strips auth headers and NewPipeYouTubeRepository uses fake downloader offline`() {
+        runBlocking {
+            val capturedHeaders = mutableMapOf<String, String>()
+            val mockClient = okhttp3.OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val req = chain.request()
+                    req.headers.names().forEach { name ->
+                        capturedHeaders[name.lowercase()] = req.header(name).orEmpty()
+                    }
+                    okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(
+                            okhttp3.ResponseBody.create(
+                                null,
+                                """["lofi hip hop",[["lofi beats",0],["lofi study",0]]]"""
+                            )
+                        )
+                        .build()
+                }
+                .build()
+
+            val downloader = dev.sagor.mika.youtube.data.newpipe.NewPipeDownloader(mockClient)
+            val response = downloader.execute(
+                org.schabi.newpipe.extractor.downloader.Request.Builder()
+                    .get("https://suggestqueries.google.com/complete/search?client=youtube&q=lofi")
+                    .headers(
+                        mapOf(
+                            "Cookie" to listOf("SAPISID=secret"),
+                            "Authorization" to listOf("SAPISIDHASH secret"),
+                            "X-Test-Header" to listOf("ok")
+                        )
+                    )
+                    .build()
+            )
+            assertEquals(200, response.responseCode())
+            assertFalse(capturedHeaders.containsKey("cookie"))
+            assertFalse(capturedHeaders.containsKey("authorization"))
+            assertEquals("ok", capturedHeaders["x-test-header"])
+
+            // Wire fake downloader into NewPipeInit and verify suggestion extraction end-to-end without network
+            dev.sagor.mika.youtube.data.newpipe.NewPipeInit.initWithDownloader(downloader)
+            val repo = dev.sagor.mika.youtube.data.newpipe.NewPipeYouTubeRepository(
+                sessionLogin = null,
+                authClient = null
+            )
+            val suggestions = repo.getSearchSuggestions("lofi")
+            assertTrue(suggestions.isNotEmpty())
+            assertEquals("lofi beats", suggestions.first())
+
+            // When signed out, subscriptions/playlists return empty lists (never hardcoded fake data)
+            assertTrue(repo.fetchSubscribedChannelsRemote().isEmpty())
+            assertTrue(repo.fetchUserPlaylistsRemote().isEmpty())
+        }
+    }
 }
+

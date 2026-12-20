@@ -19,13 +19,6 @@ android {
     versionName = "1.0.8"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-    // YouTube Data API key, injected from the YOUTUBE_API_KEY environment variable (GitHub secret).
-    // Only key-safe characters are kept. When empty, the app falls back to built-in sample data.
-    val youtubeApiKey = providers.environmentVariable("YOUTUBE_API_KEY").orNull
-      ?.trim().orEmpty()
-      .filter { it.isLetterOrDigit() || it == '_' || it == '-' }
-    buildConfigField("String", "YOUTUBE_API_KEY", "\"$youtubeApiKey\"")
   }
 
   val releaseKeystorePath = providers.environmentVariable("KEYSTORE_PATH").orNull?.trim().orEmpty()
@@ -96,6 +89,7 @@ android {
   }
 
   compileOptions {
+    isCoreLibraryDesugaringEnabled = true
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
@@ -129,8 +123,12 @@ dependencies {
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.coil.compose)
   implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.exoplayer.dash)
   implementation(libs.androidx.media3.session)
   implementation(libs.androidx.media3.common)
+  implementation(libs.okhttp)
+  implementation(libs.newpipe.extractor)
+  coreLibraryDesugaring(libs.desugar.jdk.libs)
   implementation(libs.androidx.palette.ktx)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.kotlinx.coroutines.core)

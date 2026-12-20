@@ -2,6 +2,7 @@ package dev.sagor.mika.youtube.data.cache
 
 import dev.sagor.mika.youtube.data.FakeYouTubeRepository
 import dev.sagor.mika.youtube.data.YouTubeRepository
+import dev.sagor.mika.youtube.data.newpipe.NewPipeYouTubeRepository
 import dev.sagor.mika.youtube.data.storage.YouTubeFileStore
 import dev.sagor.mika.youtube.data.storage.YouTubeSettingsStore
 import dev.sagor.mika.youtube.model.Account
@@ -42,7 +43,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Decorator wrapping any [YouTubeRepository] (currently [FakeYouTubeRepository]; later RealYouTubeRepository)
+ * Decorator wrapping any [YouTubeRepository] (production [NewPipeYouTubeRepository] or test [FakeYouTubeRepository])
  * with disk-backed stale-while-revalidate caching, TTL expiry, offline fallback, LRU eviction,
  * debounced watch history, and an in-memory offline search index backed by cached JSONs.
  */
@@ -445,6 +446,9 @@ class CachedYouTubeRepository(
                 if (idx >= 0) currentList.removeAt(idx)
             }
             channelsFlow.value = currentList
+            if (isOnline.value && source is NewPipeYouTubeRepository) {
+                scope.launch { runCatching { source.setSubscribedRemote(channelId, nowSubscribed) } }
+            }
             nowSubscribed
         }
     }
@@ -527,8 +531,11 @@ class CachedYouTubeRepository(
     ): Playlist {
         ensureInitialized()
         val now = System.currentTimeMillis()
+        val remoteId = if (isOnline.value && source is NewPipeYouTubeRepository) {
+            runCatching { source.createPlaylist(title, description, privacy).id }.getOrNull()
+        } else null
         val playlist = Playlist(
-            id = "yt_pl_${UUID.randomUUID().toString().take(8)}",
+            id = remoteId?.takeIf { it.isNotBlank() } ?: "yt_pl_${UUID.randomUUID().toString().take(8)}",
             title = title.trim().ifBlank { "Untitled Playlist" },
             description = description.trim(),
             coverUrl = "",
@@ -549,14 +556,23 @@ class CachedYouTubeRepository(
         val clean = newTitle.trim()
         if (clean.isEmpty()) return
         mutateUserPlaylist(playlistId) { it.copy(title = clean, updatedAt = System.currentTimeMillis()) }
+        if (isOnline.value && source is NewPipeYouTubeRepository) {
+            scope.launch { runCatching { source.renamePlaylist(playlistId, clean) } }
+        }
     }
 
     override suspend fun updatePlaylistDescription(playlistId: String, description: String) {
         mutateUserPlaylist(playlistId) { it.copy(description = description.trim(), updatedAt = System.currentTimeMillis()) }
+        if (isOnline.value && source is NewPipeYouTubeRepository) {
+            scope.launch { runCatching { source.updatePlaylistDescription(playlistId, description.trim()) } }
+        }
     }
 
     override suspend fun updatePlaylistPrivacy(playlistId: String, privacy: PlaylistPrivacy) {
         mutateUserPlaylist(playlistId) { it.copy(privacy = privacy, updatedAt = System.currentTimeMillis()) }
+        if (isOnline.value && source is NewPipeYouTubeRepository) {
+            scope.launch { runCatching { source.updatePlaylistPrivacy(playlistId, privacy) } }
+        }
     }
 
     override suspend fun deletePlaylist(playlistId: String): Playlist? {
@@ -569,6 +585,9 @@ class CachedYouTubeRepository(
         if (deleted != null) {
             indexedPlaylists.remove(playlistId)
             fileStore.deletePlaylistFile(playlistId)
+            if (isOnline.value && source is NewPipeYouTubeRepository) {
+                scope.launch { runCatching { source.deletePlaylist(playlistId) } }
+            }
         }
         return deleted
     }
@@ -638,12 +657,20 @@ class CachedYouTubeRepository(
                 recomputePlaylistStats(target.copy(items = target.items + newItem))
             }
         }
+        if (isOnline.value && source is NewPipeYouTubeRepository) {
+            scope.launch { runCatching { source.addVideoToPlaylist(playlistId, video) } }
+        }
     }
 
     override suspend fun removeItemsFromPlaylist(playlistId: String, itemIds: Set<String>) {
         if (itemIds.isEmpty()) return
+        val removedVideoIds = playlistsFlow.value.firstOrNull { it.id == playlistId }
+            ?.items?.filter { it.id in itemIds }?.map { it.video.id }?.toSet().orEmpty()
         mutateUserPlaylist(playlistId) { target ->
             recomputePlaylistStats(target.copy(items = target.items.filterNot { it.id in itemIds }))
+        }
+        if (removedVideoIds.isNotEmpty() && isOnline.value && source is NewPipeYouTubeRepository) {
+            scope.launch { runCatching { source.removeItemsFromPlaylist(playlistId, removedVideoIds) } }
         }
     }
 
@@ -708,7 +735,11 @@ class CachedYouTubeRepository(
             indexedVideos[video.id] = video
             libraryFlow.value = updated
             fileStore.writeLibrarySnapshot(updated)
-            !exists
+            val nowLiked = !exists
+            if (isOnline.value && source is NewPipeYouTubeRepository) {
+                scope.launch { runCatching { source.setVideoLikedRemote(video.id, nowLiked) } }
+            }
+            nowLiked
         }
     }
 
@@ -725,7 +756,11 @@ class CachedYouTubeRepository(
             indexedVideos[video.id] = video
             libraryFlow.value = updated
             fileStore.writeLibrarySnapshot(updated)
-            !exists
+            val nowSaved = !exists
+            if (isOnline.value && source is NewPipeYouTubeRepository) {
+                scope.launch { runCatching { source.setWatchLaterRemote(video.id, nowSaved) } }
+            }
+            nowSaved
         }
     }
 
@@ -875,25 +910,23 @@ class CachedYouTubeRepository(
         fileStore.writeSearchHistory(emptyList())
     }
 
-    // --- Account (Fake Google Sign-In) ---
+    // --- Account (WebView Google session when backed by NewPipeYouTubeRepository) ---
     override suspend fun signInWithFakeGoogle(): Account {
         ensureInitialized()
-        val signedIn = Account(
-            isSignedIn = true,
-            name = "Mika Listener",
-            email = "mika.listener@example.com",
-            avatarUrl = "https://fake.mika.yt/avatar/account_user.png"
-        )
-        libraryWriteMutex.withLock {
-            val updated = libraryFlow.value.copy(account = signedIn)
-            libraryFlow.value = updated
-            fileStore.writeLibrarySnapshot(updated)
+        val signedIn = runCatching { source.signInWithFakeGoogle() }.getOrDefault(Account.SignedOut)
+        if (signedIn.isSignedIn) {
+            libraryWriteMutex.withLock {
+                val updated = libraryFlow.value.copy(account = signedIn)
+                libraryFlow.value = updated
+                fileStore.writeLibrarySnapshot(updated)
+            }
         }
         return signedIn
     }
 
     override suspend fun signOut(): Account {
         ensureInitialized()
+        runCatching { source.signOut() }
         libraryWriteMutex.withLock {
             val updated = libraryFlow.value.copy(account = Account.SignedOut)
             libraryFlow.value = updated

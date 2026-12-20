@@ -87,6 +87,10 @@ fun YouTubeWatchScreen(
     val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
     val userPlaylists by viewModel.userPlaylists.collectAsStateWithLifecycle()
     val activeSession by viewModel.activeSession.collectAsStateWithLifecycle()
+    val resolvedStream by viewModel.resolvedStream.collectAsStateWithLifecycle()
+    val isResolvingStream by viewModel.isResolvingStream.collectAsStateWithLifecycle()
+    val streamError by viewModel.streamError.collectAsStateWithLifecycle()
+    val exoPlayer by viewModel.playerFlow.collectAsStateWithLifecycle()
     val ytSettings by viewModel.settingsState.collectAsStateWithLifecycle()
     val localSpeed by viewModel.localPlaybackSpeed.collectAsStateWithLifecycle()
     val localLooping by viewModel.localLooping.collectAsStateWithLifecycle()
@@ -366,7 +370,9 @@ fun YouTubeWatchScreen(
                             isOnline = isOnline,
                             isPlaying = livePlaying,
                             playbackSpeed = currentSpeed,
-                            qualityLabel = currentQuality.label,
+                            qualityLabel = if (sessionMatches && resolvedStream?.resolutionLabel?.isNotBlank() == true) {
+                                resolvedStream!!.resolutionLabel
+                            } else currentQuality.label,
                             isLooping = currentLooping,
                             hasNext = detail.relatedVideos.isNotEmpty(),
                             onSeekTo = viewModel::seekTo,
@@ -374,6 +380,11 @@ fun YouTubeWatchScreen(
                             onSkipNext = viewModel::skipNext,
                             onOpenSpeedPicker = { showSpeedSheet = true },
                             onOpenQualityPicker = { showQualitySheet = true },
+                            player = if (sessionMatches) exoPlayer else null,
+                            isResolving = sessionMatches && isResolvingStream,
+                            streamError = if (sessionMatches) streamError else null,
+                            hasVideoSurface = sessionMatches && !resolvedStream?.videoUrl.isNullOrBlank(),
+                            onRetryStream = viewModel::retryPlayback,
                             onRetry = {
                                 if (isOnline) {
                                     viewModel.togglePlayerPlayPause()

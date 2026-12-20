@@ -147,7 +147,12 @@ class YouTubeSettingsViewModel(
     fun signInWithGoogle() {
         viewModelScope.launch {
             val acc = repository.signInWithFakeGoogle()
-            _snackbarEvents.tryEmit("Signed in as ${acc.name}")
+            val msg = if (acc.isSignedIn) {
+                "Signed in as ${acc.name}"
+            } else {
+                "Could not verify Google session. Please try signing in again."
+            }
+            _snackbarEvents.tryEmit(msg)
         }
     }
 

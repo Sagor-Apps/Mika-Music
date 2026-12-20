@@ -43,7 +43,10 @@ import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
 import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.util.Formatters
+import dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin
+import dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLoginDialog
 import dev.sagor.mika.youtube.model.YouTubeVideoQuality
+import dev.sagor.mika.youtube.ui.components.LocalYouTubeSessionLogin
 import dev.sagor.mika.youtube.ui.components.YouTubeAccountSheet
 import dev.sagor.mika.youtube.ui.components.YouTubeImage
 import dev.sagor.mika.youtube.viewmodel.YouTubeSettingsViewModel
@@ -59,7 +62,9 @@ fun YouTubeSettingsScreen(
     val account by viewModel.accountState.collectAsStateWithLifecycle()
     val breakdown by viewModel.storageBreakdown.collectAsStateWithLifecycle()
 
+    val sessionLogin = LocalYouTubeSessionLogin.current
     var showAccountSheet by remember { mutableStateOf(false) }
+    var showGoogleLoginDialog by remember { mutableStateOf(false) }
     var confirmAction by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -69,10 +74,27 @@ fun YouTubeSettingsScreen(
         }
     }
 
+    if (showGoogleLoginDialog && sessionLogin != null) {
+        GoogleSessionWebViewLoginDialog(
+            sessionLogin = sessionLogin,
+            onSignedIn = {
+                showGoogleLoginDialog = false
+                viewModel.signInWithGoogle()
+            },
+            onDismiss = { showGoogleLoginDialog = false }
+        )
+    }
+
     if (showAccountSheet) {
         YouTubeAccountSheet(
             account = account,
-            onSignInWithGoogle = viewModel::signInWithGoogle,
+            onSignInWithGoogle = {
+                if (sessionLogin != null) {
+                    showGoogleLoginDialog = true
+                } else {
+                    viewModel.signInWithGoogle()
+                }
+            },
             onSignOut = viewModel::signOut,
             onOpenSettings = {},
             onDismiss = { showAccountSheet = false }
@@ -151,17 +173,26 @@ fun YouTubeSettingsScreen(
                             OutlinedButton(onClick = viewModel::signOut) { Text("Sign out") }
                         } else {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Guest mode", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                                Text("Guest mode (anonymous)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                                 Text(
-                                    "Sign in to personalize playlists & sync locally",
+                                    "Public playback works without signing in. Sign in with a web session for subscriptions & playlists.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Spacer(Modifier.width(10.dp))
                             Button(onClick = { showAccountSheet = true }) {
                                 Text("Sign in", fontWeight = FontWeight.Bold)
                             }
                         }
+                    }
+                    if (!account.isSignedIn) {
+                        Text(
+                            text = GoogleSessionWebViewLogin.ACCOUNT_RISK_DISCLOSURE,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
                     }
                 }
             }

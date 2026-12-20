@@ -329,6 +329,18 @@ class YouTubeWatchViewModel(
     val activeSession: StateFlow<ActiveYouTubeSession?> = sessionController?.session
         ?: MutableStateFlow(null)
 
+    val resolvedStream: StateFlow<dev.sagor.mika.youtube.data.newpipe.ResolvedStream?> =
+        sessionController?.resolvedStream ?: MutableStateFlow(null)
+
+    val isResolvingStream: StateFlow<Boolean> =
+        sessionController?.isResolvingStream ?: MutableStateFlow(false)
+
+    val streamError: StateFlow<String?> =
+        sessionController?.streamError ?: MutableStateFlow(null)
+
+    val playerFlow: StateFlow<androidx.media3.exoplayer.ExoPlayer?> =
+        sessionController?.playerFlow ?: MutableStateFlow(null)
+
     val settingsState: StateFlow<dev.sagor.mika.youtube.model.YouTubeSettingsState> = repository.settings
 
     private val _localPlaybackSpeed = MutableStateFlow(1.0f)
@@ -359,6 +371,10 @@ class YouTubeWatchViewModel(
 
     fun retry() {
         loadVideo(_currentVideoId.value)
+    }
+
+    fun retryPlayback() {
+        sessionController?.retryPlayback()
     }
 
     private fun loadVideo(videoId: String) {
