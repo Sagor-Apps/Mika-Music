@@ -689,7 +689,8 @@ class SmartPlaylistRobolectricTest {
             .addMigrations(
                 MikaDatabase.MIGRATION_12_13,
                 MikaDatabase.MIGRATION_13_14,
-                MikaDatabase.MIGRATION_14_15
+                MikaDatabase.MIGRATION_14_15,
+                MikaDatabase.MIGRATION_15_16
             )
             .allowMainThreadQueries()
             .build()
@@ -967,7 +968,7 @@ class SmartPlaylistRobolectricTest {
         factory.create(config).writableDatabase.close()
 
         val roomDb = Room.databaseBuilder(context, MikaDatabase::class.java, dbName)
-            .addMigrations(MikaDatabase.MIGRATION_14_15)
+            .addMigrations(MikaDatabase.MIGRATION_14_15, MikaDatabase.MIGRATION_15_16)
             .allowMainThreadQueries()
             .build()
         try {

@@ -601,27 +601,36 @@ class MikaThreePhaseOverhaulRobolectricTest {
             write(0x01)
         }.toByteArray()
 
-        // Split packet into Ogg lacing segments (max 255 bytes each)
-        val lacing = ByteArrayOutputStream()
-        var rem = vorbisPacket.size
-        while (rem >= 255) {
-            lacing.write(255)
-            rem -= 255
+        fun wrapOggPage(packet: ByteArray, pageSeq: Int, headerType: Int = 0): ByteArray {
+            val lacing = ByteArrayOutputStream()
+            var rem = packet.size
+            while (rem >= 255) {
+                lacing.write(255)
+                rem -= 255
+            }
+            lacing.write(rem)
+            val segTable = lacing.toByteArray()
+            return ByteArrayOutputStream().apply {
+                write("OggS".toByteArray(StandardCharsets.ISO_8859_1))
+                write(0) // version
+                write(headerType)
+                write(ByteArray(8)) // granule pos
+                write(ByteArray(4)) // serial
+                write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(pageSeq).array())
+                write(ByteArray(4)) // crc
+                write(segTable.size)
+                write(segTable)
+                write(packet)
+            }.toByteArray()
         }
-        lacing.write(rem)
-        val segTable = lacing.toByteArray()
 
-        return ByteArrayOutputStream().apply {
-            write("OggS".toByteArray(StandardCharsets.ISO_8859_1))
-            write(0) // version
-            write(0) // header type
-            write(ByteArray(8)) // granule pos
-            write(ByteArray(4)) // serial
-            write(ByteArray(4)) // page seq
-            write(ByteArray(4)) // crc
-            write(segTable.size)
-            write(segTable)
-            write(vorbisPacket)
+        val idHeaderPacket = ByteArrayOutputStream().apply {
+            write(0x01)
+            write("vorbis".toByteArray(StandardCharsets.ISO_8859_1))
+            write(ByteArray(23)) // minimal identification header body
         }.toByteArray()
+
+        return wrapOggPage(idHeaderPacket, pageSeq = 0, headerType = 0x02) +
+            wrapOggPage(vorbisPacket, pageSeq = 1, headerType = 0x00)
     }
 }
