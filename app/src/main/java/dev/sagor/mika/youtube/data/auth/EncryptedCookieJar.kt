@@ -45,7 +45,7 @@ class EncryptedCookieJar(
                     backend.clear()
                 } else {
                     val payload = json.encodeToString(sanitized)
-                    runCatching { backend.write(payload) }
+                    runCatching { backend?.write(payload) }
                 }
             }
         }
