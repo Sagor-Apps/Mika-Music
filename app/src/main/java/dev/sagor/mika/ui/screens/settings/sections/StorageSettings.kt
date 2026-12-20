@@ -82,7 +82,7 @@ internal fun LazyListScope.settingsStorageCategoryItems(
     onSetAutoPurgeTrash30Days: (Boolean) -> Unit = {},
     enableArtworkCache: Boolean = true,
     groupArtworkByAlbum: Boolean = false,
-    uniqueArtworkHash: Boolean = false,
+    uniqueArtworkHash: Boolean = true,
     onSetEnableArtworkCache: (Boolean) -> Unit = {},
     onSetGroupArtworkByAlbum: (Boolean) -> Unit = {},
     onSetUniqueArtworkHash: (Boolean) -> Unit = {}

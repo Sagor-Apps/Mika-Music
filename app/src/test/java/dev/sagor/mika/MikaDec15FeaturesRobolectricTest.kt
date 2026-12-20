@@ -244,30 +244,30 @@ class MikaDec15FeaturesRobolectricTest {
             ArtworkManager.artworkCacheEnabled = false
             ArtworkManager.uniqueArtworkHashEnabled = false
             assertFalse(PerTrackArtworkCache.writeBitmapForTrack(context, "track_off", bmp, payload))
-            assertNull(PerTrackArtworkCache.fullArtworkFileIfExists(context, "track_off"))
+            assertNull(PerTrackArtworkCache.thumbArtworkFileIfExists(context, "track_off"))
 
-            // Enabled with unique hash deduplicates two distinct tracks into one shared file
+            // Enabled with unique hash deduplicates two distinct tracks into one shared thumb file
             ArtworkManager.artworkCacheEnabled = true
             ArtworkManager.uniqueArtworkHashEnabled = true
             assertTrue(PerTrackArtworkCache.writeBitmapForTrack(context, "track_a", bmp, payload))
             assertTrue(PerTrackArtworkCache.writeBitmapForTrack(context, "track_b", bmp, payload))
 
-            val fullFiles = PerTrackArtworkCache.fullDir(context)
+            val thumbFiles = PerTrackArtworkCache.thumbDir(context)
                 .listFiles()
                 ?.filter { it.isFile && it.name.endsWith(".webp") }
                 .orEmpty()
-            assertEquals(1, fullFiles.size)
-            assertTrue(fullFiles.first().name.startsWith("hash_"))
+            assertEquals(1, thumbFiles.size)
+            assertTrue(thumbFiles.first().name.startsWith("hash_"))
 
-            val fileA = PerTrackArtworkCache.fullArtworkFileIfExists(context, "track_a")
-            val fileB = PerTrackArtworkCache.fullArtworkFileIfExists(context, "track_b")
+            val fileA = PerTrackArtworkCache.thumbArtworkFileIfExists(context, "track_a")
+            val fileB = PerTrackArtworkCache.thumbArtworkFileIfExists(context, "track_b")
             assertNotNull(fileA)
             assertEquals(fileA, fileB)
 
             // Deleting track_a removes only its link; track_b remains intact
             PerTrackArtworkCache.deleteTrackArtwork(context, "track_a")
-            assertNull(PerTrackArtworkCache.fullArtworkFileIfExists(context, "track_a"))
-            assertNotNull(PerTrackArtworkCache.fullArtworkFileIfExists(context, "track_b"))
+            assertNull(PerTrackArtworkCache.thumbArtworkFileIfExists(context, "track_a"))
+            assertNotNull(PerTrackArtworkCache.thumbArtworkFileIfExists(context, "track_b"))
         } finally {
             PerTrackArtworkCache.clearAll(context)
             bmp.recycle()

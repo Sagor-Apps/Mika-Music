@@ -78,6 +78,7 @@ data class SongEntity(
     val hasArtwork: Boolean = false,
     val artworkExtracted: Boolean = false,
     val extractedAt: Long = 0L,
+    val artworkFailCount: Int = 0,
     val customAccentArgb: Long = 0L
 ) {
     fun toDomain(): Song = Song(

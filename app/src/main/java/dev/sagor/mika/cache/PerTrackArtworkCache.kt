@@ -7,9 +7,11 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.util.Size
+import dev.sagor.mika.data.db.ArtworkExtractionStatus
 import dev.sagor.mika.data.db.MikaDao
 import dev.sagor.mika.data.db.TrackExtractionResult
 import dev.sagor.mika.media.ArtworkManager
+import dev.sagor.mika.media.EmbeddedMediaArtworkExtractor
 import dev.sagor.mika.media.LyricsParser
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.computeTrackKey
@@ -18,22 +20,30 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 object PerTrackArtworkCache {
-    const val CURRENT_CACHE_VERSION = 3
+    const val CURRENT_CACHE_VERSION = 4
     const val FULL_MAX_DIM_PX = 720
-    const val THUMB_MAX_DIM_PX = 200
+    const val THUMB_MAX_DIM_PX = 360
+    const val THUMB_BUCKET_THRESHOLD_PX = 400
     private const val WEBP_QUALITY = 85
+    private const val GC_THROTTLE_MS = 5 * 60 * 1000L
 
-    private const val DIR_FULL = "artwork_full"
+    private const val DIR_LEGACY_FULL = "artwork_full"
     private const val DIR_THUMB = "artwork_thumb"
     private const val DIR_HASH_MAP = "artwork_hash_map"
     private const val FILE_VERSION = "cache_version.txt"
 
     private val versionLock = Any()
     private val resolvedStorageKeyCache = ConcurrentHashMap<String, String>()
+    private val lastGcMs = AtomicLong(0L)
 
-    fun fullDir(context: Context): File = File(CacheStorage.baseDir(context), DIR_FULL)
+    @Volatile
+    private var checkedCacheVersion: Int = -1
+
+    @Volatile
+    private var checkedBasePath: String = ""
 
     fun thumbDir(context: Context): File = File(CacheStorage.baseDir(context), DIR_THUMB)
 
@@ -70,17 +80,8 @@ object PerTrackArtworkCache {
         return resolved
     }
 
-    fun fullArtworkFile(context: Context, trackKey: String): File =
-        File(fullDir(context), "${sanitizeKey(trackKey)}.webp")
-
     fun thumbArtworkFile(context: Context, trackKey: String): File =
         File(thumbDir(context), "${sanitizeKey(trackKey)}.webp")
-
-    fun fullArtworkFileIfExists(context: Context, trackKey: String): File? {
-        if (!ArtworkManager.artworkCacheEnabled || trackKey.isBlank()) return null
-        val f = fullArtworkFile(context, resolveStorageKey(context, trackKey))
-        return if (f.isFile && f.length() > 0L) f else null
-    }
 
     fun thumbArtworkFileIfExists(context: Context, trackKey: String): File? {
         if (!ArtworkManager.artworkCacheEnabled || trackKey.isBlank()) return null
@@ -89,64 +90,76 @@ object PerTrackArtworkCache {
     }
 
     suspend fun ensureCacheVersionReady(context: Context, dao: MikaDao? = null) {
-        val resetNeeded = synchronized(versionLock) {
-            val vFile = versionFile(context)
-            val existingVersion = if (vFile.isFile) {
-                runCatching { vFile.readText().trim().toIntOrNull() }.getOrNull()
-            } else {
-                null
-            }
-            if (existingVersion != CURRENT_CACHE_VERSION) {
-                resolvedStorageKeyCache.clear()
-                fullDir(context).deleteRecursively()
-                thumbDir(context).deleteRecursively()
-                hashMapDir(context).deleteRecursively()
-                fullDir(context).mkdirs()
-                thumbDir(context).mkdirs()
-                writeAtomicText(vFile, CURRENT_CACHE_VERSION.toString())
-                true
-            } else {
-                fullDir(context).mkdirs()
-                thumbDir(context).mkdirs()
-                false
-            }
-        }
+        val resetNeeded = ensureCacheVersionSync(context)
         if (resetNeeded && dao != null) {
             runCatching { dao.resetArtworkExtractionFlags() }
         }
     }
 
     fun ensureCacheVersionSync(context: Context): Boolean {
+        val baseDir = CacheStorage.baseDir(context)
+        val basePath = baseDir.absolutePath
+        if (checkedCacheVersion == CURRENT_CACHE_VERSION && checkedBasePath == basePath) {
+            val vFile = File(baseDir, FILE_VERSION)
+            if (vFile.isFile) {
+                val diskVersion = runCatching { vFile.readText().trim().toIntOrNull() }.getOrNull()
+                if (diskVersion == CURRENT_CACHE_VERSION) {
+                    return false
+                }
+            }
+        }
         return synchronized(versionLock) {
-            val vFile = versionFile(context)
+            val vFile = File(baseDir, FILE_VERSION)
             val existingVersion = if (vFile.isFile) {
                 runCatching { vFile.readText().trim().toIntOrNull() }.getOrNull()
             } else {
                 null
             }
-            if (existingVersion != CURRENT_CACHE_VERSION) {
+            val reset = if (existingVersion != CURRENT_CACHE_VERSION) {
                 resolvedStorageKeyCache.clear()
-                fullDir(context).deleteRecursively()
+                File(baseDir, DIR_LEGACY_FULL).deleteRecursively()
                 thumbDir(context).deleteRecursively()
                 hashMapDir(context).deleteRecursively()
-                fullDir(context).mkdirs()
                 thumbDir(context).mkdirs()
                 writeAtomicText(vFile, CURRENT_CACHE_VERSION.toString())
                 true
             } else {
-                fullDir(context).mkdirs()
+                // Always remove legacy artwork_full directory if it somehow lingered
+                val legacyFull = File(baseDir, DIR_LEGACY_FULL)
+                if (legacyFull.exists()) legacyFull.deleteRecursively()
                 thumbDir(context).mkdirs()
                 false
             }
+            checkedCacheVersion = CURRENT_CACHE_VERSION
+            checkedBasePath = basePath
+            reset
         }
     }
 
     fun deleteTrackArtwork(context: Context, trackKey: String) {
         if (trackKey.isBlank()) return
+        val sanitized = sanitizeKey(trackKey)
+        val linkFile = File(hashMapDir(context), "$sanitized.txt")
+        val linkedHashKey = if (linkFile.isFile) {
+            runCatching { linkFile.readText().trim() }.getOrNull()?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
         resolvedStorageKeyCache.remove(trackKey)
-        runCatching { hashLinkFile(context, trackKey).delete() }
-        runCatching { fullArtworkFile(context, trackKey).delete() }
+        runCatching { linkFile.delete() }
         runCatching { thumbArtworkFile(context, trackKey).delete() }
+
+        if (linkedHashKey != null && linkedHashKey.startsWith("hash_")) {
+            val stillReferenced = runCatching {
+                hashMapDir(context).listFiles()?.any { f ->
+                    f.isFile && f.name.endsWith(".txt") &&
+                        runCatching { f.readText().trim() }.getOrNull() == linkedHashKey
+                } ?: false
+            }.getOrDefault(true)
+            if (!stillReferenced) {
+                runCatching { thumbArtworkFile(context, linkedHashKey).delete() }
+            }
+        }
     }
 
     fun deleteTrackArtwork(
@@ -160,12 +173,70 @@ object PerTrackArtworkCache {
         deleteTrackArtwork(context, resolved)
     }
 
+    /**
+     * Deletes orphaned thumb and hash-map entries whose trackKeys are no longer in Room.
+     * Throttled to run at most once every 5 minutes unless [force] is true.
+     */
+    fun runGarbageCollection(
+        context: Context,
+        validTrackKeys: Set<String>,
+        force: Boolean = false
+    ): Int {
+        if (validTrackKeys.isEmpty()) return 0
+        val now = System.currentTimeMillis()
+        if (!force) {
+            val prev = lastGcMs.get()
+            if (now - prev < GC_THROTTLE_MS) return 0
+        }
+        lastGcMs.set(now)
+
+        val validSanitized = validTrackKeys.mapTo(HashSet(validTrackKeys.size)) { sanitizeKey(it) }
+        val referencedHashes = HashSet<String>()
+        var deleted = 0
+
+        synchronized(versionLock) {
+            val hDir = hashMapDir(context)
+            hDir.listFiles()?.forEach { file ->
+                if (!file.isFile || !file.name.endsWith(".txt")) return@forEach
+                val baseName = file.name.removeSuffix(".txt")
+                if (baseName !in validSanitized) {
+                    if (file.delete()) deleted++
+                } else {
+                    val target = runCatching { file.readText().trim() }.getOrNull()
+                    if (!target.isNullOrBlank()) {
+                        referencedHashes.add(sanitizeKey(target))
+                    }
+                }
+            }
+
+            val tDir = thumbDir(context)
+            tDir.listFiles()?.forEach { file ->
+                if (!file.isFile) return@forEach
+                if (file.name.endsWith(".tmp")) {
+                    if (file.delete()) deleted++
+                    return@forEach
+                }
+                if (!file.name.endsWith(".webp")) return@forEach
+                val baseName = file.name.removeSuffix(".webp")
+                val keep = if (baseName.startsWith("hash_")) {
+                    baseName in referencedHashes
+                } else {
+                    baseName in validSanitized
+                }
+                if (!keep) {
+                    if (file.delete()) deleted++
+                }
+            }
+        }
+        return deleted
+    }
+
     fun getCacheSizeBytes(context: Context): Long {
         var total = 0L
-        fullDir(context).listFiles()?.forEach { file ->
+        thumbDir(context).listFiles()?.forEach { file ->
             if (file.isFile) total += file.length()
         }
-        thumbDir(context).listFiles()?.forEach { file ->
+        hashMapDir(context).listFiles()?.forEach { file ->
             if (file.isFile) total += file.length()
         }
         return total
@@ -173,25 +244,18 @@ object PerTrackArtworkCache {
 
     fun clearAll(context: Context) {
         synchronized(versionLock) {
+            val baseDir = CacheStorage.baseDir(context)
             resolvedStorageKeyCache.clear()
-            fullDir(context).deleteRecursively()
+            checkedCacheVersion = -1
+            checkedBasePath = ""
+            File(baseDir, DIR_LEGACY_FULL).deleteRecursively()
             thumbDir(context).deleteRecursively()
             hashMapDir(context).deleteRecursively()
-            fullDir(context).mkdirs()
             thumbDir(context).mkdirs()
             writeAtomicText(versionFile(context), CURRENT_CACHE_VERSION.toString())
+            checkedCacheVersion = CURRENT_CACHE_VERSION
+            checkedBasePath = baseDir.absolutePath
         }
-    }
-
-    fun writeCustomArtworkForTrack(
-        context: Context,
-        trackKey: String,
-        imageBytes: ByteArray
-    ): Boolean {
-        if (!ArtworkManager.artworkCacheEnabled || trackKey.isBlank() || imageBytes.isEmpty()) return false
-        ensureCacheVersionSync(context)
-        val fullBmp = decodeSampledBitmap(imageBytes, FULL_MAX_DIM_PX) ?: return false
-        return persistWithOptionalHash(context, trackKey, fullBmp, imageBytes, recycleFull = true)
     }
 
     fun writeBitmapForTrack(
@@ -202,39 +266,36 @@ object PerTrackArtworkCache {
     ): Boolean {
         if (!ArtworkManager.artworkCacheEnabled || trackKey.isBlank() || sourceBitmap.isRecycled) return false
         ensureCacheVersionSync(context)
-        val fullBmp = ensureSoftwareScaled(sourceBitmap, FULL_MAX_DIM_PX) ?: return false
+        val thumbBmp = ensureSoftwareScaled(sourceBitmap, THUMB_MAX_DIM_PX) ?: return false
         return persistWithOptionalHash(
             context = context,
             trackKey = trackKey,
-            fullBitmap = fullBmp,
+            thumbBitmap = thumbBmp,
             contentBytes = contentBytes,
-            recycleFull = fullBmp !== sourceBitmap
+            recycleThumb = thumbBmp !== sourceBitmap
         )
     }
 
     private fun persistWithOptionalHash(
         context: Context,
         trackKey: String,
-        fullBitmap: Bitmap,
+        thumbBitmap: Bitmap,
         contentBytes: ByteArray?,
-        recycleFull: Boolean
+        recycleThumb: Boolean
     ): Boolean {
         if (ArtworkManager.uniqueArtworkHashEnabled && contentBytes != null && contentBytes.isNotEmpty()) {
             val hashKey = runCatching { "hash_${computeShortContentHash(contentBytes)}" }.getOrNull()
             if (hashKey != null) {
-                val existingFull = fullArtworkFile(context, hashKey)
                 val existingThumb = thumbArtworkFile(context, hashKey)
-                if (existingFull.isFile && existingFull.length() > 0L &&
-                    existingThumb.isFile && existingThumb.length() > 0L
-                ) {
+                if (existingThumb.isFile && existingThumb.length() > 0L) {
                     runCatching {
                         writeAtomicText(hashLinkFile(context, trackKey), hashKey)
                         resolvedStorageKeyCache[trackKey] = hashKey
                     }
-                    if (recycleFull && !fullBitmap.isRecycled) fullBitmap.recycle()
+                    if (recycleThumb && !thumbBitmap.isRecycled) thumbBitmap.recycle()
                     return true
                 }
-                val wrote = persistFullAndThumb(context, hashKey, fullBitmap, recycleFull)
+                val wrote = persistThumbOnly(context, hashKey, thumbBitmap, recycleThumb)
                 if (wrote) {
                     runCatching {
                         writeAtomicText(hashLinkFile(context, trackKey), hashKey)
@@ -246,7 +307,7 @@ object PerTrackArtworkCache {
         }
         resolvedStorageKeyCache.remove(trackKey)
         runCatching { hashLinkFile(context, trackKey).delete() }
-        return persistFullAndThumb(context, trackKey, fullBitmap, recycleFull)
+        return persistThumbOnly(context, trackKey, thumbBitmap, recycleThumb)
     }
 
     fun extractTrackAndPersist(
@@ -259,7 +320,7 @@ object PerTrackArtworkCache {
         val now = System.currentTimeMillis()
 
         val loadedLyrics = if (!song.isVideoTrack()) {
-            LyricsParser.loadLyricsSync(context, song)
+            runCatching { LyricsParser.loadLyricsSync(context, song) }.getOrNull()
         } else {
             null
         }
@@ -287,7 +348,8 @@ object PerTrackArtworkCache {
                 hasLyrics = effectiveHasLyrics,
                 format = derivedFormat,
                 isLossless = derivedLossless,
-                lyricsText = lyricsText
+                lyricsText = lyricsText,
+                extractionStatus = ArtworkExtractionStatus.NO_ART
             )
         }
 
@@ -305,17 +367,8 @@ object PerTrackArtworkCache {
         var resolvedFormat = derivedFormat
         var candidateBitmap: Bitmap? = null
         var candidateBytes: ByteArray? = null
+        var hadExtractionFailure = false
 
-        // Priority 1: User-assigned custom artwork per track
-        val customArtFile = ArtworkManager.getCustomArtworkFile(context, song.id)
-        if (customArtFile.isFile && customArtFile.length() > 0L) {
-            if (ArtworkManager.uniqueArtworkHashEnabled) {
-                candidateBytes = runCatching { customArtFile.readBytes() }.getOrNull()
-            }
-            candidateBitmap = decodeSampledBitmapFromFile(customArtFile, FULL_MAX_DIM_PX)
-        }
-
-        // Priority 2: Embedded metadata & artwork/frame via single MediaMetadataRetriever pass
         val retriever = MediaMetadataRetriever()
         val opened = try {
             val file = song.filePath.takeIf { it.isNotBlank() }?.let(::File)
@@ -326,9 +379,11 @@ object PerTrackArtworkCache {
                 retriever.setDataSource(context, Uri.parse(song.contentUri))
                 true
             } else {
+                hadExtractionFailure = true
                 false
             }
         } catch (_: Throwable) {
+            hadExtractionFailure = true
             false
         }
 
@@ -393,26 +448,48 @@ object PerTrackArtworkCache {
                     resolvedFormat = deriveAudioFormat(mimeMeta, song.filePath)
                 }
 
-                if (candidateBitmap == null && !song.isVideoTrack()) {
-                    val embeddedBytes = runCatching { retriever.embeddedPicture }.getOrNull()
+                if (!song.isVideoTrack()) {
+                    val retrieverBytes = runCatching { retriever.embeddedPicture }.getOrNull()
                         ?.takeIf { it.isNotEmpty() }
-                        ?: dev.sagor.mika.media.EmbeddedMediaArtworkExtractor.extractEmbeddedArtworkBytes(
-                            context = context,
-                            contentUri = song.contentUri,
-                            filePath = song.filePath
-                        )
-                    if (embeddedBytes != null && embeddedBytes.isNotEmpty()) {
-                        candidateBytes = embeddedBytes
-                        candidateBitmap = decodeSampledBitmap(embeddedBytes, FULL_MAX_DIM_PX)
+                    if (retrieverBytes != null) {
+                        val decoded = decodeSampledBitmap(retrieverBytes, THUMB_MAX_DIM_PX)
+                        if (decoded != null) {
+                            candidateBytes = retrieverBytes
+                            candidateBitmap = decoded
+                        }
                     }
                 }
             } catch (_: Throwable) {
-                // Keep gracefully extracted partial fields
+                hadExtractionFailure = true
             } finally {
                 runCatching { retriever.release() }
             }
         } else {
             runCatching { retriever.release() }
+        }
+
+        // Direct pure-Kotlin container parsing runs even when MediaMetadataRetriever failed
+        // or returned non-decodable bytes (important for M4A covr, ID3v2 PIC/APIC, FLAC, Ogg/Opus, WAV/AIFF).
+        if (candidateBitmap == null && !song.isVideoTrack()) {
+            val containerBytes = runCatching {
+                EmbeddedMediaArtworkExtractor.extractFromContainerOnly(
+                    context = context,
+                    contentUri = song.contentUri,
+                    filePath = song.filePath
+                )
+            }.getOrElse {
+                hadExtractionFailure = true
+                null
+            }
+            if (containerBytes != null && containerBytes.isNotEmpty()) {
+                val decoded = decodeSampledBitmap(containerBytes, THUMB_MAX_DIM_PX)
+                if (decoded != null) {
+                    candidateBytes = containerBytes
+                    candidateBitmap = decoded
+                } else {
+                    hadExtractionFailure = true
+                }
+            }
         }
 
         // Fallback MediaExtractor pass for sampleRate if retriever didn't provide it
@@ -452,13 +529,19 @@ object PerTrackArtworkCache {
         }
 
         if (song.isVideoTrack()) {
-            // Store video thumbnails exclusively in MikaPersistentCache CacheCategory.VIDEO_THUMBS
             deleteTrackArtwork(context, trackKey)
-            val thumbFile = dev.sagor.mika.media.VideoScanner.ensureVideoThumbnailCached(
-                context = context,
-                contentUri = song.contentUri,
-                filePath = song.filePath
-            )
+            val thumbFile = runCatching {
+                dev.sagor.mika.media.VideoScanner.ensureVideoThumbnailCached(
+                    context = context,
+                    contentUri = song.contentUri,
+                    filePath = song.filePath
+                )
+            }.getOrNull()
+            val status = when {
+                thumbFile != null -> ArtworkExtractionStatus.HAS_ART
+                hadExtractionFailure -> ArtworkExtractionStatus.FAILED
+                else -> ArtworkExtractionStatus.NO_ART
+            }
             return TrackExtractionResult(
                 songId = song.id,
                 trackKey = trackKey,
@@ -467,17 +550,17 @@ object PerTrackArtworkCache {
                 genre = genre,
                 year = year,
                 trackNumber = trackNumber,
-                hasArtwork = thumbFile != null,
-                artworkExtracted = true,
+                hasArtwork = status == ArtworkExtractionStatus.HAS_ART,
+                artworkExtracted = status != ArtworkExtractionStatus.FAILED,
                 extractedAt = now,
                 sampleRate = sampleRate,
                 bitDepth = bitDepth,
-                format = resolvedFormat
+                format = resolvedFormat,
+                extractionStatus = status
             )
         }
 
-        // Priority 3: API 29+ MediaStore loadThumbnail (only when album grouping is explicitly enabled,
-        // because MediaStore audio loadThumbnail resolves album_id / folder fallback across tracks)
+        // Optional MediaStore loadThumbnail ONLY when album grouping is explicitly enabled
         if (candidateBitmap == null &&
             ArtworkManager.groupByAlbumEnabled &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
@@ -486,29 +569,34 @@ object PerTrackArtworkCache {
             val loaded = runCatching {
                 context.contentResolver.loadThumbnail(
                     Uri.parse(song.contentUri),
-                    Size(FULL_MAX_DIM_PX, FULL_MAX_DIM_PX),
+                    Size(THUMB_MAX_DIM_PX, THUMB_MAX_DIM_PX),
                     null
                 )
             }.getOrNull()
             if (loaded != null) {
-                candidateBitmap = ensureSoftwareScaled(loaded, FULL_MAX_DIM_PX)
+                candidateBitmap = ensureSoftwareScaled(loaded, THUMB_MAX_DIM_PX)
                 if (candidateBitmap !== loaded && !loaded.isRecycled) {
                     loaded.recycle()
                 }
             }
         }
 
-        // Priority 4: Persist strictly per-track (or hash-deduplicated) WebPs when cache is enabled
-        val saved = if (candidateBitmap != null) {
+        val status: ArtworkExtractionStatus
+        if (candidateBitmap != null) {
             if (ArtworkManager.artworkCacheEnabled) {
-                persistWithOptionalHash(context, trackKey, candidateBitmap, candidateBytes, recycleFull = true)
+                val persisted = persistWithOptionalHash(context, trackKey, candidateBitmap, candidateBytes, recycleThumb = true)
+                status = if (persisted) ArtworkExtractionStatus.HAS_ART else ArtworkExtractionStatus.FAILED
             } else {
                 if (!candidateBitmap.isRecycled) candidateBitmap.recycle()
-                true
+                status = ArtworkExtractionStatus.HAS_ART
             }
         } else {
-            deleteTrackArtwork(context, trackKey)
-            false
+            if (!hadExtractionFailure) {
+                deleteTrackArtwork(context, trackKey)
+                status = ArtworkExtractionStatus.NO_ART
+            } else {
+                status = ArtworkExtractionStatus.FAILED
+            }
         }
 
         val finalLossless = isLosslessAudio(song.mimeType, song.filePath, resolvedFormat)
@@ -523,8 +611,8 @@ object PerTrackArtworkCache {
             genre = genre,
             year = year,
             trackNumber = trackNumber,
-            hasArtwork = saved,
-            artworkExtracted = true,
+            hasArtwork = status == ArtworkExtractionStatus.HAS_ART,
+            artworkExtracted = status != ArtworkExtractionStatus.FAILED,
             extractedAt = now,
             hasLyrics = effectiveHasLyrics,
             sampleRate = sampleRate,
@@ -537,7 +625,8 @@ object PerTrackArtworkCache {
             isLossless = finalLossless,
             isSingle = trackTotal == 1,
             isExplicit = explicitFlag,
-            lyricsText = lyricsText
+            lyricsText = lyricsText,
+            extractionStatus = status
         )
     }
 
@@ -615,38 +704,35 @@ object PerTrackArtworkCache {
         }.getOrNull()
     }
 
-    private fun persistFullAndThumb(
+    private fun persistThumbOnly(
         context: Context,
         trackKey: String,
-        fullBitmap: Bitmap,
-        recycleFull: Boolean = true
+        thumbBitmap: Bitmap,
+        recycleThumb: Boolean = true
     ): Boolean {
-        val fullDest = fullArtworkFile(context, trackKey)
         val thumbDest = thumbArtworkFile(context, trackKey)
-        var thumbBitmap: Bitmap? = null
+        var scaled: Bitmap? = null
         return try {
-            val wroteFull = writeWebpAtomic(fullDest, fullBitmap)
-            thumbBitmap = ensureSoftwareScaled(fullBitmap, THUMB_MAX_DIM_PX)
-            val wroteThumb = if (thumbBitmap != null) {
-                writeWebpAtomic(thumbDest, thumbBitmap)
+            scaled = ensureSoftwareScaled(thumbBitmap, THUMB_MAX_DIM_PX)
+            if (scaled != null) {
+                writeWebpAtomic(thumbDest, scaled)
             } else {
                 false
             }
-            wroteFull && wroteThumb
         } catch (_: Throwable) {
             deleteTrackArtwork(context, trackKey)
             false
         } finally {
-            if (thumbBitmap != null && thumbBitmap !== fullBitmap && !thumbBitmap.isRecycled) {
-                thumbBitmap.recycle()
+            if (scaled != null && scaled !== thumbBitmap && !scaled.isRecycled) {
+                scaled.recycle()
             }
-            if (recycleFull && !fullBitmap.isRecycled) {
-                fullBitmap.recycle()
+            if (recycleThumb && !thumbBitmap.isRecycled) {
+                thumbBitmap.recycle()
             }
         }
     }
 
-    private fun ensureSoftwareScaled(source: Bitmap, maxDimPx: Int): Bitmap? {
+    internal fun ensureSoftwareScaled(source: Bitmap, maxDimPx: Int): Bitmap? {
         if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
         val sw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && source.config == Bitmap.Config.HARDWARE) {
             source.copy(Bitmap.Config.ARGB_8888, false) ?: return null

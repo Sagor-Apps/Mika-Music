@@ -95,7 +95,6 @@ open class MikaMusicWidgetProvider : AppWidgetProvider() {
                 } else {
                     val trackKey = it.resolvedTrackKey()
                     dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
-                        ?: dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, trackKey)
                 }
                 val fromCache = cachedFile?.let { file ->
                     dev.sagor.mika.cache.PerTrackArtworkCache.decodeSampledBitmapFromFile(file, 192)

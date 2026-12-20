@@ -48,8 +48,6 @@ object CacheStorage {
     fun databaseFile(context: Context, dbName: String = "mika_music.db"): File =
         File(dbDir(context), dbName)
 
-    fun customArtworkDir(context: Context): File = ensureDir(File(baseDir(context), "custom_artwork"))
-
     fun customLyricsDir(context: Context): File = ensureDir(File(baseDir(context), "custom_lyrics"))
 
     fun backgroundsDir(context: Context): File = ensureDir(File(baseDir(context), "backgrounds"))
@@ -171,24 +169,22 @@ object CacheStorage {
             }
         }
 
-        // 1. Custom artwork
-        moveDirContents(File(internalFiles, "custom_artwork"), customArtworkDir(appContext))
-
-        // 2. Custom lyrics (both legacy "lyrics" and "custom_lyrics" unified into customLyricsDir)
+        // 1. Custom lyrics (both legacy "lyrics" and "custom_lyrics" unified into customLyricsDir)
         val unifiedLyricsDir = customLyricsDir(appContext)
         moveDirContents(File(internalFiles, "lyrics"), unifiedLyricsDir)
         moveDirContents(File(internalFiles, "custom_lyrics"), unifiedLyricsDir)
 
-        // 3. Custom player backgrounds
+        // 2. Custom player backgrounds
         val bgDir = backgroundsDir(appContext)
         internalFiles.listFiles { f -> f.isFile && f.name.startsWith("player_bg_custom_") }?.forEach { file ->
             moveFileIfAbsent(file, File(bgDir, file.name))
         }
 
-        // 4. Trashed video metadata
+        // 3. Trashed video metadata & legacy mika_trash folder
         moveFileIfAbsent(File(internalFiles, "mika_trashed_videos.json"), trashedVideosFile(appContext))
+        migrateLegacyTrashDir(File(internalFiles, "mika_trash"), trashDir(appContext))
 
-        // 5. Internal backups
+        // 4. Internal backups
         val unifiedBackupDir = backupDir(appContext)
         listOf(
             File(File(internalFiles, "Mika"), "Backups"),
@@ -202,16 +198,108 @@ object CacheStorage {
             }
         }
 
-        // 6. Logs & temp
+        // 5. Logs & temp
         moveDirContents(File(internalCache, "logs"), logsDir(appContext))
         val tmpDir = tempDir(appContext)
         internalCache.listFiles { f -> f.isFile && f.name.startsWith("cropped_art_") }?.forEach { file ->
             moveFileIfAbsent(file, File(tmpDir, file.name))
         }
 
+        // 6. Clean up legacy internal cache directories (do NOT delete custom_artwork before user migration prompt)
+        listOf("track_artwork_cache", "coil_image_cache", "waveform_cache", "video_thumbs").forEach { name ->
+            val oldCache = File(internalCache, name)
+            if (oldCache.exists()) {
+                runCatching { oldCache.deleteRecursively() }
+            }
+        }
+        listOf("lyrics", "custom_lyrics", "mika_trash").forEach { name ->
+            val oldDir = File(internalFiles, name)
+            if (oldDir.isDirectory && oldDir.listFiles().isNullOrEmpty()) {
+                runCatching { oldDir.delete() }
+            }
+        }
+
         runCatching {
             targetBase.mkdirs()
             marker.writeText("1")
+        }
+    }
+
+    /**
+     * Migrates files from a legacy `filesDir/mika_trash` folder into the unified external [unifiedDir],
+     * resolving filename collisions and rewriting paths inside `manifest.properties`.
+     */
+    fun migrateLegacyTrashDir(legacyDir: File, unifiedDir: File) {
+        if (!legacyDir.isDirectory || legacyDir.absolutePath == unifiedDir.absolutePath) return
+        if (!unifiedDir.exists()) unifiedDir.mkdirs()
+
+        val renamedMap = mutableMapOf<String, String>()
+        val legacyFiles = legacyDir.listFiles()?.toList().orEmpty()
+        if (legacyFiles.isEmpty()) {
+            runCatching { legacyDir.delete() }
+            return
+        }
+
+        legacyFiles.filter { it.isFile && it.name != "manifest.properties" }.forEach { src ->
+            var target = File(unifiedDir, src.name)
+            if (target.exists() && target.length() != src.length()) {
+                val base = src.nameWithoutExtension
+                val ext = src.extension
+                var suffix = 1
+                while (target.exists()) {
+                    val candidateName = if (ext.isNotEmpty()) "${base}_migrated_${suffix}.$ext" else "${base}_migrated_$suffix"
+                    target = File(unifiedDir, candidateName)
+                    suffix++
+                }
+            }
+            if (!target.exists()) {
+                val moved = runCatching {
+                    src.copyTo(target, overwrite = true)
+                    if (target.isFile && target.length() == src.length()) {
+                        renamedMap[src.absolutePath] = target.absolutePath
+                        src.delete()
+                        true
+                    } else {
+                        false
+                    }
+                }.getOrDefault(false)
+                if (!moved) runCatching { target.delete() }
+            } else {
+                renamedMap[src.absolutePath] = target.absolutePath
+                runCatching { src.delete() }
+            }
+        }
+
+        val legacyManifest = File(legacyDir, "manifest.properties")
+        val unifiedManifest = File(unifiedDir, "manifest.properties")
+        if (legacyManifest.isFile) {
+            runCatching {
+                val oldProps = java.util.Properties()
+                legacyManifest.inputStream().use { oldProps.load(it) }
+                val newProps = java.util.Properties()
+                if (unifiedManifest.isFile) {
+                    unifiedManifest.inputStream().use { newProps.load(it) }
+                }
+                val oldDirPrefix = legacyDir.absolutePath
+                val newDirPrefix = unifiedDir.absolutePath
+                for (key in oldProps.stringPropertyNames()) {
+                    if (newProps.containsKey(key)) continue
+                    var value = oldProps.getProperty(key) ?: continue
+                    renamedMap.forEach { (oldPath, newPath) ->
+                        if (value.contains(oldPath)) value = value.replace(oldPath, newPath)
+                    }
+                    if (value.contains(oldDirPrefix)) {
+                        value = value.replace(oldDirPrefix, newDirPrefix)
+                    }
+                    newProps.setProperty(key, value)
+                }
+                unifiedManifest.outputStream().use { newProps.store(it, "Mika Player Trash Manifest") }
+                legacyManifest.delete()
+            }
+        }
+
+        if (legacyDir.isDirectory && legacyDir.listFiles().isNullOrEmpty()) {
+            runCatching { legacyDir.delete() }
         }
     }
 }

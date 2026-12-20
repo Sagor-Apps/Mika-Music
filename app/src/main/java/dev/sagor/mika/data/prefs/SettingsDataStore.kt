@@ -11,8 +11,9 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import dev.sagor.mika.cache.CacheStorage
 import dev.sagor.mika.model.AlbumSortField
 import dev.sagor.mika.model.AppIconPreset
 import dev.sagor.mika.model.AppSettings
@@ -62,20 +63,99 @@ import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoOrientationMode
 import dev.sagor.mika.model.VideoSortField
 import dev.sagor.mika.model.WidgetConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
-private val Context.mikaDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "mika_preferences",
-    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
-)
+private object MikaPreferencesStore {
+    private const val FILE_NAME = "mika_preferences.preferences_pb"
+    private val stores = ConcurrentHashMap<String, DataStore<Preferences>>()
+    private val cleanupDone = ConcurrentHashMap<String, AtomicBoolean>()
+
+    fun legacyFile(context: Context): File =
+        File(File(context.applicationContext.filesDir, "datastore"), FILE_NAME)
+
+    fun targetFile(context: Context): File {
+        val appContext = context.applicationContext
+        val externalBase = runCatching { appContext.getExternalFilesDir(null) }.getOrNull()
+        // If external storage is unavailable, keep using the legacy internal file
+        // so existing user settings are never silently reset.
+        if (externalBase == null) return legacyFile(appContext)
+        val settingsDir = File(CacheStorage.baseDir(appContext), "settings")
+        if (!settingsDir.exists()) settingsDir.mkdirs()
+        return File(settingsDir, FILE_NAME)
+    }
+
+    fun get(context: Context): DataStore<Preferences> {
+        val appContext = context.applicationContext
+        val target = targetFile(appContext)
+        val key = runCatching { target.canonicalPath }.getOrDefault(target.absolutePath)
+        return stores.computeIfAbsent(key) {
+            val legacy = legacyFile(appContext)
+            if (legacy.absolutePath != target.absolutePath && legacy.exists() && !target.exists()) {
+                runCatching {
+                    target.parentFile?.let { if (!it.exists()) it.mkdirs() }
+                    val tmp = File(target.parentFile, "$FILE_NAME.migrating.tmp")
+                    legacy.copyTo(tmp, overwrite = true)
+                    if (tmp.length() == legacy.length()) {
+                        if (!tmp.renameTo(target)) {
+                            tmp.copyTo(target, overwrite = true)
+                            tmp.delete()
+                        }
+                    } else {
+                        tmp.delete()
+                    }
+                }
+            }
+            val rawStore = PreferenceDataStoreFactory.create(
+                corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+                produceFile = { target }
+            )
+            if (legacy.absolutePath == target.absolutePath) {
+                rawStore
+            } else {
+                val cleaned = cleanupDone.computeIfAbsent(key) { AtomicBoolean(false) }
+                object : DataStore<Preferences> {
+                    override val data: Flow<Preferences> = rawStore.data.onEach {
+                        if (cleaned.compareAndSet(false, true)) {
+                            runCatching {
+                                if (legacy.exists() && target.exists() && target.length() > 0L) {
+                                    legacy.delete()
+                                    legacy.parentFile?.let { dir ->
+                                        if (dir.isDirectory && dir.listFiles().isNullOrEmpty()) {
+                                            dir.delete()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    override suspend fun updateData(
+                        transform: suspend (t: Preferences) -> Preferences
+                    ): Preferences = rawStore.updateData(transform)
+                }
+            }
+        }
+    }
+}
+
+private val Context.mikaDataStore: DataStore<Preferences>
+    get() = MikaPreferencesStore.get(this)
 
 private fun Float.finiteOr(default: Float): Float = if (isFinite()) this else default
 
@@ -506,7 +586,7 @@ class SettingsDataStore(private val context: Context) {
             extensionBlacklist = prefs[Keys.EXTENSION_BLACKLIST] ?: emptySet(),
             groupArtworkByAlbum = prefs[Keys.GROUP_ARTWORK_BY_ALBUM] ?: false,
             enableArtworkCache = prefs[Keys.ENABLE_ARTWORK_CACHE] ?: true,
-            uniqueArtworkHash = prefs[Keys.UNIQUE_ARTWORK_HASH] ?: false,
+            uniqueArtworkHash = prefs[Keys.UNIQUE_ARTWORK_HASH] ?: true,
             forceSquaredTrackThumbnail = prefs[Keys.FORCE_SQUARED_TRACK_THUMBNAIL] ?: false,
             trackThumbnailSizeDp = (prefs[Keys.TRACK_THUMBNAIL_SIZE_DP] ?: 0).let { if (it <= 0) 0 else it.coerceIn(36, 80) },
             trackTileHeightDp = (prefs[Keys.TRACK_TILE_HEIGHT_DP] ?: 0).let { if (it <= 0) 0 else it.coerceIn(48, 96) },

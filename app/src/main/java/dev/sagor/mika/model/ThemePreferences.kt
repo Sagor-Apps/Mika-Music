@@ -199,7 +199,7 @@ data class AppSettings(
     val extensionBlacklist: Set<String> = emptySet(),
     val groupArtworkByAlbum: Boolean = false,
     val enableArtworkCache: Boolean = true,
-    val uniqueArtworkHash: Boolean = false,
+    val uniqueArtworkHash: Boolean = true,
     val forceSquaredTrackThumbnail: Boolean = false,
     val trackThumbnailSizeDp: Int = 0,
     val trackTileHeightDp: Int = 0,

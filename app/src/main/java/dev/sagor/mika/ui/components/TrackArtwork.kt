@@ -89,8 +89,8 @@ fun TrackArtwork(
     val resolvedTrackKey = remember(song?.id, song?.filePath, song?.contentUri, song?.trackKey) {
         song?.resolvedTrackKey().orEmpty()
     }
-    val safeDim = bitmapSizePx.coerceIn(64, 720)
-    val useThumb = safeDim <= 240
+    val safeDim = bitmapSizePx.coerceIn(64, dev.sagor.mika.cache.PerTrackArtworkCache.FULL_MAX_DIM_PX)
+    val useThumb = safeDim <= dev.sagor.mika.cache.PerTrackArtworkCache.THUMB_BUCKET_THRESHOLD_PX
     val shouldGroupByAlbum = song != null &&
         useThumb &&
         !song.isVideoTrack() &&
@@ -139,17 +139,13 @@ fun TrackArtwork(
                 crossfade,
                 targetDim
             ) {
-                val cacheEnabled = ArtworkManager.artworkCacheEnabled
-                ImageRequest.Builder(context)
-                    .data(song.toArtworkRequest(groupByAlbum = shouldGroupByAlbum))
-                    .allowHardware(false)
-                    .memoryCachePolicy(CachePolicy.ENABLED)
-                    .diskCachePolicy(
-                        if (song.isVideoTrack() || !cacheEnabled) CachePolicy.DISABLED else CachePolicy.ENABLED
-                    )
-                    .size(Size(targetDim, targetDim))
-                    .crossfade(crossfade)
-                    .build()
+                ArtworkManager.buildSongArtworkRequest(
+                    context = context,
+                    song = song,
+                    targetDim = targetDim,
+                    groupByAlbum = shouldGroupByAlbum,
+                    crossfade = crossfade
+                )
             }
             AsyncImage(
                 model = imageRequest,

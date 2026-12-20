@@ -120,28 +120,6 @@ object VideoScanner {
         }
     }
 
-    fun overwriteCachedThumbnailBytes(
-        context: Context,
-        uriStr: String,
-        imageBytes: ByteArray,
-        maxDim: Int = 480
-    ): File? {
-        if (uriStr.isBlank() || imageBytes.isEmpty()) return null
-        val decoded = decodeSampledBitmapBytes(imageBytes, maxDim.coerceIn(160, 720)) ?: return null
-        val prepared = scaleSoftwareThumbnail(decoded, maxDim.coerceIn(160, 720)) ?: run {
-            if (!decoded.isRecycled) decoded.recycle()
-            return null
-        }
-        val tName = thumbFileName(uriStr)
-        val written = MikaPersistentCache.writeDirectFileAtomic(context, CacheCategory.VIDEO_THUMBS, tName) { fos ->
-            prepared.compress(Bitmap.CompressFormat.JPEG, 85, fos)
-        }
-        thumbMemoryCache.remove(uriStr)
-        if (prepared !== decoded && !decoded.isRecycled) decoded.recycle()
-        if (!prepared.isRecycled) prepared.recycle()
-        return written
-    }
-
     private fun decodeSampledBitmapBytes(bytes: ByteArray, maxDim: Int): Bitmap? {
         if (bytes.isEmpty()) return null
         val safeMaxDim = maxDim.coerceIn(64, 1080)

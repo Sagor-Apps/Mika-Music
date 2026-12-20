@@ -560,7 +560,7 @@ class MikaSection678RobolectricTest {
             dev.sagor.mika.cache.MikaPersistentCache.CacheCategory.VIDEO_THUMBS
         )
         assertEquals(expectedVideoThumbsDir.absolutePath, cachedFile!!.parentFile?.absolutePath)
-        assertEquals(0, dev.sagor.mika.cache.PerTrackArtworkCache.fullDir(context).listFiles()?.count { !it.name.startsWith(".") } ?: 0)
+        assertFalse(java.io.File(dev.sagor.mika.cache.CacheStorage.baseDir(context), "artwork_full").exists())
         assertEquals(0, dev.sagor.mika.cache.PerTrackArtworkCache.thumbDir(context).listFiles()?.count { !it.name.startsWith(".") } ?: 0)
         assertEquals(0, dev.sagor.mika.cache.MikaPersistentCache.categoryDir(
             context,

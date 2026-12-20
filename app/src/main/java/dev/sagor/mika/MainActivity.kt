@@ -1059,6 +1059,9 @@ fun MikaAppRoot(
     val videoSortField by viewModel.videoSortField.collectAsStateWithLifecycle()
     val videoSortDirection by viewModel.videoSortDirection.collectAsStateWithLifecycle()
     val pendingSystemTrashRequest by viewModel.pendingSystemTrashRequest.collectAsStateWithLifecycle()
+    val pendingTagWriteRequest by viewModel.pendingTagWriteRequest.collectAsStateWithLifecycle()
+    val legacyCustomCoversCount by viewModel.legacyCustomCoversCount.collectAsStateWithLifecycle()
+    val legacyCustomCoversFailed by viewModel.legacyCustomCoversFailed.collectAsStateWithLifecycle()
     val pendingSystemVideoTrashRequest by viewModel.pendingSystemVideoTrashRequest.collectAsStateWithLifecycle()
     val pendingSystemVideoDeleteRequest by viewModel.pendingSystemVideoDeleteRequest.collectAsStateWithLifecycle()
     val pendingSystemTransferDeleteRequest by viewModel.pendingSystemTransferDeleteRequest.collectAsStateWithLifecycle()
@@ -1267,6 +1270,39 @@ fun MikaAppRoot(
             }
         } else {
             viewModel.completeSystemTrashRequest(true)
+        }
+    }
+
+    val tagWritePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        viewModel.completePendingTagWriteRequest(result.resultCode == Activity.RESULT_OK)
+    }
+
+    LaunchedEffect(pendingTagWriteRequest) {
+        val req = pendingTagWriteRequest ?: return@LaunchedEffect
+        val mediaUris = req.uris.filter { it.scheme == "content" }
+        if (mediaUris.isEmpty()) {
+            viewModel.completePendingTagWriteRequest(false)
+            return@LaunchedEffect
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val pi = MediaStore.createWriteRequest(context.contentResolver, mediaUris)
+                tagWritePermissionLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            }.onFailure {
+                viewModel.completePendingTagWriteRequest(false)
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && req.recoverable != null) {
+            runCatching {
+                tagWritePermissionLauncher.launch(
+                    IntentSenderRequest.Builder(req.recoverable.userAction.actionIntent.intentSender).build()
+                )
+            }.onFailure {
+                viewModel.completePendingTagWriteRequest(false)
+            }
+        } else {
+            viewModel.completePendingTagWriteRequest(false)
         }
     }
 
@@ -4899,6 +4935,54 @@ fun MikaAppRoot(
                         )
                     },
                     onDismiss = { tagEditorSongs = null }
+                )
+            }
+
+            if (legacyCustomCoversCount > 0) {
+                AlertDialog(
+                    onDismissRequest = { viewModel.dismissLegacyCustomCoversPrompt() },
+                    title = { Text("Write legacy custom covers into song tags?") },
+                    text = {
+                        Text(
+                            "Found $legacyCustomCoversCount legacy custom cover file(s). " +
+                                "Mika Player now stores covers directly inside audio file tags. " +
+                                "Do you want to write them into supported song tags now?"
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { viewModel.migrateLegacyCustomCovers() }) {
+                            Text("Migrate")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { viewModel.dismissLegacyCustomCoversPrompt() }) {
+                            Text("Later")
+                        }
+                    }
+                )
+            }
+
+            if (legacyCustomCoversFailed.isNotEmpty()) {
+                AlertDialog(
+                    onDismissRequest = { viewModel.dismissLegacyCustomCoversFailed(deleteFiles = false) },
+                    title = { Text("Some legacy covers could not be migrated") },
+                    text = {
+                        Text(
+                            "${legacyCustomCoversFailed.size} legacy custom cover file(s) could not be written " +
+                                "into their audio files (unsupported format, missing file, or permission denied). " +
+                                "Would you like to keep them or delete them?"
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { viewModel.dismissLegacyCustomCoversFailed(deleteFiles = false) }) {
+                            Text("Keep Files")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { viewModel.dismissLegacyCustomCoversFailed(deleteFiles = true) }) {
+                            Text("Delete")
+                        }
+                    }
                 )
             }
 

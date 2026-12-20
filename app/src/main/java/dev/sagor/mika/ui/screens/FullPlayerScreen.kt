@@ -1244,27 +1244,13 @@ fun FullPlayerScreen(
                                         activeSong.artworkExtracted,
                                         activeSong.hasArtwork
                                     ) {
-                                        val cachedFile = if (activeSong.isVideoTrack()) {
-                                            dev.sagor.mika.media.VideoScanner.getValidCachedThumbnailFile(context, activeSong.contentUri)
-                                        } else if (activeSong.artworkExtracted && activeSong.hasArtwork && trackKey.isNotBlank()) {
-                                            PerTrackArtworkCache.fullArtworkFileIfExists(context, trackKey)
-                                                ?: PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
-                                        } else {
-                                            null
-                                        }
-                                        ImageRequest.Builder(context)
-                                            .data(cachedFile ?: activeSong.toArtworkRequest())
-                                            .allowHardware(false)
-                                            .diskCachePolicy(
-                                                if (cachedFile != null || activeSong.isVideoTrack()) {
-                                                    coil.request.CachePolicy.DISABLED
-                                                } else {
-                                                    coil.request.CachePolicy.ENABLED
-                                                }
-                                            )
-                                            .size(CoilSize(720, 720))
-                                            .crossfade(true)
-                                            .build()
+                                        ArtworkManager.buildSongArtworkRequest(
+                                            context = context,
+                                            song = activeSong,
+                                            targetDim = PerTrackArtworkCache.FULL_MAX_DIM_PX,
+                                            groupByAlbum = false,
+                                            crossfade = true
+                                        )
                                     }
                                     val painter = rememberAsyncImagePainter(model = imageRequest)
                                     val isPainterReady = painter.state is AsyncImagePainter.State.Success

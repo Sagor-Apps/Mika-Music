@@ -130,7 +130,7 @@ data class BackupSettingsDto(
     val extensionBlacklist: List<String> = emptyList(),
     val groupArtworkByAlbum: Boolean = false,
     val enableArtworkCache: Boolean = true,
-    val uniqueArtworkHash: Boolean = false,
+    val uniqueArtworkHash: Boolean = true,
     val forceSquaredTrackThumbnail: Boolean = false,
     val trackThumbnailSizeDp: Int = 0,
     val trackTileHeightDp: Int = 0,
@@ -375,7 +375,6 @@ object BackupManager {
      */
     fun ensureMikaStorageFolders(context: Context) {
         runCatching { dev.sagor.mika.cache.CacheStorage.backupDir(context) }
-        runCatching { dev.sagor.mika.cache.CacheStorage.customArtworkDir(context) }
         runCatching { dev.sagor.mika.cache.CacheStorage.customLyricsDir(context) }
     }
 

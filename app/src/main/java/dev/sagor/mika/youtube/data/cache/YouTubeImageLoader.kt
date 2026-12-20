@@ -29,9 +29,9 @@ import java.io.IOException
 import kotlin.math.abs
 
 /**
- * Builds an isolated Coil [ImageLoader] storing all cached images inside
- * `CacheStorage.baseDir(context)/youtube/images/` — completely separate from local audio artwork cache
- * and never using `cacheDir`.
+ * Builds an isolated Coil [ImageLoader] storing its DiskCache inside
+ * `CacheStorage.baseDir(context)/youtube/images_coil/` — separate from both
+ * `YouTubeFileStore`'s `youtube/images/` directory and local audio artwork cache.
  */
 object YouTubeImageLoaderFactory {
 
@@ -51,7 +51,7 @@ object YouTubeImageLoaderFactory {
             }
             .diskCache {
                 DiskCache.Builder()
-                    .directory(paths.imagesDir())
+                    .directory(paths.imagesCoilDir())
                     .maxSizeBytes(settingsStore.state.value.maxCacheSize.bytes)
                     .build()
             }

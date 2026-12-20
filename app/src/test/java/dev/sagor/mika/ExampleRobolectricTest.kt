@@ -2918,20 +2918,15 @@ class ExampleRobolectricTest {
         assertTrue(dev.sagor.mika.cache.PerTrackArtworkCache.writeBitmapForTrack(context, keyB, bmp))
         bmp.recycle()
 
-        val fullA = dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyA)
         val thumbA = dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, keyA)
-        val fullB = dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyB)
         val thumbB = dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, keyB)
-        assertNotNull(fullA)
         assertNotNull(thumbA)
-        assertNotNull(fullB)
         assertNotNull(thumbB)
-        assertTrue(fullA!!.absolutePath != fullB!!.absolutePath)
         assertTrue(thumbA!!.absolutePath != thumbB!!.absolutePath)
-        assertTrue(dev.sagor.mika.cache.PerTrackArtworkCache.fullDir(context).listFiles()?.none { it.name.endsWith(".tmp") } == true)
+        assertFalse(java.io.File(dev.sagor.mika.cache.CacheStorage.baseDir(context), "artwork_full").exists())
+        assertTrue(dev.sagor.mika.cache.PerTrackArtworkCache.thumbDir(context).listFiles()?.none { it.name.endsWith(".tmp") } == true)
 
         // Song without artwork must NOT create any placeholder files on disk
-        assertNull(dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyNoArt))
         assertNull(dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, keyNoArt))
 
         // Cache version mismatch wipes stale files and resets Room extraction flags
@@ -2966,7 +2961,7 @@ class ExampleRobolectricTest {
             dev.sagor.mika.cache.PerTrackArtworkCache.CURRENT_CACHE_VERSION.toString(),
             dev.sagor.mika.cache.PerTrackArtworkCache.versionFile(context).readText().trim()
         )
-        assertNull(dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyA))
+        assertNull(dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, keyA))
         val needing = dao.getTracksNeedingExtraction(10)
         assertEquals(1, needing.size)
         assertEquals(keyA, needing.first().trackKey)
@@ -2975,9 +2970,8 @@ class ExampleRobolectricTest {
         val bmp2 = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
         assertTrue(dev.sagor.mika.cache.PerTrackArtworkCache.writeBitmapForTrack(context, keyA, bmp2))
         bmp2.recycle()
-        assertNotNull(dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyA))
+        assertNotNull(dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, keyA))
         dev.sagor.mika.cache.PerTrackArtworkCache.deleteTrackArtwork(context, keyA)
-        assertNull(dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, keyA))
         assertNull(dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, keyA))
 
         db.close()
@@ -3618,11 +3612,8 @@ class ExampleRobolectricTest {
             assertTrue(customIcon.exists())
             assertTrue(customBg.exists())
 
-            // Verify PerTrackArtworkCache paths point to external files dir & missing cache_version.txt resets DB flags
-            assertTrue(
-                dev.sagor.mika.cache.PerTrackArtworkCache.fullDir(context).absolutePath
-                    .startsWith(extDir.absolutePath)
-            )
+            // Verify PerTrackArtworkCache thumbDir points to external files dir & no artwork_full directory is created
+            assertFalse(java.io.File(dev.sagor.mika.cache.CacheStorage.baseDir(context), "artwork_full").exists())
             assertTrue(
                 dev.sagor.mika.cache.PerTrackArtworkCache.thumbDir(context).absolutePath
                     .startsWith(extDir.absolutePath)

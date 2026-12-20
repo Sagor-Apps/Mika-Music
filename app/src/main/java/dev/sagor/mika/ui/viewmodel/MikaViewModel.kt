@@ -326,6 +326,33 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     private val firstFrameRenderedSignal = CompletableDeferred<Unit>()
     private val _deferredStartupCompleted = MutableStateFlow(false)
     val deferredStartupCompleted: StateFlow<Boolean> = _deferredStartupCompleted.asStateFlow()
+
+    data class PendingTagWriteRequest(
+        val songIds: List<Long>,
+        val title: String?,
+        val artist: String?,
+        val album: String?,
+        val genre: String?,
+        val year: Int?,
+        val trackNumber: Int?,
+        val artworkUri: Uri?,
+        val clearArtwork: Boolean,
+        val preserveDateModified: Boolean,
+        val mood: String?,
+        val rating: Int?,
+        val uris: List<Uri>,
+        val recoverable: android.app.RecoverableSecurityException?
+    )
+
+    private val _pendingTagWriteRequest = MutableStateFlow<PendingTagWriteRequest?>(null)
+    val pendingTagWriteRequest: StateFlow<PendingTagWriteRequest?> = _pendingTagWriteRequest.asStateFlow()
+
+    private val _legacyCustomCoversCount = MutableStateFlow(0)
+    val legacyCustomCoversCount: StateFlow<Int> = _legacyCustomCoversCount.asStateFlow()
+
+    private val _legacyCustomCoversFailed = MutableStateFlow<List<java.io.File>>(emptyList())
+    val legacyCustomCoversFailed: StateFlow<List<java.io.File>> = _legacyCustomCoversFailed.asStateFlow()
+
     private val _liveSoundControl = MutableStateFlow<SoundControlSettings?>(null)
     private var liveSoundControlSyncJob: Job? = null
 
@@ -1034,6 +1061,12 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             refreshLocalBackups()
             if (app.database.mikaDao().countTracksNeedingExtraction() > 0) {
                 TrackCacheExtractionManager.enqueueBackgroundSync(app)
+            }
+            val legacyCount = runCatching {
+                dev.sagor.mika.media.LegacyCustomArtworkMigrator.findLegacyCovers(app).size
+            }.getOrDefault(0)
+            if (legacyCount > 0) {
+                _legacyCustomCoversCount.value = legacyCount
             }
             _deferredStartupCompleted.value = true
         }
@@ -2795,7 +2828,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (songIds.isEmpty()) return
         viewModelScope.launch {
-            val updated = repository.updateSongTagsAndArtwork(
+            val outcome = repository.updateSongTagsWithOutcome(
                 songIds = songIds,
                 title = title,
                 artist = artist,
@@ -2807,30 +2840,117 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 clearArtwork = clearArtwork,
                 preserveDateModified = preserveDateModified
             )
-            playbackController.refreshUpdatedSongs(updated)
+            val updated = outcome.updatedSongs
+            if (updated.isNotEmpty()) {
+                playbackController.refreshUpdatedSongs(updated)
+                val currentId = playbackState.value.currentSong?.id
+                if (currentId != null) {
+                    val activeUpdated = updated.firstOrNull { it.id == currentId }
+                    if (activeUpdated != null) {
+                        launch(Dispatchers.Default) {
+                            val bundle = ArtworkManager.extractArtworkColorBundle(app, activeUpdated)
+                            _currentArtworkColors.value = bundle?.deepPair
+                            _currentBrightArtworkColors.value = bundle?.brightPair
+                        }
+                    }
+                }
+            }
             if (mood != null) {
                 songIds.forEach { setSongMood(it, mood) }
             }
             if (rating != null) {
                 songIds.forEach { setSongRating(it, rating) }
             }
-            val currentId = playbackState.value.currentSong?.id
-            if (currentId != null) {
-                val activeUpdated = updated.firstOrNull { it.id == currentId }
-                if (activeUpdated != null) {
-                    launch(Dispatchers.Default) {
-                        val bundle = ArtworkManager.extractArtworkColorBundle(app, activeUpdated)
-                        _currentArtworkColors.value = bundle?.deepPair
-                        _currentBrightArtworkColors.value = bundle?.brightPair
+
+            if (outcome.permissionNeededUris.isNotEmpty()) {
+                _pendingTagWriteRequest.value = PendingTagWriteRequest(
+                    songIds = songIds,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    genre = genre,
+                    year = year,
+                    trackNumber = trackNumber,
+                    artworkUri = artworkUri,
+                    clearArtwork = clearArtwork,
+                    preserveDateModified = preserveDateModified,
+                    mood = mood,
+                    rating = rating,
+                    uris = outcome.permissionNeededUris,
+                    recoverable = outcome.firstRecoverable
+                )
+                return@launch
+            }
+
+            _statusMessage.value = when {
+                outcome.succeededCount > 0 && outcome.primaryErrorMessage == null -> {
+                    if (songIds.size == 1) {
+                        "Updated tags & cover for \"${updated.firstOrNull()?.title ?: "track"}\""
+                    } else {
+                        "Updated ${outcome.succeededCount} tracks"
                     }
                 }
+                outcome.primaryErrorMessage != null -> outcome.primaryErrorMessage
+                else -> dev.sagor.mika.media.AudioTagWriter.MSG_WRITE_FAILED
             }
-            _statusMessage.value = if (songIds.size == 1) {
-                "Updated tags & cover for \"${updated.firstOrNull()?.title ?: "track"}\""
-            } else {
-                "Updated ${songIds.size} tracks"
+            if (outcome.succeededCount > 0) {
+                clearSelection()
             }
-            clearSelection()
+        }
+    }
+
+    fun completePendingTagWriteRequest(granted: Boolean) {
+        val pending = _pendingTagWriteRequest.value ?: return
+        _pendingTagWriteRequest.value = null
+        if (!granted) {
+            _statusMessage.value = dev.sagor.mika.media.AudioTagWriter.MSG_PERMISSION_DENIED
+            return
+        }
+        updateSongTagsAndArtwork(
+            songIds = pending.songIds,
+            title = pending.title,
+            artist = pending.artist,
+            album = pending.album,
+            genre = pending.genre,
+            year = pending.year,
+            trackNumber = pending.trackNumber,
+            artworkUri = pending.artworkUri,
+            clearArtwork = pending.clearArtwork,
+            preserveDateModified = pending.preserveDateModified,
+            mood = pending.mood,
+            rating = pending.rating
+        )
+    }
+
+    fun dismissLegacyCustomCoversPrompt() {
+        _legacyCustomCoversCount.value = 0
+    }
+
+    fun migrateLegacyCustomCovers() {
+        _legacyCustomCoversCount.value = 0
+        viewModelScope.launch {
+            val result = dev.sagor.mika.media.LegacyCustomArtworkMigrator.migrateAll(
+                context = app,
+                dao = app.database.mikaDao()
+            )
+            if (result.succeededCount > 0) {
+                _statusMessage.value = "Migrated ${result.succeededCount} cover(s) into song tags."
+            }
+            if (result.failedFiles.isNotEmpty()) {
+                _legacyCustomCoversFailed.value = result.failedFiles
+            } else if (result.succeededCount == 0) {
+                _statusMessage.value = "No legacy covers could be migrated."
+            }
+        }
+    }
+
+    fun dismissLegacyCustomCoversFailed(deleteFiles: Boolean) {
+        val files = _legacyCustomCoversFailed.value
+        _legacyCustomCoversFailed.value = emptyList()
+        if (deleteFiles && files.isNotEmpty()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                dev.sagor.mika.media.LegacyCustomArtworkMigrator.deleteFiles(files)
+            }
         }
     }
 

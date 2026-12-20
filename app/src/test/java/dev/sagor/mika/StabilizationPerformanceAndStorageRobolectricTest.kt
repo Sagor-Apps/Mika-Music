@@ -72,7 +72,6 @@ class StabilizationPerformanceAndStorageRobolectricTest {
 
         assertTrue(CacheStorage.dbDir(context).absolutePath.startsWith(extFiles!!.absolutePath))
         assertTrue(CacheStorage.databaseFile(context).absolutePath.startsWith(extFiles.absolutePath))
-        assertTrue(CacheStorage.customArtworkDir(context).absolutePath.startsWith(extFiles.absolutePath))
         assertTrue(CacheStorage.customLyricsDir(context).absolutePath.startsWith(extFiles.absolutePath))
         assertTrue(CacheStorage.backgroundsDir(context).absolutePath.startsWith(extFiles.absolutePath))
         assertTrue(CacheStorage.backupDir(context).absolutePath.startsWith(extFiles.absolutePath))
@@ -147,12 +146,12 @@ class StabilizationPerformanceAndStorageRobolectricTest {
 
         CacheStorage.migrateLegacyInternalStorageSync(context)
 
-        assertTrue(File(CacheStorage.customArtworkDir(context), "song_77.jpg").exists())
+        // Legacy custom_artwork is intentionally NOT auto-moved so user can migrate covers into tags
+        assertTrue(legacyArtFile.exists())
         assertTrue(File(CacheStorage.customLyricsDir(context), "77.lrc").exists())
         assertTrue(File(CacheStorage.backgroundsDir(context), "player_bg_custom_99.jpg").exists())
         assertTrue(CacheStorage.trashedVideosFile(context).exists())
 
-        assertFalse(legacyArtFile.exists())
         assertFalse(legacyLyricsFile.exists())
         assertFalse(legacyBg.exists())
         assertFalse(legacyTrash.exists())

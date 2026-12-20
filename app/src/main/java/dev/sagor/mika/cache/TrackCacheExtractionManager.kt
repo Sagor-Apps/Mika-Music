@@ -5,6 +5,7 @@ import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import dev.sagor.mika.data.db.ArtworkExtractionStatus
 import dev.sagor.mika.data.db.MikaDao
 import dev.sagor.mika.data.db.TrackExtractionResult
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +69,6 @@ object TrackCacheExtractionManager {
 
                 while (true) {
                     if (pauseAware && playbackActiveFlow.value) {
-                        // Throttle gently while active audio/video is playing to eliminate glitches
                         delay(450L)
                     }
                     val batch = dao.getTracksNeedingExtraction(BATCH_SIZE)
@@ -83,11 +83,28 @@ object TrackCacheExtractionManager {
                                     }
                                     val domain = entity.toDomain()
                                     val cleared = overridesById[entity.id]?.artworkCleared == true
-                                    PerTrackArtworkCache.extractTrackAndPersist(
-                                        context = appContext,
-                                        song = domain,
-                                        isArtworkCleared = cleared
-                                    )
+                                    try {
+                                        PerTrackArtworkCache.extractTrackAndPersist(
+                                            context = appContext,
+                                            song = domain,
+                                            isArtworkCleared = cleared
+                                        )
+                                    } catch (_: Throwable) {
+                                        TrackExtractionResult(
+                                            songId = entity.id,
+                                            trackKey = domain.resolvedTrackKey(),
+                                            albumArtist = domain.albumArtist,
+                                            bitrate = domain.bitrate,
+                                            genre = domain.genre,
+                                            year = domain.year,
+                                            trackNumber = domain.trackNumber,
+                                            hasArtwork = false,
+                                            artworkExtracted = false,
+                                            extractedAt = System.currentTimeMillis(),
+                                            hasLyrics = domain.hasLyrics,
+                                            extractionStatus = ArtworkExtractionStatus.FAILED
+                                        )
+                                    }
                                 }
                             }
                         }.awaitAll()
@@ -99,6 +116,14 @@ object TrackCacheExtractionManager {
                     }
 
                     if (batch.size < BATCH_SIZE) break
+                }
+
+                // Throttled orphan cleanup once per extraction session
+                runCatching {
+                    val validKeys = dao.getAllValidTrackKeys().toSet()
+                    if (validKeys.isNotEmpty()) {
+                        PerTrackArtworkCache.runGarbageCollection(appContext, validKeys, force = false)
+                    }
                 }
             } finally {
                 isExtractingFlow.value = false

@@ -623,6 +623,7 @@ class PlaybackController(
                     _playbackState.value = _playbackState.value.copy(remainingTrackRepeats = 0)
                 }
                 syncCurrentItemFromPlayer()
+                prefetchAdjacentArtwork()
                 val newSong = _playbackState.value.currentSong
                 activeTrackedSong = newSong
                 val isInitialAutoResume = (
@@ -1065,21 +1066,47 @@ class PlaybackController(
         }
     }
 
+    private fun prefetchAdjacentArtwork() {
+        val player = mediaController ?: return
+        val currentIdx = player.currentMediaItemIndex
+        val adjacent = listOfNotNull(
+            queueSongs.getOrNull(currentIdx - 1),
+            queueSongs.getOrNull(currentIdx + 1)
+        )
+        if (adjacent.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            val loader = ArtworkManager.buildImageLoader(context)
+            adjacent.forEach { song ->
+                if (!song.isVideoTrack()) {
+                    runCatching {
+                        val req = ArtworkManager.buildSongArtworkRequest(
+                            context = context,
+                            song = song,
+                            targetDim = dev.sagor.mika.cache.PerTrackArtworkCache.FULL_MAX_DIM_PX,
+                            groupByAlbum = false,
+                            crossfade = false
+                        )
+                        loader.enqueue(req)
+                    }
+                }
+            }
+        }
+    }
+
     private suspend fun extractJpegBytes(song: Song): ByteArray? {
-        val maxInlineIpcBytes = 160_000
-        val trackKey = song.resolvedTrackKey()
-        val cachedWebp = if (song.isVideoTrack()) {
-            dev.sagor.mika.media.VideoScanner.getValidCachedThumbnailFile(context, song.contentUri)
-        } else {
-            dev.sagor.mika.cache.PerTrackArtworkCache.thumbArtworkFileIfExists(context, trackKey)
-                ?: dev.sagor.mika.cache.PerTrackArtworkCache.fullArtworkFileIfExists(context, trackKey)
+        val maxInlineIpcBytes = 240_000
+        if (song.isVideoTrack()) {
+            val cachedWebp = dev.sagor.mika.media.VideoScanner.getValidCachedThumbnailFile(context, song.contentUri)
+            if (cachedWebp != null && cachedWebp.length() in 1L..maxInlineIpcBytes.toLong()) {
+                val direct = runCatching { cachedWebp.readBytes() }.getOrNull()
+                if (direct != null && direct.isNotEmpty()) return direct
+            }
         }
-        if (cachedWebp != null && cachedWebp.length() in 1L..maxInlineIpcBytes.toLong()) {
-            val direct = runCatching { cachedWebp.readBytes() }.getOrNull()
-            if (direct != null && direct.isNotEmpty()) return direct
-        }
-        val bitmap = ArtworkManager.getOrExtractBitmap(context, song, maxDimension = 256)
-            ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+        val bitmap = ArtworkManager.getOrExtractBitmap(
+            context = context,
+            song = song,
+            maxDimension = if (song.isVideoTrack()) 256 else 512
+        )?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
             ?: return null
         val stream = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.JPEG, 82, stream)

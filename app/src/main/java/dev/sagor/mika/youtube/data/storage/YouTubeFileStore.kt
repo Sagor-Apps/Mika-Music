@@ -362,7 +362,7 @@ class YouTubeFileStore(
 
     // --- Storage Breakdown, LRU Eviction & Maintenance ---
     suspend fun computeStorageBreakdown(): YouTubeStorageBreakdown = withContext(Dispatchers.IO) {
-        val imagesBytes = directorySize(paths.imagesDir())
+        val imagesBytes = directorySize(paths.imagesDir()) + directorySize(paths.imagesCoilDir())
         val metadataBytes = directorySize(paths.dataDir()) + sizeOfFile(paths.cacheIndexFile())
         val historyBytes = directorySize(paths.historyDir())
         YouTubeStorageBreakdown(
@@ -376,7 +376,9 @@ class YouTubeFileStore(
 
     suspend fun enforceCacheLimit(maxCacheBytes: Long) = withContext(Dispatchers.IO) {
         if (maxCacheBytes <= 0L) return@withContext
-        val currentSize = directorySize(paths.imagesDir()) + directorySize(paths.dataDir())
+        val currentSize = directorySize(paths.imagesDir()) +
+            directorySize(paths.imagesCoilDir()) +
+            directorySize(paths.dataDir())
         if (currentSize <= maxCacheBytes) return@withContext
 
         val targetBytes = (maxCacheBytes * YouTubeCacheConstants.LRU_EVICTION_TARGET_RATIO).toLong()
@@ -433,6 +435,7 @@ class YouTubeFileStore(
     suspend fun clearImages() = withContext(Dispatchers.IO) {
         imagesMutex.withLock {
             paths.imagesDir().listFiles().orEmpty().forEach { it.deleteRecursively() }
+            paths.imagesCoilDir().listFiles().orEmpty().forEach { it.deleteRecursively() }
         }
         removeIndexEntriesByGroup(CacheGroup.IMAGE)
     }
@@ -487,6 +490,7 @@ class YouTubeFileStore(
                             }
                         }
                         paths.imagesDir()
+                        paths.imagesCoilDir()
                         paths.videosDir()
                         paths.channelsDir()
                         paths.playlistsDir()

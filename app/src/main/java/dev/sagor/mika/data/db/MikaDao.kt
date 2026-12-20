@@ -22,6 +22,12 @@ data class TrackKeyRecord(
     val contentUri: String
 )
 
+enum class ArtworkExtractionStatus {
+    HAS_ART,
+    NO_ART,
+    FAILED
+}
+
 data class TrackExtractionResult(
     val songId: Long,
     val trackKey: String,
@@ -47,7 +53,12 @@ data class TrackExtractionResult(
     val isLossless: Boolean = false,
     val isSingle: Boolean = false,
     val isExplicit: Boolean = false,
-    val lyricsText: String = ""
+    val lyricsText: String = "",
+    val extractionStatus: ArtworkExtractionStatus = when {
+        hasArtwork -> ArtworkExtractionStatus.HAS_ART
+        artworkExtracted -> ArtworkExtractionStatus.NO_ART
+        else -> ArtworkExtractionStatus.FAILED
+    }
 )
 
 data class RestoredSongStateRecord(
@@ -524,11 +535,14 @@ interface MikaDao {
     }
 
     // Per-Track Persistent Cache & Extraction
-    @Query("SELECT * FROM songs WHERE artworkExtracted = 0 AND isTrashed = 0 ORDER BY dateAddedSec DESC LIMIT :limit")
+    @Query("SELECT * FROM songs WHERE artworkExtracted = 0 AND artworkFailCount < 3 AND isTrashed = 0 ORDER BY dateAddedSec DESC LIMIT :limit")
     suspend fun getTracksNeedingExtraction(limit: Int = 50): List<SongEntity>
 
-    @Query("SELECT COUNT(*) FROM songs WHERE artworkExtracted = 0 AND isTrashed = 0")
+    @Query("SELECT COUNT(*) FROM songs WHERE artworkExtracted = 0 AND artworkFailCount < 3 AND isTrashed = 0")
     suspend fun countTracksNeedingExtraction(): Int
+
+    @Query("SELECT trackKey FROM songs WHERE trackKey != ''")
+    suspend fun getAllValidTrackKeys(): List<String>
 
     @Query("SELECT id, trackKey, filePath, contentUri FROM songs WHERE id IN (:ids)")
     suspend fun getTrackKeyRecordsByIds(ids: List<Long>): List<TrackKeyRecord>
@@ -543,7 +557,8 @@ interface MikaDao {
             "hasArtwork = :hasArtwork, " +
             "hasLyrics = CASE WHEN :hasLyrics = 1 THEN 1 ELSE hasLyrics END, " +
             "artworkExtracted = :artworkExtracted, " +
-            "extractedAt = :extractedAt " +
+            "extractedAt = :extractedAt, " +
+            "artworkFailCount = CASE WHEN :incrementFailCount = 1 THEN artworkFailCount + 1 ELSE 0 END " +
             "WHERE id = :songId"
     )
     suspend fun updateTrackExtractionMetadata(
@@ -557,12 +572,16 @@ interface MikaDao {
         hasArtwork: Boolean,
         artworkExtracted: Boolean,
         extractedAt: Long,
-        hasLyrics: Boolean = false
+        hasLyrics: Boolean = false,
+        incrementFailCount: Boolean = false
     )
 
     @Transaction
     suspend fun applyExtractionBatch(updates: List<TrackExtractionResult>) {
         for (u in updates) {
+            val isFailed = u.extractionStatus == ArtworkExtractionStatus.FAILED
+            val effectiveHasArtwork = u.extractionStatus == ArtworkExtractionStatus.HAS_ART
+            val effectiveExtracted = !isFailed
             updateTrackExtractionMetadata(
                 songId = u.songId,
                 trackKey = u.trackKey,
@@ -571,10 +590,11 @@ interface MikaDao {
                 genre = u.genre,
                 year = u.year,
                 trackNumber = u.trackNumber,
-                hasArtwork = u.hasArtwork,
-                artworkExtracted = u.artworkExtracted,
+                hasArtwork = effectiveHasArtwork,
+                artworkExtracted = effectiveExtracted,
                 extractedAt = u.extractedAt,
-                hasLyrics = u.hasLyrics
+                hasLyrics = u.hasLyrics,
+                incrementFailCount = isFailed
             )
             val existingStats = getSongStatsById(u.songId)
             if (existingStats != null) {
@@ -651,7 +671,7 @@ interface MikaDao {
         }
     }
 
-    @Query("UPDATE songs SET hasArtwork = 0, artworkExtracted = 0, extractedAt = 0")
+    @Query("UPDATE songs SET hasArtwork = 0, artworkExtracted = 0, extractedAt = 0, artworkFailCount = 0")
     suspend fun resetArtworkExtractionFlags()
 
     @Query(
@@ -914,7 +934,7 @@ interface MikaDao {
     @Query("UPDATE song_stats SET totalListens = 0 WHERE songId = :songId")
     suspend fun clearSongStatsListenCount(songId: Long)
 
-    @Query("UPDATE songs SET hasArtwork = 0, artworkExtracted = 0, extractedAt = 0 WHERE id = :songId")
+    @Query("UPDATE songs SET hasArtwork = 0, artworkExtracted = 0, extractedAt = 0, artworkFailCount = 0 WHERE id = :songId")
     suspend fun resetArtworkExtractionFlagsForSong(songId: Long)
 
     @Query("UPDATE songs SET customAccentArgb = :argb WHERE id = :songId")

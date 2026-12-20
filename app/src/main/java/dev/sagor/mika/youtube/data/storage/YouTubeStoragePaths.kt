@@ -20,6 +20,9 @@ class YouTubeStoragePaths(context: Context) {
 
     fun imagesDir(): File = File(youtubeRootDir(), "images").also { if (!it.exists()) it.mkdirs() }
 
+    /** Dedicated DiskCache directory for Coil so it never collides with YouTubeFileStore image files. */
+    fun imagesCoilDir(): File = File(youtubeRootDir(), "images_coil").also { if (!it.exists()) it.mkdirs() }
+
     fun dataDir(): File = File(youtubeRootDir(), "data").also { if (!it.exists()) it.mkdirs() }
 
     fun videosDir(): File = File(dataDir(), "videos").also { if (!it.exists()) it.mkdirs() }

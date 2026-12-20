@@ -290,6 +290,7 @@ object MediaScanner {
                         hasArtwork = if (isUnchanged) existing?.hasArtwork ?: false else false,
                         artworkExtracted = if (isUnchanged) existing?.artworkExtracted ?: false else false,
                         extractedAt = if (isUnchanged) existing?.extractedAt ?: 0L else 0L,
+                        artworkFailCount = if (isUnchanged) existing?.artworkFailCount ?: 0 else 0,
                         customAccentArgb = existing?.customAccentArgb ?: 0L
                     )
                 )

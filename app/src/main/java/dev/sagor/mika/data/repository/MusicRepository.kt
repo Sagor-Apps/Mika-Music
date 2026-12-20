@@ -597,7 +597,7 @@ class MusicRepository(
                 }
             }
             if (deletedIds.isNotEmpty()) {
-                ArtworkManager.clearCustomArtworkForSongs(context, deletedIds)
+                ArtworkManager.invalidateArtworkCaches(context, deletedIds)
             }
             changedOrNew.forEach { entity ->
                 val old = existingById[entity.id]
@@ -765,6 +765,230 @@ class MusicRepository(
         data class Failure(val message: String) : RenameTrackResult
     }
 
+    data class TagUpdateBatchOutcome(
+        val updatedSongs: List<Song> = emptyList(),
+        val succeededCount: Int = 0,
+        val unsupportedCount: Int = 0,
+        val failedCount: Int = 0,
+        val permissionNeededUris: List<Uri> = emptyList(),
+        val firstRecoverable: android.app.RecoverableSecurityException? = null,
+        val primaryErrorMessage: String? = null
+    )
+
+    suspend fun updateSongTagsWithOutcome(
+        songIds: List<Long>,
+        title: String? = null,
+        artist: String? = null,
+        album: String? = null,
+        genre: String? = null,
+        year: Int? = null,
+        trackNumber: Int? = null,
+        artworkUri: Uri? = null,
+        clearArtwork: Boolean = false,
+        preserveDateModified: Boolean = false
+    ): TagUpdateBatchOutcome = withContext(Dispatchers.IO) {
+        if (songIds.isEmpty()) return@withContext TagUpdateBatchOutcome()
+        val nowMs = System.currentTimeMillis()
+        val nowSec = nowMs / 1000L
+        val existingEntities = dao.getSongsByIds(songIds)
+        val entitiesById = existingEntities.associateBy { it.id }
+        val existingOverrides = dao.getTagOverridesByIds(songIds).associateBy { it.songId }
+
+        val preparedArtworkJpeg: ByteArray? = if (artworkUri != null && !clearArtwork) {
+            runCatching {
+                context.contentResolver.openInputStream(artworkUri)?.use { it.readBytes() }
+            }.getOrNull()?.let { AudioTagWriter.prepareArtworkJpegForTag(it) }
+        } else {
+            null
+        }
+        if (artworkUri != null && !clearArtwork && preparedArtworkJpeg == null) {
+            return@withContext TagUpdateBatchOutcome(
+                failedCount = songIds.size,
+                primaryErrorMessage = AudioTagWriter.MSG_WRITE_FAILED
+            )
+        }
+
+        val updatedOverrides = mutableListOf<TrackTagOverrideEntity>()
+        val succeededIds = mutableListOf<Long>()
+        val permissionNeededUris = mutableListOf<Uri>()
+        var firstRecoverable: android.app.RecoverableSecurityException? = null
+        var unsupportedCount = 0
+        var failedCount = 0
+        var firstError: String? = null
+        val isSingle = songIds.size == 1
+
+        for (id in songIds) {
+            val prev = existingOverrides[id]
+            val entity = entitiesById[id] ?: continue
+            val isVideo = entity.mimeType.startsWith("video/", ignoreCase = true)
+
+            val resolvedTitle = if (isSingle && !title.isNullOrBlank()) title.trim() else prev?.title
+            val resolvedArtist = artist?.trim()?.takeIf { it.isNotEmpty() } ?: prev?.artist
+            val resolvedAlbum = album?.trim()?.takeIf { it.isNotEmpty() } ?: prev?.album
+            val resolvedGenre = when {
+                genre == null -> prev?.genre
+                isSingle -> genre.trim()
+                genre.isNotBlank() -> genre.trim()
+                else -> prev?.genre
+            }
+            val resolvedYear = when {
+                year == null -> prev?.year
+                isSingle -> year
+                year > 0 -> year
+                else -> prev?.year
+            }
+            val resolvedTrack = when {
+                !isSingle -> prev?.trackNumber
+                trackNumber == null -> prev?.trackNumber
+                else -> trackNumber
+            }
+
+            val finalTitle = resolvedTitle?.takeIf { it.isNotBlank() } ?: entity.title
+            val finalArtist = resolvedArtist?.takeIf { it.isNotBlank() } ?: entity.artist
+            val finalAlbum = resolvedAlbum?.takeIf { it.isNotBlank() } ?: entity.album
+            val finalGenre = resolvedGenre ?: entity.genre
+            val finalYear = resolvedYear ?: entity.year
+            val finalTrack = resolvedTrack ?: entity.trackNumber
+
+            val tagRequest = AudioTagWriter.TagWriteRequest(
+                title = if (isSingle && !title.isNullOrBlank()) finalTitle else null,
+                artist = artist?.takeIf { it.isNotBlank() }?.let { finalArtist },
+                album = album?.takeIf { it.isNotBlank() }?.let { finalAlbum },
+                genre = resolvedGenre,
+                year = resolvedYear,
+                trackNumber = resolvedTrack,
+                artworkJpegBytes = preparedArtworkJpeg,
+                removeArtwork = clearArtwork
+            )
+
+            val writeResult = AudioTagWriter.writeTags(
+                context = context,
+                filePath = entity.filePath,
+                contentUri = entity.contentUri,
+                mimeType = entity.mimeType,
+                request = tagRequest,
+                preserveDateModified = preserveDateModified,
+                safeInPlaceOnlyForVideo = isVideo
+            )
+
+            when (writeResult) {
+                is AudioTagWriter.WriteResult.Success -> {
+                    succeededIds += id
+                    val finalModified = if (preserveDateModified) {
+                        entity.dateModifiedSec
+                    } else {
+                        maxOf(entity.dateModifiedSec + 1L, nowSec)
+                    }
+                    dao.updateSongTags(
+                        songId = id,
+                        title = finalTitle,
+                        artist = finalArtist,
+                        album = finalAlbum,
+                        genre = finalGenre,
+                        year = finalYear,
+                        trackNumber = finalTrack,
+                        dateModifiedSec = finalModified
+                    )
+                    val resolvedTrackKey = entity.trackKey.ifBlank {
+                        computeTrackKey(entity.filePath, entity.contentUri, entity.id)
+                    }
+                    if (isVideo) {
+                        VideoScanner.invalidateThumbnail(context, entity.contentUri)
+                    }
+                    PerTrackArtworkCache.deleteTrackArtwork(context, resolvedTrackKey)
+                    if (clearArtwork) {
+                        dao.markTrackExtractionState(
+                            songId = id,
+                            trackKey = resolvedTrackKey,
+                            hasArtwork = false,
+                            artworkExtracted = true,
+                            extractedAt = nowMs
+                        )
+                    } else if (preparedArtworkJpeg != null && preparedArtworkJpeg.isNotEmpty()) {
+                        if (!isVideo && ArtworkManager.artworkCacheEnabled) {
+                            PerTrackArtworkCache.decodeSampledBitmap(
+                                preparedArtworkJpeg,
+                                PerTrackArtworkCache.THUMB_MAX_DIM_PX
+                            )?.let { bmp ->
+                                PerTrackArtworkCache.writeBitmapForTrack(
+                                    context = context,
+                                    trackKey = resolvedTrackKey,
+                                    sourceBitmap = bmp,
+                                    contentBytes = preparedArtworkJpeg
+                                )
+                                if (!bmp.isRecycled) bmp.recycle()
+                            }
+                        }
+                        dao.markTrackExtractionState(
+                            songId = id,
+                            trackKey = resolvedTrackKey,
+                            hasArtwork = true,
+                            artworkExtracted = true,
+                            extractedAt = nowMs
+                        )
+                    }
+                    if (entity.filePath.isNotBlank()) {
+                        runCatching {
+                            MediaScannerConnection.scanFile(context, arrayOf(entity.filePath), null, null)
+                        }
+                    }
+                    updatedOverrides += TrackTagOverrideEntity(
+                        songId = id,
+                        title = resolvedTitle,
+                        artist = resolvedArtist,
+                        album = resolvedAlbum,
+                        genre = resolvedGenre,
+                        year = resolvedYear,
+                        trackNumber = resolvedTrack,
+                        customArtworkPath = null,
+                        artworkCleared = clearArtwork || (prev?.artworkCleared == true && preparedArtworkJpeg == null),
+                        updatedAtMs = nowMs
+                    )
+                }
+                is AudioTagWriter.WriteResult.UnsupportedFormat -> {
+                    unsupportedCount++
+                    if (firstError == null) firstError = writeResult.message
+                }
+                is AudioTagWriter.WriteResult.NeedsWritePermission -> {
+                    permissionNeededUris += writeResult.uri
+                    if (firstRecoverable == null) firstRecoverable = writeResult.recoverable
+                    if (firstError == null) firstError = writeResult.message
+                }
+                is AudioTagWriter.WriteResult.Failure -> {
+                    failedCount++
+                    if (firstError == null) firstError = writeResult.message
+                }
+            }
+        }
+
+        if (updatedOverrides.isNotEmpty()) {
+            dao.upsertTagOverrides(updatedOverrides)
+        }
+        if (succeededIds.isNotEmpty()) {
+            ArtworkManager.invalidateArtworkCaches(
+                context = context,
+                songIds = succeededIds,
+                albumIds = succeededIds.mapNotNull { entitiesById[it]?.albumId }
+            )
+        }
+        val overrideById = updatedOverrides.associateBy { it.songId }
+        val updatedSongs = if (succeededIds.isNotEmpty()) {
+            dao.getSongsByIds(succeededIds).map { applyOverride(it, overrideById[it.id]) }
+        } else {
+            emptyList()
+        }
+
+        TagUpdateBatchOutcome(
+            updatedSongs = updatedSongs,
+            succeededCount = succeededIds.size,
+            unsupportedCount = unsupportedCount,
+            failedCount = failedCount,
+            permissionNeededUris = permissionNeededUris,
+            firstRecoverable = firstRecoverable,
+            primaryErrorMessage = firstError
+        )
+    }
+
     suspend fun updateSongTagsAndArtwork(
         songIds: List<Long>,
         title: String? = null,
@@ -776,167 +1000,18 @@ class MusicRepository(
         artworkUri: Uri? = null,
         clearArtwork: Boolean = false,
         preserveDateModified: Boolean = false
-    ): List<Song> = withContext(Dispatchers.IO) {
-        if (songIds.isEmpty()) return@withContext emptyList()
-        val nowMs = System.currentTimeMillis()
-        val nowSec = nowMs / 1000L
-        val existingEntities = dao.getSongsByIds(songIds)
-        val entitiesById = existingEntities.associateBy { it.id }
-        val existingOverrides = dao.getTagOverridesByIds(songIds).associateBy { it.songId }
-
-        val savedArtworkPaths = when {
-            clearArtwork -> {
-                ArtworkManager.clearCustomArtworkForSongs(context, songIds)
-                emptyMap()
-            }
-            artworkUri != null -> ArtworkManager.saveCustomArtworkFromUri(context, songIds, artworkUri)
-            else -> emptyMap()
-        }
-
-        ArtworkManager.invalidateArtworkCaches(
-            context = context,
-            songIds = songIds,
-            albumIds = existingEntities.map { it.albumId }
-        )
-
-        val sharedArtBytes = savedArtworkPaths.values.firstOrNull()?.let { path ->
-            runCatching { File(path).takeIf { it.exists() }?.readBytes() }.getOrNull()
-        }
-
-        val updatedOverrides = songIds.map { id ->
-            val prev = existingOverrides[id]
-            val entity = entitiesById[id]
-            val isSingle = songIds.size == 1
-            val newArtPath = when {
-                clearArtwork -> null
-                savedArtworkPaths.containsKey(id) -> savedArtworkPaths[id]
-                else -> prev?.customArtworkPath
-            }
-            val resolvedTitle = if (isSingle && !title.isNullOrBlank()) title.trim() else prev?.title
-            val resolvedArtist = artist?.trim()?.takeIf { it.isNotEmpty() } ?: prev?.artist
-            val resolvedAlbum = album?.trim()?.takeIf { it.isNotEmpty() } ?: prev?.album
-            val resolvedGenre = when {
-                genre == null -> prev?.genre
-                isSingle -> genre.trim() // allows "" to clear
-                genre.isNotBlank() -> genre.trim()
-                else -> prev?.genre
-            }
-            val resolvedYear = when {
-                year == null -> prev?.year
-                isSingle -> year // allows 0 to clear
-                year > 0 -> year
-                else -> prev?.year
-            }
-            val resolvedTrack = when {
-                !isSingle -> prev?.trackNumber
-                trackNumber == null -> prev?.trackNumber
-                else -> trackNumber // allows 0 to clear
-            }
-
-            if (entity != null) {
-                val finalTitle = resolvedTitle?.takeIf { it.isNotBlank() } ?: entity.title
-                val finalArtist = resolvedArtist?.takeIf { it.isNotBlank() } ?: entity.artist
-                val finalAlbum = resolvedAlbum?.takeIf { it.isNotBlank() } ?: entity.album
-                val finalGenre = resolvedGenre ?: entity.genre
-                val finalYear = resolvedYear ?: entity.year
-                val finalTrack = resolvedTrack ?: entity.trackNumber
-                val finalModified = if (preserveDateModified) {
-                    entity.dateModifiedSec
-                } else {
-                    maxOf(entity.dateModifiedSec + 1L, nowSec)
-                }
-
-                dao.updateSongTags(
-                    songId = id,
-                    title = finalTitle,
-                    artist = finalArtist,
-                    album = finalAlbum,
-                    genre = finalGenre,
-                    year = finalYear,
-                    trackNumber = finalTrack,
-                    dateModifiedSec = finalModified
-                )
-
-                val resolvedTrackKey = entity.trackKey.ifBlank {
-                    computeTrackKey(entity.filePath, entity.contentUri, entity.id)
-                }
-                val isVideo = entity.mimeType.startsWith("video/", ignoreCase = true)
-                if (clearArtwork) {
-                    if (isVideo) VideoScanner.invalidateThumbnail(context, entity.contentUri)
-                    PerTrackArtworkCache.deleteTrackArtwork(context, resolvedTrackKey)
-                    dao.markTrackExtractionState(
-                        songId = id,
-                        trackKey = resolvedTrackKey,
-                        hasArtwork = false,
-                        artworkExtracted = true,
-                        extractedAt = nowMs
-                    )
-                } else if (savedArtworkPaths.containsKey(id) && sharedArtBytes != null && sharedArtBytes.isNotEmpty()) {
-                    val wroteCustom = if (isVideo) {
-                        PerTrackArtworkCache.deleteTrackArtwork(context, resolvedTrackKey)
-                        VideoScanner.overwriteCachedThumbnailBytes(context, entity.contentUri, sharedArtBytes) != null
-                    } else {
-                        PerTrackArtworkCache.writeCustomArtworkForTrack(
-                            context = context,
-                            trackKey = resolvedTrackKey,
-                            imageBytes = sharedArtBytes
-                        )
-                    }
-                    dao.markTrackExtractionState(
-                        songId = id,
-                        trackKey = resolvedTrackKey,
-                        hasArtwork = wroteCustom || (!isVideo && !dev.sagor.mika.media.ArtworkManager.artworkCacheEnabled),
-                        artworkExtracted = true,
-                        extractedAt = nowMs
-                    )
-                }
-
-                val tagRequest = AudioTagWriter.TagWriteRequest(
-                    title = if (isSingle && !title.isNullOrBlank()) finalTitle else null,
-                    artist = artist?.takeIf { it.isNotBlank() }?.let { finalArtist },
-                    album = album?.takeIf { it.isNotBlank() }?.let { finalAlbum },
-                    genre = resolvedGenre,
-                    year = resolvedYear,
-                    trackNumber = resolvedTrack,
-                    artworkJpegBytes = if (savedArtworkPaths.containsKey(id)) sharedArtBytes else null,
-                    removeArtwork = clearArtwork
-                )
-                val targetFile = entity.filePath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
-                val origLastMod = if (preserveDateModified) targetFile?.lastModified() ?: 0L else 0L
-                AudioTagWriter.writeTagsBestEffort(
-                    context = context,
-                    filePath = entity.filePath,
-                    contentUri = entity.contentUri,
-                    mimeType = entity.mimeType,
-                    request = tagRequest
-                )
-                if (targetFile != null) {
-                    if (preserveDateModified && origLastMod > 0L) {
-                        runCatching { targetFile.setLastModified(origLastMod) }
-                    }
-                    runCatching {
-                        MediaScannerConnection.scanFile(context, arrayOf(entity.filePath), null, null)
-                    }
-                }
-            }
-
-            TrackTagOverrideEntity(
-                songId = id,
-                title = resolvedTitle,
-                artist = resolvedArtist,
-                album = resolvedAlbum,
-                genre = resolvedGenre,
-                year = resolvedYear,
-                trackNumber = resolvedTrack,
-                customArtworkPath = newArtPath,
-                artworkCleared = clearArtwork || (prev?.artworkCleared == true && artworkUri == null && newArtPath == null),
-                updatedAtMs = nowMs
-            )
-        }
-        dao.upsertTagOverrides(updatedOverrides)
-        val overrideById = updatedOverrides.associateBy { it.songId }
-        dao.getSongsByIds(songIds).map { applyOverride(it, overrideById[it.id]) }
-    }
+    ): List<Song> = updateSongTagsWithOutcome(
+        songIds = songIds,
+        title = title,
+        artist = artist,
+        album = album,
+        genre = genre,
+        year = year,
+        trackNumber = trackNumber,
+        artworkUri = artworkUri,
+        clearArtwork = clearArtwork,
+        preserveDateModified = preserveDateModified
+    ).updatedSongs
 
     suspend fun renameSongFile(song: Song, rawNewBaseName: String): RenameTrackResult =
         withContext(Dispatchers.IO) {
@@ -2326,10 +2401,11 @@ class MusicRepository(
         dao.clearAllVideos()
         settingsDataStore.resetAllSettings()
         clearAllAppCaches()
-        CacheStorage.customArtworkDir(context).deleteRecursively()
+        File(CacheStorage.baseDir(context), "custom_artwork").deleteRecursively()
         CacheStorage.customLyricsDir(context).deleteRecursively()
         CacheStorage.backgroundsDir(context).deleteRecursively()
         CacheStorage.trashDir(context).deleteRecursively()
+        File(context.filesDir, "mika_trash").deleteRecursively()
         CacheStorage.logsDir(context).deleteRecursively()
         CacheStorage.tempDir(context).deleteRecursively()
         File(context.filesDir, "custom_artwork").deleteRecursively()
@@ -2344,7 +2420,8 @@ class MusicRepository(
 
     suspend fun moveAudioFilesToStorageTrash(songs: List<Song>) = withContext(Dispatchers.IO) {
         if (songs.isEmpty()) return@withContext
-        val trashDir = File(context.filesDir, "mika_trash").apply { mkdirs() }
+        val trashDir = CacheStorage.trashDir(context)
+        CacheStorage.migrateLegacyTrashDir(File(context.filesDir, "mika_trash"), trashDir)
         val manifestFile = File(trashDir, "manifest.properties")
         val props = java.util.Properties().apply {
             if (manifestFile.exists()) {
@@ -2405,7 +2482,8 @@ class MusicRepository(
 
     suspend fun restoreAudioFilesFromStorageTrash(songIds: List<Long>) = withContext(Dispatchers.IO) {
         if (songIds.isEmpty()) return@withContext
-        val trashDir = File(context.filesDir, "mika_trash")
+        val trashDir = CacheStorage.trashDir(context)
+        CacheStorage.migrateLegacyTrashDir(File(context.filesDir, "mika_trash"), trashDir)
         val manifestFile = File(trashDir, "manifest.properties")
         if (!manifestFile.exists()) return@withContext
         val props = java.util.Properties().apply {
@@ -2491,7 +2569,7 @@ class MusicRepository(
         }
         dao.deleteSongsPermanently(songs.map { it.id })
         dao.deleteTagOverrides(songs.map { it.id })
-        ArtworkManager.clearCustomArtworkForSongs(context, songs.map { it.id })
+        ArtworkManager.invalidateArtworkCaches(context, songs.map { it.id })
         songs.forEach { song ->
             if (song.mimeType.startsWith("video/", ignoreCase = true)) {
                 VideoScanner.invalidateThumbnail(context, song.contentUri)
