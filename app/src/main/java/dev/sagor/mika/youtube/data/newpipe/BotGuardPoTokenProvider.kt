@@ -21,6 +21,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.services.youtube.PoTokenProvider
 import org.schabi.newpipe.extractor.services.youtube.PoTokenResult
@@ -361,44 +362,109 @@ class BotGuardPoTokenProvider(
             throw PoTokenGenerationException("WebView unavailable for playback verification: $err")
         }
 
-        val mintScript = buildMintJs(identifier)
-        val deadlineMs = System.currentTimeMillis() + (WEBVIEW_TIMEOUT_SEC * 1000L)
-        var startedMint = false
-
-        while (System.currentTimeMillis() < deadlineMs) {
-            val pollResult = evalJsSync(
-                if (!startedMint) {
-                    startedMint = true
-                    mintScript
-                } else {
-                    "JSON.stringify(window.__mikaPoState || {status:'pending'})"
-                }
+        try {
+            // Phase 1: run the BotGuard VM to produce the attestation ("botguardResponse"). This
+            // is NOT the final poToken yet — it must be exchanged for an integrity token
+            // (phase 2) before the real, content-bound poToken can be minted (phase 3).
+            val botguardResponse = pollForJsonResult(
+                firstScript = buildAttestationJs(identifier),
+                pollScript = "JSON.stringify(window.__mikaPoState || {status:'pending'})",
+                tokenField = "token",
+                timeoutMessage = "Timed out generating YouTube playback attestation."
             )
+
+            // Phase 2: exchange the attestation for an integrity token via Google's WAA backend.
+            // This is a plain network call, not WebView JS, and is the step that was previously
+            // missing entirely — without it, the value from phase 1 is not a usable poToken.
+            val integrityToken = exchangeForIntegrityToken(botguardResponse)
+
+            // Phase 3: use webPoSignalOutput (captured during phase 1) plus the integrity token
+            // to mint the final, content-bound poToken.
+            val finalToken = pollForJsonResult(
+                firstScript = buildFinalMintJs(integrityToken, identifier),
+                pollScript = "JSON.stringify(window.__mikaFinalState || {status:'pending'})",
+                tokenField = "token",
+                timeoutMessage = "Timed out minting YouTube playback verification token."
+            )
+
+            if (!BotGuardChallengeParser.isValidPoToken(finalToken)) {
+                throw PoTokenGenerationException("Generated poToken failed format validation.")
+            }
+            return finalToken
+        } finally {
+            mainHandler.post { destroyWebViewOnMain() }
+        }
+    }
+
+    /**
+     * Repeatedly evaluates [firstScript] once and then [pollScript] in the live WebView until a
+     * `{"status":"done","token":"..."}` or `{"status":"error","error":"..."}` JSON object appears,
+     * or [WEBVIEW_TIMEOUT_SEC] elapses.
+     */
+    private fun pollForJsonResult(
+        firstScript: String,
+        pollScript: String,
+        tokenField: String,
+        timeoutMessage: String
+    ): String {
+        val deadlineMs = System.currentTimeMillis() + (WEBVIEW_TIMEOUT_SEC * 1000L)
+        var started = false
+        while (System.currentTimeMillis() < deadlineMs) {
+            val pollResult = evalJsSync(if (!started) { started = true; firstScript } else pollScript)
             if (!pollResult.isNullOrBlank() && pollResult != "null") {
                 val unwrapped = runCatching {
                     Json.decodeFromString<String>(pollResult)
                 }.getOrDefault(pollResult)
                 val obj = runCatching { JSONObject(unwrapped) }.getOrNull()
                 if (obj != null) {
-                    val status = obj.optString("status")
-                    if (status == "done") {
-                        val token = obj.optString("token")
-                        if (BotGuardChallengeParser.isValidPoToken(token)) {
-                            return token
-                        }
-                        throw PoTokenGenerationException("Generated poToken failed format validation.")
-                    } else if (status == "error") {
-                        val msg = obj.optString("error", "BotGuard script error")
-                        mainHandler.post { destroyWebViewOnMain() }
-                        throw PoTokenGenerationException(msg)
+                    when (obj.optString("status")) {
+                        "done" -> return obj.optString(tokenField)
+                        "error" -> throw PoTokenGenerationException(
+                            obj.optString("error", "BotGuard script error")
+                        )
                     }
                 }
             }
             Thread.sleep(POLL_INTERVAL_MS)
         }
+        throw PoTokenGenerationException(timeoutMessage)
+    }
 
-        mainHandler.post { destroyWebViewOnMain() }
-        throw PoTokenGenerationException("Timed out minting YouTube playback verification token.")
+    /**
+     * Exchanges a BotGuard attestation (`botguardResponse`) for an integrity token via Google's
+     * Web Anti-Abuse (WAA) backend. `WAA_REQUEST_KEY` and `WAA_API_KEY` are fixed, public
+     * constants baked into Google's own web client bundle — the same values are published
+     * identically across multiple independent open-source re-implementations of this protocol
+     * (e.g. LuanRT/BgUtils) — not secrets tied to any account or device.
+     */
+    private fun exchangeForIntegrityToken(botguardResponseBase64: String): String {
+        val payload = JSONArray().apply {
+            put(WAA_REQUEST_KEY)
+            put(botguardResponseBase64)
+        }.toString().toRequestBody("application/json+protobuf".toMediaType())
+
+        val request = Request.Builder()
+            .url(GENERATE_IT_URL)
+            .post(payload)
+            .header("Content-Type", "application/json+protobuf")
+            .header("x-goog-api-key", WAA_API_KEY)
+            .header("x-user-agent", "grpc-web-javascript/0.1")
+            .build()
+
+        httpClient.newCall(request).execute().use { response ->
+            val raw = response.body?.string()
+            if (!response.isSuccessful || raw.isNullOrBlank()) {
+                throw PoTokenGenerationException("GenerateIT request failed (HTTP ${response.code}).")
+            }
+            val arr = runCatching { JSONArray(raw) }.getOrNull()
+                ?: throw PoTokenGenerationException("GenerateIT response could not be parsed.")
+            val token = arr.optString(0, "")
+            if (token.isBlank()) {
+                throw PoTokenGenerationException("GenerateIT response missing integrity token.")
+            }
+            Log.d(LOG_TAG, "exchangeForIntegrityToken success tokenLen=${token.length}")
+            return token
+        }
     }
 
     private fun evalJsSync(script: String): String? {
@@ -446,7 +512,7 @@ class BotGuardPoTokenProvider(
             <body>
             <script>
               window.__mikaPoState = { status: 'loading' };
-              window.__mikaMint = null;
+              window.__mikaAttest = null;
               window.__mikaOnBgLoaded = function() {
                 try {
                   var vm = window[$quotedGlobal];
@@ -457,12 +523,17 @@ class BotGuardPoTokenProvider(
                   var signalOut = [];
                   var asyncFn = function(sync) {
                     if (typeof sync === 'function') {
-                      sync(function(mintFn) {
-                        window.__mikaMint = mintFn;
+                      sync(function(attestFn) {
+                        // Despite the name used elsewhere, this function produces the BotGuard
+                        // *attestation* (botguardResponse) when called with an identifier — it is
+                        // NOT the final poToken minter. The real per-content minter comes from
+                        // signalOut[0] once combined with an integrity token (phase 3).
+                        window.__mikaAttest = attestFn;
                       }, [signalOut]);
                     }
                   };
                   vm.a($quotedProgram, asyncFn, true, undefined, function() {}, undefined, signalOut);
+                  window.__mikaSignalOut = signalOut;
                   window.__mikaPoState = { status: 'ready' };
                 } catch (e) {
                   window.__mikaPoState = { status: 'error', error: String(e) };
@@ -478,21 +549,22 @@ class BotGuardPoTokenProvider(
         """.trimIndent()
     }
 
-    private fun buildMintJs(identifier: String): String {
+    /** Phase 1: produces the BotGuard attestation (`botguardResponse`), NOT the final poToken. */
+    private fun buildAttestationJs(identifier: String): String {
         val quotedId = JSONObject.quote(identifier)
         return """
             (function() {
               var st = window.__mikaPoState || { status: 'loading' };
               if (st.status === 'error' || st.status === 'done') return JSON.stringify(st);
               if (st.status !== 'ready') return JSON.stringify({ status: 'pending' });
-              if (window.__mikaMintStarted) return JSON.stringify(st);
-              if (!window.__mikaMint || typeof window.__mikaMint !== 'function') {
+              if (window.__mikaAttestStarted) return JSON.stringify(st);
+              if (!window.__mikaAttest || typeof window.__mikaAttest !== 'function') {
                 return JSON.stringify({ status: 'pending' });
               }
-              window.__mikaMintStarted = true;
+              window.__mikaAttestStarted = true;
               try {
                 var enc = new TextEncoder().encode($quotedId);
-                Promise.resolve(window.__mikaMint(enc)).then(function(out) {
+                Promise.resolve(window.__mikaAttest(enc)).then(function(out) {
                   var arr = out instanceof Uint8Array ? out : new Uint8Array(out);
                   var bin = '';
                   for (var i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
@@ -509,6 +581,61 @@ class BotGuardPoTokenProvider(
         """.trimIndent()
     }
 
+    /**
+     * Phase 3: combines `webPoSignalOutput` (captured in phase 1, as `window.__mikaSignalOut`)
+     * with the integrity token from [exchangeForIntegrityToken] to mint the final, content-bound
+     * poToken. The exact shape `signalOut[0]` returns (a ready-made minter object exposing
+     * `mintAsWebsafeString`, vs. a plain function taking raw bytes) is handled defensively since
+     * it is reverse-engineered, undocumented API surface that can vary.
+     */
+    private fun buildFinalMintJs(integrityToken: String, identifier: String): String {
+        val quotedToken = JSONObject.quote(integrityToken)
+        val quotedId = JSONObject.quote(identifier)
+        return """
+            (function() {
+              if (window.__mikaFinalStarted) {
+                return JSON.stringify(window.__mikaFinalState || { status: 'pending' });
+              }
+              window.__mikaFinalStarted = true;
+              try {
+                var signalOut = window.__mikaSignalOut;
+                if (!signalOut || !signalOut[0] || typeof signalOut[0] !== 'function') {
+                  window.__mikaFinalState = { status: 'error', error: 'webPoSignalOutput missing or empty' };
+                  return JSON.stringify(window.__mikaFinalState);
+                }
+                var minter = signalOut[0]($quotedToken);
+                var toB64Url = function(bytes) {
+                  var arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+                  var bin = '';
+                  for (var i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+                  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                };
+                if (minter && typeof minter.mintAsWebsafeString === 'function') {
+                  Promise.resolve(minter.mintAsWebsafeString($quotedId)).then(function(websafe) {
+                    window.__mikaFinalState = { status: 'done', token: String(websafe) };
+                  }).catch(function(e) {
+                    window.__mikaFinalState = { status: 'error', error: String(e) };
+                  });
+                } else if (typeof minter === 'function') {
+                  var enc = new TextEncoder().encode($quotedId);
+                  Promise.resolve(minter(enc)).then(function(out) {
+                    window.__mikaFinalState = { status: 'done', token: toB64Url(out) };
+                  }).catch(function(e) {
+                    window.__mikaFinalState = { status: 'error', error: String(e) };
+                  });
+                } else {
+                  window.__mikaFinalState = { status: 'error', error: 'Unexpected minter shape from webPoSignalOutput' };
+                  return JSON.stringify(window.__mikaFinalState);
+                }
+              } catch (e) {
+                window.__mikaFinalState = { status: 'error', error: String(e) };
+                return JSON.stringify(window.__mikaFinalState);
+              }
+              return JSON.stringify({ status: 'minting' });
+            })()
+        """.trimIndent()
+    }
+
     companion object {
         private const val LOG_TAG = "YouTubePoToken"
         private const val ORIGIN = "https://www.youtube.com"
@@ -517,5 +644,13 @@ class BotGuardPoTokenProvider(
         private const val WEBVIEW_TIMEOUT_SEC = 15L
         private const val POLL_INTERVAL_MS = 180L
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        // Fixed, public constants from Google's own web client bundle — required to exchange a
+        // BotGuard attestation for an integrity token. Not secrets; identical across multiple
+        // independent open-source implementations of this protocol (e.g. LuanRT/BgUtils).
+        private const val WAA_REQUEST_KEY = "O43z0dpjhgX20SCx4KAo"
+        private const val WAA_API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
+        private const val GENERATE_IT_URL =
+            "https://jnn-pa.googleapis.com/\$rpc/google.internal.waa.v1.Waa/GenerateIT"
     }
 }
