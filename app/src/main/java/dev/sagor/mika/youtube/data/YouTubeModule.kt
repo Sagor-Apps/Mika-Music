@@ -20,11 +20,13 @@ import dev.sagor.mika.youtube.data.auth.InnerTubeAuthClient
 import dev.sagor.mika.youtube.data.cache.CachedYouTubeRepository
 import dev.sagor.mika.youtube.data.cache.ConnectivityObserver
 import dev.sagor.mika.youtube.data.cache.YouTubeImageLoaderFactory
+import dev.sagor.mika.youtube.data.newpipe.BotGuardPoTokenProvider
 import dev.sagor.mika.youtube.data.newpipe.NewPipeDownloader
 import dev.sagor.mika.youtube.data.newpipe.NewPipeInit
 import dev.sagor.mika.youtube.data.newpipe.NewPipeStreamResolver
 import dev.sagor.mika.youtube.data.newpipe.NewPipeYouTubeRepository
 import dev.sagor.mika.youtube.data.newpipe.ResolvedStream
+import java.security.MessageDigest
 import dev.sagor.mika.youtube.data.storage.YouTubeFileStore
 import dev.sagor.mika.youtube.data.storage.YouTubeSettingsStore
 import dev.sagor.mika.youtube.data.storage.YouTubeStoragePaths
@@ -584,11 +586,31 @@ class YouTubeModule(context: Context) {
     val sessionLogin = GoogleSessionWebViewLogin(cookieJar)
     private val innerTubeAuth = InnerTubeAuthClient(httpClient, cookieJar)
 
+    val poTokenProvider = BotGuardPoTokenProvider(
+        context = appContext,
+        httpClient = httpClient,
+        sessionIdentifierProvider = {
+            if (sessionLogin.hasActiveSession()) {
+                val sapisid = cookieJar.getSapisid()
+                if (!sapisid.isNullOrBlank()) {
+                    // Derive a non-reversible session-binding ID without exposing raw cookies.
+                    val digest = MessageDigest.getInstance("SHA-256")
+                        .digest(sapisid.toByteArray(Charsets.UTF_8))
+                    digest.joinToString("") { "%02x".format(it) }.take(32)
+                } else null
+            } else null
+        }
+    )
+
     init {
         NewPipeInit.ensureInitialized(httpClient)
+        NewPipeInit.setPoTokenProvider(poTokenProvider)
     }
 
-    val streamResolver = NewPipeStreamResolver()
+    val streamResolver = NewPipeStreamResolver(
+        poTokenInvalidator = { reason -> poTokenProvider.invalidate(reason) },
+        lastPoTokenFailure = { poTokenProvider.lastFailure }
+    )
 
     private val remoteSource: YouTubeRepository = NewPipeYouTubeRepository(
         sessionLogin = sessionLogin,

@@ -1,5 +1,6 @@
 package dev.sagor.mika.youtube.data.newpipe
 
+import android.util.Log
 import dev.sagor.mika.youtube.model.YouTubeVideoQuality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,10 +47,17 @@ data class ResolvedStream(
  * 1. When [audioOnly] is true, return the highest-quality audio stream.
  * 2. Otherwise prefer a progressive (muxed audio+video) stream matching [preferredQuality].
  * 3. Fall back to adaptive video-only + best audio stream (for Media3 `MergingMediaSource`).
+ * 4. If YouTube rejects extraction with a bot-check / "page needs to be reloaded" error,
+ *    invalidate the cached poToken and retry once before surfacing a friendly verification error.
  */
 class NewPipeStreamResolver(
     private val serviceProvider: () -> org.schabi.newpipe.extractor.StreamingService = {
         NewPipeInit.youTubeService
+    },
+    private val poTokenInvalidator: ((String) -> Unit)? = null,
+    private val lastPoTokenFailure: (() -> Throwable?)? = null,
+    private val streamInfoFetcher: (String) -> StreamInfo = { watchUrl ->
+        StreamInfo.getInfo(serviceProvider(), watchUrl)
     }
 ) {
     suspend fun resolvePlayableStream(
@@ -58,21 +66,7 @@ class NewPipeStreamResolver(
         audioOnly: Boolean = false
     ): ResolvedStream = withContext(Dispatchers.IO) {
         val watchUrl = "https://www.youtube.com/watch?v=$videoId"
-        val info = try {
-            StreamInfo.getInfo(serviceProvider(), watchUrl)
-        } catch (e: AgeRestrictedContentException) {
-            throw IOException("This video is age-restricted and cannot be played anonymously.", e)
-        } catch (e: GeographicRestrictionException) {
-            throw IOException("This video is blocked in your region.", e)
-        } catch (e: PrivateContentException) {
-            throw IOException("This video is private or unavailable.", e)
-        } catch (e: ContentNotAvailableException) {
-            throw IOException(e.message?.takeIf { it.isNotBlank() } ?: "This video is unavailable.", e)
-        } catch (e: IOException) {
-            throw e
-        } catch (t: Throwable) {
-            throw IOException("Could not resolve playable stream: ${t.message}", t)
-        }
+        val info = fetchStreamInfoWithPoTokenRetry(watchUrl)
 
         selectBestStream(
             videoId = videoId,
@@ -80,6 +74,69 @@ class NewPipeStreamResolver(
             preferredQuality = preferredQuality,
             audioOnly = audioOnly
         )
+    }
+
+    private fun fetchStreamInfoWithPoTokenRetry(watchUrl: String): StreamInfo {
+        var lastError: Throwable? = null
+        val maxAttempts = if (poTokenInvalidator != null) 2 else 1
+
+        for (attempt in 1..maxAttempts) {
+            try {
+                return streamInfoFetcher(watchUrl)
+            } catch (e: AgeRestrictedContentException) {
+                throw IOException("This video is age-restricted and cannot be played anonymously.", e)
+            } catch (e: GeographicRestrictionException) {
+                throw IOException("This video is blocked in your region.", e)
+            } catch (e: PrivateContentException) {
+                throw IOException("This video is private or unavailable.", e)
+            } catch (e: PoTokenGenerationException) {
+                lastError = e
+                Log.w(LOG_TAG, "poToken generation failed on attempt=$attempt: ${e.message}")
+                if (attempt < maxAttempts) {
+                    poTokenInvalidator?.invoke("po_token_generation_exception")
+                    continue
+                }
+                throw IOException(VERIFICATION_ERROR_MESSAGE, e)
+            } catch (e: ContentNotAvailableException) {
+                lastError = e
+                val raw = e.message.orEmpty()
+                if (isBotOrReloadError(raw)) {
+                    Log.w(LOG_TAG, "YouTube bot/reload rejection on attempt=$attempt: $raw")
+                    if (attempt < maxAttempts) {
+                        poTokenInvalidator?.invoke("content_unavailable_reload")
+                        continue
+                    }
+                    throw IOException(VERIFICATION_ERROR_MESSAGE, lastPoTokenFailure?.invoke() ?: e)
+                }
+                throw IOException(raw.takeIf { it.isNotBlank() } ?: "This video is unavailable.", e)
+            } catch (t: Throwable) {
+                lastError = t
+                val raw = t.message.orEmpty()
+                val poFailure = lastPoTokenFailure?.invoke()
+                if (isBotOrReloadError(raw) || poFailure != null) {
+                    Log.w(LOG_TAG, "Stream resolution verification failure on attempt=$attempt: $raw (poCause=${poFailure?.message})")
+                    if (attempt < maxAttempts) {
+                        poTokenInvalidator?.invoke("stream_verification_retry")
+                        continue
+                    }
+                    throw IOException(VERIFICATION_ERROR_MESSAGE, poFailure ?: t)
+                }
+                if (t is IOException) throw t
+                throw IOException("Could not resolve playable stream: $raw", t)
+            }
+        }
+        throw IOException(VERIFICATION_ERROR_MESSAGE, lastError)
+    }
+
+    internal fun isBotOrReloadError(message: String): Boolean {
+        if (message.isBlank()) return false
+        val m = message.lowercase()
+        return m.contains("page needs to be reloaded") ||
+            m.contains("not a bot") ||
+            m.contains("sign in to confirm") ||
+            m.contains("po_token") ||
+            m.contains("potoken") ||
+            m.contains("login_required")
     }
 
     internal fun selectBestStream(
@@ -222,5 +279,11 @@ class NewPipeStreamResolver(
         YouTubeVideoQuality.Q720P -> 720
         YouTubeVideoQuality.Q480P -> 480
         YouTubeVideoQuality.Q360P -> 360
+    }
+
+    companion object {
+        private const val LOG_TAG = "YouTubePoToken"
+        const val VERIFICATION_ERROR_MESSAGE =
+            "Couldn't verify playback with YouTube — try again in a moment"
     }
 }

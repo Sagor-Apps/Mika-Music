@@ -1,9 +1,12 @@
 package dev.sagor.mika.youtube.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.sagor.mika.youtube.data.YouTubeRepository
+import dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin
+import dev.sagor.mika.youtube.data.cache.CachedYouTubeRepository
 import dev.sagor.mika.youtube.data.cache.YouTubeCacheConstants
 import dev.sagor.mika.youtube.model.Account
 import dev.sagor.mika.youtube.model.Channel
@@ -34,7 +37,8 @@ data class YouTubeSnackbarEvent(
 )
 
 class YouTubeMainViewModel(
-    private val repository: YouTubeRepository
+    private val repository: YouTubeRepository,
+    private val sessionLogin: GoogleSessionWebViewLogin? = null
 ) : ViewModel() {
 
     val isOnline: StateFlow<Boolean> = repository.isOnline
@@ -94,6 +98,23 @@ class YouTubeMainViewModel(
 
     init {
         loadHomeFeed(category = _selectedCategory.value, forceRefresh = false)
+        if (sessionLogin != null) {
+            viewModelScope.launch {
+                var lastActive = false
+                sessionLogin.sessionActive.collect { active ->
+                    if (active && !lastActive) {
+                        Log.d("YouTubeAuth", "YouTubeMainViewModel observed sessionActive -> refreshing feed & library")
+                        if (!accountState.value.isSignedIn) {
+                            repository.signInWithFakeGoogle()
+                        } else if (repository is CachedYouTubeRepository) {
+                            repository.refreshSignedInLibrary()
+                        }
+                        loadHomeFeed(category = _selectedCategory.value, forceRefresh = true)
+                    }
+                    lastActive = active
+                }
+            }
+        }
     }
 
     fun selectTab(tab: YouTubeTab) {
@@ -209,10 +230,13 @@ class YouTubeMainViewModel(
     fun signInWithGoogle() {
         viewModelScope.launch {
             val acc = repository.signInWithFakeGoogle()
-            val msg = if (acc.isSignedIn) {
-                "Signed in as ${acc.name}"
-            } else {
-                "Could not verify Google session. Please try signing in again."
+            if (acc.isSignedIn) {
+                loadHomeFeed(category = _selectedCategory.value, forceRefresh = true)
+            }
+            val msg = when {
+                acc.isSignedIn -> "Signed in as ${acc.name}"
+                sessionLogin?.hasActiveSession() == true -> "Signed in (session active). Profile is still syncing."
+                else -> "Could not verify Google session. Please try signing in again."
             }
             _snackbarEvents.tryEmit(YouTubeSnackbarEvent(msg))
         }
@@ -225,10 +249,13 @@ class YouTubeMainViewModel(
         }
     }
 
-    class Factory(private val repository: YouTubeRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: YouTubeRepository,
+        private val sessionLogin: GoogleSessionWebViewLogin? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return YouTubeMainViewModel(repository) as T
+            return YouTubeMainViewModel(repository, sessionLogin) as T
         }
     }
 }

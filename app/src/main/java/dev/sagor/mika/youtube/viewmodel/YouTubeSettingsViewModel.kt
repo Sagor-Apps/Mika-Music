@@ -1,9 +1,11 @@
 package dev.sagor.mika.youtube.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.sagor.mika.youtube.data.YouTubeRepository
+import dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin
 import dev.sagor.mika.youtube.model.Account
 import dev.sagor.mika.youtube.model.AutoClearOption
 import dev.sagor.mika.youtube.model.CacheLimitOption
@@ -23,7 +25,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class YouTubeSettingsViewModel(
-    private val repository: YouTubeRepository
+    private val repository: YouTubeRepository,
+    private val sessionLogin: GoogleSessionWebViewLogin? = null
 ) : ViewModel() {
 
     val settings: StateFlow<YouTubeSettingsState> = repository.settings
@@ -34,6 +37,14 @@ class YouTubeSettingsViewModel(
         .map { it.account }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Account.SignedOut)
 
+    val sessionActive: StateFlow<Boolean> = sessionLogin?.sessionActive
+        ?: accountState
+            .map { it.isSignedIn }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private val _isSyncingAccount = MutableStateFlow(false)
+    val isSyncingAccount: StateFlow<Boolean> = _isSyncingAccount.asStateFlow()
+
     private val _storageBreakdown = MutableStateFlow(YouTubeStorageBreakdown())
     val storageBreakdown: StateFlow<YouTubeStorageBreakdown> = _storageBreakdown.asStateFlow()
 
@@ -42,6 +53,16 @@ class YouTubeSettingsViewModel(
 
     init {
         refreshStorageBreakdown()
+        if (sessionLogin != null) {
+            viewModelScope.launch {
+                sessionLogin.sessionActive.collect { active ->
+                    Log.d("YouTubeAuth", "YouTubeSettingsViewModel observed sessionActive=$active accountSignedIn=${accountState.value.isSignedIn}")
+                    if (active && !accountState.value.isSignedIn && !_isSyncingAccount.value) {
+                        syncAccountFromSession(emitSnackbarOnSuccess = false)
+                    }
+                }
+            }
+        }
     }
 
     fun refreshStorageBreakdown() {
@@ -146,13 +167,36 @@ class YouTubeSettingsViewModel(
 
     fun signInWithGoogle() {
         viewModelScope.launch {
+            syncAccountFromSession(emitSnackbarOnSuccess = true)
+        }
+    }
+
+    fun refreshAccountProfile() {
+        viewModelScope.launch {
+            syncAccountFromSession(emitSnackbarOnSuccess = true)
+        }
+    }
+
+    private suspend fun syncAccountFromSession(emitSnackbarOnSuccess: Boolean) {
+        if (_isSyncingAccount.value) return
+        _isSyncingAccount.value = true
+        try {
+            val active = sessionLogin?.hasActiveSession() == true
+            Log.d("YouTubeAuth", "YouTubeSettingsViewModel.syncAccountFromSession active=$active")
             val acc = repository.signInWithFakeGoogle()
-            val msg = if (acc.isSignedIn) {
-                "Signed in as ${acc.name}"
-            } else {
-                "Could not verify Google session. Please try signing in again."
+            when {
+                acc.isSignedIn -> if (emitSnackbarOnSuccess) {
+                    _snackbarEvents.tryEmit("Signed in as ${acc.name}")
+                }
+                active -> _snackbarEvents.tryEmit(
+                    "Session cookies saved, but couldn't load profile yet. Tap Refresh to retry."
+                )
+                else -> _snackbarEvents.tryEmit(
+                    "Could not verify Google session. Please try signing in again."
+                )
             }
-            _snackbarEvents.tryEmit(msg)
+        } finally {
+            _isSyncingAccount.value = false
         }
     }
 
@@ -163,10 +207,13 @@ class YouTubeSettingsViewModel(
         }
     }
 
-    class Factory(private val repository: YouTubeRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: YouTubeRepository,
+        private val sessionLogin: GoogleSessionWebViewLogin? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return YouTubeSettingsViewModel(repository) as T
+            return YouTubeSettingsViewModel(repository, sessionLogin) as T
         }
     }
 }

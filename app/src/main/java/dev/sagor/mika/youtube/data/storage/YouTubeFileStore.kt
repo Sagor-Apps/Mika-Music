@@ -127,6 +127,14 @@ class YouTubeFileStore(
         }
     }
 
+    suspend fun deleteVideoFile(videoId: String) = withContext(Dispatchers.IO) {
+        videosMutex.withLock {
+            val file = videoFile(videoId)
+            if (file.exists()) file.delete()
+            removeIndexEntry(metaKey("video", videoId))
+        }
+    }
+
     // --- Feeds ---
     suspend fun readFeed(category: String): CachedFeedBundle? = withContext(Dispatchers.IO) {
         feedsMutex.withLock {
@@ -153,6 +161,14 @@ class YouTubeFileStore(
         }
     }
 
+    suspend fun deleteFeedFile(category: String) = withContext(Dispatchers.IO) {
+        feedsMutex.withLock {
+            val file = feedFile(category)
+            if (file.exists()) file.delete()
+            removeIndexEntry(metaKey("feed", category))
+        }
+    }
+
     // --- Channels ---
     suspend fun readChannelDetail(channelId: String): CachedChannelDetail? = withContext(Dispatchers.IO) {
         channelsMutex.withLock {
@@ -176,6 +192,14 @@ class YouTubeFileStore(
             paths.channelsDir().listFiles().orEmpty()
                 .filter { it.isFile && it.extension == "json" }
                 .mapNotNull { readJsonSafely(it, CachedChannelDetail.serializer()) { d -> d.schemaVersion } }
+        }
+    }
+
+    suspend fun deleteChannelFile(channelId: String) = withContext(Dispatchers.IO) {
+        channelsMutex.withLock {
+            val file = channelFile(channelId)
+            if (file.exists()) file.delete()
+            removeIndexEntry(metaKey("channel", channelId))
         }
     }
 

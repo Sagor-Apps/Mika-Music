@@ -1,5 +1,6 @@
 package dev.sagor.mika.youtube.data.auth
 
+import android.util.Log
 import dev.sagor.mika.youtube.model.Account
 import dev.sagor.mika.youtube.model.Channel
 import dev.sagor.mika.youtube.model.Playlist
@@ -45,12 +46,23 @@ class InnerTubeAuthClient(
     fun isAuthenticated(): Boolean = cookieJar.hasRequiredSessionCookies()
 
     suspend fun fetchAccountInfo(): Account? = withContext(Dispatchers.IO) {
-        if (!isAuthenticated()) return@withContext null
-        val menuPayload = postInnerTube("account/account_menu", buildContextBody()) ?: return@withContext null
-        parseAccountFromMenu(menuPayload)?.let { return@withContext it }
+        if (!isAuthenticated()) {
+            Log.d(AUTH_LOG_TAG, "fetchAccountInfo skipped: not authenticated")
+            return@withContext null
+        }
+        val menuPayload = postInnerTube("account/account_menu", buildContextBody())
+        if (menuPayload != null) {
+            parseAccountFromMenu(menuPayload)?.let {
+                Log.d(AUTH_LOG_TAG, "fetchAccountInfo parsed from account_menu hasName=${it.name.isNotBlank()}")
+                return@withContext it
+            }
+            Log.w(AUTH_LOG_TAG, "fetchAccountInfo: account_menu returned 200 but no account renderer matched (keys=${menuPayload.keys.sorted()})")
+        }
 
         val listPayload = postInnerTube("account/accounts_list", buildContextBody()) ?: return@withContext null
-        parseAccountFromMenu(listPayload)
+        val parsed = parseAccountFromMenu(listPayload)
+        Log.d(AUTH_LOG_TAG, "fetchAccountInfo accounts_list parsed=${parsed != null}")
+        parsed
     }
 
     suspend fun fetchHomeFeed(): List<Video> = withContext(Dispatchers.IO) {
@@ -59,27 +71,46 @@ class InnerTubeAuthClient(
         val response = postInnerTube("browse", body) ?: return@withContext emptyList()
         val videos = mutableListOf<Video>()
         collectVideoRenderers(response, videos, category = "For You", limit = 40)
-        videos.distinctBy { it.id }
+        val distinct = videos.distinctBy { it.id }
+        Log.d(AUTH_LOG_TAG, "fetchHomeFeed parsed=${distinct.size}")
+        distinct
     }
 
     suspend fun fetchSubscribedChannels(): List<Channel> = withContext(Dispatchers.IO) {
         if (!isAuthenticated()) return@withContext emptyList()
         val body = buildContextBody { put("browseId", "FEchannels") }
-        val response = postInnerTube("browse", body) ?: return@withContext emptyList()
+        val response = postInnerTube("browse", body)
         val channels = mutableListOf<Channel>()
-        collectChannelRenderers(response, channels, limit = 100)
-        channels.distinctBy { it.id }
+        if (response != null) {
+            collectChannelRenderers(response, channels, limit = 100)
+        }
+        if (channels.isEmpty()) {
+            val guideResponse = postInnerTube("guide", buildContextBody())
+            if (guideResponse != null) {
+                collectGuideChannelEntries(guideResponse, channels, limit = 100)
+            }
+        }
+        val distinct = channels.distinctBy { it.id }
+        Log.d(AUTH_LOG_TAG, "fetchSubscribedChannels parsed=${distinct.size}")
+        distinct
     }
 
     suspend fun fetchUserPlaylists(): List<Playlist> = withContext(Dispatchers.IO) {
         if (!isAuthenticated()) return@withContext emptyList()
-        val body = buildContextBody { put("browseId", "FEplaylist_aggregation") }
-        val response = postInnerTube("browse", body)
-            ?: postInnerTube("browse", buildContextBody { put("browseId", "FElibrary") })
-            ?: return@withContext emptyList()
         val playlists = mutableListOf<Playlist>()
-        collectPlaylistRenderers(response, playlists, limit = 60)
-        playlists.distinctBy { it.id }
+        val aggResponse = postInnerTube("browse", buildContextBody { put("browseId", "FEplaylist_aggregation") })
+        if (aggResponse != null) {
+            collectPlaylistRenderers(aggResponse, playlists, limit = 60)
+        }
+        if (playlists.isEmpty()) {
+            val libResponse = postInnerTube("browse", buildContextBody { put("browseId", "FElibrary") })
+            if (libResponse != null) {
+                collectPlaylistRenderers(libResponse, playlists, limit = 60)
+            }
+        }
+        val distinct = playlists.distinctBy { it.id }
+        Log.d(AUTH_LOG_TAG, "fetchUserPlaylists parsed=${distinct.size}")
+        distinct
     }
 
     suspend fun fetchPlaylistDetail(playlistId: String): Playlist? = withContext(Dispatchers.IO) {
@@ -226,12 +257,17 @@ class InnerTubeAuthClient(
         }
 
     private fun postInnerTube(endpoint: String, body: JsonObject): JsonObject? {
-        val sapisid = cookieJar.getSapisid() ?: return null
+        val cookies = cookieJar.loadCookies()
+        val sapisid = cookieJar.getSapisid()
+        if (sapisid.isNullOrBlank()) {
+            Log.w(AUTH_LOG_TAG, "InnerTube[$endpoint] skipped: missing SAPISID (cookieNames=${cookies.keys.sorted()})")
+            return null
+        }
         val cookieHeader = cookieJar.getCookieHeader()
         if (cookieHeader.isBlank()) return null
 
         val timestamp = clockSec()
-        val authHeader = computeSapisidHash(sapisid = sapisid, origin = ORIGIN, timestampSec = timestamp)
+        val authHeader = buildAuthorizationHeader(cookies, sapisid, timestamp)
         val requestBody = body.toString().toRequestBody(JSON_MEDIA_TYPE)
 
         val request = Request.Builder()
@@ -250,15 +286,55 @@ class InnerTubeAuthClient(
             .header("Authorization", authHeader)
             .build()
 
-        return runCatching {
+        return try {
             httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                val raw = response.body?.string() ?: return@use null
+                val raw = response.body?.string()
+                if (!response.isSuccessful) {
+                    Log.w(AUTH_LOG_TAG, "InnerTube[$endpoint] HTTP ${response.code} bodyLen=${raw?.length ?: 0}")
+                    return@use null
+                }
+                if (raw.isNullOrBlank()) {
+                    Log.w(AUTH_LOG_TAG, "InnerTube[$endpoint] empty response body")
+                    return@use null
+                }
                 val obj = json.parseToJsonElement(raw).jsonObject
-                if (obj.containsKey("error")) return@use null
+                if (obj.containsKey("error")) {
+                    val err = obj["error"]?.jsonObjectOrNull()
+                    val code = err?.str("code")
+                    val msg = err?.str("message")
+                    Log.w(AUTH_LOG_TAG, "InnerTube[$endpoint] API error code=$code message=$msg")
+                    return@use null
+                }
+                Log.d(AUTH_LOG_TAG, "InnerTube[$endpoint] HTTP ${response.code} ok")
                 obj
             }
-        }.getOrNull()
+        } catch (t: Throwable) {
+            Log.w(AUTH_LOG_TAG, "InnerTube[$endpoint] exception: ${t.javaClass.simpleName}: ${t.message}")
+            null
+        }
+    }
+
+    private fun buildAuthorizationHeader(
+        cookies: Map<String, String>,
+        fallbackSapisid: String,
+        timestampSec: Long
+    ): String {
+        val parts = mutableListOf<String>()
+        val primary = cookies["SAPISID"] ?: fallbackSapisid
+        parts.add(computeSapisidHash(sapisid = primary, origin = ORIGIN, timestampSec = timestampSec))
+        cookies["__Secure-1PAPISID"]?.takeIf { it.isNotBlank() }?.let { sid1p ->
+            parts.add(
+                computeSapisidHash(sapisid = sid1p, origin = ORIGIN, timestampSec = timestampSec)
+                    .replaceFirst("SAPISIDHASH", "SAPISID1PHASH")
+            )
+        }
+        cookies["__Secure-3PAPISID"]?.takeIf { it.isNotBlank() }?.let { sid3p ->
+            parts.add(
+                computeSapisidHash(sapisid = sid3p, origin = ORIGIN, timestampSec = timestampSec)
+                    .replaceFirst("SAPISIDHASH", "SAPISID3PHASH")
+            )
+        }
+        return parts.joinToString(" ")
     }
 
     private fun buildContextBody(
@@ -384,15 +460,23 @@ class InnerTubeAuthClient(
                             ?.str("url")
                             ?.let(::normalizeThumbUrl)
                             .orEmpty()
+                        val subText = extractText(renderer["subscriberCountText"]).orEmpty()
+                        val vidText = extractText(renderer["videoCountText"]).orEmpty()
+                        val handleText = renderer["navigationEndpoint"]?.jsonObjectOrNull()
+                            ?.get("browseEndpoint")?.jsonObjectOrNull()
+                            ?.str("canonicalBaseUrl")
+                            ?.removePrefix("/")
+                            ?.takeIf { it.startsWith("@") }
+                            .orEmpty()
                         out.add(
                             Channel(
                                 id = id,
                                 name = name,
-                                handle = extractText(renderer["subscriberCountText"]).orEmpty(),
+                                handle = handleText,
                                 avatarUrl = thumb,
                                 bannerUrl = "",
-                                subscriberCountText = extractText(renderer["videoCountText"]).orEmpty(),
-                                videoCountText = "",
+                                subscriberCountText = subText,
+                                videoCountText = vidText,
                                 isSubscribed = true,
                                 hasNewVideo = false,
                                 cachedAt = System.currentTimeMillis()
@@ -408,6 +492,71 @@ class InnerTubeAuthClient(
         }
     }
 
+    private fun collectGuideChannelEntries(
+        node: JsonElement,
+        out: MutableList<Channel>,
+        limit: Int
+    ) {
+        if (out.size >= limit) return
+        when (node) {
+            is JsonObject -> {
+                val subSection = node["guideSubscriptionsSectionRenderer"]?.jsonObjectOrNull()
+                if (subSection != null) {
+                    collectGuideEntryRenderers(subSection, out, limit)
+                    return
+                }
+                node.values.forEach { collectGuideChannelEntries(it, out, limit) }
+            }
+            is JsonArray -> node.forEach { collectGuideChannelEntries(it, out, limit) }
+            else -> Unit
+        }
+    }
+
+    private fun collectGuideEntryRenderers(
+        node: JsonElement,
+        out: MutableList<Channel>,
+        limit: Int
+    ) {
+        if (out.size >= limit) return
+        when (node) {
+            is JsonObject -> {
+                val entry = node["guideEntryRenderer"]?.jsonObjectOrNull()
+                if (entry != null) {
+                    val browseId = entry["navigationEndpoint"]?.jsonObjectOrNull()
+                        ?.get("browseEndpoint")?.jsonObjectOrNull()
+                        ?.str("browseId")
+                        ?.takeIf { it.startsWith("UC") }
+                    val title = extractText(entry["formattedTitle"])?.takeIf { it.isNotBlank() }
+                    if (browseId != null && title != null) {
+                        val thumb = entry["thumbnail"]?.jsonObjectOrNull()
+                            ?.get("thumbnails")?.jsonArrayOrNull()?.lastOrNull()?.jsonObjectOrNull()
+                            ?.str("url")
+                            ?.let(::normalizeThumbUrl)
+                            .orEmpty()
+                        out.add(
+                            Channel(
+                                id = browseId,
+                                name = title,
+                                handle = "",
+                                avatarUrl = thumb,
+                                bannerUrl = "",
+                                subscriberCountText = "",
+                                videoCountText = "",
+                                isSubscribed = true,
+                                hasNewVideo = false,
+                                cachedAt = System.currentTimeMillis()
+                            )
+                        )
+                    }
+                    if (out.size >= limit) return
+                }
+                node.values.forEach { collectGuideEntryRenderers(it, out, limit) }
+            }
+            is JsonArray -> node.forEach { collectGuideEntryRenderers(it, out, limit) }
+            else -> Unit
+        }
+    }
+
     private fun collectPlaylistRenderers(
         node: JsonElement,
         out: MutableList<Playlist>,
@@ -418,6 +567,7 @@ class InnerTubeAuthClient(
             is JsonObject -> {
                 val renderer = node["gridPlaylistRenderer"]?.jsonObjectOrNull()
                     ?: node["playlistRenderer"]?.jsonObjectOrNull()
+                    ?: node["compactPlaylistRenderer"]?.jsonObjectOrNull()
                 if (renderer != null) {
                     val id = renderer.str("playlistId")?.takeIf { it.isNotBlank() }
                     val title = extractText(renderer["title"])?.takeIf { it.isNotBlank() }
@@ -451,6 +601,46 @@ class InnerTubeAuthClient(
                         )
                     }
                     if (out.size >= limit) return
+                }
+
+                // Modern YouTube FElibrary playlist card format (lockupViewModel)
+                val lockup = node["lockupViewModel"]?.jsonObjectOrNull()
+                if (lockup != null) {
+                    val contentType = lockup.str("contentType").orEmpty()
+                    val contentId = lockup.str("contentId")?.takeIf { it.isNotBlank() }
+                    if (contentId != null && (contentType.contains("PLAYLIST", ignoreCase = true) || contentId.startsWith("PL") || contentId == "WL" || contentId == "LL")) {
+                        val title = lockup["metadata"]?.jsonObjectOrNull()
+                            ?.get("lockupMetadataViewModel")?.jsonObjectOrNull()
+                            ?.get("title")?.jsonObjectOrNull()
+                            ?.str("content")
+                            ?.takeIf { it.isNotBlank() }
+                        if (title != null) {
+                            val cover = findFirstObject(lockup, "thumbnailViewModel")
+                                ?.get("image")?.jsonObjectOrNull()
+                                ?.get("sources")?.jsonArrayOrNull()?.lastOrNull()?.jsonObjectOrNull()
+                                ?.str("url")
+                                ?.let(::normalizeThumbUrl)
+                                .orEmpty()
+                            val now = System.currentTimeMillis()
+                            out.add(
+                                Playlist(
+                                    id = contentId,
+                                    title = title,
+                                    description = "",
+                                    coverUrl = cover,
+                                    videoCount = 0,
+                                    totalDurationText = "",
+                                    privacy = PlaylistPrivacy.PRIVATE,
+                                    isUserOwned = true,
+                                    createdAt = now,
+                                    updatedAt = now,
+                                    items = emptyList(),
+                                    cachedAt = now
+                                )
+                            )
+                            if (out.size >= limit) return
+                        }
+                    }
                 }
                 node.values.forEach { collectPlaylistRenderers(it, out, limit) }
             }
@@ -525,9 +715,10 @@ class InnerTubeAuthClient(
     private fun JsonElement.jsonArrayOrNull(): JsonArray? = this as? JsonArray
 
     companion object {
+        private const val AUTH_LOG_TAG = "YouTubeAuth"
         const val ORIGIN = "https://www.youtube.com"
         private const val INNERTUBE_BASE = "https://www.youtube.com/youtubei/v1"
-        private const val CLIENT_VERSION = "2.20250205.01.00"
+        private const val CLIENT_VERSION = "2.20260101.01.00"
         private const val WEB_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()

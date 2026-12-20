@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.KeyStore
@@ -40,12 +41,19 @@ class EncryptedCookieJar(
             .associate { it.key.trim() to it.value.trim() }
         synchronized(lock) {
             memoryCache = sanitized
-            if (backend != null) {
+            Log.d(
+                LOG_TAG,
+                "EncryptedCookieJar.saveCookies count=${sanitized.size} names=${sanitized.keys.sorted()} backendPresent=${backend != null}"
+            )
+            val store = backend
+            if (store != null) {
                 if (sanitized.isEmpty()) {
-                    backend.clear()
+                    runCatching { store.clear() }
+                        .onFailure { Log.w(LOG_TAG, "CookieJar backend.clear failed: ${it.javaClass.simpleName}: ${it.message}") }
                 } else {
                     val payload = json.encodeToString(sanitized)
-                    runCatching { backend?.write(payload) }
+                    runCatching { store.write(payload) }
+                        .onFailure { Log.w(LOG_TAG, "CookieJar backend.write failed: ${it.javaClass.simpleName}: ${it.message}") }
                 }
             }
         }
@@ -54,16 +62,25 @@ class EncryptedCookieJar(
     fun mergeCookies(newCookies: Map<String, String>) {
         synchronized(lock) {
             val merged = loadCookiesLocked().toMutableMap()
+            val accepted = mutableListOf<String>()
             newCookies.forEach { (k, v) ->
                 if (k.isNotBlank() && v.isNotBlank() && k in ALLOWED_SESSION_COOKIES) {
-                    merged[k.trim()] = v.trim()
+                    val name = k.trim()
+                    merged[name] = v.trim()
+                    accepted.add(name)
                 }
             }
+            Log.d(
+                LOG_TAG,
+                "EncryptedCookieJar.mergeCookies incomingCount=${newCookies.size} acceptedNames=${accepted.sorted()}"
+            )
             saveCookies(merged)
         }
     }
 
     fun loadCookies(): Map<String, String> = synchronized(lock) { loadCookiesLocked() }
+
+    fun getCookieNames(): Set<String> = synchronized(lock) { loadCookiesLocked().keys }
 
     private fun loadCookiesLocked(): Map<String, String> {
         memoryCache?.let { return it }
@@ -71,8 +88,11 @@ class EncryptedCookieJar(
             runCatching {
                 val raw = store.read() ?: return@runCatching emptyMap<String, String>()
                 json.decodeFromString<Map<String, String>>(raw)
+            }.onFailure {
+                Log.w(LOG_TAG, "CookieJar loadCookiesLocked failed: ${it.javaClass.simpleName}: ${it.message}")
             }.getOrDefault(emptyMap())
         } ?: emptyMap()
+        Log.d(LOG_TAG, "EncryptedCookieJar.loadCookiesLocked fromDisk count=${loaded.size} names=${loaded.keys.sorted()}")
         memoryCache = loaded
         return loaded
     }
@@ -103,7 +123,9 @@ class EncryptedCookieJar(
     fun clear() {
         synchronized(lock) {
             memoryCache = emptyMap()
+            Log.d(LOG_TAG, "EncryptedCookieJar.clear()")
             runCatching { backend?.clear() }
+                .onFailure { Log.w(LOG_TAG, "CookieJar clear failed: ${it.javaClass.simpleName}: ${it.message}") }
         }
     }
 
@@ -117,26 +139,48 @@ class EncryptedCookieJar(
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
         override fun read(): String? {
-            val encodedIv = prefs.getString(KEY_IV, null) ?: return null
-            val encodedCipher = prefs.getString(KEY_CIPHER, null) ?: return null
-            val key = getExistingKey() ?: return null
-            val iv = Base64.decode(encodedIv, Base64.NO_WRAP)
-            val cipherBytes = Base64.decode(encodedCipher, Base64.NO_WRAP)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-            return String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
+            val encodedIv = prefs.getString(KEY_IV, null)
+            val encodedCipher = prefs.getString(KEY_CIPHER, null)
+            if (encodedIv == null || encodedCipher == null) {
+                Log.d(LOG_TAG, "SharedPrefsBackend.read: no persisted ciphertext present")
+                return null
+            }
+            val key = getExistingKey()
+            if (key == null) {
+                Log.w(LOG_TAG, "SharedPrefsBackend.read: keystore key missing")
+                return null
+            }
+            return try {
+                val iv = Base64.decode(encodedIv, Base64.NO_WRAP)
+                val cipherBytes = Base64.decode(encodedCipher, Base64.NO_WRAP)
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+                String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
+            } catch (t: Throwable) {
+                Log.w(LOG_TAG, "SharedPrefsBackend.read decrypt failed: ${t.javaClass.simpleName}: ${t.message}")
+                null
+            }
         }
 
         override fun write(value: String) {
-            val key = getOrCreateKey() ?: return
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, key)
-            val cipherBytes = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-            val iv = cipher.iv
-            prefs.edit()
-                .putString(KEY_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
-                .putString(KEY_CIPHER, Base64.encodeToString(cipherBytes, Base64.NO_WRAP))
-                .apply()
+            val key = getOrCreateKey()
+            if (key == null) {
+                Log.w(LOG_TAG, "SharedPrefsBackend.write skipped: AndroidKeyStore key unavailable (memory-only fallback)")
+                return
+            }
+            try {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.ENCRYPT_MODE, key)
+                val cipherBytes = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+                val iv = cipher.iv
+                prefs.edit()
+                    .putString(KEY_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                    .putString(KEY_CIPHER, Base64.encodeToString(cipherBytes, Base64.NO_WRAP))
+                    .apply()
+                Log.d(LOG_TAG, "SharedPrefsBackend.write succeeded cipherBytes=${cipherBytes.size}")
+            } catch (t: Throwable) {
+                Log.w(LOG_TAG, "SharedPrefsBackend.write encrypt failed: ${t.javaClass.simpleName}: ${t.message}")
+            }
         }
 
         override fun clear() {
@@ -146,6 +190,8 @@ class EncryptedCookieJar(
         private fun getExistingKey(): SecretKey? = runCatching {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             ks.getKey(KEY_ALIAS, null) as? SecretKey
+        }.onFailure {
+            Log.w(LOG_TAG, "AndroidKeyStore getExistingKey failed: ${it.javaClass.simpleName}: ${it.message}")
         }.getOrNull()
 
         private fun getOrCreateKey(): SecretKey? {
@@ -165,11 +211,14 @@ class EncryptedCookieJar(
                     .build()
                 generator.init(spec)
                 generator.generateKey()
+            }.onFailure {
+                Log.w(LOG_TAG, "AndroidKeyStore getOrCreateKey failed: ${it.javaClass.simpleName}: ${it.message}")
             }.getOrNull()
         }
     }
 
     companion object {
+        private const val LOG_TAG = "YouTubeAuth"
         private const val PREFS_NAME = "mika_yt_session_encrypted"
         private const val KEY_IV = "iv"
         private const val KEY_CIPHER = "ciphertext"

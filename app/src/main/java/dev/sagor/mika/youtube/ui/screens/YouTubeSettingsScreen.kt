@@ -60,6 +60,8 @@ fun YouTubeSettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val account by viewModel.accountState.collectAsStateWithLifecycle()
+    val sessionActive by viewModel.sessionActive.collectAsStateWithLifecycle()
+    val isSyncingAccount by viewModel.isSyncingAccount.collectAsStateWithLifecycle()
     val breakdown by viewModel.storageBreakdown.collectAsStateWithLifecycle()
 
     val sessionLogin = LocalYouTubeSessionLogin.current
@@ -171,6 +173,30 @@ fun YouTubeSettingsScreen(
                                 Text(account.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             OutlinedButton(onClick = viewModel::signOut) { Text("Sign out") }
+                        } else if (sessionActive) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    if (isSyncingAccount) "Syncing YouTube session..." else "Signed in (web session active)",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Text(
+                                    if (isSyncingAccount) {
+                                        "Loading your account details and subscriptions."
+                                    } else {
+                                        "Session cookies are saved, but account details couldn't load yet."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = viewModel::refreshAccountProfile,
+                                    enabled = !isSyncingAccount
+                                ) { Text("Refresh") }
+                                OutlinedButton(onClick = viewModel::signOut) { Text("Sign out") }
+                            }
                         } else {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Guest mode (anonymous)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
@@ -186,7 +212,7 @@ fun YouTubeSettingsScreen(
                             }
                         }
                     }
-                    if (!account.isSignedIn) {
+                    if (!account.isSignedIn && !sessionActive) {
                         Text(
                             text = GoogleSessionWebViewLogin.ACCOUNT_RISK_DISCLOSURE,
                             style = MaterialTheme.typography.labelSmall,

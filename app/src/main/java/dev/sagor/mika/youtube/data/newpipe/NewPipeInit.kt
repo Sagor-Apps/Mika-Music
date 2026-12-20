@@ -7,6 +7,8 @@ import org.schabi.newpipe.extractor.StreamingService
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.services.youtube.PoTokenProvider
+import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
 import java.util.Locale
 
 /**
@@ -28,6 +30,15 @@ object NewPipeInit {
             val country = ContentCountry(locale.country.ifBlank { "US" })
             NewPipe.init(NewPipeDownloader(httpClient), localization, country)
             initialized = true
+        }
+    }
+
+    /**
+     * Registers (or clears) the active [PoTokenProvider] on [YoutubeStreamExtractor].
+     */
+    fun setPoTokenProvider(provider: PoTokenProvider?) {
+        synchronized(lock) {
+            YoutubeStreamExtractor.setPoTokenProvider(provider)
         }
     }
 

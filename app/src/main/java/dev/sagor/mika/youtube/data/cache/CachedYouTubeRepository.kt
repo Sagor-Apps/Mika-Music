@@ -1,6 +1,7 @@
 package dev.sagor.mika.youtube.data.cache
 
-import dev.sagor.mika.youtube.data.FakeYouTubeRepository
+import android.util.Log
+import dev.sagor.mika.youtube.data.LocalYouTubeLibraryStore
 import dev.sagor.mika.youtube.data.YouTubeRepository
 import dev.sagor.mika.youtube.data.newpipe.NewPipeYouTubeRepository
 import dev.sagor.mika.youtube.data.storage.YouTubeFileStore
@@ -88,30 +89,105 @@ class CachedYouTubeRepository(
         initMutex.withLock {
             if (initialized) return
             fileStore.runAutoClear(settingsStore.state.value.autoClearOption.maxAgeMs)
-            val lib = fileStore.readLibrarySnapshot()
-            val hist = fileStore.readWatchHistory()
+            val purgeFakeData = source.javaClass.simpleName != "FakeYouTubeRepository"
+            var lib = fileStore.readLibrarySnapshot()
+            var hist = fileStore.readWatchHistory()
             val shist = fileStore.readSearchHistory()
             val plDoc = fileStore.readUserPlaylists()
+            var userPlaylists = plDoc?.playlists.orEmpty()
+            var cachedVideos = fileStore.readAllCachedVideos()
+            var cachedFeeds = fileStore.readAllCachedFeeds()
+            var cachedChannels = fileStore.readAllCachedChannels()
+            var cachedPlaylists = fileStore.readAllCachedPlaylists()
+
+            if (purgeFakeData) {
+                var removedCount = 0
+                val cleanSubIds = lib.subscribedChannelIds.filterNot(::isLegacyFakeChannelId).toSet()
+                val cleanLiked = lib.likedVideos.filterNot(::isLegacyFakeVideo)
+                val cleanWatchLater = lib.watchLaterVideos.filterNot(::isLegacyFakeVideo)
+                if (cleanSubIds.size != lib.subscribedChannelIds.size ||
+                    cleanLiked.size != lib.likedVideos.size ||
+                    cleanWatchLater.size != lib.watchLaterVideos.size
+                ) {
+                    removedCount += (lib.subscribedChannelIds.size - cleanSubIds.size) +
+                        (lib.likedVideos.size - cleanLiked.size) +
+                        (lib.watchLaterVideos.size - cleanWatchLater.size)
+                    lib = lib.copy(
+                        subscribedChannelIds = cleanSubIds,
+                        likedVideos = cleanLiked,
+                        watchLaterVideos = cleanWatchLater
+                    )
+                    fileStore.writeLibrarySnapshot(lib)
+                }
+
+                val cleanHist = hist.filterNot { isLegacyFakeVideo(it.video) }
+                if (cleanHist.size != hist.size) {
+                    removedCount += (hist.size - cleanHist.size)
+                    hist = cleanHist
+                    fileStore.writeWatchHistoryImmediate(hist)
+                }
+
+                val fakeUserPlaylists = userPlaylists.filter(::isLegacyFakePlaylist)
+                if (fakeUserPlaylists.isNotEmpty()) {
+                    removedCount += fakeUserPlaylists.size
+                    fakeUserPlaylists.forEach { fileStore.deletePlaylistFile(it.id) }
+                    userPlaylists = userPlaylists.filterNot(::isLegacyFakePlaylist)
+                    fileStore.writeUserPlaylists(userPlaylists, System.currentTimeMillis())
+                }
+
+                val fakeCachedPlaylists = cachedPlaylists.filter(::isLegacyFakePlaylist)
+                if (fakeCachedPlaylists.isNotEmpty()) {
+                    removedCount += fakeCachedPlaylists.size
+                    fakeCachedPlaylists.forEach { fileStore.deletePlaylistFile(it.id) }
+                    cachedPlaylists = cachedPlaylists.filterNot(::isLegacyFakePlaylist)
+                }
+
+                val fakeChannels = cachedChannels.filter { isLegacyFakeChannel(it.channel) }
+                if (fakeChannels.isNotEmpty()) {
+                    removedCount += fakeChannels.size
+                    fakeChannels.forEach { fileStore.deleteChannelFile(it.channel.id) }
+                    cachedChannels = cachedChannels.filterNot { isLegacyFakeChannel(it.channel) }
+                }
+
+                val fakeVideos = cachedVideos.filter(::isLegacyFakeVideo)
+                if (fakeVideos.isNotEmpty()) {
+                    removedCount += fakeVideos.size
+                    fakeVideos.forEach { fileStore.deleteVideoFile(it.id) }
+                    cachedVideos = cachedVideos.filterNot(::isLegacyFakeVideo)
+                }
+
+                val fakeFeeds = cachedFeeds.filter { bundle ->
+                    bundle.videos.any(::isLegacyFakeVideo)
+                }
+                if (fakeFeeds.isNotEmpty()) {
+                    removedCount += fakeFeeds.size
+                    fakeFeeds.forEach { fileStore.deleteFeedFile(it.category) }
+                    cachedFeeds = cachedFeeds.filterNot { bundle -> bundle.videos.any(::isLegacyFakeVideo) }
+                }
+
+                if (removedCount > 0) {
+                    Log.d(AUTH_LOG_TAG, "Purged $removedCount legacy fake sample item(s) from on-device cache")
+                }
+            }
 
             libraryFlow.value = lib
             historyFlow.value = hist
             searchHistoryFlow.value = shist
             if (plDoc != null) {
-                playlistsFlow.value = plDoc.playlists
+                playlistsFlow.value = userPlaylists
             }
 
             // Warm lightweight offline search index from persisted JSONs
-            fileStore.readAllCachedVideos().forEach { indexedVideos[it.id] = it }
-            fileStore.readAllCachedFeeds().forEach { bundle ->
+            cachedVideos.forEach { indexedVideos[it.id] = it }
+            cachedFeeds.forEach { bundle ->
                 bundle.videos.forEach { indexedVideos[it.id] = it }
             }
-            val cachedChannels = fileStore.readAllCachedChannels()
             cachedChannels.forEach { detail ->
                 indexedChannels[detail.channel.id] = detail.channel
                 detail.videos.forEach { indexedVideos[it.id] = it }
                 detail.playlists.forEach { indexedPlaylists[it.id] = it }
             }
-            fileStore.readAllCachedPlaylists().forEach { indexedPlaylists[it.id] = it }
+            cachedPlaylists.forEach { indexedPlaylists[it.id] = it }
             hist.forEach { indexedVideos[it.video.id] = it.video }
             lib.likedVideos.forEach { indexedVideos[it.id] = it }
             lib.watchLaterVideos.forEach { indexedVideos[it.id] = it }
@@ -297,24 +373,43 @@ class CachedYouTubeRepository(
     // --- Channels ---
     override fun observeSubscribedChannels(forceRefresh: Boolean): Flow<List<Channel>> = flow {
         ensureInitialized()
-        val cached = channelsFlow.value
-        if (cached.isNotEmpty()) {
-            emit(cached)
+        if (forceRefresh && isOnline.value) {
+            refreshSubscribedChannelsInternal()
         }
-        if (isOnline.value && (forceRefresh || cached.isEmpty())) {
-            runCatching { source.fetchSubscribedChannelsRemote() }.onSuccess { remote ->
+        val current = channelsFlow.value
+        if (current.isEmpty() && isOnline.value && !forceRefresh) {
+            refreshSubscribedChannelsInternal()
+        }
+        channelsFlow.asStateFlow().collect { emit(it) }
+    }
+
+    private suspend fun refreshSubscribedChannelsInternal() {
+        runCatching { source.fetchSubscribedChannelsRemote() }
+            .onSuccess { remote ->
+                Log.d(AUTH_LOG_TAG, "refreshSubscribedChannelsInternal fetched=${remote.size}")
                 val lib = libraryFlow.value
-                val merged = applySubscriptionOverrides(remote, lib)
-                val updatedLib = if (lib.subscribedChannelIds.isEmpty()) {
-                    lib.copy(subscribedChannelIds = remote.filter { it.isSubscribed }.map { it.id }.toSet())
+                val remoteIds = remote.map { it.id }.toSet()
+                val merged = if (source is NewPipeYouTubeRepository) {
+                    remote.map { it.copy(isSubscribed = true) }
                 } else {
-                    lib
+                    applySubscriptionOverrides(remote, lib)
                 }
-                if (updatedLib != lib) {
-                    libraryFlow.value = updatedLib
-                    fileStore.writeLibrarySnapshot(updatedLib)
+                if (source is NewPipeYouTubeRepository && remote.isNotEmpty()) {
+                    val updatedLib = lib.copy(subscribedChannelIds = remoteIds)
+                    if (updatedLib != lib) {
+                        libraryFlow.value = updatedLib
+                        fileStore.writeLibrarySnapshot(updatedLib)
+                    }
+                } else if (lib.subscribedChannelIds.isEmpty() && remote.isNotEmpty()) {
+                    val updatedLib = lib.copy(subscribedChannelIds = remote.filter { it.isSubscribed }.map { it.id }.toSet())
+                    if (updatedLib != lib) {
+                        libraryFlow.value = updatedLib
+                        fileStore.writeLibrarySnapshot(updatedLib)
+                    }
                 }
-                channelsFlow.value = merged
+                if (merged.isNotEmpty() || channelsFlow.value.isEmpty() || source is NewPipeYouTubeRepository) {
+                    channelsFlow.value = merged
+                }
                 remote.forEach { ch ->
                     indexedChannels[ch.id] = ch
                     if (fileStore.readChannelDetail(ch.id) == null) {
@@ -326,11 +421,10 @@ class CachedYouTubeRepository(
                         }
                     }
                 }
-                emit(merged)
             }
-        } else if (cached.isEmpty()) {
-            emit(emptyList())
-        }
+            .onFailure { t ->
+                Log.w(AUTH_LOG_TAG, "refreshSubscribedChannelsInternal failed: ${t.javaClass.simpleName}: ${t.message}")
+            }
     }
 
     override fun observeChannelDetail(
@@ -465,20 +559,41 @@ class CachedYouTubeRepository(
                 doc.playlists.forEach { indexedPlaylists[it.id] = it }
             }
             if (isOnline.value && (forceRefresh || doc == null || !isFresh)) {
-                runCatching { source.fetchUserPlaylistsRemote() }.onSuccess { remote ->
-                    playlistWriteMutex.withLock {
-                        val existing = fileStore.readUserPlaylists()?.playlists
-                        if (existing == null || forceRefresh) {
-                            val merged = existing ?: remote
-                            playlistsFlow.value = merged
-                            merged.forEach { indexedPlaylists[it.id] = it }
-                            fileStore.writeUserPlaylists(merged, System.currentTimeMillis())
-                        }
-                    }
-                }
+                refreshUserPlaylistsInternal(forceRefresh = forceRefresh)
             }
         }
         return playlistsFlow.asStateFlow()
+    }
+
+    private suspend fun refreshUserPlaylistsInternal(forceRefresh: Boolean) {
+        runCatching { source.fetchUserPlaylistsRemote() }
+            .onSuccess { remote ->
+                Log.d(AUTH_LOG_TAG, "refreshUserPlaylistsInternal fetched=${remote.size} forceRefresh=$forceRefresh")
+                playlistWriteMutex.withLock {
+                    val existing = fileStore.readUserPlaylists()?.playlists.orEmpty()
+                    val merged = when {
+                        remote.isEmpty() && !forceRefresh -> existing
+                        remote.isEmpty() && source is NewPipeYouTubeRepository -> {
+                            existing.filter { it.id.startsWith("yt_pl_") }
+                        }
+                        existing.isEmpty() -> remote
+                        forceRefresh -> {
+                            val remoteIds = remote.map { it.id }.toSet()
+                            val localOnly = existing.filter { it.id.startsWith("yt_pl_") && it.id !in remoteIds }
+                            remote + localOnly
+                        }
+                        else -> existing
+                    }
+                    playlistsFlow.value = merged
+                    merged.forEach { indexedPlaylists[it.id] = it }
+                    if (merged.isNotEmpty() || existing.isNotEmpty()) {
+                        fileStore.writeUserPlaylists(merged, System.currentTimeMillis())
+                    }
+                }
+            }
+            .onFailure { t ->
+                Log.w(AUTH_LOG_TAG, "refreshUserPlaylistsInternal failed: ${t.javaClass.simpleName}: ${t.message}")
+            }
     }
 
     override fun observePlaylistDetail(playlistId: String, forceRefresh: Boolean): Flow<YouTubeUiState<Playlist>> =
@@ -913,24 +1028,53 @@ class CachedYouTubeRepository(
     // --- Account (WebView Google session when backed by NewPipeYouTubeRepository) ---
     override suspend fun signInWithFakeGoogle(): Account {
         ensureInitialized()
-        val signedIn = runCatching { source.signInWithFakeGoogle() }.getOrDefault(Account.SignedOut)
+        Log.d(AUTH_LOG_TAG, "CachedYouTubeRepository.signInWithFakeGoogle() invoked")
+        val signedIn = runCatching { source.signInWithFakeGoogle() }
+            .onFailure { t ->
+                Log.w(AUTH_LOG_TAG, "source.signInWithFakeGoogle() threw ${t.javaClass.simpleName}: ${t.message}")
+            }
+            .getOrDefault(Account.SignedOut)
+        Log.d(AUTH_LOG_TAG, "signInWithFakeGoogle() result isSignedIn=${signedIn.isSignedIn} hasName=${signedIn.name.isNotBlank()}")
         if (signedIn.isSignedIn) {
             libraryWriteMutex.withLock {
                 val updated = libraryFlow.value.copy(account = signedIn)
                 libraryFlow.value = updated
                 fileStore.writeLibrarySnapshot(updated)
             }
+            if (isOnline.value) {
+                refreshSignedInLibrary()
+            }
         }
         return signedIn
     }
 
+    suspend fun refreshSignedInLibrary() {
+        ensureInitialized()
+        if (!isOnline.value) return
+        Log.d(AUTH_LOG_TAG, "Refreshing signed-in channels and playlists")
+        refreshSubscribedChannelsInternal()
+        refreshUserPlaylistsInternal(forceRefresh = true)
+    }
+
     override suspend fun signOut(): Account {
         ensureInitialized()
+        Log.d(AUTH_LOG_TAG, "CachedYouTubeRepository.signOut() invoked")
         runCatching { source.signOut() }
         libraryWriteMutex.withLock {
-            val updated = libraryFlow.value.copy(account = Account.SignedOut)
+            val updated = libraryFlow.value.copy(
+                account = Account.SignedOut,
+                subscribedChannelIds = emptySet()
+            )
             libraryFlow.value = updated
             fileStore.writeLibrarySnapshot(updated)
+        }
+        channelsFlow.value = emptyList()
+        if (source is NewPipeYouTubeRepository) {
+            playlistWriteMutex.withLock {
+                val localOnly = playlistsFlow.value.filter { it.id.startsWith("yt_pl_") }
+                playlistsFlow.value = localOnly
+                fileStore.writeUserPlaylists(localOnly, System.currentTimeMillis())
+            }
         }
         return Account.SignedOut
     }
@@ -1039,7 +1183,7 @@ class CachedYouTubeRepository(
         return playlist.copy(
             items = reindexed,
             videoCount = reindexed.size,
-            totalDurationText = FakeYouTubeRepository.formatTotalDuration(totalSec),
+            totalDurationText = LocalYouTubeLibraryStore.formatTotalDuration(totalSec),
             coverUrl = cover,
             updatedAt = System.currentTimeMillis()
         )
@@ -1087,5 +1231,39 @@ class CachedYouTubeRepository(
     private fun applySubscriptionOverrides(channels: List<Channel>, lib: YouTubeLibrarySnapshot): List<Channel> {
         if (lib.subscribedChannelIds.isEmpty()) return channels
         return channels.map { it.copy(isSubscribed = it.id in lib.subscribedChannelIds) }
+    }
+
+    private fun isLegacyFakeChannelId(id: String): Boolean = id in LEGACY_FAKE_CHANNEL_IDS
+
+    private fun isLegacyFakeChannel(channel: Channel): Boolean =
+        channel.id in LEGACY_FAKE_CHANNEL_IDS ||
+            channel.avatarUrl.contains(LEGACY_FAKE_HOST, ignoreCase = true) ||
+            channel.bannerUrl.contains(LEGACY_FAKE_HOST, ignoreCase = true)
+
+    private fun isLegacyFakePlaylist(playlist: Playlist): Boolean =
+        playlist.id in LEGACY_FAKE_PLAYLIST_IDS ||
+            playlist.coverUrl.contains(LEGACY_FAKE_HOST, ignoreCase = true) ||
+            playlist.items.any { isLegacyFakeVideo(it.video) }
+
+    private fun isLegacyFakeVideo(video: Video): Boolean =
+        video.thumbnailUrl.contains(LEGACY_FAKE_HOST, ignoreCase = true) ||
+            video.channelAvatarUrl.contains(LEGACY_FAKE_HOST, ignoreCase = true) ||
+            video.channelId in LEGACY_FAKE_CHANNEL_IDS
+
+    companion object {
+        private const val AUTH_LOG_TAG = "YouTubeAuth"
+        private const val LEGACY_FAKE_HOST = "fake.mika.yt"
+        private val LEGACY_FAKE_CHANNEL_IDS = setOf(
+            "ch_lofi_garden",
+            "ch_neon_pulse",
+            "ch_acoustic_loft",
+            "ch_hifi_journal",
+            "ch_midnight_vinyl"
+        )
+        private val LEGACY_FAKE_PLAYLIST_IDS = setOf(
+            "yt_pl_late_night",
+            "yt_pl_acoustic",
+            "yt_pl_deep_crate"
+        )
     }
 }

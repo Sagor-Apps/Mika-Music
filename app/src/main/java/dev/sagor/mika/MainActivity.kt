@@ -3536,7 +3536,7 @@ fun MikaAppRoot(
                         composable<MikaRoute.YouTube> {
                             val ytModule = remember { resolveYouTubeModule() }
                             val youTubeMainViewModel: YouTubeMainViewModel = viewModel(
-                                factory = YouTubeMainViewModel.Factory(ytModule.repository)
+                                factory = YouTubeMainViewModel.Factory(ytModule.repository, ytModule.sessionLogin)
                             )
                             CompositionLocalProvider(
                                 LocalYouTubeImageLoader provides ytModule.imageLoader,
@@ -3613,7 +3613,7 @@ fun MikaAppRoot(
                         composable<MikaRoute.YouTubeSettings> {
                             val ytModule = remember { resolveYouTubeModule() }
                             val youTubeSettingsViewModel: YouTubeSettingsViewModel = viewModel(
-                                factory = YouTubeSettingsViewModel.Factory(ytModule.repository)
+                                factory = YouTubeSettingsViewModel.Factory(ytModule.repository, ytModule.sessionLogin)
                             )
                             CompositionLocalProvider(
                                 LocalYouTubeImageLoader provides ytModule.imageLoader,
@@ -3630,7 +3630,7 @@ fun MikaAppRoot(
                         composable<MikaRoute.YouTubeCacheStorage> {
                             val ytModule = remember { resolveYouTubeModule() }
                             val youTubeSettingsViewModel: YouTubeSettingsViewModel = viewModel(
-                                factory = YouTubeSettingsViewModel.Factory(ytModule.repository)
+                                factory = YouTubeSettingsViewModel.Factory(ytModule.repository, ytModule.sessionLogin)
                             )
                             YouTubeCacheSettingsScreen(
                                 viewModel = youTubeSettingsViewModel,

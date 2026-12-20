@@ -1,5 +1,6 @@
 package dev.sagor.mika.youtube.data.newpipe
 
+import android.util.Log
 import dev.sagor.mika.youtube.data.LocalYouTubeLibraryStore
 import dev.sagor.mika.youtube.data.YouTubeRepository
 import dev.sagor.mika.youtube.data.auth.GoogleSessionWebViewLogin
@@ -67,11 +68,25 @@ class NewPipeYouTubeRepository(
     override val settings: StateFlow<YouTubeSettingsState> = _settings.asStateFlow()
 
     private val hasActiveSession: Boolean
-        get() = sessionLogin?.hasActiveSession() == true && authClient?.isAuthenticated() == true
+        get() {
+            val loginActive = sessionLogin?.hasActiveSession() == true
+            val clientActive = authClient?.isAuthenticated() == true
+            return loginActive && clientActive
+        }
 
     suspend fun fetchSignedInAccount(): Account? {
-        if (!hasActiveSession) return null
-        return runCatching { authClient?.fetchAccountInfo() }.getOrNull()
+        val active = hasActiveSession
+        Log.d(
+            AUTH_LOG_TAG,
+            "NewPipeYouTubeRepository.fetchSignedInAccount hasActiveSession=$active " +
+                "(sessionLoginPresent=${sessionLogin != null}, authClientPresent=${authClient != null})"
+        )
+        if (!active) return null
+        return runCatching { authClient?.fetchAccountInfo() }
+            .onFailure { t ->
+                Log.w(AUTH_LOG_TAG, "fetchSignedInAccount failed: ${t.javaClass.simpleName}: ${t.message}")
+            }
+            .getOrNull()
     }
 
     // --- Remote Fetch Primitives (called by CachedYouTubeRepository) ---
@@ -165,8 +180,14 @@ class NewPipeYouTubeRepository(
     }
 
     override suspend fun fetchSubscribedChannelsRemote(): List<Channel> = withContext(Dispatchers.IO) {
-        if (!hasActiveSession) return@withContext emptyList()
-        runCatching { authClient?.fetchSubscribedChannels().orEmpty() }.getOrDefault(emptyList())
+        if (!hasActiveSession) {
+            Log.d(AUTH_LOG_TAG, "fetchSubscribedChannelsRemote skipped: no active session")
+            return@withContext emptyList()
+        }
+        runCatching { authClient?.fetchSubscribedChannels().orEmpty() }
+            .onSuccess { Log.d(AUTH_LOG_TAG, "fetchSubscribedChannelsRemote count=${it.size}") }
+            .onFailure { Log.w(AUTH_LOG_TAG, "fetchSubscribedChannelsRemote failed: ${it.javaClass.simpleName}: ${it.message}") }
+            .getOrDefault(emptyList())
     }
 
     override suspend fun fetchChannelDetailRemote(channelId: String): ChannelDetailData? =
@@ -222,8 +243,14 @@ class NewPipeYouTubeRepository(
         }
 
     override suspend fun fetchUserPlaylistsRemote(): List<Playlist> = withContext(Dispatchers.IO) {
-        if (!hasActiveSession) return@withContext emptyList()
-        runCatching { authClient?.fetchUserPlaylists().orEmpty() }.getOrDefault(emptyList())
+        if (!hasActiveSession) {
+            Log.d(AUTH_LOG_TAG, "fetchUserPlaylistsRemote skipped: no active session")
+            return@withContext emptyList()
+        }
+        runCatching { authClient?.fetchUserPlaylists().orEmpty() }
+            .onSuccess { Log.d(AUTH_LOG_TAG, "fetchUserPlaylistsRemote count=${it.size}") }
+            .onFailure { Log.w(AUTH_LOG_TAG, "fetchUserPlaylistsRemote failed: ${it.javaClass.simpleName}: ${it.message}") }
+            .getOrDefault(emptyList())
     }
 
     override suspend fun fetchPlaylistDetailRemote(playlistId: String): Playlist? =
@@ -584,5 +611,9 @@ class NewPipeYouTubeRepository(
         channelId.startsWith("http://") || channelId.startsWith("https://") -> channelId
         channelId.startsWith("@") -> "https://www.youtube.com/$channelId"
         else -> "https://www.youtube.com/channel/$channelId"
+    }
+
+    companion object {
+        private const val AUTH_LOG_TAG = "YouTubeAuth"
     }
 }

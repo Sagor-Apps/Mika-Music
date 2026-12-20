@@ -15,6 +15,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.robolectric.Shadows
 import dev.sagor.mika.cache.CacheStorage
 import dev.sagor.mika.model.SortDirection
@@ -586,11 +588,10 @@ class YouTubeFeatureRobolectricTest {
                         .protocol(okhttp3.Protocol.HTTP_1_1)
                         .code(200)
                         .message("OK")
+                        .header("Content-Type", "application/json; charset=UTF-8")
                         .body(
-                            okhttp3.ResponseBody.create(
-                                null,
-                                """["lofi hip hop",[["lofi beats",0],["lofi study",0]]]"""
-                            )
+                            """["lofi hip hop",[["lofi beats",0],["lofi study",0]]]"""
+                                .toResponseBody("application/json; charset=UTF-8".toMediaType())
                         )
                         .build()
                 }
