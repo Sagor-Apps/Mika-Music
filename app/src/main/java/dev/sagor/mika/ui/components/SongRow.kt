@@ -63,7 +63,7 @@ import dev.sagor.mika.model.SongTileStyle
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.isVideoTrack
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.theme.LocalMikaActualArtworkRatio
+import dev.sagor.mika.ui.theme.LocalMikaActualArtworkInLists
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -427,7 +427,7 @@ fun SongRow(
                     cornerRadius = artCorner,
                     isCurrentTrack = isCurrentTrack,
                     isPlaying = isPlaying,
-                    preserveAspectRatio = !tileConfig.forceSquared && LocalMikaActualArtworkRatio.current,
+                    preserveAspectRatio = !tileConfig.forceSquared && LocalMikaActualArtworkInLists.current,
                     modifier = Modifier.fillMaxSize()
                 )
             }

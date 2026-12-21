@@ -45,9 +45,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -181,6 +185,12 @@ fun SmartPlaylistRuleEditorSheet(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
+                val ruleSearchFocus = remember { FocusRequester() }
+                val ruleKeyboard = LocalSoftwareKeyboardController.current
+                LaunchedEffect(Unit) {
+                    runCatching { ruleSearchFocus.requestFocus() }
+                    ruleKeyboard?.show()
+                }
                 OutlinedTextField(
                     value = fieldSearchQuery,
                     onValueChange = { fieldSearchQuery = it },
@@ -190,6 +200,7 @@ fun SmartPlaylistRuleEditorSheet(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(ruleSearchFocus)
                         .testTag("rule_field_search_input")
                 )
                 Row(

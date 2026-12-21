@@ -50,7 +50,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -247,6 +250,12 @@ fun SearchScreen(
                             Icon(MikaIcons.ArrowLeft, contentDescription = "Back", modifier = Modifier.size(mikaScaledIcon(24.dp)))
                         }
 
+                        val searchFocusRequester = remember { FocusRequester() }
+                        val keyboardController = LocalSoftwareKeyboardController.current
+                        LaunchedEffect(Unit) {
+                            runCatching { searchFocusRequester.requestFocus() }
+                            keyboardController?.show()
+                        }
                         val activeQueryText = if (selectedSourceTab == SearchSourceTab.YOUTUBE) ytQuery else query
                         OutlinedTextField(
                             value = activeQueryText,
@@ -302,6 +311,7 @@ fun SearchScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(end = 8.dp)
+                                .focusRequester(searchFocusRequester)
                                 .testTag("search_input")
                         )
                     }

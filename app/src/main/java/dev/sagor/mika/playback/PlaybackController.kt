@@ -919,19 +919,85 @@ class PlaybackController(
         val list = if (contextList.isEmpty()) listOf(song) else contextList
         val startIndex = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
         isIsolatedQueueMode = false
-        if (activeController() == null) {
+        val player = activeController()
+        if (player == null) {
             pendingQueueRequest = PendingQueueRequest(list, startIndex, shuffle = false, playlistId = playlistId, isolated = false)
             connect()
             return
         }
         saveOutgoingActiveTrackPosition()
-        scope.launch {
-            if (playlistId != null) {
-                repository.markPlaylistPlayed(playlistId)
+
+        // Fast path: reuse persistent ExoPlayer playlist & skip rebuilding MediaItems / bitmap decoding
+        val sameQueue = player.mediaItemCount == list.size &&
+            queueSongs.size == list.size &&
+            queueSongs.indices.all { queueSongs[it].id == list[it].id }
+        if (sameQueue && startIndex in queueSongs.indices) {
+            val startSong = queueSongs[startIndex]
+            val cachedResumePos = if (startSong.isVideoTrack() || startSong.meetsPositionMemoryThreshold(cachedSettings)) {
+                trackPositionCache[startSong.id] ?: 0L
+            } else {
+                0L
             }
-            val startSong = list.getOrNull(startIndex)
-            val startPos = if (startSong != null) resolveSavedTrackPosition(startSong) else 0L
-            setQueueInternal(list, startIndex, startPos, playWhenReady = true, isolated = false)
+            lastAutoResumedMediaId = startSong.id.toString()
+            activeTrackedSong = startSong
+            activeTrackedPosMs = cachedResumePos
+            pendingTargetSongId = startSong.id
+            pendingTargetDeadlineElapsedMs = android.os.SystemClock.elapsedRealtime() + 2500L
+            _playbackState.value = _playbackState.value.copy(
+                currentIndex = startIndex,
+                currentSong = startSong,
+                remainingTrackRepeats = 0,
+                errorMessage = null,
+                isIsolatedQueue = false
+            )
+            _playbackProgress.value = PlaybackProgressState(
+                positionMs = cachedResumePos,
+                durationMs = startSong.durationMs
+            )
+            player.volume = targetPlayerVolume()
+            player.seekTo(startIndex, cachedResumePos)
+            onBeforeAudioPlay?.invoke()
+            player.play()
+            prefetchAdjacentArtwork()
+            scope.launch(Dispatchers.IO) {
+                if (cachedResumePos == 0L && (startSong.isVideoTrack() || startSong.meetsPositionMemoryThreshold(cachedSettings))) {
+                    val dbPos = resolveSavedTrackPosition(startSong, cachedSettings)
+                    if (dbPos > 0L && _playbackState.value.currentSong?.id == startSong.id) {
+                        withContext(Dispatchers.Main) {
+                            player.seekTo(startIndex, dbPos)
+                        }
+                    }
+                }
+                if (playlistId != null) {
+                    repository.markPlaylistPlayed(playlistId)
+                }
+                persistCurrentSnapshot(cachedResumePos)
+            }
+            return
+        }
+
+        // Start playback immediately without waiting for DB or artwork decode
+        val startSong = list.getOrNull(startIndex)
+        val cachedResumePos = if (startSong != null && (startSong.isVideoTrack() || startSong.meetsPositionMemoryThreshold(cachedSettings))) {
+            trackPositionCache[startSong.id] ?: 0L
+        } else {
+            0L
+        }
+        scope.launch {
+            setQueueInternal(list, startIndex, startPositionMs = cachedResumePos, playWhenReady = true, isolated = false)
+            if (startSong != null && cachedResumePos == 0L && (startSong.isVideoTrack() || startSong.meetsPositionMemoryThreshold(cachedSettings))) {
+                launch(Dispatchers.IO) {
+                    val dbPos = resolveSavedTrackPosition(startSong, cachedSettings)
+                    if (dbPos > 0L && _playbackState.value.currentSong?.id == startSong.id) {
+                        withContext(Dispatchers.Main) {
+                            activeController()?.seekTo(startIndex, dbPos)
+                        }
+                    }
+                }
+            }
+            if (playlistId != null) {
+                launch(Dispatchers.IO) { repository.markPlaylistPlayed(playlistId) }
+            }
         }
     }
 
@@ -946,14 +1012,12 @@ class PlaybackController(
         }
         saveOutgoingActiveTrackPosition()
         scope.launch {
-            if (playlistId != null) {
-                repository.markPlaylistPlayed(playlistId)
-            }
             player.shuffleModeEnabled = shuffle
             val safeIndex = if (shuffle) songs.indices.random() else startIndex.coerceIn(0, songs.lastIndex)
-            val startSong = songs.getOrNull(safeIndex)
-            val startPos = if (startSong != null) resolveSavedTrackPosition(startSong) else 0L
-            setQueueInternal(songs, safeIndex, startPos, playWhenReady = true, isolated = false)
+            setQueueInternal(songs, safeIndex, startPositionMs = 0L, playWhenReady = true, isolated = false)
+            if (playlistId != null) {
+                launch(Dispatchers.IO) { repository.markPlaylistPlayed(playlistId) }
+            }
         }
     }
 
@@ -999,18 +1063,12 @@ class PlaybackController(
         activeTrackedSong = startSong
         activeTrackedPosMs = startPositionMs
 
-        // Pre-cache artwork for the starting track and batch-list cached files once on IO
-        val (startArtworkBytes, cachedFileNames) = withContext(Dispatchers.IO) {
-            val bytes = startSong?.let { extractJpegBytes(it) }
-            val names = dev.sagor.mika.cache.PerTrackArtworkCache.thumbDir(context).list()?.toHashSet().orEmpty()
-            bytes to names
-        }
-
+        // Build MediaItems without blocking playback start on JPEG decoding or full directory listing
         val mediaItems = withContext(Dispatchers.Default) {
             songs.mapIndexed { idx, s ->
                 s.toMediaItem(
-                    artworkBytes = if (idx == startIndex) startArtworkBytes else null,
-                    cachedFileNames = cachedFileNames
+                    artworkBytes = null,
+                    cachedFileNames = if (idx == startIndex) null else emptySet()
                 )
             }
         }
@@ -1058,9 +1116,11 @@ class PlaybackController(
             pendingTargetSongId = null
             pendingTargetDeadlineElapsedMs = 0L
         }
+        prefetchAdjacentArtwork()
+        // Persist queue and restore metadata/artwork asynchronously after playback starts
         if (!isolated) {
-            persistCurrentSnapshot(startPositionMs)
-            withContext(Dispatchers.IO) {
+            scope.launch(Dispatchers.IO) {
+                persistCurrentSnapshot(startPositionMs)
                 repository.savePlaybackQueue(songs.map { it.id })
             }
         }

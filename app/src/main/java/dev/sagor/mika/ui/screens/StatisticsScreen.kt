@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -588,32 +589,88 @@ fun StatisticsScreen(
                     }
 
                     StatsSectionId.LISTENING_CLOCK -> item(key = sectionId.name) {
-                        StatsGlassCard(
-                            title = "Listening Clock",
-                            subtitle = "Peak at ${snapshot.peakHourLabel} on ${snapshot.peakDayLabel}",
-                            icon = MikaIcons.Clock,
-                            accent = accent
+                        val clockContext = LocalContext.current
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("listening_clock_card")
                         ) {
-                            ListeningClockRadialChart(
-                                hourCounts = snapshot.hourCounts,
-                                peakHourLabel = snapshot.peakHourLabel,
-                                peakDayLabel = snapshot.peakDayLabel,
-                                accent = accent,
-                                secondaryAccent = secondaryAccent,
-                                progress = chartProgress
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                            WeekdayBarChart(
-                                weekdayCounts = snapshot.weekdayCounts,
-                                accent = accent,
-                                secondaryAccent = secondaryAccent,
-                                progress = chartProgress
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                            DayHourMatrixHeatmap(
-                                matrix = snapshot.dayHourMatrix,
-                                accent = accent
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(20.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = MikaIcons.Clock,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Text(
+                                            text = "Listening Clock",
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            val shareText = "My Listening Clock — Top hour: ${snapshot.peakHourLabel}, busiest day: ${snapshot.peakDayLabel}."
+                                            val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+                                            }
+                                            runCatching {
+                                                clockContext.startActivity(android.content.Intent.createChooser(sendIntent, "Share Listening Clock"))
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("listening_clock_share_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = MikaIcons.Share,
+                                            contentDescription = "Share Listening Clock",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+
+                                ListeningClockRadialChart(
+                                    hourCounts = snapshot.hourCounts,
+                                    peakHourLabel = snapshot.peakHourLabel,
+                                    peakDayLabel = snapshot.peakDayLabel,
+                                    accent = accent,
+                                    secondaryAccent = secondaryAccent,
+                                    progress = chartProgress
+                                )
+
+                                WeekdayBarChart(
+                                    weekdayCounts = snapshot.weekdayCounts,
+                                    accent = accent,
+                                    secondaryAccent = secondaryAccent,
+                                    progress = chartProgress
+                                )
+
+                                DayHourMatrixHeatmap(
+                                    matrix = snapshot.dayHourMatrix,
+                                    accent = accent
+                                )
+                            }
                         }
                     }
 

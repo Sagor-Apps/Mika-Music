@@ -444,7 +444,7 @@ class MikaPlaybackService : MediaSessionService() {
             .build()
 
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 500, 1_000)
+            .setBufferDurationsMs(15_000, 50_000, 200, 500)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 

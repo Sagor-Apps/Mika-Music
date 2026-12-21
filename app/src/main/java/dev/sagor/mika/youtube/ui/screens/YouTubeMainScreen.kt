@@ -388,12 +388,13 @@ fun YouTubeMainScreen(
                 enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.86f, animationSpec = tween(220, easing = pagerEasing)),
                 exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.86f, animationSpec = tween(160))
             ) {
+                val miniInset = dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset.current
                 ExtendedFloatingActionButton(
                     onClick = { showCreatePlaylistDialog = true },
                     icon = { Icon(MikaIcons.Add, contentDescription = null, modifier = Modifier.size(20.dp)) },
                     text = { Text("New playlist", fontWeight = FontWeight.Bold) },
                     modifier = Modifier
-                        .padding(bottom = if (bottomNavVisible) 76.dp else 12.dp)
+                        .padding(bottom = maxOf(miniInset + 12.dp, if (bottomNavVisible) 76.dp else 12.dp))
                         .testTag("yt_new_playlist_fab")
                 )
             }

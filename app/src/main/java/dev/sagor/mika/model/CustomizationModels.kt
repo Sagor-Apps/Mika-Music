@@ -249,7 +249,8 @@ enum class SeekBarStyle(val label: String, val description: String) {
     WAVEFORM_BARS("Waveform Bars", "Audio spectrum bars lighting up along playback"),
     REAL_WAVEFORM("Track Waveform", "Actual audio peaks rendered across track"),
     WAVY_PULSE("Wavy Pulse", "Flowing sinusoidal progress wave & capsule thumb"),
-    MINIMAL_GLOW("Minimal Glow", "Razor-thin neon beam with crisp ring handle")
+    MINIMAL_GLOW("Minimal Glow", "Razor-thin neon beam with crisp ring handle"),
+    FLAT_CAPSULE("Split Capsule", "Flat rounded track with tall capsule thumb and clean gaps")
 }
 
 enum class PlaybackIconStyle(val label: String) {

@@ -148,6 +148,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -1881,10 +1882,21 @@ fun MikaAppRoot(
                 showMiniPlayer &&
                 resolvedMiniSource != ActiveMiniMediaSource.NONE
 
-            val miniPlayerBottomInset = if (showUnifiedMini && !showSongSelectionDock) {
-                if (settings.miniPlayerConfig.enableMicroMiniPlayer) 78.dp else 94.dp
+            var measuredBottomDockHeightPx by remember { mutableIntStateOf(0) }
+            val fallbackMiniHeight = if (settings.miniPlayerConfig.enableMicroMiniPlayer) {
+                78.dp
             } else {
-                0.dp
+                settings.miniPlayerConfig.heightDp.dp.coerceIn(56.dp, 120.dp) + 18.dp
+            }
+            val fallbackNavHeight = if (showCompactBottomNav) 82.dp else 0.dp
+            val fallbackBottomInset = (if (showUnifiedMini && !showSongSelectionDock) fallbackMiniHeight else 0.dp) +
+                (if (!showSongSelectionDock) fallbackNavHeight else 0.dp)
+            val measuredBottomInsetDp = with(density) { measuredBottomDockHeightPx.toDp() }
+            val miniPlayerBottomInset = when {
+                showSongSelectionDock -> 0.dp
+                !showUnifiedMini && !showCompactBottomNav -> 0.dp
+                measuredBottomDockHeightPx > 0 -> maxOf(measuredBottomInsetDp, fallbackBottomInset - 20.dp)
+                else -> fallbackBottomInset
             }
 
             val onNavigateBottomDest: (BottomNavDest) -> Unit = { dest ->
@@ -3659,6 +3671,11 @@ fun MikaAppRoot(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
+                                .onSizeChanged { sz ->
+                                    if (!showSongSelectionDock && sz.height > 0 && sz.height != measuredBottomDockHeightPx) {
+                                        measuredBottomDockHeightPx = sz.height
+                                    }
+                                }
                                 .graphicsLayer {
                                     val t = (playerExpansion.value * 2.5f).coerceIn(0f, 1f)
                                     translationY = t * size.height

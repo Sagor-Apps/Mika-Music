@@ -964,31 +964,36 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 _selectedTab.value = startTab
             }
 
-            // Hold all heavy MediaStore scans, Room writes, and storage migrations until frame 1 renders
-            withTimeoutOrNull(600L) { firstFrameRenderedSignal.await() }
-            dev.sagor.mika.util.MikaStartupProfiler.markDeferredWorkReleased()
-
-            refreshTrash()
+            // Kick off cached state refresh, MediaStore scan, folders, and videos immediately in parallel
+            // without waiting on the first Compose frame so cold launch populates fast.
+            launch(Dispatchers.IO) { refreshTrash() }
             val runAudioStartupScan = initial.autoScanOnStartup && initial.autoScanAudio
             val runVideoStartupScan = initial.autoScanOnStartup && initial.autoScanVideo
-            val cachedVideoCount = runCatching { repository.getVideoCount() }.getOrDefault(0)
             dev.sagor.mika.util.MikaLogManager.log(
                 "Scanner",
-                "Startup check (post-frame): autoScanOnStartup=${initial.autoScanOnStartup}, audio=$runAudioStartupScan, video=$runVideoStartupScan, cachedVideos=$cachedVideoCount"
+                "Startup check (parallel): autoScanOnStartup=${initial.autoScanOnStartup}, audio=$runAudioStartupScan, video=$runVideoStartupScan"
             )
             if (runAudioStartupScan &&
                 (_hasAudioPermission.value || initial.includedFolderUris.isNotEmpty())
             ) {
-                rescanLibrary()
+                launch { rescanLibrary() }
             }
             if (_hasAudioPermission.value || initial.includedFolderUris.isNotEmpty()) {
-                refreshDeviceFolders()
+                launch(Dispatchers.IO) { refreshDeviceFolders() }
             }
-            if (runVideoStartupScan && cachedVideoCount == 0) {
-                refreshVideos()
+            if (runVideoStartupScan) {
+                launch(Dispatchers.IO) {
+                    val cachedVideoCount = runCatching { repository.getVideoCount() }.getOrDefault(0)
+                    if (cachedVideoCount == 0) {
+                        refreshVideos()
+                    }
+                }
             }
-            runCatching { repository.ensureMissingSongStatsBackfilled() }
-            runCatching { repository.normalizeDuplicatePlaylistNamesIfNeeded() }
+            launch(Dispatchers.IO) {
+                runCatching { repository.ensureMissingSongStatsBackfilled() }
+                runCatching { repository.normalizeDuplicatePlaylistNamesIfNeeded() }
+            }
+            dev.sagor.mika.util.MikaStartupProfiler.markDeferredWorkReleased()
 
             if (mediaStoreObserver == null) {
                 mediaStoreObserver = MediaStoreContentObserver(
@@ -1792,6 +1797,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     // Playback actions
     fun playSong(song: Song, queueContext: List<Song> = sortedSongs.value, playlistId: Long? = null) {
+        if (playbackState.value.currentSong?.id == song.id) {
+            playbackController.togglePlayPause()
+            return
+        }
         playbackController.playSong(song, queueContext, playlistId)
     }
 

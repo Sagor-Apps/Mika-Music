@@ -112,9 +112,11 @@ import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.components.rememberMikaReorderableState
 import dev.sagor.mika.ui.icons.MikaIcons
-import dev.sagor.mika.ui.theme.LocalMikaActualArtworkRatio
+import dev.sagor.mika.model.SongTileStyle
+import dev.sagor.mika.ui.theme.LocalMikaActualArtworkInLists
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.LocalMikaPlayingHighlightStyle
+import dev.sagor.mika.ui.theme.LocalMikaSongTileStyle
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.util.Formatters
 import kotlinx.coroutines.delay
@@ -794,6 +796,27 @@ fun QueueSheet(
                                             }
                                         }
 
+                                        val qTileStyle = LocalMikaSongTileStyle.current
+                                        val qArtSize = when (qTileStyle) {
+                                            SongTileStyle.COMPACT_DENSE -> 40.dp
+                                            SongTileStyle.SHOWCASE_META -> 56.dp
+                                            else -> 48.dp
+                                        }
+                                        val qArtCorner = when (qTileStyle) {
+                                            SongTileStyle.COMPACT_DENSE -> 8.dp
+                                            SongTileStyle.SHOWCASE_META -> 12.dp
+                                            else -> 10.dp
+                                        }
+                                        val qRowBg = if (!isCurrent) {
+                                            when (qTileStyle) {
+                                                SongTileStyle.ELEVATED_CARD -> MaterialTheme.colorScheme.surfaceContainerLow
+                                                SongTileStyle.GLASS_TILE -> LocalMikaColors.current.glassSurface.copy(alpha = if (LocalMikaColors.current.isDark) 0.54f else 0.72f)
+                                                SongTileStyle.SHOWCASE_META -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.78f)
+                                                else -> Color.Transparent
+                                            }
+                                        } else {
+                                            Color.Transparent
+                                        }
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -887,19 +910,25 @@ fun QueueSheet(
                                                     }
                                                     onSelectIndex(idx)
                                                 }
-                                                .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp)
+                                                .background(qRowBg, rowShape)
+                                                .padding(
+                                                    start = 8.dp,
+                                                    end = 4.dp,
+                                                    top = if (qTileStyle == SongTileStyle.COMPACT_DENSE) 4.dp else 7.dp,
+                                                    bottom = if (qTileStyle == SongTileStyle.COMPACT_DENSE) 4.dp else 7.dp
+                                                )
                                                 .testTag("queue_item_${song.id}"),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             TrackArtwork(
                                                 song = song,
-                                                cornerRadius = 10.dp,
+                                                cornerRadius = qArtCorner,
                                                 isCurrentTrack = isCurrent,
                                                 isPlaying = playbackState.isPlaying,
-                                                preserveAspectRatio = LocalMikaActualArtworkRatio.current,
-                                                modifier = Modifier.size(48.dp)
+                                                preserveAspectRatio = LocalMikaActualArtworkInLists.current,
+                                                modifier = Modifier.size(qArtSize)
                                             )
-                                            Spacer(Modifier.width(10.dp))
+                                            Spacer(Modifier.width(if (qTileStyle == SongTileStyle.COMPACT_DENSE) 8.dp else 10.dp))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = song.title,
@@ -909,7 +938,11 @@ fun QueueSheet(
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
-                                                    text = song.artist.ifBlank { song.album.ifBlank { "Unknown Artist" } },
+                                                    text = if (qTileStyle == SongTileStyle.SHOWCASE_META && song.album.isNotBlank()) {
+                                                        "${song.artist.ifBlank { "Unknown Artist" }} · ${song.album}"
+                                                    } else {
+                                                        song.artist.ifBlank { song.album.ifBlank { "Unknown Artist" } }
+                                                    },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,

@@ -59,8 +59,23 @@ fun SongsScreen(
     modifier: Modifier = Modifier
 ) {
     val isSelectionMode = selectedSongIds.isNotEmpty()
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 0)
     val orderedSongIds = remember(songs) { songs.map { it.id } }
+    val prevSongCount = remember { androidx.compose.runtime.mutableIntStateOf(songs.size) }
+    val prevFirstSongId = remember { androidx.compose.runtime.mutableLongStateOf(songs.firstOrNull()?.id ?: -1L) }
+
+    LaunchedEffect(songs.size, songs.firstOrNull()?.id) {
+        val newFirstId = songs.firstOrNull()?.id ?: -1L
+        val insertedAtTop = songs.isNotEmpty() &&
+            prevSongCount.intValue > 0 &&
+            songs.size > prevSongCount.intValue &&
+            newFirstId != prevFirstSongId.longValue
+        prevSongCount.intValue = songs.size
+        prevFirstSongId.longValue = newFirstId
+        if (insertedAtTop) {
+            listState.animateScrollToItem(0)
+        }
+    }
 
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {

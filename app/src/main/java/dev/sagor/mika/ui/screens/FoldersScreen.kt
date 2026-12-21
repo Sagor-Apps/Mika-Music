@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -602,6 +603,12 @@ fun FoldersScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        val folderSearchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                        val folderKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+                        LaunchedEffect(Unit) {
+                            runCatching { folderSearchFocus.requestFocus() }
+                            folderKeyboard?.show()
+                        }
                         BasicTextField(
                             value = folderQuery,
                             onValueChange = { folderQuery = it },
@@ -612,6 +619,7 @@ fun FoldersScreen(
                             cursorBrush = SolidColor(accent),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .focusRequester(folderSearchFocus)
                                 .testTag("folders_search_input")
                         )
                     }

@@ -66,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -391,6 +392,12 @@ fun VideosScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            val videoSearchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                            val videoKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+                            LaunchedEffect(Unit) {
+                                runCatching { videoSearchFocus.requestFocus() }
+                                videoKeyboard?.show()
+                            }
                             BasicTextField(
                                 value = query,
                                 onValueChange = { query = it },
@@ -401,6 +408,7 @@ fun VideosScreen(
                                 cursorBrush = SolidColor(accent),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .focusRequester(videoSearchFocus)
                                     .testTag("videos_search_input")
                             )
                         }

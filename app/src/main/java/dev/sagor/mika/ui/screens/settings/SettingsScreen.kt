@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -1047,6 +1048,12 @@ private fun SettingsSearchHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        val searchFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+        val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        LaunchedEffect(Unit) {
+            runCatching { searchFocusRequester.requestFocus() }
+            keyboardController?.show()
+        }
         MikaTooltipIconButton(
             description = "Close settings search",
             onClick = onClose,
@@ -1109,6 +1116,7 @@ private fun SettingsSearchHeader(
                         cursorBrush = SolidColor(accent),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .focusRequester(searchFocusRequester)
                             .testTag("settings_search_input")
                     )
                 }

@@ -40,11 +40,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.mikaScaledIcon
@@ -485,14 +489,23 @@ fun ListeningClockRadialChart(
     progress: Float
 ) {
     val maxHour = (hourCounts.maxOrNull() ?: 0).coerceAtLeast(1)
-    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+    val outerRingColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val innerHoleColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val slateTint = lerp(accent, MaterialTheme.colorScheme.onSurfaceVariant, 0.42f)
+    val peakTealTint = lerp(secondaryAccent, Color(0xFF4CA6B5), 0.38f)
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("listening_clock_radial_chart"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("12 AM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = "12 AM",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -500,60 +513,78 @@ fun ListeningClockRadialChart(
         ) {
             Text(
                 text = "6 PM",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 10.dp)
+                modifier = Modifier.padding(end = 14.dp)
             )
-            Box(modifier = Modifier.size(148.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(196.dp), contentAlignment = Alignment.Center) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val cx = size.width / 2f
                     val cy = size.height / 2f
-                    val innerR = size.minDimension * 0.28f
-                    val maxArm = size.minDimension * 0.21f
+                    val outerRadius = size.minDimension * 0.49f
+                    val innerRadius = size.minDimension * 0.25f
+                    val maxBarLen = (outerRadius - innerRadius - 6.dp.toPx()).coerceAtLeast(12f)
+
+                    // Soft circular outer track disc
                     drawCircle(
-                        color = trackColor,
-                        radius = innerR + maxArm * 0.5f,
-                        center = Offset(cx, cy),
-                        style = Stroke(width = maxArm)
+                        color = outerRingColor,
+                        radius = outerRadius,
+                        center = Offset(cx, cy)
                     )
+
+                    // 24 outward radial bars starting at 12 AM (top, -90 deg) clockwise
+                    val wedgeStepDeg = 360f / 24f
+                    val barW = ((2f * PI.toFloat() * innerRadius) / 24f) * 0.72f
                     for (h in 0 until 24) {
-                        val angleDeg = h * 15f - 90f
-                        val rad = (angleDeg * PI / 180.0).toFloat()
                         val count = hourCounts.getOrElse(h) { 0 }
-                        val ratio = if (count <= 0) 0.08f else (0.18f + 0.82f * (count.toFloat() / maxHour.toFloat())) * progress
-                        val outerR = innerR + maxArm * ratio
-                        val p1 = Offset(cx + cos(rad) * innerR, cy + sin(rad) * innerR)
-                        val p2 = Offset(cx + cos(rad) * outerR, cy + sin(rad) * outerR)
-                        drawLine(
-                            color = if (count > 0) accent.copy(alpha = 0.45f + 0.55f * (count.toFloat() / maxHour)) else secondaryAccent.copy(alpha = 0.16f),
-                            start = p1,
-                            end = p2,
-                            strokeWidth = 6.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
+                        if (count <= 0) continue
+                        val intensity = (count.toFloat() / maxHour.toFloat()).coerceIn(0f, 1f)
+                        val barLen = (maxBarLen * (0.14f + 0.86f * intensity) * progress).coerceAtLeast(2.dp.toPx())
+                        val angleDeg = h * wedgeStepDeg
+                        // Smooth subtle shift from muted slate-blue around daytime to teal/cyan near peak hours
+                        val hourTint = lerp(slateTint, peakTealTint, (intensity * 0.85f).coerceIn(0f, 1f))
+                        val barColor = hourTint.copy(alpha = 0.42f + 0.56f * intensity)
+                        rotate(degrees = angleDeg, pivot = Offset(cx, cy)) {
+                            drawRect(
+                                color = barColor,
+                                topLeft = Offset(cx - barW / 2f, cy - innerRadius - barLen),
+                                size = Size(barW, barLen)
+                            )
+                        }
                     }
+
+                    // Clean dark inner center circle
+                    drawCircle(
+                        color = innerHoleColor,
+                        radius = innerRadius,
+                        center = Offset(cx, cy)
+                    )
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = peakHourLabel,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = peakDayLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "Top",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
             Text(
                 text = "6 AM",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 10.dp)
+                modifier = Modifier.padding(start = 14.dp)
             )
         }
-        Text("12 PM", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = "12 PM",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -566,43 +597,58 @@ fun WeekdayBarChart(
 ) {
     val labels = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
     val maxDay = (weekdayCounts.maxOrNull() ?: 0).coerceAtLeast(1)
-    val trackBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val peakIndex = weekdayCounts.indices.maxByOrNull { weekdayCounts[it] } ?: -1
+    val baseBarColor = lerp(accent, MaterialTheme.colorScheme.onSurfaceVariant, 0.46f)
+    val peakBarColor = lerp(accent, secondaryAccent, 0.35f)
+    val emptyBarColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("listening_clock_weekday_chart"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp)
+                .height(92.dp)
         ) {
             val slotW = size.width / 7f
-            val barW = (slotW * 0.46f).coerceIn(10.dp.toPx(), 24.dp.toPx())
+            val barW = (slotW * 0.56f).coerceIn(18.dp.toPx(), 34.dp.toPx())
+            val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
             for (i in 0 until 7) {
                 val x = i * slotW + (slotW - barW) / 2f
-                drawRoundRect(
-                    color = trackBg,
-                    topLeft = Offset(x, 2.dp.toPx()),
-                    size = Size(barW, size.height - 2.dp.toPx()),
-                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
-                )
                 val v = weekdayCounts.getOrElse(i) { 0 }
                 if (v > 0) {
-                    val ratio = (v.toFloat() / maxDay.toFloat()).coerceIn(0.10f, 1f) * progress
-                    val h = ((size.height - 2.dp.toPx()) * ratio).coerceAtLeast(6.dp.toPx())
+                    val ratio = (v.toFloat() / maxDay.toFloat()).coerceIn(0.24f, 1f) * progress
+                    val h = (size.height * ratio).coerceAtLeast(12.dp.toPx())
+                    val isPeak = i == peakIndex
                     drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(secondaryAccent, accent)),
+                        color = if (isPeak) peakBarColor else baseBarColor.copy(alpha = 0.85f),
                         topLeft = Offset(x, size.height - h),
                         size = Size(barW, h),
-                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                        cornerRadius = corner
+                    )
+                } else {
+                    val stubH = 8.dp.toPx()
+                    drawRoundRect(
+                        color = emptyBarColor,
+                        topLeft = Offset(x, size.height - stubH),
+                        size = Size(barW, stubH),
+                        cornerRadius = corner
                     )
                 }
             }
         }
         Row(modifier = Modifier.fillMaxWidth()) {
-            labels.forEach { d ->
+            labels.forEachIndexed { i, d ->
+                val isPeak = (weekdayCounts.getOrElse(i) { 0 } > 0) && i == peakIndex
                 Text(
                     text = d,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (isPeak) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    color = if (isPeak) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f)
                 )
@@ -617,36 +663,58 @@ fun DayHourMatrixHeatmap(
     accent: Color
 ) {
     val maxVal = matrix.maxOfOrNull { row -> row.maxOrNull() ?: 0 }?.coerceAtLeast(1) ?: 1
-    val emptyColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val emptyColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+    val activeBase = lerp(accent, MaterialTheme.colorScheme.onSurfaceVariant, 0.36f)
     val days = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(modifier = Modifier.fillMaxWidth().padding(start = 30.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("listening_clock_heatmap"),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 34.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             listOf("00", "03", "06", "09", "12", "15", "18", "21").forEach { h ->
-                Text(h, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = h,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
         days.forEachIndexed { dIdx, dLabel ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.5.dp)
             ) {
                 Text(
                     text = dLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(28.dp)
+                    modifier = Modifier.width(32.dp)
                 )
                 for (h in 0 until 24) {
                     val v = matrix.getOrNull(dIdx)?.getOrNull(h) ?: 0
-                    val alpha = if (v <= 0) 0f else (0.24f + 0.76f * (v.toFloat() / maxVal.toFloat())).coerceIn(0.24f, 1f)
+                    val norm = if (v <= 0) 0f else (v.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
+                    val cellColor = if (v <= 0) {
+                        emptyColor
+                    } else {
+                        lerp(activeBase.copy(alpha = 0.28f), accent.copy(alpha = 0.96f), norm)
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(10.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(if (v <= 0) emptyColor else accent.copy(alpha = alpha))
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(3.5.dp))
+                            .background(cellColor)
                     )
                 }
             }

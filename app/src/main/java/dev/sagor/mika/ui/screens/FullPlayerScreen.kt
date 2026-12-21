@@ -91,7 +91,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
@@ -105,8 +107,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -821,37 +826,6 @@ fun FullPlayerScreen(
                                 onToggleFavorite(song.id)
                             },
                             modifier = Modifier.testTag("menu_toggle_favorite")
-                        )
-
-                        MikaDropdownMenuItem(
-                            selected = showLyricsMode,
-                            leadingIcon = {
-                                Icon(
-                                    MikaIcons.Lyrics,
-                                    contentDescription = null,
-                                    tint = if (showLyricsMode) accent else MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            },
-                            text = {
-                                Column {
-                                    Text(
-                                        text = "Lyrics View",
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (showLyricsMode) accent else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (showLyricsMode) "On · Showing lyrics" else "Off · Showing artwork",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (showLyricsMode) accent else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            },
-                            onClick = {
-                                showOverflowMenu = false
-                                showLyricsMode = !showLyricsMode
-                            },
-                            modifier = Modifier.testTag("menu_toggle_lyrics_view")
                         )
 
                         MikaDropdownMenuItem(
@@ -1624,60 +1598,17 @@ fun FullPlayerScreen(
                         )
                     }
 
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = if (isDesktopPane) Modifier.weight(1f) else Modifier
+                    MikaTooltipIconButton(
+                        description = "Sound control",
+                        onClick = onOpenSoundControl,
+                        modifier = quickActionItemModifier("full_player_quick_sound_control")
                     ) {
-                        MikaIconTooltip(
-                            description = if (sleepTimerState.isActive) {
-                                "Sleep timer (double-tap to cancel)"
-                            } else {
-                                "Sleep timer"
-                            }
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .then(
-                                        if (isDesktopPane) {
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = desktopMinRowHeight)
-                                        } else {
-                                            Modifier.size(48.dp)
-                                        }
-                                    )
-                                    .clip(CircleShape)
-                                    .semantics { contentDescription = "Sleep timer" }
-                                    .combinedClickable(
-                                        onClick = onOpenSleepTimer,
-                                        onDoubleClick = {
-                                            if (sleepTimerState.isActive) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                onCancelSleepTimer()
-                                            }
-                                        }
-                                    )
-                                    .testTag("full_player_quick_sleep_timer")
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.SleepTimer,
-                                    contentDescription = "Sleep timer",
-                                    tint = if (sleepTimerState.isActive) accent else fgSecondary,
-                                    modifier = Modifier.size(quickIconSize)
-                                )
-                                if (sleepTimerState.isActive) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(top = 7.dp, end = 7.dp)
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(accent)
-                                    )
-                                }
-                            }
-                        }
+                        Icon(
+                            imageVector = MikaIcons.SoundControl,
+                            contentDescription = "Sound control",
+                            tint = if (isCustomSpeedOrPitch || isEqualizerEnabled) accent else fgSecondary,
+                            modifier = Modifier.size(quickIconSize)
+                        )
                     }
 
                     if (fpConfig.showShuffleRepeat) {
@@ -2061,11 +1992,30 @@ fun FullPlayerScreen(
                         }
                     }
 
+                    MikaTooltipIconButton(
+                        description = if (showLyricsMode) "Hide lyrics view" else "Show lyrics view",
+                        onClick = { showLyricsMode = !showLyricsMode },
+                        modifier = quickActionItemModifier("full_player_quick_lyrics_toggle")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Lyrics,
+                            contentDescription = if (showLyricsMode) "Hide lyrics view" else "Show lyrics view",
+                            tint = if (showLyricsMode) accent else fgSecondary,
+                            modifier = Modifier.size(quickIconSize)
+                        )
+                    }
+
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = if (isDesktopPane) Modifier.weight(1f) else Modifier
                     ) {
-                        MikaIconTooltip(description = "Speed & pitch (double-tap to reset)") {
+                        MikaIconTooltip(
+                            description = if (isFavorite) {
+                                "Remove favorite (hold for Mood & Rating)"
+                            } else {
+                                "Add favorite (hold for Mood & Rating)"
+                            }
+                        ) {
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
@@ -2079,40 +2029,27 @@ fun FullPlayerScreen(
                                         }
                                     )
                                     .clip(CircleShape)
-                                    .semantics { contentDescription = "Speed & pitch" }
+                                    .semantics {
+                                        contentDescription = if (isFavorite) "Remove favorite" else "Add favorite"
+                                    }
                                     .combinedClickable(
-                                        onClick = onOpenSpeedPitch,
-                                        onDoubleClick = {
-                                            if (isCustomSpeedOrPitch) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                onResetSpeedPitch()
-                                            }
+                                        onClick = { onToggleFavorite(song.id) },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onRateAndMood(song)
                                         }
                                     )
-                                    .testTag("full_player_quick_speed")
+                                    .testTag("full_player_favorite")
                             ) {
-                                Icon(
-                                    imageVector = MikaIcons.Speedometer,
-                                    contentDescription = "Speed & pitch",
-                                    tint = if (isCustomSpeedOrPitch) accent else fgSecondary,
-                                    modifier = Modifier.size(quickIconSize)
+                                MikaFavoriteHeartIcon(
+                                    isFavorite = isFavorite,
+                                    activeColor = accent,
+                                    inactiveColor = fgSecondary,
+                                    contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
+                                    modifier = Modifier.size(quickHeartSize)
                                 )
                             }
                         }
-                    }
-
-                    MikaTooltipIconButton(
-                        description = if (isFavorite) "Remove favorite" else "Add favorite",
-                        onClick = { onToggleFavorite(song.id) },
-                        modifier = quickActionItemModifier("full_player_favorite")
-                    ) {
-                        MikaFavoriteHeartIcon(
-                            isFavorite = isFavorite,
-                            activeColor = accent,
-                            inactiveColor = fgSecondary,
-                            contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
-                            modifier = Modifier.size(quickHeartSize)
-                        )
                     }
                 }
             }
@@ -3371,96 +3308,100 @@ private fun ArtworkGlowAndBackdrop(
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "artwork_glow_corner"
     )
-    val glowOpacity = if (isDark) 0.55f else 0.28f
-    val ambientBgOpacity = if (isDark) 0.22f else 0.11f
+    val glowOpacity = if (isDark) 0.56f else 0.30f
+    val ambientBgOpacity = if (isDark) 0.24f else 0.12f
 
-    Spacer(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                val pulse = pulseFactorState.value
-                val s = 1f + pulse * 0.04f
-                scaleX = s
-                scaleY = s
-            }
-            .drawWithCache {
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val wPx = animatedGlowW.toPx().coerceAtLeast(1f)
-                val hPx = animatedGlowH.toPx().coerceAtLeast(1f)
-                val baseCornerPx = animatedGlowCorner.toPx().coerceAtLeast(4f)
+    val pulseScaleModifier = Modifier.graphicsLayer {
+        val pulse = pulseFactorState.value
+        val s = 1f + pulse * 0.04f
+        scaleX = s
+        scaleY = s
+    }
 
-                if (isCircle) {
-                    val baseR = minOf(wPx, hPx) / 2f
-                    val ambientRadius = maxOf(baseR * 1.92f, size.minDimension * 0.62f).coerceAtLeast(1f)
-                    val glowRadius = (baseR + 30.dp.toPx()).coerceAtLeast(1f)
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        // Real continuous Gaussian blur strictly following the artwork's exact shape and aspect ratio (zero banding)
+        val glowShape = if (isCircle) CircleShape else RoundedCornerShape(animatedGlowCorner)
+        val haloBlurDp = (minOf(animatedGlowW, animatedGlowH) * 0.16f).coerceIn(28.dp, 54.dp)
+        val ambientBlurDp = (minOf(animatedGlowW, animatedGlowH) * 0.30f).coerceIn(52.dp, 88.dp)
+        val haloPadDp = (minOf(animatedGlowW, animatedGlowH) * 0.06f).coerceIn(8.dp, 20.dp)
+        val ambientPadDp = (minOf(animatedGlowW, animatedGlowH) * 0.16f).coerceIn(22.dp, 46.dp)
 
-                    val ambientBrush = Brush.radialGradient(
-                        0.00f to glowColor.copy(alpha = ambientBgOpacity),
-                        0.52f to glowColor.copy(alpha = ambientBgOpacity * 0.45f),
-                        0.82f to glowColor.copy(alpha = ambientBgOpacity * 0.14f),
-                        1.00f to Color.Transparent,
-                        center = center,
-                        radius = ambientRadius
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .then(pulseScaleModifier)
+                .testTag("full_player_artwork_glow")
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(
+                        width = (animatedGlowW + ambientPadDp * 2).coerceAtLeast(1.dp),
+                        height = (animatedGlowH + ambientPadDp * 2).coerceAtLeast(1.dp)
                     )
-                    val glowBrush = Brush.radialGradient(
-                        0.00f to glowColor.copy(alpha = glowOpacity),
-                        0.58f to glowColor.copy(alpha = glowOpacity * 0.90f),
-                        0.76f to glowColor.copy(alpha = glowOpacity * 0.56f),
-                        0.90f to glowColor.copy(alpha = glowOpacity * 0.18f),
-                        1.00f to Color.Transparent,
-                        center = center,
-                        radius = glowRadius
+                    .blur(ambientBlurDp, BlurredEdgeTreatment.Unbounded)
+                    .background(glowColor.copy(alpha = ambientBgOpacity), glowShape)
+            )
+            Box(
+                modifier = Modifier
+                    .size(
+                        width = (animatedGlowW + haloPadDp * 2).coerceAtLeast(1.dp),
+                        height = (animatedGlowH + haloPadDp * 2).coerceAtLeast(1.dp)
+                    )
+                    .blur(haloBlurDp, BlurredEdgeTreatment.Unbounded)
+                    .background(glowColor.copy(alpha = glowOpacity), glowShape)
+            )
+        }
+    } else {
+        // Pre-API 31 smooth BlurMaskFilter fallback matching artwork shape with continuous gradient falloff
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(pulseScaleModifier)
+                .drawWithCache {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val wPx = animatedGlowW.toPx().coerceAtLeast(1f)
+                    val hPx = animatedGlowH.toPx().coerceAtLeast(1f)
+                    val baseCornerPx = if (isCircle) minOf(wPx, hPx) / 2f else animatedGlowCorner.toPx().coerceAtLeast(4f)
+                    val outerBlurPx = (minOf(wPx, hPx) * 0.28f).coerceIn(32.dp.toPx(), 78.dp.toPx())
+                    val innerBlurPx = (minOf(wPx, hPx) * 0.14f).coerceIn(18.dp.toPx(), 42.dp.toPx())
+                    val ambientPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = glowColor.copy(alpha = ambientBgOpacity).toArgb()
+                        maskFilter = android.graphics.BlurMaskFilter(outerBlurPx, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                    }
+                    val haloPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = glowColor.copy(alpha = glowOpacity).toArgb()
+                        maskFilter = android.graphics.BlurMaskFilter(innerBlurPx, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                    }
+                    val ambientPad = (minOf(wPx, hPx) * 0.10f).coerceAtLeast(6.dp.toPx())
+                    val haloPad = (minOf(wPx, hPx) * 0.04f).coerceAtLeast(2.dp.toPx())
+                    val ambientRect = android.graphics.RectF(
+                        center.x - wPx / 2f - ambientPad,
+                        center.y - hPx / 2f - ambientPad,
+                        center.x + wPx / 2f + ambientPad,
+                        center.y + hPx / 2f + ambientPad
+                    )
+                    val haloRect = android.graphics.RectF(
+                        center.x - wPx / 2f - haloPad,
+                        center.y - hPx / 2f - haloPad,
+                        center.x + wPx / 2f + haloPad,
+                        center.y + hPx / 2f + haloPad
                     )
                     onDrawBehind {
-                        drawCircle(brush = ambientBrush, radius = ambientRadius, center = center)
-                        drawCircle(brush = glowBrush, radius = glowRadius, center = center)
-                    }
-                } else {
-                    // Shape-hugging multi-layered rounded-rect halo scaled strictly to the rendered artwork box
-                    val steps = 12
-                    val maxSpreadPx = (minOf(wPx, hPx) * 0.22f).coerceIn(24.dp.toPx(), 64.dp.toPx())
-                    val outerSpreadPx = (minOf(wPx, hPx) * 0.42f).coerceIn(48.dp.toPx(), 110.dp.toPx())
-
-                    val layerRects = Array(steps) { i ->
-                        val t = (i + 1).toFloat() / steps.toFloat()
-                        val spread = if (t <= 0.65f) {
-                            (t / 0.65f) * maxSpreadPx
-                        } else {
-                            maxSpreadPx + ((t - 0.65f) / 0.35f) * (outerSpreadPx - maxSpreadPx)
-                        }
-                        val lw = wPx + spread * 2f
-                        val lh = hPx + spread * 2f
-                        val cr = baseCornerPx + spread * 0.92f
-                        val layerAlpha = if (t <= 0.65f) {
-                            val u = 1f - (t / 0.65f)
-                            (glowOpacity * 0.20f) * (u * u * 0.8f + 0.2f)
-                        } else {
-                            val u = 1f - ((t - 0.65f) / 0.35f)
-                            (ambientBgOpacity * 0.32f) * (u * u)
-                        }
-                        Triple(
-                            Offset(center.x - lw / 2f, center.y - lh / 2f),
-                            Size(lw, lh),
-                            Pair(CornerRadius(cr, cr), layerAlpha)
-                        )
-                    }
-
-                    onDrawBehind {
-                        for (idx in steps - 1 downTo 0) {
-                            val (topLeft, rectSize, style) = layerRects[idx]
-                            val (corner, alpha) = style
-                            if (alpha > 0.002f) {
-                                drawRoundRect(
-                                    color = glowColor.copy(alpha = alpha),
-                                    topLeft = topLeft,
-                                    size = rectSize,
-                                    cornerRadius = corner
-                                )
+                        drawIntoCanvas { canvas ->
+                            val nc = canvas.nativeCanvas
+                            if (isCircle) {
+                                val r = minOf(wPx, hPx) / 2f
+                                nc.drawCircle(center.x, center.y, r + ambientPad, ambientPaint)
+                                nc.drawCircle(center.x, center.y, r + haloPad, haloPaint)
+                            } else {
+                                nc.drawRoundRect(ambientRect, baseCornerPx + ambientPad * 0.5f, baseCornerPx + ambientPad * 0.5f, ambientPaint)
+                                nc.drawRoundRect(haloRect, baseCornerPx + haloPad * 0.5f, baseCornerPx + haloPad * 0.5f, haloPaint)
                             }
                         }
                     }
                 }
-            }
-            .testTag("full_player_artwork_glow")
-    )
+                .testTag("full_player_artwork_glow")
+        )
+    }
 }

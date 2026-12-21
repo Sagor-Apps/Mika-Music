@@ -720,6 +720,50 @@ fun MikaSeekBar(
                         style = Stroke(width = 2.2.dp.toPx())
                     )
                 }
+
+                SeekBarStyle.FLAT_CAPSULE -> {
+                    val flatTrackH = trackHeight.toPx().coerceIn(5.dp.toPx(), 7.5.dp.toPx())
+                    val trackCorner = CornerRadius(flatTrackH / 2f, flatTrackH / 2f)
+                    val thumbW = if (isPressed) 6.dp.toPx() else 5.dp.toPx()
+                    val thumbH = if (isPressed) {
+                        (size.height * 0.72f).coerceIn(22.dp.toPx(), 28.dp.toPx())
+                    } else {
+                        (size.height * 0.62f).coerceIn(19.dp.toPx(), 25.dp.toPx())
+                    }
+                    val gapPx = 3.5.dp.toPx()
+                    val activeRight = (thumbX - thumbW / 2f - gapPx).coerceAtLeast(startX)
+                    val inactiveLeft = (thumbX + thumbW / 2f + gapPx).coerceAtMost(endX)
+
+                    // Left filled portion (accent derived from theme/player colors)
+                    val activeW = (activeRight - startX).coerceAtLeast(0f)
+                    if (activeW > 1f) {
+                        drawRoundRect(
+                            color = accentColor,
+                            topLeft = Offset(startX, centerY - flatTrackH / 2f),
+                            size = Size(activeW, flatTrackH),
+                            cornerRadius = trackCorner
+                        )
+                    }
+
+                    // Right unfilled portion (muted dark remainder track)
+                    val inactiveW = (endX - inactiveLeft).coerceAtLeast(0f)
+                    if (inactiveW > 1f) {
+                        drawRoundRect(
+                            color = inactiveTrackColor,
+                            topLeft = Offset(inactiveLeft, centerY - flatTrackH / 2f),
+                            size = Size(inactiveW, flatTrackH),
+                            cornerRadius = trackCorner
+                        )
+                    }
+
+                    // Tall vertical rounded-capsule thumb separating filled and unfilled segments
+                    drawRoundRect(
+                        color = accentColor,
+                        topLeft = Offset(thumbX - thumbW / 2f, centerY - thumbH / 2f),
+                        size = Size(thumbW, thumbH),
+                        cornerRadius = CornerRadius(thumbW / 2f, thumbW / 2f)
+                    )
+                }
             }
         }
     }
