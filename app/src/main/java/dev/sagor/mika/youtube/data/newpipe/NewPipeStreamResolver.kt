@@ -196,11 +196,18 @@ class NewPipeStreamResolver(
         val progressiveHeight = pickedProgressive?.let { parseHeight(it) } ?: 0
         val adaptiveHeight = pickedAdaptive?.let { parseHeight(it) } ?: 0
 
+        Log.d(
+            LOG_TAG,
+            "selectBestStream videoId=$videoId quality=$preferredQuality progressive=${progressiveStreams.size} adaptive=${adaptiveStreams.size} audio=${audioStreams.size} dash=${!dashUrl.isNullOrBlank()}"
+        )
+
+        val explicitHdRequested = preferredQuality == YouTubeVideoQuality.Q720P ||
+            preferredQuality == YouTubeVideoQuality.Q1080P
         val useAdaptiveOverProgressive =
             pickedProgressive == null ||
-                (bestAudio != null &&
+                (explicitHdRequested &&
+                    bestAudio != null &&
                     pickedAdaptive != null &&
-                    targetHeight >= 720 &&
                     progressiveHeight < targetHeight &&
                     adaptiveHeight >= targetHeight)
 

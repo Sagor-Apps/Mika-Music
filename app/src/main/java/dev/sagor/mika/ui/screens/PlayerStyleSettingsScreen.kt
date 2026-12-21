@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -22,7 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import dev.sagor.mika.ui.components.MikaSwitch
+import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,6 +85,33 @@ fun MiniPlayerSettingsScreen(
     @Suppress("UNUSED_VARIABLE")
     val unusedPair = artworkAccentPair
 
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Reset Mini Player?", fontWeight = FontWeight.Bold) },
+            text = { Text("All Mini Player settings will be restored to their default values.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetConfirm = false
+                        draftMini = MiniPlayerConfig()
+                        onResetMiniPlayerConfig()
+                    },
+                    modifier = Modifier.testTag("mini_player_reset_confirm")
+                ) {
+                    Text("Reset", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -89,13 +119,19 @@ fun MiniPlayerSettingsScreen(
                 title = "Mini Player",
                 onNavigationClick = onBack,
                 actions = {
-                    TextButton(
-                        onClick = {
-                            draftMini = MiniPlayerConfig()
-                            onResetMiniPlayerConfig()
-                        }
+                    MikaTooltipIconButton(
+                        description = "Reset Mini Player",
+                        onClick = { showResetConfirm = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("mini_player_reset_button")
                     ) {
-                        Text("Reset", fontWeight = FontWeight.Bold)
+                        Icon(
+                            imageVector = MikaIcons.Refresh,
+                            contentDescription = "Reset Mini Player",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(mikaScaledIcon(20.dp))
+                        )
                     }
                 }
             )
@@ -152,7 +188,7 @@ fun MiniPlayerSettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(
+                            MikaSwitch(
                                 checked = draftMini.enableMicroMiniPlayer,
                                 onCheckedChange = { checked ->
                                     draftMini = draftMini.copy(enableMicroMiniPlayer = checked)
@@ -364,6 +400,33 @@ fun PlayerSettingsScreen(
     @Suppress("UNUSED_VARIABLE")
     val unusedPair = artworkAccentPair
 
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Reset Player Settings?", fontWeight = FontWeight.Bold) },
+            text = { Text("All Player style settings will be restored to their default values.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetConfirm = false
+                        draftFull = FullPlayerConfig()
+                        onResetFullPlayerConfig()
+                    },
+                    modifier = Modifier.testTag("player_settings_reset_confirm")
+                ) {
+                    Text("Reset", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -371,13 +434,19 @@ fun PlayerSettingsScreen(
                 title = "Player",
                 onNavigationClick = onBack,
                 actions = {
-                    TextButton(
-                        onClick = {
-                            draftFull = FullPlayerConfig()
-                            onResetFullPlayerConfig()
-                        }
+                    MikaTooltipIconButton(
+                        description = "Reset Player Settings",
+                        onClick = { showResetConfirm = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("player_settings_reset_button")
                     ) {
-                        Text("Reset", fontWeight = FontWeight.Bold)
+                        Icon(
+                            imageVector = MikaIcons.Refresh,
+                            contentDescription = "Reset Player Settings",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(mikaScaledIcon(20.dp))
+                        )
                     }
                 }
             )
@@ -541,7 +610,7 @@ fun PlayerSettingsScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f)
                             )
-                            Switch(
+                            MikaSwitch(
                                 checked = draftFull.showSimpleLyricsInVisualizer,
                                 onCheckedChange = { v ->
                                     draftFull = draftFull.copy(showSimpleLyricsInVisualizer = v)
@@ -807,7 +876,7 @@ private fun StudioSwitchGroup(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
-                    Switch(checked = checked, onCheckedChange = onChanged)
+                    MikaSwitch(checked = checked, onCheckedChange = onChanged)
                 }
                 if (idx < rows.lastIndex) {
                     HorizontalDivider(
@@ -957,6 +1026,6 @@ private fun PlayerEffectsSwitchRow(
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        MikaSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

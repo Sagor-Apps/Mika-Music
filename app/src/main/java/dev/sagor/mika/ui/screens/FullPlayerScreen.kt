@@ -1599,14 +1599,14 @@ fun FullPlayerScreen(
                     }
 
                     MikaTooltipIconButton(
-                        description = "Sound control",
-                        onClick = onOpenSoundControl,
-                        modifier = quickActionItemModifier("full_player_quick_sound_control")
+                        description = if (sleepTimerState.isActive) "Sleep timer (Active)" else "Sleep timer",
+                        onClick = onOpenSleepTimer,
+                        modifier = quickActionItemModifier("full_player_quick_sleep_timer")
                     ) {
                         Icon(
-                            imageVector = MikaIcons.SoundControl,
-                            contentDescription = "Sound control",
-                            tint = if (isCustomSpeedOrPitch || isEqualizerEnabled) accent else fgSecondary,
+                            imageVector = MikaIcons.SleepTimer,
+                            contentDescription = if (sleepTimerState.isActive) "Sleep timer active" else "Sleep timer",
+                            tint = if (sleepTimerState.isActive) accent else fgSecondary,
                             modifier = Modifier.size(quickIconSize)
                         )
                     }
@@ -1993,14 +1993,14 @@ fun FullPlayerScreen(
                     }
 
                     MikaTooltipIconButton(
-                        description = if (showLyricsMode) "Hide lyrics view" else "Show lyrics view",
-                        onClick = { showLyricsMode = !showLyricsMode },
-                        modifier = quickActionItemModifier("full_player_quick_lyrics_toggle")
+                        description = "Sound control",
+                        onClick = onOpenSoundControl,
+                        modifier = quickActionItemModifier("full_player_quick_sound_control")
                     ) {
                         Icon(
-                            imageVector = MikaIcons.Lyrics,
-                            contentDescription = if (showLyricsMode) "Hide lyrics view" else "Show lyrics view",
-                            tint = if (showLyricsMode) accent else fgSecondary,
+                            imageVector = MikaIcons.SoundControl,
+                            contentDescription = "Sound control",
+                            tint = if (isCustomSpeedOrPitch || isEqualizerEnabled) accent else fgSecondary,
                             modifier = Modifier.size(quickIconSize)
                         )
                     }
@@ -2345,7 +2345,7 @@ fun FullPlayerScreen(
                                     },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        showVisualizerMenu = true
+                                        showLyricsMode = !showLyricsMode
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 )

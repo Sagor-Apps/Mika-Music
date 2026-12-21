@@ -87,13 +87,11 @@ object VideoLibrarySync {
             val trees = LinkedHashSet<String>()
             trees.addAll(VideoScanner.getPersistedVideoFolderTreeUris(context))
             trees.addAll(settings.videoFolderUris)
-            if (deepScan) {
-                trees.addAll(settings.includedFolderUris)
-                runCatching {
-                    context.contentResolver.persistedUriPermissions
-                        .filter { it.isReadPermission && DocumentsContract.isTreeUri(it.uri) }
-                        .forEach { trees.add(it.uri.toString()) }
-                }
+            trees.addAll(settings.includedFolderUris)
+            runCatching {
+                context.contentResolver.persistedUriPermissions
+                    .filter { it.isReadPermission && DocumentsContract.isTreeUri(it.uri) }
+                    .forEach { trees.add(it.uri.toString()) }
             }
             return trees
         }

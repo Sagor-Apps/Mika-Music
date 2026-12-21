@@ -38,6 +38,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -52,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -1426,182 +1428,274 @@ fun RateAndMoodDialog(
     var rating by remember(initialRating) { mutableStateOf(initialRating.coerceIn(0, 5)) }
     var mood by remember(initialMood) { mutableStateOf(initialMood) }
     val accent = MaterialTheme.colorScheme.primary
+    val gold = Color(0xFFF59E0B)
+    val ratingLabel = when (rating) {
+        1 -> "Skip it"
+        2 -> "Okay"
+        3 -> "Good track"
+        4 -> "Really love it"
+        5 -> "Masterpiece"
+        else -> "Tap a star to rate"
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 8.dp,
+            tonalElevation = 10.dp,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .widthIn(max = 368.dp)
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 384.dp)
                 .testTag("rate_and_mood_dialog")
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.Mood,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Mood & Rating",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = titleLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (isFavorite != null && onToggleFavorite != null) {
-                        MikaTooltipIconButton(
-                            description = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
-                            onClick = onToggleFavorite,
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
-                                contentDescription = "Toggle Favorite",
-                                tint = if (isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Gradient header strip
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    accent.copy(alpha = 0.16f),
+                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.22f)
+                                )
                             )
-                        }
-                    }
-                }
-
-                // Compact Interactive 5-Star Pill
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    modifier = Modifier.fillMaxWidth()
+                        )
+                        .padding(horizontal = 18.dp, vertical = 16.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = accent.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.30f)),
+                            modifier = Modifier.size(44.dp)
                         ) {
-                            (1..5).forEach { star ->
-                                val filled = star <= rating
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (rating > 0) MikaIcons.StarFilled else MikaIcons.Mood,
+                                    contentDescription = null,
+                                    tint = if (rating > 0) gold else accent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Mood & Rating",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = titleLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (isFavorite != null && onToggleFavorite != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isFavorite) Color(0xFFF43F5E).copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isFavorite) Color(0xFFF43F5E).copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                )
+                            ) {
                                 MikaTooltipIconButton(
-                                    description = "Rate $star ${if (star == 1) "star" else "stars"}",
-                                    onClick = { rating = if (rating == star) 0 else star },
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .testTag("rate_star_$star")
+                                    description = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
+                                    onClick = onToggleFavorite
                                 ) {
                                     Icon(
-                                        imageVector = if (filled) MikaIcons.StarFilled else MikaIcons.Star,
-                                        contentDescription = "Rate $star stars",
-                                        tint = if (filled) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(22.dp)
+                                        imageVector = if (isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                                        contentDescription = "Toggle Favorite",
+                                        tint = if (isFavorite) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
                         }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (rating > 0) Color(0xFFF59E0B).copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        ) {
-                            Text(
-                                text = if (rating > 0) "$rating/5" else "Unrated",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (rating > 0) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
                     }
                 }
 
-                // Compact Mood Chips
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    MoodPresets.entries.forEach { preset ->
-                        val selected = mood.equals(preset, ignoreCase = true)
-                        Surface(
-                            onClick = { mood = if (selected) "" else preset },
-                            shape = RoundedCornerShape(50),
-                            color = if (selected) accent else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-                        ) {
-                            Text(
-                                text = preset,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = mood,
-                    onValueChange = { mood = it },
-                    placeholder = { Text("Custom mood tag...", style = MaterialTheme.typography.bodySmall) },
-                    singleLine = true,
-                    trailingIcon = {
-                        if (mood.isNotEmpty()) {
-                            MikaTooltipIconButton(description = "Clear mood", onClick = { mood = "" }, modifier = Modifier.size(32.dp)) {
-                                Icon(MikaIcons.Close, contentDescription = "Clear mood", modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(12.dp),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("mood_custom_input")
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel", fontWeight = FontWeight.SemiBold)
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    Button(
-                        onClick = {
-                            onSave(rating, mood.trim())
-                            onDismiss()
-                        },
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("rate_mood_save")
+                    // Star Rating Card
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(
+                            1.dp,
+                            if (rating > 0) gold.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Save", fontWeight = FontWeight.Bold)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                (1..5).forEach { star ->
+                                    val filled = star <= rating
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(if (filled) gold.copy(alpha = 0.14f) else Color.Transparent)
+                                            .clickable { rating = if (rating == star) 0 else star }
+                                            .testTag("rate_star_$star")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (filled) MikaIcons.StarFilled else MikaIcons.Star,
+                                            contentDescription = "Rate $star stars",
+                                            tint = if (filled) gold else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (rating > 0) gold.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            ) {
+                                Text(
+                                    text = if (rating > 0) "$rating/5 · $ratingLabel" else ratingLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (rating > 0) gold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Mood Vibe Section
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Mood Vibe",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (mood.isNotBlank()) {
+                                Text(
+                                    text = "Clear",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = accent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { mood = "" }
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MoodPresets.entries.forEach { preset ->
+                                val selected = mood.equals(preset, ignoreCase = true)
+                                Surface(
+                                    onClick = { mood = if (selected) "" else preset },
+                                    shape = RoundedCornerShape(50),
+                                    color = if (selected) accent else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    )
+                                ) {
+                                    Text(
+                                        text = preset,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                                        ),
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = mood,
+                        onValueChange = { mood = it },
+                        label = { Text("Custom mood tag") },
+                        placeholder = { Text("e.g. Late Night Drive", style = MaterialTheme.typography.bodySmall) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = MikaIcons.Mood,
+                                contentDescription = null,
+                                tint = if (mood.isNotBlank()) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        singleLine = true,
+                        trailingIcon = {
+                            if (mood.isNotEmpty()) {
+                                MikaTooltipIconButton(description = "Clear mood", onClick = { mood = "" }) {
+                                    Icon(MikaIcons.Close, contentDescription = "Clear mood", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("mood_custom_input")
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel", fontWeight = FontWeight.SemiBold)
+                        }
+                        Button(
+                            onClick = {
+                                onSave(rating, mood.trim())
+                                onDismiss()
+                            },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .weight(1.2f)
+                                .heightIn(min = 48.dp)
+                                .testTag("rate_mood_save")
+                        ) {
+                            Text("Save", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }

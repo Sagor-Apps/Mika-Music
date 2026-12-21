@@ -52,7 +52,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.Switch
+import dev.sagor.mika.ui.components.MikaSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -210,12 +210,12 @@ fun SmartPlaylistBuilderDialog(
             onDismissRequest = { showUnsavedDialog = false },
             title = {
                 Text(
-                    text = "পরিবর্তন সেভ করবেন?",
+                    text = "Save changes?",
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
-                Text("আপনার করা পরিবর্তনগুলো সেভ না করলে হারিয়ে যাবে।")
+                Text("If you leave without saving, your changes will be lost.")
             },
             confirmButton = {
                 TextButton(
@@ -225,7 +225,7 @@ fun SmartPlaylistBuilderDialog(
                         requestSave()
                     }
                 ) {
-                    Text("সেভ করুন", fontWeight = FontWeight.Bold)
+                    Text("Save", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -237,10 +237,10 @@ fun SmartPlaylistBuilderDialog(
                         },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("বাদ দিন", fontWeight = FontWeight.Bold)
+                        Text("Discard", fontWeight = FontWeight.Bold)
                     }
                     TextButton(onClick = { showUnsavedDialog = false }) {
-                        Text("বাতিল", fontWeight = FontWeight.Bold)
+                        Text("Cancel", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -257,7 +257,7 @@ fun SmartPlaylistBuilderDialog(
                 )
             },
             text = {
-                Text("একই নিয়মের প্লেলিস্ট আগেই আছে। তবুও তৈরি করবেন?")
+                Text("A smart playlist with the same rules already exists. Create it anyway?")
             },
             confirmButton = {
                 TextButton(
@@ -267,7 +267,7 @@ fun SmartPlaylistBuilderDialog(
                     },
                     modifier = Modifier.testTag("smart_duplicate_confirm")
                 ) {
-                    Text("তবুও তৈরি করো", fontWeight = FontWeight.Bold)
+                    Text("Create Anyway", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -275,7 +275,7 @@ fun SmartPlaylistBuilderDialog(
                     onClick = { showDuplicateRuleDialog = false },
                     modifier = Modifier.testTag("smart_duplicate_cancel")
                 ) {
-                    Text("বাতিল", fontWeight = FontWeight.Bold)
+                    Text("Cancel", fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -666,7 +666,7 @@ fun SmartPlaylistBuilderContent(
                         isDuplicateName -> {
                             {
                                 Text(
-                                    text = "এই নামে প্লেলিস্ট আগেই আছে",
+                                    text = "A playlist with this name already exists",
                                     color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.testTag("smart_name_error")
@@ -676,7 +676,7 @@ fun SmartPlaylistBuilderContent(
                         isNameEmptyError -> {
                             {
                                 Text(
-                                    text = "নাম খালি রাখা যাবে না",
+                                    text = "Name cannot be empty",
                                     color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.labelSmall,
                                     modifier = Modifier.testTag("smart_name_empty_error")
@@ -1229,7 +1229,7 @@ fun SmartPlaylistBuilderContent(
                                             Text("Shuffle matched results", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
                                             Text("Randomize playback order after filtering", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        Switch(
+                                        MikaSwitch(
                                             checked = draft.shuffleResult,
                                             onCheckedChange = { onUpdateDraft(draft.copy(shuffleResult = it)) },
                                             modifier = Modifier.testTag("smart_shuffle_result_switch")
@@ -1333,7 +1333,7 @@ fun SmartPlaylistBuilderContent(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        Switch(
+                                        MikaSwitch(
                                             checked = draft.isAutoUpdate,
                                             onCheckedChange = { onUpdateDraft(draft.copy(isAutoUpdate = it)) },
                                             modifier = Modifier.testTag("smart_auto_update_switch")
@@ -2047,7 +2047,7 @@ private fun LimitConfigSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                MikaSwitch(
                     checked = hasLimit,
                     onCheckedChange = { hasLimit = it },
                     modifier = Modifier.testTag("smart_limit_toggle")
@@ -2096,7 +2096,7 @@ private fun LimitConfigSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Switch(
+                MikaSwitch(
                     checked = hasDurationLimit,
                     onCheckedChange = { hasDurationLimit = it },
                     modifier = Modifier.testTag("smart_duration_limit_toggle")

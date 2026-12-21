@@ -19,6 +19,9 @@ import dev.sagor.mika.youtube.model.YouTubeLibrarySnapshot
 import dev.sagor.mika.youtube.model.YouTubeTab
 import dev.sagor.mika.youtube.model.YouTubeUiState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -27,8 +30,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 data class YouTubeSnackbarEvent(
     val message: String,
@@ -94,7 +100,15 @@ class YouTubeMainViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private val _channelUpdatesState = MutableStateFlow<YouTubeUiState<List<Video>>>(YouTubeUiState.Loading)
+    val channelUpdatesState: StateFlow<YouTubeUiState<List<Video>>> = _channelUpdatesState.asStateFlow()
+
+    private val _isRefreshingChannelUpdates = MutableStateFlow(false)
+    val isRefreshingChannelUpdates: StateFlow<Boolean> = _isRefreshingChannelUpdates.asStateFlow()
+
     private var feedJob: Job? = null
+    private var updatesJob: Job? = null
+    private var updatesLoadedOnce: Boolean = false
 
     init {
         loadHomeFeed(category = _selectedCategory.value, forceRefresh = false)
@@ -146,6 +160,59 @@ class YouTubeMainViewModel(
                 }
             }
             _isRefreshingHome.value = false
+        }
+    }
+
+    fun loadChannelUpdates(forceRefresh: Boolean = false) {
+        if (!forceRefresh && updatesLoadedOnce && _channelUpdatesState.value is YouTubeUiState.Success) {
+            return
+        }
+        val channelsSnapshot = subscribedChannels.value
+        if (channelsSnapshot.isEmpty()) {
+            _channelUpdatesState.value = YouTubeUiState.Empty("Subscribe to channels to see all new uploads here.")
+            _isRefreshingChannelUpdates.value = false
+            return
+        }
+        updatesJob?.cancel()
+        updatesJob = viewModelScope.launch {
+            if (forceRefresh) _isRefreshingChannelUpdates.value = true
+            else if (!updatesLoadedOnce) _channelUpdatesState.value = YouTubeUiState.Loading
+
+            try {
+                val sem = Semaphore(4)
+                val targetChannels = channelsSnapshot.take(12)
+                val perChannelVideos: List<List<Video>> = coroutineScope {
+                    targetChannels.map { ch ->
+                        async {
+                            sem.withPermit {
+                                val detail = repository.observeChannelDetail(ch.id, forceRefresh = forceRefresh)
+                                    .firstOrNull { it !is YouTubeUiState.Loading }
+                                (detail as? YouTubeUiState.Success)?.data?.videos.orEmpty().take(5)
+                            }
+                        }
+                    }.awaitAll()
+                }
+                // Interleave newest videos round-robin so every subscribed channel appears near the top
+                val maxDepth = perChannelVideos.maxOfOrNull { it.size } ?: 0
+                val merged = mutableListOf<Video>()
+                for (i in 0 until maxDepth) {
+                    perChannelVideos.forEach { list ->
+                        list.getOrNull(i)?.let { merged.add(it) }
+                    }
+                }
+                val unique = merged.distinctBy { it.id }
+                updatesLoadedOnce = true
+                _channelUpdatesState.value = if (unique.isEmpty()) {
+                    YouTubeUiState.Empty("No recent uploads found across your subscribed channels.")
+                } else {
+                    YouTubeUiState.Success(unique)
+                }
+            } catch (t: Throwable) {
+                Log.w("YouTubeUpdates", "Failed loading channel updates: ${t.message}")
+                _channelUpdatesState.value = YouTubeUiState.Error(t.message ?: "Couldn't load channel updates")
+            } finally {
+                _isRefreshingChannelUpdates.value = false
+            }
         }
     }
 

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -30,7 +31,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import dev.sagor.mika.ui.components.MikaSwitch
+import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -158,12 +160,55 @@ fun WidgetSettingsScreen(
         )
     }
 
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Reset Widget Settings?", fontWeight = FontWeight.Bold) },
+            text = { Text("All widget layout and appearance settings will be restored to defaults.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetConfirm = false
+                        draft = WidgetConfig()
+                        onReset()
+                    },
+                    modifier = Modifier.testTag("widget_reset_confirm")
+                ) {
+                    Text("Reset", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             MikaScreenHeader(
                 title = "Widget Settings",
-                onNavigationClick = onBack
+                onNavigationClick = onBack,
+                actions = {
+                    MikaTooltipIconButton(
+                        description = "Reset Widget Settings",
+                        onClick = { showResetConfirm = true },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("widget_top_reset_button")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Refresh,
+                            contentDescription = "Reset Widget Settings",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             )
         },
         bottomBar = {
@@ -189,10 +234,7 @@ fun WidgetSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(
-                        onClick = {
-                            draft = WidgetConfig()
-                            onReset()
-                        },
+                        onClick = { showResetConfirm = true },
                         modifier = Modifier.testTag("widget_reset_button")
                     ) {
                         Text("Reset", fontWeight = FontWeight.Bold)
@@ -881,7 +923,7 @@ private fun WidgetSwitchCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            MikaSwitch(checked = checked, onCheckedChange = onCheckedChange)
         }
     }
 }
@@ -905,7 +947,7 @@ private fun WidgetSwitchGroupCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    Switch(checked = checked, onCheckedChange = onChange)
+                    MikaSwitch(checked = checked, onCheckedChange = onChange)
                 }
             }
         }

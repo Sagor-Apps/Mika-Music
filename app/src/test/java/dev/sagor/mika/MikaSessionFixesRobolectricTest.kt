@@ -141,7 +141,7 @@ class MikaSessionFixesRobolectricTest {
         composeTestRule.onNodeWithTag("full_player_quick_sound_control").assertIsDisplayed().performClick()
         assertTrue(soundControlOpened)
 
-        composeTestRule.onNodeWithTag("full_player_quick_lyrics_toggle").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("full_player_quick_sleep_timer").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("full_player_favorite").performTouchInput { longClick() }

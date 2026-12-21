@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -36,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -419,6 +422,127 @@ fun SettingsScreen(
         )
     }
 
+    var pendingCategoryReset by remember { mutableStateOf<SettingsCategory?>(null) }
+    val performCategoryReset: (SettingsCategory) -> Unit = { cat ->
+        when (cat) {
+            SettingsCategory.THEME -> {
+                onSetThemeMode(ThemeMode.SYSTEM)
+                onSetAccentColor("violet")
+                onSetAutoColoring(true)
+                onSetApplyColorOnApp(true)
+                onSetApplyColorOnPlayer(true)
+                onSetPickColorsFromWallpaper(false)
+                onSetForceMiniPlayerTrackColors(false)
+                onSetUsePitchBlack(false)
+                onSetGradientStyle(GradientStyle.SUBTLE_LINEAR)
+                onSetGradientTargets(true, true, true)
+            }
+            SettingsCategory.APPEARANCE -> onResetAppearanceSettings()
+            SettingsCategory.NAVIGATION -> {
+                onSetShowBottomNavBar(true)
+                onSetBottomNavMode(BottomNavMode.DESTINATIONS)
+                onSetBottomNavStyle(BottomNavStyle.CLASSIC_BAR)
+                onSetHideTopLibraryTabs(false)
+                onSetDefaultTab(MainTab.SONGS)
+                onSetTabActions(TabTapAction.OPEN_TAB, TabLongPressAction.CUSTOMIZE_TABS)
+            }
+            SettingsCategory.NOTIFICATION -> {
+                onSetNotificationStyle(NotificationStyle.MEDIA_DEFAULT)
+                onSetNotificationLockScreenControls(true)
+                onSetNotificationShowArtwork(true)
+                onSetNotificationButtons(true, true, true, true, false)
+                onSetOnNotificationTap(NotificationTapAction.OPEN_APP)
+            }
+            SettingsCategory.GESTURES -> {
+                onResetArtworkGestures()
+                onResetPlayerArtworkGestures()
+                onResetListArtworkGestures()
+                onSetTrackSwipeEnabled(true)
+                onSetTrackSwipeActions(TrackSwipeAction.ADD_TO_QUEUE, TrackSwipeAction.FAVORITE)
+                onSetQueueSwipeEnabled(true)
+                onSetQueueSwipeActions(TrackSwipeAction.TRASH, TrackSwipeAction.PLAY_NEXT)
+                onSetSwipeToOpenDrawer(true)
+            }
+            SettingsCategory.PLAYBACK -> {
+                onSetGapless(true)
+                onSetSkipSilence(false)
+                onSetCrossfadeEnabled(false)
+                onSetCrossfade(0)
+                onSetCrossfadeDurationMs(4000)
+                onSetCrossfadeTriggerLastSec(4)
+                onSetCrossfadeStyle(CrossfadeStyle.SMOOTH)
+                onSetPlayPauseFadeEnabled(false)
+                onSetPlayFadeDurationMs(200)
+                onSetPauseFadeDurationMs(200)
+                onSetSkipInterval(10)
+                onSetRememberLastPosition(true)
+                onSetRestorePositionMinDurationMin(0)
+                onSetAllowSimultaneousPlayback(false)
+                onSetJumpToFirstAfterQueue(false)
+                onSetPreviousButtonReplays(true)
+            }
+            SettingsCategory.VIDEO -> {
+                onSetAutoScan(null, true)
+                onSetVideoGridView(false)
+                onSetRememberVideoPosition(true)
+                onSetAutoRotateVideo(true)
+                onSetDefaultVideoSpeed(1.0f)
+                onSetVideoSeekStepSec(10)
+                onSetAutoPlayOnNextPrevious(true)
+                onSetAutoPlayNextVideo(true)
+                onSetVideoDoubleTapToSeek(true)
+                onSetVideoLongPress2xSpeed(true)
+                onSetVideoDoubleTapToPause(true)
+                onSetVideoHorizontalSwipeSeek(true)
+                onSetVideoRightSwipeVolume(true)
+                onSetVideoLeftSwipeBrightness(true)
+                onSetEnablePipOnMinimize(false)
+                onSetVideoOrientationMode(VideoOrientationMode.SYSTEM)
+            }
+            SettingsCategory.LIBRARY -> {
+                onSetMinDurationSec(0)
+                onSetMinFileSizeKb(0)
+                onSetObeyNoMedia(true)
+                onSetAutoScanOnStartup(true)
+                onSetAutoScan(true, null)
+                onSetShowLyricsBadges(true)
+                onSetIncludeVideosInLibrary(false)
+                onSetAutoPurgeTrash30Days(true)
+                onClearExcludedFolders()
+            }
+            SettingsCategory.STORAGE -> {
+                onSetEnableArtworkCache(true)
+                onSetGroupArtworkByAlbum(false)
+                onSetUniqueArtworkHash(false)
+            }
+            SettingsCategory.ADVANCED -> onResetAllSettings()
+        }
+    }
+
+    pendingCategoryReset?.let { cat ->
+        AlertDialog(
+            onDismissRequest = { pendingCategoryReset = null },
+            title = { Text("Reset ${cat.title}?", fontWeight = FontWeight.Bold) },
+            text = { Text("This will restore ${cat.title} settings back to their default values.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingCategoryReset = null
+                        performCategoryReset(cat)
+                    },
+                    modifier = Modifier.testTag("settings_category_reset_confirm")
+                ) {
+                    Text("Reset", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCategoryReset = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -433,6 +557,22 @@ fun SettingsScreen(
                             localSelectedCategory = null
                             activeHighlightKey = null
                             pendingHighlightKey = null
+                        }
+                    },
+                    actions = {
+                        MikaTooltipIconButton(
+                            description = "Reset ${activeCat.title}",
+                            onClick = { pendingCategoryReset = activeCat },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("settings_category_reset_button")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Refresh,
+                                contentDescription = "Reset ${activeCat.title}",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(mikaScaledIcon(20.dp))
+                            )
                         }
                     }
                 )

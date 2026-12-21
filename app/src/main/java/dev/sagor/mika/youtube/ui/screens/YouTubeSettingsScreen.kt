@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.mika.ui.components.MikaScreenHeader
+import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
@@ -104,21 +106,39 @@ fun YouTubeSettingsScreen(
     }
 
     confirmAction?.let { action ->
-        val isWatch = action == "watch"
+        val (title, body, btnLabel) = when (action) {
+            "watch" -> Triple(
+                "Clear Watch History?",
+                "All recorded YouTube watch history entries and resume positions will be deleted.",
+                "Clear"
+            )
+            "reset" -> Triple(
+                "Reset YouTube Settings?",
+                "All YouTube playback, privacy, and cache preferences will be restored to defaults.",
+                "Reset"
+            )
+            else -> Triple(
+                "Clear Search History?",
+                "All saved YouTube search queries will be deleted.",
+                "Clear"
+            )
+        }
         AlertDialog(
             onDismissRequest = { confirmAction = null },
-            title = { Text(if (isWatch) "Clear Watch History?" else "Clear Search History?", fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    if (isWatch) "All recorded YouTube watch history entries and resume positions will be deleted."
-                    else "All saved YouTube search queries will be deleted."
-                )
-            },
+            title = { Text(title, fontWeight = FontWeight.Bold) },
+            text = { Text(body) },
             confirmButton = {
-                Button(onClick = {
-                    if (isWatch) viewModel.clearWatchHistory() else viewModel.clearSearchHistory()
-                    confirmAction = null
-                }) { Text("Clear", fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = {
+                        when (action) {
+                            "watch" -> viewModel.clearWatchHistory()
+                            "reset" -> viewModel.resetToDefaults()
+                            else -> viewModel.clearSearchHistory()
+                        }
+                        confirmAction = null
+                    },
+                    modifier = if (action == "reset") Modifier.testTag("youtube_settings_reset_confirm") else Modifier
+                ) { Text(btnLabel, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmAction = null }) { Text("Cancel") }
@@ -132,7 +152,23 @@ fun YouTubeSettingsScreen(
         topBar = {
             MikaScreenHeader(
                 title = "YouTube Settings",
-                onNavigationClick = onBack
+                onNavigationClick = onBack,
+                actions = {
+                    MikaTooltipIconButton(
+                        description = "Reset YouTube Settings",
+                        onClick = { confirmAction = "reset" },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("youtube_settings_reset_button")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Refresh,
+                            contentDescription = "Reset YouTube Settings",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             )
         },
         modifier = Modifier

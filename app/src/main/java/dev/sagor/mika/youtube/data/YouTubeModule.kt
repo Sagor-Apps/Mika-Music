@@ -1,6 +1,7 @@
 package dev.sagor.mika.youtube.data
 
 import android.content.Context
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -10,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import coil.ImageLoader
@@ -100,6 +102,7 @@ class YouTubeSessionController(
     private var fallbackAttemptStage: Int = 0
 
     companion object {
+        private const val PLAYBACK_LOG_TAG = "YouTubePlayback"
         private val CHAPTER_LINE_REGEX = Regex("""(?:^|\n)\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*[-–:|]?\s*(.+)""")
         private val YOUTUBE_HTTP_HEADERS = mapOf(
             "Origin" to "https://www.youtube.com",
@@ -132,10 +135,16 @@ class YouTubeSessionController(
     }
 
     @OptIn(UnstableApi::class)
-    private fun buildHttpDataSourceFactory(): DefaultHttpDataSource.Factory =
+    private fun buildHttpDataSourceFactory(includeYouTubeOriginHeaders: Boolean = false): DefaultHttpDataSource.Factory =
         DefaultHttpDataSource.Factory()
             .setUserAgent(NewPipeDownloader.DEFAULT_USER_AGENT)
-            .setDefaultRequestProperties(YOUTUBE_HTTP_HEADERS)
+            .apply {
+                if (includeYouTubeOriginHeaders) {
+                    setDefaultRequestProperties(YOUTUBE_HTTP_HEADERS)
+                } else {
+                    setDefaultRequestProperties(mapOf("Accept" to "*/*"))
+                }
+            }
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
@@ -144,51 +153,85 @@ class YouTubeSessionController(
     private fun tryPlayFallbackStream(player: ExoPlayer): Boolean {
         val resolved = _resolvedStream.value ?: return false
         val resumePos = _session.value?.positionMs ?: 0L
-        val dataSourceFactory = buildHttpDataSourceFactory()
-
         val nextStage = fallbackAttemptStage + 1
-        val nextUrl: String?
-        val isAudioFallback: Boolean
-        when {
-            nextStage == 1 && !resolved.fallbackProgressiveUrl.isNullOrBlank() && resolved.fallbackProgressiveUrl != resolved.videoUrl -> {
-                nextUrl = resolved.fallbackProgressiveUrl
-                isAudioFallback = false
-            }
-            nextStage <= 2 && !resolved.fallbackAudioUrl.isNullOrBlank() && !(resolved.isAudioOnly && resolved.fallbackAudioUrl == resolved.audioUrl) -> {
-                nextUrl = resolved.fallbackAudioUrl
-                isAudioFallback = true
-            }
-            else -> return false
+
+        // Stage 1: alternate progressive URL (clean headers)
+        if (nextStage == 1 && !resolved.fallbackProgressiveUrl.isNullOrBlank() && resolved.fallbackProgressiveUrl != resolved.videoUrl) {
+            fallbackAttemptStage = 1
+            Log.w(PLAYBACK_LOG_TAG, "Fallback stage 1: trying alternate progressive stream for ${resolved.videoId}")
+            val updated = resolved.copy(videoUrl = resolved.fallbackProgressiveUrl, audioUrl = null, isProgressive = true, isAudioOnly = false)
+            _resolvedStream.value = updated
+            _streamError.value = null
+            val source = ProgressiveMediaSource.Factory(buildHttpDataSourceFactory(includeYouTubeOriginHeaders = false))
+                .createMediaSource(MediaItem.fromUri(resolved.fallbackProgressiveUrl))
+            prepareSource(player, source, resumePos)
+            return true
         }
 
-        fallbackAttemptStage = 2.takeIf { isAudioFallback } ?: nextStage
-        val updated = if (isAudioFallback) {
-            resolved.copy(
+        // Stage 2: retry primary URL with Origin/Referer headers
+        if (nextStage <= 2 && !resolved.videoUrl.isNullOrBlank()) {
+            fallbackAttemptStage = 2
+            Log.w(PLAYBACK_LOG_TAG, "Fallback stage 2: retrying with YouTube Origin/Referer headers for ${resolved.videoId}")
+            val ds = buildHttpDataSourceFactory(includeYouTubeOriginHeaders = true)
+            val source = if (!resolved.isProgressive && !resolved.audioUrl.isNullOrBlank()) {
+                MergingMediaSource(
+                    ProgressiveMediaSource.Factory(ds).createMediaSource(MediaItem.fromUri(resolved.videoUrl)),
+                    ProgressiveMediaSource.Factory(ds).createMediaSource(MediaItem.fromUri(resolved.audioUrl))
+                )
+            } else {
+                ProgressiveMediaSource.Factory(ds).createMediaSource(MediaItem.fromUri(resolved.videoUrl))
+            }
+            _streamError.value = null
+            prepareSource(player, source, resumePos)
+            return true
+        }
+
+        // Stage 3: DASH manifest if provided
+        if (nextStage <= 3 && !resolved.dashManifestUrl.isNullOrBlank()) {
+            fallbackAttemptStage = 3
+            Log.w(PLAYBACK_LOG_TAG, "Fallback stage 3: trying DashMediaSource for ${resolved.videoId}")
+            _streamError.value = null
+            val source = DashMediaSource.Factory(buildHttpDataSourceFactory(includeYouTubeOriginHeaders = false))
+                .createMediaSource(MediaItem.fromUri(resolved.dashManifestUrl))
+            prepareSource(player, source, resumePos)
+            return true
+        }
+
+        // Stage 4: audio-only fallback
+        val audioUrl = resolved.fallbackAudioUrl ?: resolved.audioUrl
+        if (nextStage <= 4 && !audioUrl.isNullOrBlank() && !(resolved.isAudioOnly && fallbackAttemptStage >= 4)) {
+            fallbackAttemptStage = 4
+            Log.w(PLAYBACK_LOG_TAG, "Fallback stage 4: falling back to audio-only stream for ${resolved.videoId}")
+            val updated = resolved.copy(
                 videoUrl = null,
-                audioUrl = nextUrl,
+                audioUrl = audioUrl,
                 isProgressive = false,
                 isAudioOnly = true,
                 resolutionLabel = "Audio"
             )
-        } else {
-            resolved.copy(
-                videoUrl = nextUrl,
-                audioUrl = null,
-                isProgressive = true,
-                isAudioOnly = false
-            )
+            _resolvedStream.value = updated
+            _streamError.value = null
+            val source = ProgressiveMediaSource.Factory(buildHttpDataSourceFactory(includeYouTubeOriginHeaders = false))
+                .createMediaSource(MediaItem.fromUri(audioUrl))
+            prepareSource(player, source, resumePos)
+            return true
         }
-        _resolvedStream.value = updated
-        _streamError.value = null
-        val source = ProgressiveMediaSource.Factory(dataSourceFactory)
-            .createMediaSource(MediaItem.fromUri(nextUrl))
+
+        return false
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun prepareSource(
+        player: ExoPlayer,
+        source: androidx.media3.exoplayer.source.MediaSource,
+        resumePos: Long
+    ) {
         player.setMediaSource(source)
         if (resumePos > 0L) player.seekTo(resumePos)
         player.setPlaybackSpeed(_session.value?.playbackSpeed ?: 1.0f)
         player.repeatMode = if (_session.value?.isLooping == true) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         player.prepare()
         player.playWhenReady = _session.value?.isPlaying == true
-        return true
     }
 
     private fun ensurePlayer(): ExoPlayer? {
@@ -206,6 +249,11 @@ class YouTubeSessionController(
                 .also { player ->
                     player.addListener(object : Player.Listener {
                         override fun onPlayerError(error: PlaybackException) {
+                            Log.e(
+                                PLAYBACK_LOG_TAG,
+                                "ExoPlayer error code=${error.errorCodeName} msg=${error.message} cause=${error.cause?.javaClass?.simpleName}: ${error.cause?.message}",
+                                error
+                            )
                             if (tryPlayFallbackStream(player)) {
                                 return
                             }
@@ -220,6 +268,9 @@ class YouTubeSessionController(
                             if (isPlaying && !cur.isPlaying) {
                                 _session.value = cur.copy(isPlaying = true)
                                 startTicker()
+                            } else if (!isPlaying && cur.isPlaying && player.playbackState == Player.STATE_READY && !player.playWhenReady) {
+                                _session.value = cur.copy(isPlaying = false)
+                                stopTicker()
                             }
                         }
 
@@ -374,6 +425,7 @@ class YouTubeSessionController(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
+                Log.e(PLAYBACK_LOG_TAG, "Stream resolution failed for $videoId: ${t.javaClass.simpleName}: ${t.message}", t)
                 if (_session.value?.video?.id != videoId) return@launch
                 _isResolvingStream.value = false
                 _streamError.value = t.message?.takeIf { it.isNotBlank() }

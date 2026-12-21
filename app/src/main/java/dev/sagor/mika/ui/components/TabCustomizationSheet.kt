@@ -31,7 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import dev.sagor.mika.ui.components.MikaSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -433,7 +433,7 @@ fun BottomNavCustomizationSheet(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    Switch(
+                    MikaSwitch(
                         checked = settings.showBottomNavBar,
                         onCheckedChange = onToggleShowBar,
                         modifier = Modifier.testTag("bottom_nav_show_bar_switch")
@@ -491,7 +491,7 @@ fun BottomNavCustomizationSheet(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        Switch(
+                        MikaSwitch(
                             checked = settings.hideTopLibraryTabs,
                             onCheckedChange = onSetHideTopLibraryTabs,
                             modifier = Modifier.testTag("sheet_hide_top_library_tabs_switch")

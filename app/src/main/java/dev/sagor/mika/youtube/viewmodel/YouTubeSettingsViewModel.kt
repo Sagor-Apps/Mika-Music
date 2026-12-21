@@ -117,6 +117,24 @@ class YouTubeSettingsViewModel(
         viewModelScope.launch { repository.updateSimulateSlowOrError(simulate) }
     }
 
+    fun resetToDefaults() {
+        viewModelScope.launch {
+            val defaults = YouTubeSettingsState()
+            repository.updateDefaultQuality(defaults.defaultQuality)
+            repository.updateAutoplayNext(defaults.autoplayNext)
+            repository.updatePipEnabled(defaults.pipEnabled)
+            repository.updatePauseWatchHistory(defaults.pauseWatchHistory)
+            repository.updatePauseSearchHistory(defaults.pauseSearchHistory)
+            repository.updateMaxCacheSize(defaults.maxCacheSize)
+            repository.updateAutoClearOption(defaults.autoClearOption)
+            repository.updateCacheImagesOnlyOnWifi(defaults.cacheImagesOnlyOnWifi)
+            repository.updateSimulateOffline(defaults.simulateOffline)
+            repository.updateSimulateSlowOrError(defaults.simulateSlowOrError)
+            refreshStorageBreakdown()
+            _snackbarEvents.tryEmit("YouTube settings reset to defaults")
+        }
+    }
+
     fun clearWatchHistory() {
         viewModelScope.launch {
             repository.clearWatchHistory()

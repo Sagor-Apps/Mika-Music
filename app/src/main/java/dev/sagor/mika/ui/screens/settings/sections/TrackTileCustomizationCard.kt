@@ -21,7 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import dev.sagor.mika.ui.components.MikaSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -228,7 +228,7 @@ internal fun TrackTileCustomizationCard(
                                     color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Switch(
+                                MikaSwitch(
                                     checked = settings.forceSquaredTrackThumbnail,
                                     onCheckedChange = onSetForceSquaredTrackThumbnail,
                                     modifier = Modifier.testTag("force_squared_thumb_switch")

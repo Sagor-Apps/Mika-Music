@@ -484,6 +484,192 @@ val smartPlaylistTemplates: List<SmartPlaylistTemplate> = listOf(
             sortBy = SmartSortOption.TITLE_ASC,
             iconKey = "music"
         )
+    },
+    SmartPlaylistTemplate(
+        id = "high_rated_4plus",
+        title = "Top Rated (4★+)",
+        subtitle = "Tracks rated 4 stars or higher"
+    ) {
+        SmartPlaylist(
+            name = "Top Rated",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.RATING, operator = RuleOperator.GREATER_OR_EQUAL, value = RuleValue.NumberValue(number = 4.0))
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.RATING_DESC,
+            iconKey = "sparkle"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "recently_added_month",
+        title = "Fresh Additions",
+        subtitle = "Added to your library in the last 30 days"
+    ) {
+        SmartPlaylist(
+            name = "Fresh Additions",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.DATE_ADDED, operator = RuleOperator.WITHIN_LAST, value = RuleValue.RelativeDateValue(30, DateRelativeUnit.DAYS))
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.DATE_ADDED_DESC,
+            iconKey = "clock"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "heavy_rotation_top25",
+        title = "Heavy Rotation",
+        subtitle = "Your top 25 most played tracks"
+    ) {
+        SmartPlaylist(
+            name = "Heavy Rotation",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.TOTAL_LISTENS, operator = RuleOperator.GREATER_OR_EQUAL, value = RuleValue.NumberValue(number = 3.0))
+                    )
+                )
+            ),
+            limit = 25,
+            sortBy = SmartSortOption.MOST_PLAYED,
+            iconKey = "chart"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "recently_played_week",
+        title = "Played This Week",
+        subtitle = "Tracks you listened to in the last 7 days"
+    ) {
+        SmartPlaylist(
+            name = "Played This Week",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.LAST_LISTEN, operator = RuleOperator.WITHIN_LAST, value = RuleValue.RelativeDateValue(7, DateRelativeUnit.DAYS))
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.RECENTLY_PLAYED,
+            iconKey = "clock"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "quick_commute_mix",
+        title = "Quick Hits (< 3m)",
+        subtitle = "Short, punchy tracks under 3 minutes"
+    ) {
+        SmartPlaylist(
+            name = "Quick Hits",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.DURATION, operator = RuleOperator.LESS_THAN, value = RuleValue.NumberValue(number = 180.0))
+                    )
+                )
+            ),
+            limit = 40,
+            sortBy = SmartSortOption.RANDOM,
+            iconKey = "shuffle"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "high_bitrate_studio",
+        title = "Studio Quality (320k+)",
+        subtitle = "High bitrate tracks for crisp listening"
+    ) {
+        SmartPlaylist(
+            name = "Studio Quality",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.BITRATE, operator = RuleOperator.GREATER_OR_EQUAL, value = RuleValue.NumberValue(number = 320.0))
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.TITLE_ASC,
+            iconKey = "disc"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "has_lyrics",
+        title = "Sing Along (Has Lyrics)",
+        subtitle = "Tracks with saved or embedded lyrics"
+    ) {
+        SmartPlaylist(
+            name = "Sing Along",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.LYRICS, operator = RuleOperator.CONTAINS, value = RuleValue.TextValue("a"))
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.MOST_PLAYED,
+            iconKey = "music"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "late_night_chill",
+        title = "Chill & Night Mood",
+        subtitle = "Relaxing tracks tagged Chill or Night"
+    ) {
+        SmartPlaylist(
+            name = "Chill & Night",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ANY,
+                    rules = listOf(
+                        Rule(field = RuleField.MOODS, operator = RuleOperator.CONTAINS, value = RuleValue.TextValue("Chill")),
+                        Rule(field = RuleField.MOODS, operator = RuleOperator.CONTAINS, value = RuleValue.TextValue("Night")),
+                        Rule(field = RuleField.MOODS, operator = RuleOperator.CONTAINS, value = RuleValue.TextValue("Calm"))
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.RANDOM,
+            iconKey = "magic"
+        )
+    },
+    SmartPlaylistTemplate(
+        id = "forgotten_classics",
+        title = "Forgotten Classics",
+        subtitle = "Played 5+ times, untouched for 60 days"
+    ) {
+        val sixtyDaysAgo = System.currentTimeMillis() - 60L * 86_400_000L
+        SmartPlaylist(
+            name = "Forgotten Classics",
+            groupMatchType = MatchType.ALL,
+            groups = listOf(
+                RuleGroup(
+                    matchType = MatchType.ALL,
+                    rules = listOf(
+                        Rule(field = RuleField.TOTAL_LISTENS, operator = RuleOperator.GREATER_OR_EQUAL, value = RuleValue.NumberValue(number = 5.0)),
+                        Rule(field = RuleField.LAST_LISTEN, operator = RuleOperator.BEFORE, value = RuleValue.DateValue(sixtyDaysAgo))
+                    )
+                )
+            ),
+            sortBy = SmartSortOption.MOST_PLAYED,
+            iconKey = "heart"
+        )
     }
 )
 

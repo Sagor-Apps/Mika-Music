@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.mika.ui.components.MikaScreenHeader
+import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.youtube.model.ChannelTab
 import dev.sagor.mika.youtube.model.Video
@@ -115,7 +116,23 @@ fun YouTubeChannelScreen(
             Column {
                 MikaScreenHeader(
                     title = channelTitle,
-                    onNavigationClick = onBack
+                    onNavigationClick = onBack,
+                    actions = {
+                        MikaTooltipIconButton(
+                            description = "Refresh channel",
+                            onClick = viewModel::retry,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("yt_channel_refresh_button")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.Refresh,
+                                contentDescription = "Refresh channel",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 )
                 YouTubeOfflineBanner(visible = !isOnline)
             }
@@ -172,17 +189,19 @@ fun YouTubeChannelScreen(
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    item(key = "channel_banner") {
-                        YouTubeImage(
-                            url = ch.bannerUrl,
-                            contentDescription = "${ch.name} banner",
-                            fallbackTitle = ch.name,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 5f)
-                                .padding(horizontal = 16.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                        )
+                    if (ch.bannerUrl.isNotBlank()) {
+                        item(key = "channel_banner") {
+                            YouTubeImage(
+                                url = ch.bannerUrl,
+                                contentDescription = "${ch.name} banner",
+                                fallbackTitle = ch.name,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 5f)
+                                    .padding(horizontal = 16.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                            )
+                        }
                     }
 
                     item(key = "channel_profile") {
@@ -208,11 +227,18 @@ fun YouTubeChannelScreen(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = "${ch.handle} · ${ch.subscriberCountText} · ${ch.videoCountText}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                val metaLine = listOf(ch.handle, ch.subscriberCountText, ch.videoCountText)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · ")
+                                if (metaLine.isNotBlank()) {
+                                    Text(
+                                        text = metaLine,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             if (ch.isSubscribed) {
                                 OutlinedButton(
@@ -336,10 +362,15 @@ fun YouTubeChannelScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             tabs.forEach { tab ->
+                                val label = when (tab) {
+                                    ChannelTab.VIDEOS -> if (data.videos.isNotEmpty()) "${tab.label} (${data.videos.size})" else tab.label
+                                    ChannelTab.PLAYLISTS -> if (data.playlists.isNotEmpty()) "${tab.label} (${data.playlists.size})" else tab.label
+                                    ChannelTab.ABOUT -> tab.label
+                                }
                                 Tab(
                                     selected = selectedTab == tab,
                                     onClick = { viewModel.selectTab(tab) },
-                                    text = { Text(tab.label, fontWeight = FontWeight.SemiBold) },
+                                    text = { Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                                     modifier = Modifier.testTag("yt_channel_tab_${tab.name.lowercase()}")
                                 )
                             }
@@ -351,8 +382,10 @@ fun YouTubeChannelScreen(
                             if (data.videos.isEmpty()) {
                                 item(key = "ch_no_videos") {
                                     YouTubeStateMessageCard(
-                                        title = "No videos yet",
-                                        message = "This channel hasn't uploaded videos yet.",
+                                        title = "No videos found",
+                                        message = "Couldn't load videos for this channel right now.",
+                                        actionLabel = "Reload",
+                                        onAction = viewModel::retry,
                                         modifier = Modifier.padding(horizontal = 16.dp)
                                     )
                                 }
@@ -419,12 +452,17 @@ fun YouTubeChannelScreen(
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = "${ch.joinedText} · ${ch.totalViewsText}",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
+                                        val aboutMeta = listOf(ch.joinedText, ch.totalViewsText)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" · ")
+                                        if (aboutMeta.isNotBlank()) {
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = aboutMeta,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
                                 }
                             }

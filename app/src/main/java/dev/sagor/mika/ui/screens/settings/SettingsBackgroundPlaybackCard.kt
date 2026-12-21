@@ -19,7 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import dev.sagor.mika.ui.components.MikaSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -222,7 +222,7 @@ internal fun SettingsBackgroundPlaybackCard(
                     color = if (isIdleKillEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("auto_kill_idle_value")
                 )
-                Switch(
+                MikaSwitch(
                     checked = isIdleKillEnabled,
                     onCheckedChange = { enabled ->
                         if (enabled) {
@@ -353,7 +353,7 @@ private fun BackgroundSwitchRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        Switch(
+        MikaSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(switchTestTag)

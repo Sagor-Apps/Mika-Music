@@ -57,7 +57,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import dev.sagor.mika.ui.components.MikaSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -1188,7 +1188,7 @@ fun SleepTimerSheet(
                                 )
                             }
                         }
-                        Switch(
+                        MikaSwitch(
                             checked = sleepTimerState.fadeOutEnabled,
                             onCheckedChange = onToggleFadeOut
                         )
@@ -1470,7 +1470,7 @@ fun SpeedAndPitchSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
-                        Switch(
+                        MikaSwitch(
                             checked = linkPitchToSpeed,
                             onCheckedChange = { checked ->
                                 linkPitchToSpeed = checked

@@ -983,10 +983,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (runVideoStartupScan) {
                 launch(Dispatchers.IO) {
-                    val cachedVideoCount = runCatching { repository.getVideoCount() }.getOrDefault(0)
-                    if (cachedVideoCount == 0) {
-                        refreshVideos()
-                    }
+                    refreshVideos(deepScan = false)
                 }
             }
             launch(Dispatchers.IO) {
@@ -1134,9 +1131,16 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         _selectedTab.value = tab
     }
 
+    private var lastResumeVideoSyncMs: Long = 0L
+
     fun syncAudioPermissionOnResume(granted: Boolean) {
         if (_hasAudioPermission.value != granted) {
             onPermissionChanged(granted)
+        }
+        val now = System.currentTimeMillis()
+        if (settings.value.autoScanVideo && now - lastResumeVideoSyncMs > 15_000L) {
+            lastResumeVideoSyncMs = now
+            refreshVideos(deepScan = false)
         }
     }
 

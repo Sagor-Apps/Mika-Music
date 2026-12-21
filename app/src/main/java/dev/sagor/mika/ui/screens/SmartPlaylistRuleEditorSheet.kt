@@ -36,7 +36,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import dev.sagor.mika.ui.components.MikaSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -68,6 +68,7 @@ import dev.sagor.mika.model.RuleValue
 import dev.sagor.mika.model.coerceRuleValueFor
 import dev.sagor.mika.model.defaultOperatorForField
 import dev.sagor.mika.model.defaultValueFor
+import dev.sagor.mika.model.formatSmartRuleSummary
 import dev.sagor.mika.model.newSmartId
 import dev.sagor.mika.model.operatorsForField
 import dev.sagor.mika.ui.icons.MikaIcons
@@ -315,17 +316,66 @@ fun SmartPlaylistRuleEditorSheet(
                 .fillMaxWidth()
                 .testTag("smart_rule_editor_sheet")
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = stringResource(
                     if (initialRule == null) R.string.smart_playlist_rule_editor_add_title
                     else R.string.smart_playlist_rule_editor_edit_title
                 ),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
+
+            // Live Rule Summary Preview Pill
+            val previewRule = Rule(
+                id = initialRule?.id ?: "preview",
+                field = selectedField,
+                operator = selectedOperator,
+                value = when (selectedField.type) {
+                    RuleFieldType.NUMBER -> {
+                        val nv = (ruleValue as? RuleValue.NumberValue) ?: RuleValue.NumberValue()
+                        nv.copy(
+                            number = numPrimaryText.toDoubleOrNull() ?: nv.number,
+                            secondaryNumber = numSecondaryText.toDoubleOrNull() ?: nv.secondaryNumber
+                        )
+                    }
+                    RuleFieldType.DATE -> if (selectedOperator == RuleOperator.WITHIN_LAST) {
+                        val rv = (ruleValue as? RuleValue.RelativeDateValue) ?: RuleValue.RelativeDateValue()
+                        rv.copy(amount = (relAmountText.toIntOrNull() ?: rv.amount).coerceAtLeast(1))
+                    } else ruleValue
+                    else -> ruleValue
+                },
+                isNegated = isNegated,
+                isEnabled = isEnabled
+            )
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isEnabled) 0.45f else 0.2f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.MagicPen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = formatSmartRuleSummary(previewRule),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
 
             // Field selector
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -759,58 +809,69 @@ fun SmartPlaylistRuleEditorSheet(
                 }
             }
 
-            // Rule flags: NOT (Exclude) & Enabled
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth()
+            // Compact side-by-side flags: NOT & Enabled
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, if (isNegated) MaterialTheme.colorScheme.error.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Invert / Exclude (NOT)",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                                text = "Exclude (NOT)",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1
                             )
                             Text(
-                                text = "Exclude tracks that satisfy this rule",
+                                text = if (isNegated) "Inverted" else "Normal",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
+                        MikaSwitch(
                             checked = isNegated,
                             onCheckedChange = { isNegated = it },
                             modifier = Modifier.testTag("rule_negated_switch")
                         )
                     }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, if (isEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    modifier = Modifier.weight(1f)
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Rule Enabled",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                                text = "Enabled",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1
                             )
                             Text(
-                                text = if (isEnabled) "Active in evaluation" else "Temporarily skipped without deleting",
+                                text = if (isEnabled) "Active" else "Paused",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
+                        MikaSwitch(
                             checked = isEnabled,
                             onCheckedChange = { isEnabled = it },
                             modifier = Modifier.testTag("rule_enabled_switch")

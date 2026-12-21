@@ -197,46 +197,105 @@ class NewPipeYouTubeRepository(
             val info = ChannelInfo.getInfo(service, url)
             val now = System.currentTimeMillis()
             val resolvedId = info.id.ifBlank { channelId }
+            val channelName = info.name.orEmpty()
+
+            val videos = mutableListOf<Video>()
+            val playlists = mutableListOf<Playlist>()
+
+            // Prioritize videos / shorts / live / playlists tabs first
+            val sortedTabs = info.tabs.orEmpty().sortedBy { tab ->
+                val filter = tab.contentFilters.firstOrNull().orEmpty().lowercase()
+                when {
+                    filter.contains("video") -> 0
+                    filter.contains("playlist") -> 1
+                    filter.contains("short") -> 2
+                    filter.contains("live") -> 3
+                    else -> 4
+                }
+            }
+
+            sortedTabs.forEach { tab ->
+                val filter = tab.contentFilters.firstOrNull().orEmpty().lowercase()
+                runCatching {
+                    val tabInfo = ChannelTabInfo.getInfo(service, tab)
+                    tabInfo.relatedItems.orEmpty().forEach { item ->
+                        when (item) {
+                            is StreamInfoItem -> if (videos.size < 50) {
+                                videos.add(mapStreamItem(item, channelName.ifBlank { "Channel" }, now))
+                            }
+                            is PlaylistInfoItem -> if (playlists.size < 30) {
+                                playlists.add(mapPlaylistItem(item, now))
+                            }
+                        }
+                    }
+                }.onFailure { t ->
+                    Log.w(CHANNEL_LOG_TAG, "ChannelTabInfo failed for $resolvedId tab=$filter: ${t.javaClass.simpleName}: ${t.message}")
+                }
+            }
+
+            // Fallback 1: Official YouTube uploads playlist (UC... -> UU...)
+            if (videos.isEmpty() && resolvedId.startsWith("UC") && resolvedId.length > 2) {
+                val uploadsId = "UU" + resolvedId.removePrefix("UC")
+                runCatching {
+                    val uploadsInfo = PlaylistInfo.getInfo(service, "https://www.youtube.com/playlist?list=$uploadsId")
+                    uploadsInfo.relatedItems.orEmpty()
+                        .filterIsInstance<StreamInfoItem>()
+                        .take(50)
+                        .forEach { stream ->
+                            videos.add(mapStreamItem(stream, channelName.ifBlank { "Channel" }, now))
+                        }
+                    Log.d(CHANNEL_LOG_TAG, "Uploads playlist fallback ($uploadsId) loaded ${videos.size} videos")
+                }.onFailure { t ->
+                    Log.w(CHANNEL_LOG_TAG, "Uploads playlist fallback ($uploadsId) failed: ${t.javaClass.simpleName}: ${t.message}")
+                }
+            }
+
+            // Fallback 2: Search videos matching the channel name/handle
+            if (videos.isEmpty() && channelName.isNotBlank()) {
+                runCatching {
+                    val qh = service.searchQHFactory.fromQuery(channelName, listOf("videos"), "")
+                    val searchInfo = SearchInfo.getInfo(service, qh)
+                    val allStreams = searchInfo.relatedItems.orEmpty().filterIsInstance<StreamInfoItem>()
+                    val exactMatches = allStreams.filter { item ->
+                        val upId = LocalYouTubeLibraryStore.extractYouTubeId(item.uploaderUrl)
+                        upId.equals(resolvedId, ignoreCase = true) ||
+                            item.uploaderName.equals(channelName, ignoreCase = true)
+                    }
+                    val chosen = exactMatches.ifEmpty { allStreams.take(15) }
+                    chosen.take(30).forEach { stream ->
+                        videos.add(mapStreamItem(stream, channelName, now))
+                    }
+                    Log.d(CHANNEL_LOG_TAG, "Search fallback for '$channelName' loaded ${videos.size} videos (exact=${exactMatches.size})")
+                }.onFailure { t ->
+                    Log.w(CHANNEL_LOG_TAG, "Search fallback for '$channelName' failed: ${t.javaClass.simpleName}: ${t.message}")
+                }
+            }
+
+            val dedupedVideos = videos.distinctBy { it.id }
+            val dedupedPlaylists = playlists.distinctBy { it.id }
+            val videoCountLabel = when {
+                dedupedVideos.isNotEmpty() -> "${dedupedVideos.size} videos"
+                else -> ""
+            }
+
             val channel = Channel(
                 id = resolvedId,
-                name = info.name.orEmpty(),
+                name = channelName,
                 handle = if (channelId.startsWith("@")) channelId else "",
                 avatarUrl = bestImageUrl(info.avatars),
                 bannerUrl = bestImageUrl(info.banners),
                 subscriberCountText = LocalYouTubeLibraryStore.formatSubscriberCount(info.subscriberCount),
-                videoCountText = "",
+                videoCountText = videoCountLabel,
                 isSubscribed = false,
                 hasNewVideo = false,
                 description = info.description.orEmpty(),
                 cachedAt = now
             )
 
-            val videos = mutableListOf<Video>()
-            val playlists = mutableListOf<Playlist>()
-
-            info.tabs.orEmpty().forEach { tab ->
-                val tabUrl = tab.url.orEmpty()
-                val label = tab.contentFilters.firstOrNull().orEmpty().lowercase()
-                runCatching {
-                    val tabInfo = ChannelTabInfo.getInfo(service, tab)
-                    tabInfo.relatedItems.orEmpty().forEach { item ->
-                        when (item) {
-                            is StreamInfoItem -> if (videos.size < 40) {
-                                videos.add(mapStreamItem(item, "Channel", now))
-                            }
-                            is PlaylistInfoItem -> if (playlists.size < 25) {
-                                playlists.add(mapPlaylistItem(item, now))
-                            }
-                        }
-                    }
-                }
-                if (label.isEmpty() && tabUrl.isEmpty()) return@forEach
-            }
-
             ChannelDetailData(
                 channel = channel,
-                videos = videos.distinctBy { it.id },
-                playlists = playlists.distinctBy { it.id },
+                videos = dedupedVideos,
+                playlists = dedupedPlaylists,
                 isFromCache = false,
                 isStale = false
             )
@@ -607,13 +666,19 @@ class NewPipeYouTubeRepository(
             .orEmpty()
     }
 
-    private fun toChannelUrl(channelId: String): String = when {
-        channelId.startsWith("http://") || channelId.startsWith("https://") -> channelId
-        channelId.startsWith("@") -> "https://www.youtube.com/$channelId"
-        else -> "https://www.youtube.com/channel/$channelId"
+    private fun toChannelUrl(channelId: String): String {
+        val clean = channelId.trim()
+        return when {
+            clean.startsWith("http://") || clean.startsWith("https://") -> clean
+            clean.startsWith("@") -> "https://www.youtube.com/$clean"
+            clean.startsWith("UC") -> "https://www.youtube.com/channel/$clean"
+            clean.startsWith("c/") || clean.startsWith("user/") -> "https://www.youtube.com/$clean"
+            else -> "https://www.youtube.com/channel/$clean"
+        }
     }
 
     companion object {
         private const val AUTH_LOG_TAG = "YouTubeAuth"
+        private const val CHANNEL_LOG_TAG = "YouTubeChannel"
     }
 }

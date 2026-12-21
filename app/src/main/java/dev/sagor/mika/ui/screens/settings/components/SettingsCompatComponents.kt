@@ -45,7 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import dev.sagor.mika.ui.components.MikaSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -501,7 +501,7 @@ internal fun SettingsSwitchRow(
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
             modifier = Modifier.weight(1f)
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        MikaSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -537,7 +537,7 @@ internal fun SettingsSwitchRowWithSubtitle(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        MikaSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -726,7 +726,7 @@ internal fun ExtrasSwitchRow(
             }
         }
         Spacer(Modifier.width(8.dp))
-        Switch(
+        MikaSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(testTag)

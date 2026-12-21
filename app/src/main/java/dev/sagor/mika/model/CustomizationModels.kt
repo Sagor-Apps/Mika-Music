@@ -279,22 +279,22 @@ enum class PlayingTrackHighlightStyle(val label: String, val description: String
 
 enum class StatsSectionId(val label: String) {
     OVERVIEW("Library Overview"),
-    FORMATS("Audio Formats"),
-    CHARTS("Activity Charts"),
-    MONTHS("Most Active Months"),
+    PULSE_STREAK_7D("7-Day Pulse & Streak"),
+    LISTENING_LEADERBOARD("Listening Leaderboard"),
     TOTAL_LISTENS("Total Listens"),
-    DAYS("Most Active Days"),
     LISTENING_CLOCK("Listening Clock"),
+    DAYS("Most Active Days"),
+    MONTHS("Most Active Months"),
+    CHARTS("Activity Charts"),
     HABITS("Listening Habits"),
-    OBSESSION("Biggest Obsession"),
-    DISCOVERIES("Fresh Discoveries"),
-    COMPLETED_ALBUMS("Completed Albums"),
+    DISCOVERY_CURATION("Discovery & Curation"),
     GENRE_BREAKDOWN("Genre Breakdown"),
     YEAR_DISTRIBUTION("Release Year Span"),
-    PULSE_STREAK_7D("7-Day Pulse & Streak"),
-    DISCOVERY_CURATION("Discovery & Curation"),
+    FORMATS("Audio Formats"),
     CODEC_EFFICIENCY("Codec & Storage"),
-    LISTENING_LEADERBOARD("Listening Leaderboard")
+    OBSESSION("Biggest Obsession"),
+    DISCOVERIES("Fresh Discoveries"),
+    COMPLETED_ALBUMS("Completed Albums")
 }
 
 enum class SubpageHeaderStyle(val label: String) {
@@ -364,8 +364,8 @@ enum class HomeSectionId(val label: String) {
 data class FullPlayerConfig(
     val vinylTurntableArtwork: Boolean = false,
     val immersiveArtworkBackdrop: Boolean = false,
-    val visualizerStyle: VisualizerStyle = VisualizerStyle.BARS,
-    val seekBarStyle: SeekBarStyle = SeekBarStyle.SLEEK_CAPSULE,
+    val visualizerStyle: VisualizerStyle = VisualizerStyle.WAVEFORM,
+    val seekBarStyle: SeekBarStyle = SeekBarStyle.REAL_WAVEFORM,
     val showSimpleLyricsInVisualizer: Boolean = false,
     val artworkCornerDp: Int = 12,
     val artworkBorderDp: Int = 2,

@@ -50,8 +50,18 @@ import dev.sagor.mika.youtube.model.Channel
 import dev.sagor.mika.youtube.model.Playlist
 import dev.sagor.mika.youtube.model.PlaylistPrivacy
 import dev.sagor.mika.youtube.model.PlaylistsTabSortOrder
+import dev.sagor.mika.youtube.model.Video
+import dev.sagor.mika.youtube.model.YouTubeUiState
 import dev.sagor.mika.youtube.ui.components.YouTubeImage
+import dev.sagor.mika.youtube.ui.components.YouTubeLoadingSkeletonList
 import dev.sagor.mika.youtube.ui.components.YouTubeStateMessageCard
+import dev.sagor.mika.youtube.ui.components.YouTubeVideoCard
+
+private enum class ChannelsTabFilter {
+    ALL,
+    NEW,
+    UPDATES
+}
 
 @Composable
 fun YouTubeChannelsTab(
@@ -59,15 +69,22 @@ fun YouTubeChannelsTab(
     channels: List<Channel>,
     onChannelClick: (String) -> Unit,
     bottomPadding: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    channelUpdatesState: YouTubeUiState<List<Video>> = YouTubeUiState.Empty("Subscribe to channels to see updates."),
+    isRefreshingUpdates: Boolean = false,
+    onRequestUpdates: (Boolean) -> Unit = {},
+    onOpenVideo: (Video) -> Unit = {},
+    onWatchLater: (Video) -> Unit = {},
+    onAddToPlaylist: (Video) -> Unit = {},
+    onShareVideo: (Video) -> Unit = {}
 ) {
     var filterQuery by remember { mutableStateOf("") }
-    var onlyNewUploads by remember { mutableStateOf(false) }
+    var selectedFilter by remember { mutableStateOf(ChannelsTabFilter.ALL) }
 
     val newCount = remember(channels) { channels.count { it.hasNewVideo } }
-    val filteredChannels = remember(channels, filterQuery, onlyNewUploads) {
+    val filteredChannels = remember(channels, filterQuery, selectedFilter) {
         channels.filter { ch ->
-            val matchesNew = !onlyNewUploads || ch.hasNewVideo
+            val matchesNew = selectedFilter != ChannelsTabFilter.NEW || ch.hasNewVideo
             val q = filterQuery.trim().lowercase()
             val matchesQuery = q.isEmpty() ||
                 ch.name.lowercase().contains(q) ||
@@ -93,17 +110,43 @@ fun YouTubeChannelsTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         FilterChip(
-                            selected = !onlyNewUploads,
-                            onClick = { onlyNewUploads = false },
-                            label = { Text("All (${channels.size})", fontWeight = FontWeight.SemiBold) }
+                            selected = selectedFilter == ChannelsTabFilter.ALL,
+                            onClick = { selectedFilter = ChannelsTabFilter.ALL },
+                            label = { Text("All (${channels.size})", fontWeight = FontWeight.SemiBold) },
+                            modifier = Modifier.testTag("yt_channels_filter_all")
                         )
                         FilterChip(
-                            selected = onlyNewUploads,
-                            onClick = { onlyNewUploads = true },
-                            label = { Text("New uploads ($newCount)", fontWeight = FontWeight.SemiBold) }
+                            selected = selectedFilter == ChannelsTabFilter.NEW,
+                            onClick = { selectedFilter = ChannelsTabFilter.NEW },
+                            label = { Text("New ($newCount)", fontWeight = FontWeight.SemiBold) },
+                            modifier = Modifier.testTag("yt_channels_filter_new")
                         )
+                        FilterChip(
+                            selected = selectedFilter == ChannelsTabFilter.UPDATES,
+                            onClick = {
+                                selectedFilter = ChannelsTabFilter.UPDATES
+                                onRequestUpdates(false)
+                            },
+                            label = { Text("Updates", fontWeight = FontWeight.SemiBold) },
+                            modifier = Modifier.testTag("yt_channels_filter_updates")
+                        )
+                        if (selectedFilter == ChannelsTabFilter.UPDATES) {
+                            Spacer(Modifier.weight(1f))
+                            IconButton(
+                                onClick = { onRequestUpdates(true) },
+                                enabled = !isRefreshingUpdates,
+                                modifier = Modifier.testTag("yt_channels_updates_refresh")
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Refresh updates",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
-                    if (channels.size > 3) {
+                    if (selectedFilter != ChannelsTabFilter.UPDATES && channels.size > 3) {
                         OutlinedTextField(
                             value = filterQuery,
                             onValueChange = { filterQuery = it },
@@ -132,6 +175,57 @@ fun YouTubeChannelsTab(
                     message = "Subscribe to channels from videos or search to keep track of new uploads."
                 )
             }
+        } else if (selectedFilter == ChannelsTabFilter.UPDATES) {
+            when (val u = channelUpdatesState) {
+                is YouTubeUiState.Loading -> {
+                    item(key = "updates_loading") {
+                        YouTubeLoadingSkeletonList(count = 3)
+                    }
+                }
+                is YouTubeUiState.Empty -> {
+                    item(key = "updates_empty") {
+                        YouTubeStateMessageCard(
+                            title = "No updates yet",
+                            message = u.message,
+                            actionLabel = "Refresh",
+                            onAction = { onRequestUpdates(true) }
+                        )
+                    }
+                }
+                is YouTubeUiState.Error -> {
+                    item(key = "updates_error") {
+                        YouTubeStateMessageCard(
+                            title = "Couldn't load updates",
+                            message = u.message,
+                            actionLabel = "Retry",
+                            onAction = { onRequestUpdates(true) }
+                        )
+                    }
+                }
+                is YouTubeUiState.OfflineNoCache -> {
+                    item(key = "updates_offline") {
+                        YouTubeStateMessageCard(
+                            title = "Offline",
+                            message = u.message,
+                            actionLabel = "Retry",
+                            onAction = { onRequestUpdates(true) }
+                        )
+                    }
+                }
+                is YouTubeUiState.Success -> {
+                    items(u.data, key = { "upd_${it.id}" }) { video ->
+                        YouTubeVideoCard(
+                            video = video,
+                            onClick = { onOpenVideo(video) },
+                            onChannelClick = { if (video.channelId.isNotBlank()) onChannelClick(video.channelId) },
+                            onWatchLaterClick = { onWatchLater(video) },
+                            onAddToPlaylistClick = { onAddToPlaylist(video) },
+                            onShareClick = { onShareVideo(video) },
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                }
+            }
         } else if (filteredChannels.isEmpty()) {
             item(key = "empty_filtered_channels") {
                 YouTubeStateMessageCard(
@@ -140,7 +234,7 @@ fun YouTubeChannelsTab(
                     actionLabel = "Show all",
                     onAction = {
                         filterQuery = ""
-                        onlyNewUploads = false
+                        selectedFilter = ChannelsTabFilter.ALL
                     }
                 )
             }
@@ -190,14 +284,19 @@ fun YouTubeChannelsTab(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "${channel.handle} · ${channel.subscriberCountText} · ${channel.videoCountText}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            val metaLine = listOf(channel.handle, channel.subscriberCountText, channel.videoCountText)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · ")
+                            if (metaLine.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = metaLine,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                         Icon(
                             imageVector = MikaIcons.ArrowRight,

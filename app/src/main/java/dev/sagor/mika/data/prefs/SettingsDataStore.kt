@@ -559,7 +559,7 @@ class SettingsDataStore(private val context: Context) {
             cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 12).coerceIn(4, 28),
             seekBarStyle = prefs[Keys.SEEK_BAR_STYLE]
                 ?.let { raw ->
-                    if (raw == "TICK_RULER" || raw == "LIVE_FLOW_WAVEFORM") SeekBarStyle.SLEEK_CAPSULE
+                    if (raw == "TICK_RULER" || raw == "LIVE_FLOW_WAVEFORM") SeekBarStyle.REAL_WAVEFORM
                     else runCatching { SeekBarStyle.valueOf(raw) }.getOrNull()
                 }
                 ?: parsedFullPlayerConfig.seekBarStyle,
@@ -709,7 +709,7 @@ class SettingsDataStore(private val context: Context) {
                 ?: BottomNavMode.DESTINATIONS,
             hideTopLibraryTabs = prefs[Keys.HIDE_TOP_LIBRARY_TABS] ?: true,
             bottomNavStyle = prefs[Keys.BOTTOM_NAV_STYLE]?.let { runCatching { BottomNavStyle.valueOf(it) }.getOrNull() }
-                ?: BottomNavStyle.CAPSULE_DOCK,
+                ?: BottomNavStyle.CLASSIC_BAR,
             bottomNavOrder = bottomNavOrder,
             hiddenBottomNavItems = hiddenBottomNavItems,
             libraryFabAction = prefs[Keys.LIBRARY_FAB_ACTION]?.let {
@@ -1161,7 +1161,7 @@ class SettingsDataStore(private val context: Context) {
         context.mikaDataStore.edit { prefs ->
             prefs[Keys.SHOW_LIVE_WAVEFORM] = false
             if (prefs[Keys.SEEK_BAR_STYLE] == "LIVE_FLOW_WAVEFORM") {
-                prefs[Keys.SEEK_BAR_STYLE] = SeekBarStyle.SLEEK_CAPSULE.name
+                prefs[Keys.SEEK_BAR_STYLE] = SeekBarStyle.REAL_WAVEFORM.name
             }
         }
     }

@@ -103,6 +103,8 @@ fun YouTubeMainScreen(
     val library by viewModel.libraryState.collectAsStateWithLifecycle()
     val account by viewModel.accountState.collectAsStateWithLifecycle()
     val channels by viewModel.subscribedChannels.collectAsStateWithLifecycle()
+    val channelUpdatesState by viewModel.channelUpdatesState.collectAsStateWithLifecycle()
+    val isRefreshingChannelUpdates by viewModel.isRefreshingChannelUpdates.collectAsStateWithLifecycle()
     val playlists by viewModel.userPlaylists.collectAsStateWithLifecycle()
     val playlistSortOrder by viewModel.playlistSortOrder.collectAsStateWithLifecycle()
 
@@ -468,7 +470,14 @@ fun YouTubeMainScreen(
                             listState = chListState,
                             channels = channels,
                             onChannelClick = onOpenChannel,
-                            bottomPadding = extraBottomPadding
+                            bottomPadding = extraBottomPadding,
+                            channelUpdatesState = channelUpdatesState,
+                            isRefreshingUpdates = isRefreshingChannelUpdates,
+                            onRequestUpdates = { force -> viewModel.loadChannelUpdates(forceRefresh = force) },
+                            onOpenVideo = { onOpenWatch(it.id) },
+                            onWatchLater = viewModel::toggleWatchLater,
+                            onAddToPlaylist = { playlistTargetVideo = it },
+                            onShareVideo = { shareYouTubeVideoLink(context, it) }
                         )
                     }
 
