@@ -174,6 +174,15 @@ fun YouTubePlayerHost(
     val totalDurationMs = remember(durationText, resumePositionMs) {
         YouTubeSessionController.parseDurationMs(durationText).coerceAtLeast(resumePositionMs)
     }
+    var controlsVisible by remember(videoId) { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(isPlaying, hasVideoSurface, isResolving, streamError, controlsVisible) {
+        if (isOnline && isPlaying && hasVideoSurface && !isResolving && streamError == null && controlsVisible) {
+            kotlinx.coroutines.delay(3_000L)
+            controlsVisible = false
+        } else if (!isPlaying || !hasVideoSurface || isResolving || streamError != null) {
+            controlsVisible = true
+        }
+    }
 
     Box(
         modifier = modifier
@@ -216,23 +225,37 @@ fun YouTubePlayerHost(
                     .fillMaxSize()
                     .testTag("youtube_player_video_surface")
             )
+            // Dedicated sibling tap target behind controls so child buttons/labels keep separate semantics
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        controlsVisible = !controlsVisible
+                    }
+            )
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = if (hasVideoSurface && isPlaying) 0.34f else if (isOnline) 0.50f else 0.72f),
-                            Color.Black.copy(alpha = if (hasVideoSurface && isPlaying) 0.08f else if (isOnline) 0.30f else 0.62f),
-                            Color.Black.copy(alpha = if (hasVideoSurface && isPlaying) 0.52f else if (isOnline) 0.72f else 0.78f)
+        if (!isOnline || controlsVisible || !hasVideoSurface || isResolving || streamError != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = if (hasVideoSurface && isPlaying) 0.34f else if (isOnline) 0.50f else 0.72f),
+                                Color.Black.copy(alpha = if (hasVideoSurface && isPlaying) 0.08f else if (isOnline) 0.30f else 0.62f),
+                                Color.Black.copy(alpha = if (hasVideoSurface && isPlaying) 0.52f else if (isOnline) 0.72f else 0.78f)
+                            )
                         )
                     )
-                )
-        )
+            )
+        }
 
         if (isOnline) {
+            if (controlsVisible || !hasVideoSurface || isResolving || streamError != null) {
             // Top bar badges (Quality, Speed, Loop, Live Equalizer)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -468,6 +491,7 @@ fun YouTubePlayerHost(
                             .testTag("yt_player_seek_slider")
                     )
                 }
+            }
             }
         } else {
             Column(

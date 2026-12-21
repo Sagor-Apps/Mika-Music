@@ -277,7 +277,11 @@ private fun ContextArtworkGesturesCard(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        ),
         modifier = Modifier.testTag(cardTestTag)
     ) {
         Column(modifier = Modifier.padding(vertical = 8.dp)) {

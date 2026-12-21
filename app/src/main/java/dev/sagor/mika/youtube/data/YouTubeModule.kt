@@ -97,9 +97,15 @@ class YouTubeSessionController(
 
     private var activeVideoIdForPlayer: String? = null
     private var activeQualityForPlayer: YouTubeVideoQuality? = null
+    private var fallbackAttemptStage: Int = 0
 
     companion object {
         private val CHAPTER_LINE_REGEX = Regex("""(?:^|\n)\s*(\d{1,2}:\d{2}(?::\d{2})?)\s*[-–:|]?\s*(.+)""")
+        private val YOUTUBE_HTTP_HEADERS = mapOf(
+            "Origin" to "https://www.youtube.com",
+            "Referer" to "https://www.youtube.com/",
+            "Accept" to "*/*"
+        )
 
         fun parseDurationMs(durationText: String): Long {
             val clean = durationText.trim()
@@ -125,6 +131,66 @@ class YouTubeSessionController(
         }
     }
 
+    @OptIn(UnstableApi::class)
+    private fun buildHttpDataSourceFactory(): DefaultHttpDataSource.Factory =
+        DefaultHttpDataSource.Factory()
+            .setUserAgent(NewPipeDownloader.DEFAULT_USER_AGENT)
+            .setDefaultRequestProperties(YOUTUBE_HTTP_HEADERS)
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+
+    @OptIn(UnstableApi::class)
+    private fun tryPlayFallbackStream(player: ExoPlayer): Boolean {
+        val resolved = _resolvedStream.value ?: return false
+        val resumePos = _session.value?.positionMs ?: 0L
+        val dataSourceFactory = buildHttpDataSourceFactory()
+
+        val nextStage = fallbackAttemptStage + 1
+        val nextUrl: String?
+        val isAudioFallback: Boolean
+        when {
+            nextStage == 1 && !resolved.fallbackProgressiveUrl.isNullOrBlank() && resolved.fallbackProgressiveUrl != resolved.videoUrl -> {
+                nextUrl = resolved.fallbackProgressiveUrl
+                isAudioFallback = false
+            }
+            nextStage <= 2 && !resolved.fallbackAudioUrl.isNullOrBlank() && !(resolved.isAudioOnly && resolved.fallbackAudioUrl == resolved.audioUrl) -> {
+                nextUrl = resolved.fallbackAudioUrl
+                isAudioFallback = true
+            }
+            else -> return false
+        }
+
+        fallbackAttemptStage = 2.takeIf { isAudioFallback } ?: nextStage
+        val updated = if (isAudioFallback) {
+            resolved.copy(
+                videoUrl = null,
+                audioUrl = nextUrl,
+                isProgressive = false,
+                isAudioOnly = true,
+                resolutionLabel = "Audio"
+            )
+        } else {
+            resolved.copy(
+                videoUrl = nextUrl,
+                audioUrl = null,
+                isProgressive = true,
+                isAudioOnly = false
+            )
+        }
+        _resolvedStream.value = updated
+        _streamError.value = null
+        val source = ProgressiveMediaSource.Factory(dataSourceFactory)
+            .createMediaSource(MediaItem.fromUri(nextUrl))
+        player.setMediaSource(source)
+        if (resumePos > 0L) player.seekTo(resumePos)
+        player.setPlaybackSpeed(_session.value?.playbackSpeed ?: 1.0f)
+        player.repeatMode = if (_session.value?.isLooping == true) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        player.prepare()
+        player.playWhenReady = _session.value?.isPlaying == true
+        return true
+    }
+
     private fun ensurePlayer(): ExoPlayer? {
         val ctx = appContext ?: return null
         _playerFlow.value?.let { return it }
@@ -140,15 +206,27 @@ class YouTubeSessionController(
                 .also { player ->
                     player.addListener(object : Player.Listener {
                         override fun onPlayerError(error: PlaybackException) {
+                            if (tryPlayFallbackStream(player)) {
+                                return
+                            }
                             _streamError.value = error.localizedMessage
                                 ?: "Playback failed. Tap Retry to reload the stream."
                             _session.value = _session.value?.copy(isPlaying = false)
                             stopTicker()
                         }
 
+                        override fun onIsPlayingChanged(isPlaying: Boolean) {
+                            val cur = _session.value ?: return
+                            if (isPlaying && !cur.isPlaying) {
+                                _session.value = cur.copy(isPlaying = true)
+                                startTicker()
+                            }
+                        }
+
                         override fun onPlaybackStateChanged(playbackState: Int) {
                             val cur = _session.value ?: return
                             if (playbackState == Player.STATE_READY) {
+                                _streamError.value = null
                                 val playerDur = player.duration.takeIf { it > 0L } ?: cur.durationMs
                                 _session.value = cur.copy(durationMs = playerDur)
                                 _progress.value = PlaybackProgressState(
@@ -194,6 +272,7 @@ class YouTubeSessionController(
             _streamError.value = null
             _resolvedStream.value = null
             activeVideoIdForPlayer = null
+            fallbackAttemptStage = 0
             _playerFlow.value?.pause()
         }
 
@@ -246,6 +325,7 @@ class YouTubeSessionController(
         }
 
         resolveJob?.cancel()
+        fallbackAttemptStage = 0
         _isResolvingStream.value = true
         _streamError.value = null
         resolveJob = scope.launch {
@@ -261,11 +341,7 @@ class YouTubeSessionController(
 
                 val player = ensurePlayer()
                 if (player != null) {
-                    val dataSourceFactory = DefaultHttpDataSource.Factory()
-                        .setUserAgent(NewPipeDownloader.DEFAULT_USER_AGENT)
-                        .setAllowCrossProtocolRedirects(true)
-                        .setConnectTimeoutMs(15_000)
-                        .setReadTimeoutMs(20_000)
+                    val dataSourceFactory = buildHttpDataSourceFactory()
 
                     val mediaSource = when {
                         !resolved.isProgressive && !resolved.videoUrl.isNullOrBlank() && !resolved.audioUrl.isNullOrBlank() -> {

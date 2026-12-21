@@ -1230,7 +1230,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
         videoPlaybackController.applyUnifiedSoundAndSpeed(
             soundControl = settings.value.soundControl,
-            speedOverride = settings.value.playbackSpeed,
+            speedOverride = settings.value.defaultVideoSpeed.takeIf { it != 1.0f } ?: settings.value.playbackSpeed,
             skipSilenceOverride = settings.value.skipSilence
         )
         videoPlaybackController.playVideo(
@@ -3011,6 +3011,16 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             repository.settingsDataStore.updateExcludedFolders(emptySet())
             scheduleDebouncedRescan()
             refreshVideos(deepScan = false)
+        }
+    }
+
+    fun togglePinPlaylist(key: String) {
+        val current = settings.value.pinnedPlaylistKeys.toMutableSet()
+        if (!current.add(key)) {
+            current.remove(key)
+        }
+        viewModelScope.launch {
+            repository.settingsDataStore.updatePinnedPlaylistKeys(current)
         }
     }
 

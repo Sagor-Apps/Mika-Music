@@ -423,7 +423,11 @@ internal fun ColorAndThemeExtrasCard(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        )
     ) {
         Column(modifier = Modifier.padding(vertical = 6.dp)) {
             SettingsHighlightableRow(highlighted = activeHighlightKey == "auto_coloring") {

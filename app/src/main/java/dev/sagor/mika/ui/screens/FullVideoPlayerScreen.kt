@@ -1888,8 +1888,8 @@ fun FullVideoPlayerScreen(
                         contentDescription = "Minimize video",
                         active = false,
                         accent = accent,
-                        size = 48.dp,
-                        iconSize = 22.dp,
+                        size = 38.dp,
+                        iconSize = 18.dp,
                         onClick = { exitVideoPlayer() },
                         modifier = Modifier.testTag("video_minimize_button")
                     )
@@ -1917,7 +1917,7 @@ fun FullVideoPlayerScreen(
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Right action 1: Queue button (opens side panel showing shared queue)
@@ -1926,8 +1926,8 @@ fun FullVideoPlayerScreen(
                             contentDescription = "Playing Queue",
                             active = showQueuePanel,
                             accent = accent,
-                            size = 48.dp,
-                            iconSize = 22.dp,
+                            size = 38.dp,
+                            iconSize = 18.dp,
                             onClick = {
                                 bumpInteraction()
                                 showQueuePanel = !showQueuePanel
@@ -1942,8 +1942,8 @@ fun FullVideoPlayerScreen(
                                 contentDescription = "More options",
                                 active = showMoreMenu,
                                 accent = accent,
-                                size = 48.dp,
-                                iconSize = 22.dp,
+                                size = 38.dp,
+                                iconSize = 18.dp,
                                 onClick = {
                                     bumpInteraction()
                                     showMoreMenu = true
@@ -2966,45 +2966,55 @@ private fun VideoOverlayCircleButton(
         animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
         label = "videoOverlayButtonScale"
     )
-    Surface(
-        onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onClick()
-        },
-        enabled = enabled,
-        interactionSource = interactionSource,
-        shape = CircleShape,
-        color = when {
-            !enabled -> Color.Black.copy(alpha = 0.25f)
-            active -> accent.copy(alpha = 0.25f)
-            else -> Color.Black.copy(alpha = 0.45f)
-        },
-        border = BorderStroke(
-            width = 1.dp,
-            color = when {
-                !enabled -> Color.White.copy(alpha = 0.10f)
-                active -> accent.copy(alpha = 0.85f)
-                else -> Color.White.copy(alpha = 0.15f)
-            }
-        ),
+    val touchTarget = maxOf(size, 48.dp)
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(size)
+            .size(touchTarget)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
             }
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = when {
-                    !enabled -> Color.White.copy(alpha = 0.35f)
-                    active -> accent
-                    else -> Color.White
-                },
-                modifier = Modifier.size(iconSize)
+            .clip(CircleShape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
             )
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = when {
+                !enabled -> Color.Black.copy(alpha = 0.25f)
+                active -> accent.copy(alpha = 0.25f)
+                else -> Color.Black.copy(alpha = 0.45f)
+            },
+            border = BorderStroke(
+                width = 1.dp,
+                color = when {
+                    !enabled -> Color.White.copy(alpha = 0.10f)
+                    active -> accent.copy(alpha = 0.85f)
+                    else -> Color.White.copy(alpha = 0.15f)
+                }
+            ),
+            modifier = Modifier.size(size)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = when {
+                        !enabled -> Color.White.copy(alpha = 0.35f)
+                        active -> accent
+                        else -> Color.White
+                    },
+                    modifier = Modifier.size(iconSize)
+                )
+            }
         }
     }
 }
@@ -3024,8 +3034,8 @@ private fun VideoDockQuickActionButton(
         contentDescription = contentDescription,
         active = active,
         accent = accent,
-        size = 50.dp,
-        iconSize = 24.dp,
+        size = 38.dp,
+        iconSize = 18.dp,
         onClick = onClick,
         enabled = enabled,
         modifier = modifier

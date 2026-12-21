@@ -591,41 +591,28 @@ fun SmartPlaylistBuilderContent(
                         }
                     }
 
-                    // Sort By pill using shared MikaDropdownMenu
+                    // Sort By icon button using shared MikaDropdownMenu
                     Box {
-                        Surface(
+                        androidx.compose.material3.IconButton(
                             onClick = { showSortMenu = true },
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             modifier = Modifier
-                                .heightIn(min = 48.dp)
+                                .size(48.dp)
                                 .testTag("smart_sort_button")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(
-                                    imageVector = MikaIcons.Sort,
-                                    contentDescription = stringResource(R.string.smart_playlist_sort_by),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = draft.sortBy.shortName,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Icon(
-                                    imageVector = MikaIcons.ArrowDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = MikaIcons.Sort,
+                                        contentDescription = "${stringResource(R.string.smart_playlist_sort_by)}: ${draft.sortBy.shortName}",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
                             }
                         }
                         MikaDropdownMenu(

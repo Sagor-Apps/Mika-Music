@@ -192,6 +192,7 @@ data class AppSettings(
     val tabTapAction: TabTapAction = TabTapAction.SCROLL_TOP,
     val tabLongPressAction: TabLongPressAction = TabLongPressAction.CUSTOMIZE_TABS,
     val excludedFolders: Set<String> = emptySet(),
+    val pinnedPlaylistKeys: Set<String> = emptySet(),
     val minDurationSec: Int = 0,
     val minFileSizeKb: Int = 0,
     val obeyNoMedia: Boolean = true,

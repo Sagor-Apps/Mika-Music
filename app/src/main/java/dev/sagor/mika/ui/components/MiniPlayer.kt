@@ -269,10 +269,16 @@ fun MiniPlayer(
         ).value
     } else 0f
 
-    val artworkSize = (miniPlayerConfig.artworkSizeDp + if (miniPlayerConfig.compactHeight) -6 else 4)
-        .coerceIn(46, 68).dp
+    val effectiveHeightDp = if (miniPlayerConfig.compactHeight) {
+        (miniPlayerConfig.heightDp - 12).coerceIn(52, 96)
+    } else {
+        miniPlayerConfig.heightDp.coerceIn(56, 112)
+    }
+    val artworkSize = miniPlayerConfig.artworkSizeDp
+        .coerceAtMost((effectiveHeightDp - 10).coerceAtLeast(36))
+        .coerceIn(36, 76).dp
     val artworkRadius = if (isVinylStyle) artworkSize / 2 else miniPlayerConfig.artworkCornerDp.dp
-    val verticalPad = if (miniPlayerConfig.compactHeight) 3.5.dp else 8.5.dp
+    val verticalPad = ((effectiveHeightDp - artworkSize.value) / 2f).coerceIn(3f, 14f).dp
 
     val borderStroke = when {
         isScrubbing -> BorderStroke(1.5.dp, accent)

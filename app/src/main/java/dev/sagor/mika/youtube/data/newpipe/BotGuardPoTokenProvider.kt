@@ -186,6 +186,9 @@ class BotGuardPoTokenProvider(
     private var webView: WebView? = null
 
     @Volatile
+    private var lastFailureAtMs: Long = 0L
+
+    @Volatile
     var lastFailure: PoTokenGenerationException? = null
         private set
 
@@ -197,7 +200,13 @@ class BotGuardPoTokenProvider(
         cache.getUsable(cacheKey)?.let { cached ->
             Log.d(LOG_TAG, "getWebClientPoToken cache=HIT mode=$cacheKey tokenLen=${cached.streamingDataPoToken?.length ?: 0}")
             lastFailure = null
+            lastFailureAtMs = 0L
             return cached
+        }
+
+        // Avoid hammering headless WebView repeatedly after a recent failure so fallback clients respond fast.
+        if (lastFailureAtMs > 0L && (System.currentTimeMillis() - lastFailureAtMs) < FAILURE_COOLDOWN_MS) {
+            return cache.getStaleIfNotExpired(cacheKey)
         }
 
         // Never block the main thread waiting for a WebView callback.
@@ -217,7 +226,12 @@ class BotGuardPoTokenProvider(
             cache.getUsable(cacheKey)?.let { cached ->
                 Log.d(LOG_TAG, "getWebClientPoToken cache=HIT_AFTER_LOCK mode=$cacheKey")
                 lastFailure = null
+                lastFailureAtMs = 0L
                 return@synchronized cached
+            }
+
+            if (lastFailureAtMs > 0L && (System.currentTimeMillis() - lastFailureAtMs) < FAILURE_COOLDOWN_MS) {
+                return@synchronized cache.getStaleIfNotExpired(cacheKey)
             }
 
             val startMs = System.currentTimeMillis()
@@ -231,6 +245,7 @@ class BotGuardPoTokenProvider(
                 val result = PoTokenResult(visitorData, token, token)
                 cache.put(cacheKey, result)
                 lastFailure = null
+                lastFailureAtMs = 0L
                 Log.d(
                     LOG_TAG,
                     "getWebClientPoToken generated mode=$cacheKey tokenLen=${token.length} elapsedMs=${System.currentTimeMillis() - startMs}"
@@ -240,6 +255,7 @@ class BotGuardPoTokenProvider(
                 val ex = t as? PoTokenGenerationException
                     ?: PoTokenGenerationException(t.message ?: "BotGuard poToken generation failed", t)
                 lastFailure = ex
+                lastFailureAtMs = System.currentTimeMillis()
                 Log.w(
                     LOG_TAG,
                     "getWebClientPoToken failed mode=$cacheKey elapsedMs=${System.currentTimeMillis() - startMs} reason=${ex.message}"
@@ -263,6 +279,7 @@ class BotGuardPoTokenProvider(
         Log.d(LOG_TAG, "Invalidating cached poToken reason=$reason")
         cache.invalidate()
         lastFailure = null
+        lastFailureAtMs = 0L
         mainHandler.post { destroyWebViewOnMain() }
     }
 
@@ -449,6 +466,8 @@ class BotGuardPoTokenProvider(
             .header("Content-Type", "application/json+protobuf")
             .header("x-goog-api-key", WAA_API_KEY)
             .header("x-user-agent", "grpc-web-javascript/0.1")
+            .header("Origin", ORIGIN)
+            .header("Referer", "$ORIGIN/")
             .build()
 
         httpClient.newCall(request).execute().use { response ->
@@ -641,7 +660,8 @@ class BotGuardPoTokenProvider(
         private const val ORIGIN = "https://www.youtube.com"
         private const val ATT_GET_URL = "https://www.youtube.com/youtubei/v1/att/get?prettyPrint=false"
         private const val CLIENT_VERSION = "2.20260101.01.00"
-        private const val WEBVIEW_TIMEOUT_SEC = 15L
+        private const val WEBVIEW_TIMEOUT_SEC = 10L
+        private const val FAILURE_COOLDOWN_MS = 60_000L
         private const val POLL_INTERVAL_MS = 180L
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 

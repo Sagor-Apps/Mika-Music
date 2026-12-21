@@ -408,14 +408,14 @@ fun FoldersScreen(
 
                 Spacer(Modifier.weight(1f))
 
-                // Sort Pill [Title v]
+                // Sort Icon Button (icon only)
                 Box {
                     val sortLabel = when {
                         isInsideAudioFolder -> sortField.label
                         folderSortField == FolderSortField.NAME -> "Title"
                         else -> folderSortField.label
                     }
-                    Surface(
+                    IconButton(
                         onClick = {
                             if (isInsideAudioFolder) {
                                 showInnerSortSheet = true
@@ -423,27 +423,16 @@ fun FoldersScreen(
                                 showFolderSortMenu = true
                             }
                         },
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
-                        modifier = Modifier.testTag("folders_sort_btn")
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("folders_sort_btn")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = sortLabel,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Icon(
-                                imageVector = if (folderSortDirection == SortDirection.ASCENDING) MikaIcons.ArrowDown else MikaIcons.ArrowUp,
-                                contentDescription = "Sort folders",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = MikaIcons.Sort,
+                            contentDescription = "Sort folders ($sortLabel)",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(21.dp)
+                        )
                     }
 
                     MikaDropdownMenu(

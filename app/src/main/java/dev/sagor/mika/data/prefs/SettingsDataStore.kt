@@ -249,6 +249,7 @@ class SettingsDataStore(private val context: Context) {
         val TAB_TAP_ACTION = stringPreferencesKey("tab_tap_action")
         val TAB_LONG_PRESS_ACTION = stringPreferencesKey("tab_long_press_action")
         val EXCLUDED_FOLDERS = stringSetPreferencesKey("excluded_folders")
+        val PINNED_PLAYLIST_KEYS = stringSetPreferencesKey("pinned_playlist_keys")
         val INCLUDED_FOLDER_URIS = stringSetPreferencesKey("included_folder_uris")
         val VIDEO_FOLDER_URIS = stringSetPreferencesKey("video_folder_uris")
         val HIDDEN_VIDEO_URIS = stringSetPreferencesKey("hidden_video_uris")
@@ -574,6 +575,7 @@ class SettingsDataStore(private val context: Context) {
             tabLongPressAction = prefs[Keys.TAB_LONG_PRESS_ACTION]?.let { runCatching { TabLongPressAction.valueOf(it) }.getOrNull() }
                 ?: TabLongPressAction.CUSTOMIZE_TABS,
             excludedFolders = prefs[Keys.EXCLUDED_FOLDERS] ?: emptySet(),
+            pinnedPlaylistKeys = prefs[Keys.PINNED_PLAYLIST_KEYS] ?: emptySet(),
             includedFolderUris = prefs[Keys.INCLUDED_FOLDER_URIS] ?: emptySet(),
             videoFolderUris = prefs[Keys.VIDEO_FOLDER_URIS] ?: emptySet(),
             hiddenVideoUris = prefs[Keys.HIDDEN_VIDEO_URIS] ?: emptySet(),
@@ -1199,6 +1201,12 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateExcludedFolders(folders: Set<String>) {
         context.mikaDataStore.edit {
             it[Keys.EXCLUDED_FOLDERS] = folders
+        }
+    }
+
+    suspend fun updatePinnedPlaylistKeys(keys: Set<String>) {
+        context.mikaDataStore.edit {
+            it[Keys.PINNED_PLAYLIST_KEYS] = keys
         }
     }
 

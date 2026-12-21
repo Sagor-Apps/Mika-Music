@@ -231,7 +231,7 @@ fun FullPlayerScreen(
     onInspectArtworkDetails: suspend (Song) -> ArtworkDetails? = { null },
     onOpenSpeedPitch: () -> Unit,
     onResetSpeedPitch: () -> Unit = {},
-    onOpenEqualizer: () -> Unit,
+    onOpenEqualizer: () -> Unit = {},
     onResetEqualizer: () -> Unit = {},
     onOpenQueue: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -243,6 +243,7 @@ fun FullPlayerScreen(
     onMoreClick: (Song) -> Unit,
     settings: AppSettings = AppSettings(),
     onOpenPlayerBackground: () -> Unit = {},
+    onOpenPlayerEditing: () -> Unit = {},
     onShareSong: (Song) -> Unit = {},
     onOpenSoundControl: () -> Unit = onOpenSpeedPitch,
     onUpdateFullPlayerConfig: (FullPlayerConfig) -> Unit = {},
@@ -320,7 +321,7 @@ fun FullPlayerScreen(
             ArtworkGestureAction.SPEED_PITCH -> onOpenSoundControl()
             ArtworkGestureAction.COPY_OR_MOVE -> onCopyOrMoveTrack(targetSong)
             ArtworkGestureAction.INFO -> onShowSongInfo(targetSong)
-            ArtworkGestureAction.EQUALIZER -> onOpenEqualizer()
+            ArtworkGestureAction.EQUALIZER -> onOpenSoundControl()
             ArtworkGestureAction.FAVORITE -> onToggleFavorite(targetSong.id)
             ArtworkGestureAction.SHARE -> onShareSong(targetSong)
             ArtworkGestureAction.SWITCH_TRACK -> {
@@ -344,19 +345,40 @@ fun FullPlayerScreen(
         label = "play_btn_scale"
     )
 
-    val baseDark = if (mikaColors.isDark) Color(0xFF0A0C10) else MaterialTheme.colorScheme.background
-    val dynamicStart = artworkAccentPair?.first ?: mikaColors.gradientStart
-    val dynamicEnd = artworkAccentPair?.second ?: mikaColors.gradientEnd
-    val bgBrush = if (mikaColors.applyGradientToFullPlayer) {
-        Brush.verticalGradient(
-            colors = listOf(
-                lerp(baseDark, dynamicStart, if (mikaColors.isDark) 0.72f else 0.28f),
-                lerp(baseDark, dynamicEnd, if (mikaColors.isDark) 0.42f else 0.16f),
-                baseDark
-            )
-        )
-    } else {
-        Brush.verticalGradient(listOf(baseDark, baseDark))
+    val baseDark = if (mikaColors.isDark) Color(0xFF090B10) else MaterialTheme.colorScheme.background
+    val targetDynamicStart = artworkAccentPair?.first ?: mikaColors.gradientStart
+    val targetDynamicEnd = artworkAccentPair?.second ?: mikaColors.gradientEnd
+    val dynamicStart by animateColorAsState(
+        targetValue = targetDynamicStart,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "full_player_grad_start"
+    )
+    val dynamicEnd by animateColorAsState(
+        targetValue = targetDynamicEnd,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "full_player_grad_end"
+    )
+    val dynamicMid = remember(dynamicStart, dynamicEnd) { lerp(dynamicStart, dynamicEnd, 0.52f) }
+    val bgBrush = remember(mikaColors.applyGradientToFullPlayer, mikaColors.isDark, baseDark, dynamicStart, dynamicMid, dynamicEnd) {
+        if (mikaColors.applyGradientToFullPlayer) {
+            if (mikaColors.isDark) {
+                Brush.verticalGradient(
+                    0.00f to lerp(baseDark, dynamicStart, 0.78f),
+                    0.34f to lerp(baseDark, dynamicMid, 0.54f),
+                    0.68f to lerp(baseDark, dynamicEnd, 0.28f),
+                    1.00f to lerp(baseDark, dynamicEnd, 0.08f)
+                )
+            } else {
+                Brush.verticalGradient(
+                    0.00f to lerp(baseDark, dynamicStart, 0.34f),
+                    0.36f to lerp(baseDark, dynamicMid, 0.20f),
+                    0.72f to lerp(baseDark, dynamicEnd, 0.09f),
+                    1.00f to baseDark
+                )
+            }
+        } else {
+            Brush.verticalGradient(listOf(baseDark, baseDark))
+        }
     }
 
     val fgPrimary = if (mikaColors.isDark) Color.White else MaterialTheme.colorScheme.onBackground
@@ -450,11 +472,31 @@ fun FullPlayerScreen(
         PlayerBackgroundLayer(
             song = song,
             settings = settings,
-            artworkAccentPair = artworkAccentPair,
+            artworkAccentPair = dynamicStart to dynamicEnd,
             baseBackgroundBrush = bgBrush,
             isExpanded = true,
             modifier = Modifier.fillMaxSize()
         )
+        if (mikaColors.applyGradientToFullPlayer && settings.playerBackgroundMode != dev.sagor.mika.model.PlayerBackgroundMode.NONE) {
+            Spacer(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val center = Offset(size.width * 0.5f, size.height * 0.26f)
+                        val radius = (size.maxDimension * 0.68f).coerceAtLeast(1f)
+                        val washBrush = Brush.radialGradient(
+                            0.0f to dynamicStart.copy(alpha = if (mikaColors.isDark) 0.20f else 0.13f),
+                            0.52f to dynamicMid.copy(alpha = if (mikaColors.isDark) 0.08f else 0.05f),
+                            1.0f to Color.Transparent,
+                            center = center,
+                            radius = radius
+                        )
+                        onDrawBehind {
+                            drawRect(brush = washBrush)
+                        }
+                    }
+            )
+        }
 
         if (fpConfig.immersiveArtworkBackdrop) {
             TrackArtwork(
@@ -678,6 +720,23 @@ fun FullPlayerScreen(
                         )
 
                         MikaDropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    MikaIcons.StyleTune,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            text = { Text("Player Editing", fontWeight = FontWeight.Bold) },
+                            onClick = {
+                                showOverflowMenu = false
+                                onOpenPlayerEditing()
+                            },
+                            modifier = Modifier.testTag("menu_player_editing")
+                        )
+
+                        MikaDropdownMenuItem(
                             selected = sleepTimerState.isActive,
                             leadingIcon = {
                                 Icon(
@@ -765,6 +824,37 @@ fun FullPlayerScreen(
                         )
 
                         MikaDropdownMenuItem(
+                            selected = showLyricsMode,
+                            leadingIcon = {
+                                Icon(
+                                    MikaIcons.Lyrics,
+                                    contentDescription = null,
+                                    tint = if (showLyricsMode) accent else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            text = {
+                                Column {
+                                    Text(
+                                        text = "Lyrics View",
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (showLyricsMode) accent else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (showLyricsMode) "On · Showing lyrics" else "Off · Showing artwork",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (showLyricsMode) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                showLyricsMode = !showLyricsMode
+                            },
+                            modifier = Modifier.testTag("menu_toggle_lyrics_view")
+                        )
+
+                        MikaDropdownMenuItem(
                             leadingIcon = {
                                 Icon(MikaIcons.Lyrics, contentDescription = null, modifier = Modifier.size(20.dp))
                             },
@@ -774,17 +864,6 @@ fun FullPlayerScreen(
                                 onOpenFullLyrics()
                             },
                             modifier = Modifier.testTag("menu_full_lyrics")
-                        )
-
-                        MikaDropdownMenuItem(
-                            leadingIcon = {
-                                Icon(MikaIcons.Equalizer, contentDescription = null, modifier = Modifier.size(20.dp))
-                            },
-                            text = { Text("Equalizer & FX", fontWeight = FontWeight.Bold) },
-                            onClick = {
-                                showOverflowMenu = false
-                                onOpenEqualizer()
-                            }
                         )
 
                         MikaDropdownDivider()
@@ -3227,13 +3306,20 @@ private fun rememberAnimatedArtworkGlowColor(
                 } ?: return@runCatching null
 
                 withContext(Dispatchers.Default) {
-                    val palette = Palette.from(safeBitmap)
-                        .maximumColorCount(16)
-                        .generate()
-                    val swatchRgb = palette.vibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb
-                    swatchRgb?.let { rgb ->
-                        Color(rgb or (0xFF shl 24)).also { color ->
+                    val dominantArgb = ArtworkManager.getSongDominantColorArgb(context, song)
+                    if (dominantArgb != null) {
+                        Color(dominantArgb or (0xFF shl 24)).also { color ->
                             nowPlayingArtworkGlowCache.put(cacheKey, color)
+                        }
+                    } else {
+                        val palette = Palette.from(safeBitmap)
+                            .maximumColorCount(24)
+                            .generate()
+                        val swatchRgb = palette.vibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb
+                        swatchRgb?.let { rgb ->
+                            Color(rgb or (0xFF shl 24)).also { color ->
+                                nowPlayingArtworkGlowCache.put(cacheKey, color)
+                            }
                         }
                     }
                 }

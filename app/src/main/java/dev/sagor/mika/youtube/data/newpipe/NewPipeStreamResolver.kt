@@ -30,10 +30,16 @@ data class ResolvedStream(
     val isAudioOnly: Boolean,
     val resolutionLabel: String,
     val durationSec: Long,
+    val fallbackProgressiveUrl: String? = null,
+    val fallbackAudioUrl: String? = null,
+    val dashManifestUrl: String? = null,
     val expiresHintMs: Long = System.currentTimeMillis() + DEFAULT_EXPIRY_HINT_MS
 ) {
     val isPlayable: Boolean
-        get() = !videoUrl.isNullOrBlank() || !audioUrl.isNullOrBlank()
+        get() = !videoUrl.isNullOrBlank() ||
+            !audioUrl.isNullOrBlank() ||
+            !fallbackProgressiveUrl.isNullOrBlank() ||
+            !fallbackAudioUrl.isNullOrBlank()
 
     companion object {
         const val DEFAULT_EXPIRY_HINT_MS = 4 * 60 * 60 * 1000L
@@ -112,8 +118,8 @@ class NewPipeStreamResolver(
             } catch (t: Throwable) {
                 lastError = t
                 val raw = t.message.orEmpty()
-                val poFailure = lastPoTokenFailure?.invoke()
-                if (isBotOrReloadError(raw) || poFailure != null) {
+                if (isBotOrReloadError(raw)) {
+                    val poFailure = lastPoTokenFailure?.invoke()
                     Log.w(LOG_TAG, "Stream resolution verification failure on attempt=$attempt: $raw (poCause=${poFailure?.message})")
                     if (attempt < maxAttempts) {
                         poTokenInvalidator?.invoke("stream_verification_retry")
@@ -154,6 +160,7 @@ class NewPipeStreamResolver(
             .filter { it.isUrl && !it.content.isNullOrBlank() }
 
         val bestAudio = pickBestAudio(audioStreams)
+        val dashUrl = info.dashMpdUrl?.takeIf { it.isNotBlank() }
 
         if (audioOnly) {
             if (bestAudio == null) {
@@ -167,7 +174,8 @@ class NewPipeStreamResolver(
                 isProgressive = false,
                 isAudioOnly = true,
                 resolutionLabel = "${bestAudio.averageBitrate}kbps",
-                durationSec = info.duration
+                durationSec = info.duration,
+                dashManifestUrl = dashUrl
             )
         }
 
@@ -197,6 +205,9 @@ class NewPipeStreamResolver(
                     adaptiveHeight >= targetHeight)
 
         if (!useAdaptiveOverProgressive && pickedProgressive != null) {
+            val altProgressive = progressiveStreams
+                .firstOrNull { it.content != pickedProgressive.content }
+                ?.content
             return ResolvedStream(
                 videoId = videoId,
                 title = info.name.orEmpty(),
@@ -205,7 +216,10 @@ class NewPipeStreamResolver(
                 isProgressive = true,
                 isAudioOnly = false,
                 resolutionLabel = pickedProgressive.resolution.ifBlank { "${progressiveHeight}p" },
-                durationSec = info.duration
+                durationSec = info.duration,
+                fallbackProgressiveUrl = altProgressive,
+                fallbackAudioUrl = bestAudio?.content,
+                dashManifestUrl = dashUrl
             )
         }
 
@@ -218,7 +232,10 @@ class NewPipeStreamResolver(
                 isProgressive = false,
                 isAudioOnly = false,
                 resolutionLabel = pickedAdaptive.resolution.ifBlank { "${adaptiveHeight}p" },
-                durationSec = info.duration
+                durationSec = info.duration,
+                fallbackProgressiveUrl = pickedProgressive?.content,
+                fallbackAudioUrl = bestAudio.content,
+                dashManifestUrl = dashUrl
             )
         }
 
@@ -231,7 +248,8 @@ class NewPipeStreamResolver(
                 isProgressive = false,
                 isAudioOnly = true,
                 resolutionLabel = "${bestAudio.averageBitrate}kbps",
-                durationSec = info.duration
+                durationSec = info.duration,
+                dashManifestUrl = dashUrl
             )
         }
 
@@ -250,10 +268,17 @@ class NewPipeStreamResolver(
 
     private fun pickVideoByQuality(streams: List<VideoStream>, targetHeight: Int): VideoStream? {
         if (streams.isEmpty()) return null
+        // Prefer MP4/H.264 (avc1) for widest hardware decoder support across Android devices.
         val preferredContainer = streams.sortedWith(
             compareByDescending<VideoStream> {
                 val mime = it.format?.mimeType.orEmpty()
-                mime.contains("mp4", ignoreCase = true)
+                val codec = it.codec.orEmpty()
+                mime.contains("mp4", ignoreCase = true) &&
+                    (codec.isBlank() || codec.contains("avc", ignoreCase = true) || codec.contains("h264", ignoreCase = true))
+            }.thenByDescending {
+                it.format?.mimeType.orEmpty().contains("mp4", ignoreCase = true)
+            }.thenByDescending {
+                !it.codec.orEmpty().contains("av01", ignoreCase = true)
             }
         )
         val exactOrBelow = preferredContainer

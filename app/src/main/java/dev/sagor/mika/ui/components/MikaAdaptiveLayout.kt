@@ -344,6 +344,7 @@ fun DesktopNowPlayingPane(
     onDetachVideoSurface: (SurfaceView) -> Unit,
     onExpandVideoPlayer: (Song) -> Unit,
     onCopyOrMoveTrack: (Song) -> Unit,
+    onOpenPlayerEditing: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -407,6 +408,7 @@ fun DesktopNowPlayingPane(
                     onMoreClick = onMoreClick,
                     settings = settings,
                     onOpenPlayerBackground = onOpenPlayerBackground,
+                    onOpenPlayerEditing = onOpenPlayerEditing,
                     onShareSong = onShareSong,
                     onOpenSoundControl = onOpenSoundControl,
                     onUpdateFullPlayerConfig = onUpdateFullPlayerConfig,

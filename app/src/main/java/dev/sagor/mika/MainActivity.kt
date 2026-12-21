@@ -70,6 +70,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -235,7 +237,6 @@ import dev.sagor.mika.ui.screens.AlbumDetailScreen
 import dev.sagor.mika.ui.screens.ArtistDetailScreen
 import dev.sagor.mika.ui.screens.BackupScreen
 import dev.sagor.mika.ui.screens.CollectionScreen
-import dev.sagor.mika.ui.screens.EqualizerSheet
 import dev.sagor.mika.ui.screens.FoldersScreen
 import dev.sagor.mika.ui.screens.FullPlayerScreen
 import dev.sagor.mika.ui.screens.FullVideoPlayerScreen
@@ -1417,7 +1418,6 @@ fun MikaAppRoot(
     }
 
     var showQueueSheet by remember { mutableStateOf(false) }
-    var showEqualizerSheet by remember { mutableStateOf(false) }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
     var showSpeedPitchSheet by remember { mutableStateOf(false) }
     var showPlayerBackgroundDialog by remember { mutableStateOf(false) }
@@ -1735,7 +1735,6 @@ fun MikaAppRoot(
     }
 
     val hasBlockingModalSheet = showQueueSheet ||
-        showEqualizerSheet ||
         showSleepTimerSheet ||
         showSpeedPitchSheet ||
         showPlayerBackgroundDialog ||
@@ -1802,7 +1801,11 @@ fun MikaAppRoot(
                     folderTransferSongs = listOf(song)
                 }
                 ArtworkGestureAction.INFO -> infoSong = song
-                ArtworkGestureAction.EQUALIZER -> showEqualizerSheet = true
+                ArtworkGestureAction.EQUALIZER -> {
+                    if (!isOnSoundControlRoute) {
+                        navController.navigate(MikaRoute.SoundControl) { launchSingleTop = true }
+                    }
+                }
                 ArtworkGestureAction.FAVORITE -> viewModel.toggleFavorite(song.id)
                 ArtworkGestureAction.SHARE -> viewModel.shareSong(context, song)
                 ArtworkGestureAction.SWITCH_TRACK -> {
@@ -2062,7 +2065,11 @@ fun MikaAppRoot(
                         onOpenGenres = { navController.navigate(MikaRoute.Genres) },
                         onOpenCollection = { type -> navController.navigate(MikaRoute.Collection(type.name)) },
                         onOpenStatistics = { navController.navigate(MikaRoute.Statistics) },
-                        onOpenEqualizer = { showEqualizerSheet = true },
+                        onOpenEqualizer = {
+                            if (!isOnSoundControlRoute) {
+                                navController.navigate(MikaRoute.SoundControl) { launchSingleTop = true }
+                            }
+                        },
                         onOpenTrash = {
                             viewModel.refreshTrash()
                             navController.navigate(MikaRoute.Trash)
@@ -2217,7 +2224,11 @@ fun MikaAppRoot(
                                     onOpenPlaylist = { id -> navController.navigate(MikaRoute.PlaylistDetail(id)) },
                                     onImportAudio = { importAudioLauncher.launch(arrayOf("audio/*")) },
                                     onOpenStatistics = { navController.navigate(MikaRoute.Statistics) },
-                                    onOpenEqualizer = { showEqualizerSheet = true },
+                                    onOpenEqualizer = {
+                                        if (!isOnSoundControlRoute) {
+                                            navController.navigate(MikaRoute.SoundControl) { launchSingleTop = true }
+                                        }
+                                    },
                                     onOpenCollection = { type -> navController.navigate(MikaRoute.Collection(type.name)) },
                                     videos = videos,
                                     onPlayVideo = viewModel::playVideo,
@@ -3483,6 +3494,8 @@ fun MikaAppRoot(
                                     currentSortField = settings.playlistSortField,
                                     currentSortDirection = settings.playlistSortDirection,
                                     onSelectSort = viewModel::setPlaylistSort,
+                                    pinnedPlaylistKeys = settings.pinnedPlaylistKeys,
+                                    onTogglePinPlaylist = viewModel::togglePinPlaylist,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f)
@@ -3915,10 +3928,13 @@ fun MikaAppRoot(
                                             )
                                         }
                                         val accentColor = MaterialTheme.colorScheme.primary
-                                        val barHeight = if (navStyle == BottomNavStyle.MINIMAL_LINE) 56.dp else 60.dp
-                                        val itemShape = when (navStyle) {
-                                            BottomNavStyle.FLOATING_PILL -> RoundedCornerShape(12.dp)
-                                            else -> RoundedCornerShape(12.dp)
+                                        val barHeight = if (navStyle == BottomNavStyle.MINIMAL_LINE) 56.dp else 62.dp
+                                        val itemShape = RoundedCornerShape(14.dp)
+                                        val pillColor = when (navStyle) {
+                                            BottomNavStyle.CAPSULE_DOCK,
+                                            BottomNavStyle.FLOATING_PILL -> accentColor.copy(alpha = 0.16f)
+                                            BottomNavStyle.CLASSIC_BAR -> accentColor.copy(alpha = 0.12f)
+                                            BottomNavStyle.MINIMAL_LINE -> Color.Transparent
                                         }
                                         if (settings.bottomNavMode == BottomNavMode.LIBRARY_TABS) {
                                             val libNavScrollState = rememberLazyListState()
@@ -3928,8 +3944,10 @@ fun MikaAppRoot(
                                                     libNavScrollState.animateScrollToItem(idx)
                                                 }
                                             }
-                                            val renderLibTab: @Composable (MainTab, Modifier) -> Unit = { tab, itemModifier ->
+                                            val renderLibTab: @Composable (MainTab, Boolean, Modifier) -> Unit = { tab, showPerItemBg, itemModifier ->
                                                 val isSelected = isOnLibraryRoute && selectedTab == tab
+                                                val itemInteraction = remember { MutableInteractionSource() }
+                                                val isPressed by itemInteraction.collectIsPressedAsState()
                                                 val iconVector = when (tab) {
                                                     MainTab.SONGS -> if (isSelected) MikaIcons.MusicNoteBold else MikaIcons.MusicNote
                                                     MainTab.ALBUMS -> MikaIcons.Disc
@@ -3938,26 +3956,33 @@ fun MikaAppRoot(
                                                 }
                                                 val itemTint by animateColorAsState(
                                                     targetValue = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    animationSpec = tween(190),
+                                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
                                                     label = "bottom_lib_tint_${tab.name}"
                                                 )
                                                 val itemBg by animateColorAsState(
-                                                    targetValue = when (navStyle) {
-                                                        BottomNavStyle.CAPSULE_DOCK,
-                                                        BottomNavStyle.FLOATING_PILL -> if (isSelected) accentColor.copy(alpha = 0.16f) else Color.Transparent
-                                                        BottomNavStyle.CLASSIC_BAR -> if (isSelected) accentColor.copy(alpha = 0.12f) else Color.Transparent
-                                                        BottomNavStyle.MINIMAL_LINE -> Color.Transparent
-                                                    },
-                                                    animationSpec = tween(190),
+                                                    targetValue = if (showPerItemBg && isSelected) pillColor else Color.Transparent,
+                                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
                                                     label = "bottom_lib_bg_${tab.name}"
                                                 )
                                                 val iconScale by animateFloatAsState(
-                                                    targetValue = if (isSelected) 1.08f else 1.0f,
-                                                    animationSpec = MikaMotion.PillScaleSpring,
+                                                    targetValue = when {
+                                                        isPressed -> 0.88f
+                                                        isSelected -> 1.10f
+                                                        else -> 1.0f
+                                                    },
+                                                    animationSpec = spring(
+                                                        dampingRatio = 0.65f,
+                                                        stiffness = Spring.StiffnessMedium
+                                                    ),
                                                     label = "bottom_lib_scale_${tab.name}"
                                                 )
+                                                val labelAlpha by animateFloatAsState(
+                                                    targetValue = if (isSelected) 1f else 0.78f,
+                                                    animationSpec = tween(200),
+                                                    label = "bottom_lib_alpha_${tab.name}"
+                                                )
                                                 val lineIndicatorWidth by animateDpAsState(
-                                                    targetValue = if (navStyle == BottomNavStyle.MINIMAL_LINE && isSelected) 22.dp else 0.dp,
+                                                    targetValue = if (navStyle == BottomNavStyle.MINIMAL_LINE && isSelected) 24.dp else 0.dp,
                                                     animationSpec = MikaMotion.TabIndicatorSpring,
                                                     label = "bottom_lib_line_${tab.name}"
                                                 )
@@ -3969,6 +3994,8 @@ fun MikaAppRoot(
                                                         .clip(itemShape)
                                                         .background(itemBg)
                                                         .combinedClickable(
+                                                            interactionSource = itemInteraction,
+                                                            indication = null,
                                                             onClick = { onSelectBottomLibraryTab(tab) },
                                                             onLongClick = { showBottomNavCustomizer = true }
                                                         )
@@ -4004,22 +4031,57 @@ fun MikaAppRoot(
                                                         ),
                                                         color = itemTint,
                                                         maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.graphicsLayer {
+                                                            alpha = labelAlpha
+                                                        }
                                                     )
                                                 }
                                             }
                                             if (visibleLibraryTabs.size <= 5) {
-                                                Row(
+                                                val selectedIdx = if (isOnLibraryRoute) visibleLibraryTabs.indexOf(selectedTab) else -1
+                                                BoxWithConstraints(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .then(innerInsetModifier)
                                                         .height(barHeight)
                                                         .padding(horizontal = 8.dp),
-                                                    horizontalArrangement = Arrangement.SpaceEvenly,
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                    contentAlignment = Alignment.CenterStart
                                                 ) {
-                                                    visibleLibraryTabs.forEach { tab ->
-                                                        renderLibTab(tab, Modifier.weight(1f))
+                                                    val tabCount = visibleLibraryTabs.size.coerceAtLeast(1)
+                                                    val slotWidth = maxWidth / tabCount
+                                                    val indicatorOffsetX by animateDpAsState(
+                                                        targetValue = if (selectedIdx >= 0) slotWidth * selectedIdx else 0.dp,
+                                                        animationSpec = MikaMotion.TabIndicatorSpring,
+                                                        label = "bottom_lib_pill_offset"
+                                                    )
+                                                    val indicatorAlpha by animateFloatAsState(
+                                                        targetValue = if (selectedIdx >= 0 && navStyle != BottomNavStyle.MINIMAL_LINE) 1f else 0f,
+                                                        animationSpec = tween(200),
+                                                        label = "bottom_lib_pill_alpha"
+                                                    )
+                                                    if (navStyle != BottomNavStyle.MINIMAL_LINE) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(slotWidth)
+                                                                .height(50.dp)
+                                                                .graphicsLayer {
+                                                                    translationX = indicatorOffsetX.toPx()
+                                                                    alpha = indicatorAlpha
+                                                                }
+                                                                .padding(horizontal = 2.dp)
+                                                                .clip(itemShape)
+                                                                .background(pillColor)
+                                                        )
+                                                    }
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        visibleLibraryTabs.forEach { tab ->
+                                                            renderLibTab(tab, false, Modifier.weight(1f))
+                                                        }
                                                     }
                                                 }
                                             } else {
@@ -4036,6 +4098,7 @@ fun MikaAppRoot(
                                                     items(visibleLibraryTabs, key = { it.name }) { tab ->
                                                         renderLibTab(
                                                             tab,
+                                                            true,
                                                             Modifier
                                                                 .widthIn(min = 74.dp)
                                                                 .padding(horizontal = 8.dp)
@@ -4044,113 +4107,167 @@ fun MikaAppRoot(
                                                 }
                                             }
                                         } else {
-                                            Row(
+                                            val selectedDestIdx = visibleBottomDests.indexOfFirst { dest ->
+                                                when (dest) {
+                                                    BottomNavDest.HOME -> isOnHomeRoute
+                                                    BottomNavDest.FOLDERS -> isOnFoldersRoute
+                                                    BottomNavDest.LIBRARY -> isOnLibraryRoute
+                                                    BottomNavDest.PLAYLISTS -> isOnPlaylistsRoute
+                                                    BottomNavDest.VIDEOS -> isOnVideosRoute
+                                                    BottomNavDest.YOUTUBE -> isOnYouTubeRoute
+                                                }
+                                            }
+                                            BoxWithConstraints(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .then(innerInsetModifier)
                                                     .height(barHeight)
                                                     .padding(horizontal = 8.dp),
-                                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                                verticalAlignment = Alignment.CenterVertically
+                                                contentAlignment = Alignment.CenterStart
                                             ) {
-                                                visibleBottomDests.forEach { dest ->
-                                                    val isSelected = when (dest) {
-                                                        BottomNavDest.HOME -> isOnHomeRoute
-                                                        BottomNavDest.FOLDERS -> isOnFoldersRoute
-                                                        BottomNavDest.LIBRARY -> isOnLibraryRoute
-                                                        BottomNavDest.PLAYLISTS -> isOnPlaylistsRoute
-                                                        BottomNavDest.VIDEOS -> isOnVideosRoute
-                                                        BottomNavDest.YOUTUBE -> isOnYouTubeRoute
-                                                    }
-                                                    val iconVector = when (dest) {
-                                                        BottomNavDest.HOME -> if (isSelected) MikaIcons.HomeBold else MikaIcons.HomeLinear
-                                                        BottomNavDest.FOLDERS -> if (isSelected) MikaIcons.FolderBold else MikaIcons.Folder
-                                                        BottomNavDest.LIBRARY -> if (isSelected) MikaIcons.MusicNoteBold else MikaIcons.MusicNote
-                                                        BottomNavDest.PLAYLISTS -> if (isSelected) MikaIcons.PlaylistBold else MikaIcons.Playlist
-                                                        BottomNavDest.VIDEOS -> if (isSelected) MikaIcons.VideoBold else MikaIcons.VideoLinear
-                                                        BottomNavDest.YOUTUBE -> if (isSelected) MikaIcons.YoutubeBold else MikaIcons.Youtube
-                                                    }
-                                                    val itemTint by animateColorAsState(
-                                                        targetValue = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        animationSpec = tween(190),
-                                                        label = "bottom_dest_tint_${dest.name}"
-                                                    )
-                                                    val itemBg by animateColorAsState(
-                                                        targetValue = when (navStyle) {
-                                                            BottomNavStyle.CAPSULE_DOCK,
-                                                            BottomNavStyle.FLOATING_PILL -> if (isSelected) accentColor.copy(alpha = 0.16f) else Color.Transparent
-                                                            BottomNavStyle.CLASSIC_BAR -> if (isSelected) accentColor.copy(alpha = 0.12f) else Color.Transparent
-                                                            BottomNavStyle.MINIMAL_LINE -> Color.Transparent
-                                                        },
-                                                        animationSpec = tween(190),
-                                                        label = "bottom_dest_bg_${dest.name}"
-                                                    )
-                                                    val iconScale by animateFloatAsState(
-                                                        targetValue = if (isSelected) 1.08f else 1.0f,
-                                                        animationSpec = MikaMotion.PillScaleSpring,
-                                                        label = "bottom_dest_scale_${dest.name}"
-                                                    )
-                                                    val lineIndicatorWidth by animateDpAsState(
-                                                        targetValue = if (navStyle == BottomNavStyle.MINIMAL_LINE && isSelected) 22.dp else 0.dp,
-                                                        animationSpec = MikaMotion.TabIndicatorSpring,
-                                                        label = "bottom_dest_line_${dest.name}"
-                                                    )
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        verticalArrangement = Arrangement.Center,
+                                                val destCount = visibleBottomDests.size.coerceAtLeast(1)
+                                                val slotWidth = maxWidth / destCount
+                                                val indicatorOffsetX by animateDpAsState(
+                                                    targetValue = if (selectedDestIdx >= 0) slotWidth * selectedDestIdx else 0.dp,
+                                                    animationSpec = MikaMotion.TabIndicatorSpring,
+                                                    label = "bottom_dest_pill_offset"
+                                                )
+                                                val indicatorAlpha by animateFloatAsState(
+                                                    targetValue = if (selectedDestIdx >= 0 && navStyle != BottomNavStyle.MINIMAL_LINE) 1f else 0f,
+                                                    animationSpec = tween(200),
+                                                    label = "bottom_dest_pill_alpha"
+                                                )
+                                                val lineOffsetX by animateDpAsState(
+                                                    targetValue = if (selectedDestIdx >= 0) slotWidth * selectedDestIdx else 0.dp,
+                                                    animationSpec = MikaMotion.TabIndicatorSpring,
+                                                    label = "bottom_dest_line_offset"
+                                                )
+                                                if (navStyle != BottomNavStyle.MINIMAL_LINE) {
+                                                    Box(
                                                         modifier = Modifier
-                                                            .weight(1f)
+                                                            .width(slotWidth)
                                                             .height(50.dp)
+                                                            .graphicsLayer {
+                                                                translationX = indicatorOffsetX.toPx()
+                                                                alpha = indicatorAlpha
+                                                            }
+                                                            .padding(horizontal = 2.dp)
                                                             .clip(itemShape)
-                                                            .background(itemBg)
-                                                            .combinedClickable(
-                                                                onClick = { onNavigateBottomDest(dest) },
-                                                                onLongClick = { showBottomNavCustomizer = true }
-                                                            )
-                                                            .testTag("bottom_nav_${dest.name.lowercase()}")
+                                                            .background(pillColor)
+                                                    )
+                                                } else if (selectedDestIdx >= 0) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopStart)
+                                                            .width(slotWidth)
+                                                            .padding(top = 4.dp)
+                                                            .graphicsLayer {
+                                                                translationX = lineOffsetX.toPx()
+                                                            },
+                                                        contentAlignment = Alignment.Center
                                                     ) {
-                                                        if (navStyle == BottomNavStyle.MINIMAL_LINE) {
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .width(lineIndicatorWidth)
-                                                                    .height(2.5.dp)
-                                                                    .clip(CircleShape)
-                                                                    .background(accentColor)
-                                                            )
-                                                            Spacer(Modifier.height(3.dp))
-                                                        }
-                                                        Icon(
-                                                            imageVector = iconVector,
-                                                            contentDescription = dest.label,
-                                                            tint = itemTint,
+                                                        Box(
                                                             modifier = Modifier
-                                                                .size(mikaScaledIcon(21.dp))
-                                                                .graphicsLayer {
-                                                                    scaleX = iconScale
-                                                                    scaleY = iconScale
-                                                                }
+                                                                .width(24.dp)
+                                                                .height(2.5.dp)
+                                                                .clip(CircleShape)
+                                                                .background(accentColor)
                                                         )
-                                                        // Icon-only by default; the label fades/expands in only for
-                                                        // the currently selected bottom-nav destination.
-                                                        AnimatedVisibility(
-                                                            visible = isSelected,
-                                                            enter = fadeIn(tween(170, delayMillis = 20)) +
-                                                                expandVertically(tween(200, easing = MikaMotion.EmphasizedDecelerate)),
-                                                            exit = fadeOut(tween(100)) +
-                                                                shrinkVertically(tween(150, easing = MikaMotion.EmphasizedAccelerate))
-                                                        ) {
-                                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                                Spacer(Modifier.height(2.dp))
-                                                                Text(
-                                                                    text = dest.label,
-                                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                                        fontSize = 11.sp,
-                                                                        fontWeight = FontWeight.Bold
-                                                                    ),
-                                                                    color = itemTint,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis
+                                                    }
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    visibleBottomDests.forEachIndexed { idx, dest ->
+                                                        val isSelected = idx == selectedDestIdx
+                                                        val itemInteraction = remember { MutableInteractionSource() }
+                                                        val isPressed by itemInteraction.collectIsPressedAsState()
+                                                        val iconVector = when (dest) {
+                                                            BottomNavDest.HOME -> if (isSelected) MikaIcons.HomeBold else MikaIcons.HomeLinear
+                                                            BottomNavDest.FOLDERS -> if (isSelected) MikaIcons.FolderBold else MikaIcons.Folder
+                                                            BottomNavDest.LIBRARY -> if (isSelected) MikaIcons.MusicNoteBold else MikaIcons.MusicNote
+                                                            BottomNavDest.PLAYLISTS -> if (isSelected) MikaIcons.PlaylistBold else MikaIcons.Playlist
+                                                            BottomNavDest.VIDEOS -> if (isSelected) MikaIcons.VideoBold else MikaIcons.VideoLinear
+                                                            BottomNavDest.YOUTUBE -> if (isSelected) MikaIcons.YoutubeBold else MikaIcons.Youtube
+                                                        }
+                                                        val itemTint by animateColorAsState(
+                                                            targetValue = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                                            label = "bottom_dest_tint_${dest.name}"
+                                                        )
+                                                        val iconScale by animateFloatAsState(
+                                                            targetValue = when {
+                                                                isPressed -> 0.88f
+                                                                isSelected -> 1.10f
+                                                                else -> 1.0f
+                                                            },
+                                                            animationSpec = spring(
+                                                                dampingRatio = 0.65f,
+                                                                stiffness = Spring.StiffnessMedium
+                                                            ),
+                                                            label = "bottom_dest_scale_${dest.name}"
+                                                        )
+                                                        Column(
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            verticalArrangement = Arrangement.Center,
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .height(50.dp)
+                                                                .clip(itemShape)
+                                                                .combinedClickable(
+                                                                    interactionSource = itemInteraction,
+                                                                    indication = null,
+                                                                    onClick = { onNavigateBottomDest(dest) },
+                                                                    onLongClick = { showBottomNavCustomizer = true }
                                                                 )
+                                                                .testTag("bottom_nav_${dest.name.lowercase()}")
+                                                        ) {
+                                                            if (navStyle == BottomNavStyle.MINIMAL_LINE) {
+                                                                Spacer(Modifier.height(4.dp))
+                                                            }
+                                                            Icon(
+                                                                imageVector = iconVector,
+                                                                contentDescription = dest.label,
+                                                                tint = itemTint,
+                                                                modifier = Modifier
+                                                                    .size(mikaScaledIcon(21.dp))
+                                                                    .graphicsLayer {
+                                                                        scaleX = iconScale
+                                                                        scaleY = iconScale
+                                                                    }
+                                                            )
+                                                            AnimatedVisibility(
+                                                                visible = isSelected,
+                                                                enter = fadeIn(tween(180, delayMillis = 25)) +
+                                                                    expandVertically(
+                                                                        animationSpec = spring(
+                                                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                                                            stiffness = Spring.StiffnessMediumLow
+                                                                        )
+                                                                    ),
+                                                                exit = fadeOut(tween(120)) +
+                                                                    shrinkVertically(
+                                                                        animationSpec = spring(
+                                                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                                                            stiffness = Spring.StiffnessMedium
+                                                                        )
+                                                                    )
+                                                            ) {
+                                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                                    Spacer(Modifier.height(2.dp))
+                                                                    Text(
+                                                                        text = dest.label,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                            fontSize = 11.sp,
+                                                                            fontWeight = FontWeight.Bold
+                                                                        ),
+                                                                        color = itemTint,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -4224,7 +4341,14 @@ fun MikaAppRoot(
                                         speedOverride = 1.0f
                                     )
                                 },
-                                onOpenEqualizer = { showEqualizerSheet = true },
+                                onOpenEqualizer = {
+                                    if (!isOnSoundControlRoute) {
+                                        navController.navigate(MikaRoute.SoundControl) { launchSingleTop = true }
+                                    }
+                                },
+                                onOpenPlayerEditing = {
+                                    navController.navigate(MikaRoute.PlayerSettings) { launchSingleTop = true }
+                                },
                                 onResetEqualizer = viewModel::resetEqualizer,
                                 onOpenQueue = { showQueueSheet = true },
                                 onOpenSleepTimer = { showSleepTimerSheet = true },
@@ -4326,7 +4450,11 @@ fun MikaAppRoot(
                                 speedOverride = 1.0f
                             )
                         },
-                        onOpenEqualizer = { showEqualizerSheet = true },
+                        onOpenEqualizer = { showSoundControlFromPlayer = true },
+                        onOpenPlayerEditing = {
+                            minimizeFullPlayer()
+                            navController.navigate(MikaRoute.PlayerSettings) { launchSingleTop = true }
+                        },
                         onResetEqualizer = viewModel::resetEqualizer,
                         onOpenQueue = { showQueueSheet = true },
                         onOpenSleepTimer = { showSleepTimerSheet = true },
@@ -4698,6 +4826,16 @@ fun MikaAppRoot(
                         if (liveActionTargets.size > 1) {
                             viewModel.clearSelection()
                         }
+                    },
+                    isLyricsViewEnabled = settings.fullPlayerConfig.showSimpleLyricsInVisualizer,
+                    onToggleLyricsView = {
+                        val updated = settings.fullPlayerConfig.copy(
+                            showSimpleLyricsInVisualizer = !settings.fullPlayerConfig.showSimpleLyricsInVisualizer
+                        )
+                        viewModel.saveFullPlayerConfig(updated)
+                        songActionViewModel.showInDialogFeedback(
+                            if (updated.showSimpleLyricsInVisualizer) "Lyrics View turned On" else "Lyrics View turned Off"
+                        )
                     },
                     onHideSongs = {
                         viewModel.hideSongs(liveActionTargets.map { it.id })
@@ -5160,7 +5298,12 @@ fun MikaAppRoot(
                     onToggleFavorite = viewModel::toggleFavorite,
                     onToggleShuffle = viewModel.playbackController::toggleShuffle,
                     onAddSongsToQueue = { songs -> viewModel.addToQueue(songs) },
-                    onOpenEqualizer = { showEqualizerSheet = true },
+                    onOpenEqualizer = {
+                        showQueueSheet = false
+                        if (!isOnSoundControlRoute) {
+                            navController.navigate(MikaRoute.SoundControl) { launchSingleTop = true }
+                        }
+                    },
                     queueSwipeEnabled = settings.queueSwipeEnabled,
                     queueSwipeLeftAction = settings.queueSwipeLeftAction,
                     queueSwipeRightAction = settings.queueSwipeRightAction,
@@ -5180,19 +5323,6 @@ fun MikaAppRoot(
                     onSaveArtwork = viewModel::saveArtworkToMikaFolder,
                     onInspectArtworkDetails = viewModel::inspectArtworkDetails,
                     onDismiss = { listArtworkViewerSong = null }
-                )
-            }
-
-            if (showEqualizerSheet) {
-                EqualizerSheet(
-                    state = equalizerState,
-                    onToggleEnabled = viewModel::setEqEnabled,
-                    onSelectPreset = viewModel::applyEqPreset,
-                    onBandChange = viewModel::updateEqBand,
-                    onBassBoostChange = viewModel::updateBassBoost,
-                    onVirtualizerChange = viewModel::updateVirtualizer,
-                    onReset = viewModel::resetEqualizer,
-                    onDismiss = { showEqualizerSheet = false }
                 )
             }
 

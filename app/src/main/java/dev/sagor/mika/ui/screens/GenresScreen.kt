@@ -77,13 +77,18 @@ fun GenresScreen(
                 onNavigationClick = onBack,
                 actions = {
                     Box {
-                        TextButton(
+                        IconButton(
                             onClick = { showSortMenu = true },
-                            modifier = Modifier.testTag("genres_sort_button")
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("genres_sort_button")
                         ) {
-                            Icon(MikaIcons.Sort, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(sortField.label, fontWeight = FontWeight.Bold)
+                            Icon(
+                                imageVector = MikaIcons.Sort,
+                                contentDescription = "Sort genres (${sortField.label})",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(21.dp)
+                            )
                         }
                         MikaSortDropdownMenu(
                             expanded = showSortMenu,

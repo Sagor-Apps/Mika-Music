@@ -57,7 +57,6 @@ import dev.sagor.mika.ui.components.MiniPlayer
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.AboutScreen
 import dev.sagor.mika.ui.screens.BackupScreen
-import dev.sagor.mika.ui.screens.EqualizerSheet
 import dev.sagor.mika.ui.screens.FoldersScreen
 import dev.sagor.mika.ui.screens.FullPlayerScreen
 import androidx.compose.foundation.layout.fillMaxSize
@@ -815,16 +814,6 @@ class CrashAndWidgetAuditRobolectricTest {
                     onClearQueue = {},
                     onDismiss = {},
                     allSongs = songs
-                )
-                EqualizerSheet(
-                    state = EqualizerState(),
-                    onToggleEnabled = {},
-                    onSelectPreset = {},
-                    onBandChange = { _, _ -> },
-                    onBassBoostChange = {},
-                    onVirtualizerChange = {},
-                    onReset = {},
-                    onDismiss = {}
                 )
                 SleepTimerSheet(
                     sleepTimerState = SleepTimerState(),

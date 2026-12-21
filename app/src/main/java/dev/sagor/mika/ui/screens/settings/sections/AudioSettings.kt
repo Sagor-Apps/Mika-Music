@@ -158,7 +158,11 @@ fun PlaybackAudioAndQueueExtras(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            )
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                 SettingsHighlightableRow(highlighted = activeHighlightKey == "skip_silence") {
@@ -303,7 +307,11 @@ fun PlaybackAudioAndQueueExtras(
 
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            )
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                 SettingsHighlightableRow(highlighted = activeHighlightKey == "play_pause_fade") {
@@ -408,7 +416,11 @@ fun PlaybackAudioAndQueueExtras(
 
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surface
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            )
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
                 SettingsHighlightableRow(highlighted = activeHighlightKey == "jump_first_after_queue") {

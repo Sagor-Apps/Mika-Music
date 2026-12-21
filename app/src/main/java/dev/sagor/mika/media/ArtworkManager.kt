@@ -644,25 +644,40 @@ object ArtworkManager {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(seedArgb, hsv)
         val hue = hsv[0]
-        val sat = hsv[1].coerceIn(0.20f, 0.64f)
-        val deepShade = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, (sat * 0.80f).coerceIn(0.18f, 0.56f), 0.14f)))
-        val richShade = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, (sat * 0.90f).coerceIn(0.22f, 0.64f), 0.27f)))
-        return deepShade to richShade
+        val rawSat = hsv[1]
+        val isMonochrome = rawSat < 0.08f
+        val sat1 = if (isMonochrome) 0.14f else rawSat.coerceIn(0.28f, 0.72f)
+        val sat2 = if (isMonochrome) 0.18f else (rawSat * 0.92f).coerceIn(0.24f, 0.68f)
+        val secondaryHue = (hue + if (hue in 35f..190f) 24f else -24f + 360f) % 360f
+        val primaryDark = Color(
+            android.graphics.Color.HSVToColor(
+                floatArrayOf(hue, sat1, if (isMonochrome) 0.18f else 0.24f)
+            )
+        )
+        val secondaryDeep = Color(
+            android.graphics.Color.HSVToColor(
+                floatArrayOf(secondaryHue, sat2, if (isMonochrome) 0.12f else 0.15f)
+            )
+        )
+        return primaryDark to secondaryDeep
     }
 
     private fun deriveBrightPairFromSeed(seedArgb: Int): Pair<Color, Color> {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(seedArgb, hsv)
         val hue = hsv[0]
-        val primarySat = hsv[1].coerceIn(0.26f, 0.68f)
-        val primaryVal = hsv[2].coerceIn(0.46f, 0.84f)
+        val rawSat = hsv[1]
+        val isMonochrome = rawSat < 0.08f
+        val primarySat = if (isMonochrome) 0.16f else rawSat.coerceIn(0.32f, 0.74f)
+        val primaryVal = hsv[2].coerceIn(0.52f, 0.86f)
+        val secondaryHue = (hue + if (hue in 35f..190f) 26f else -26f + 360f) % 360f
         val primaryColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, primarySat, primaryVal)))
         val secondaryColor = Color(
             android.graphics.Color.HSVToColor(
                 floatArrayOf(
-                    hue,
-                    (primarySat * 0.62f).coerceIn(0.18f, 0.48f),
-                    (primaryVal * 1.10f).coerceIn(0.56f, 0.92f)
+                    secondaryHue,
+                    (primarySat * 0.78f).coerceIn(0.14f, 0.60f),
+                    (primaryVal * 1.08f).coerceIn(0.58f, 0.92f)
                 )
             )
         )
@@ -672,10 +687,11 @@ object ArtworkManager {
     private fun extractBestChromaticSeedArgb(bitmap: Bitmap): Int? = runCatching {
         val safeBitmap = asSoftwareBitmap(bitmap) ?: return@runCatching null
         val palette = Palette.from(safeBitmap)
-            .maximumColorCount(24)
+            .maximumColorCount(32)
             .clearFilters()
             .generate()
 
+        val totalPop = palette.swatches.sumOf { it.population }.toFloat().coerceAtLeast(1f)
         val hsv = FloatArray(3)
         var bestSwatchArgb: Int? = null
         var bestScore = Float.NEGATIVE_INFINITY
@@ -684,29 +700,51 @@ object ArtworkManager {
             android.graphics.Color.colorToHSV(swatch.rgb, hsv)
             val s = hsv[1]
             val v = hsv[2]
-            if (v < 0.12f || (v > 0.95f && s < 0.12f)) continue
-            val chromaFactor = if (s < 0.14f) s * 0.35f else (0.35f + s * 1.25f)
-            val luminanceSweetSpot = 1f - abs(v - 0.56f).coerceIn(0f, 0.56f)
-            val popScore = kotlin.math.sqrt(swatch.population.toFloat().coerceAtLeast(1f))
-            val score = popScore * chromaFactor * (0.55f + 0.65f * luminanceSweetSpot)
+            // Skip near-black, pure white, and blown-out washed highlights
+            if (v < 0.16f || (v > 0.94f && s < 0.15f)) continue
+            val popRatio = (swatch.population.toFloat() / totalPop).coerceIn(0.002f, 1f)
+            // Ignore tiny stray accent dots (<1%) unless significantly chromatic
+            val noisePenalty = if (popRatio < 0.01f && s < 0.45f) 0.35f else 1f
+            // Perceptual sweet-spot favors vivid mid-tones over muddy darks or neon glare
+            val satSweetSpot = when {
+                s < 0.12f -> 0.18f + s
+                s > 0.92f -> 0.85f
+                else -> 0.45f + s * 1.15f
+            }
+            val valSweetSpot = (1f - abs(v - 0.58f) * 1.35f).coerceIn(0.28f, 1f)
+            val popWeight = Math.pow(popRatio.toDouble(), 0.42).toFloat()
+            val score = popWeight * satSweetSpot * valSweetSpot * noisePenalty
             if (score > bestScore) {
                 bestScore = score
                 bestSwatchArgb = swatch.rgb
             }
         }
+        // Favor Palette's vibrant/muted roles if they closely match top visual prominence
         if (bestSwatchArgb != null) {
-            return@runCatching bestSwatchArgb
+            val bestHsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(bestSwatchArgb, bestHsv)
+            if (bestHsv[1] >= 0.14f) return@runCatching bestSwatchArgb
+        }
+        val roleFallback = palette.vibrantSwatch?.rgb
+            ?: palette.lightVibrantSwatch?.rgb
+            ?: palette.darkVibrantSwatch?.rgb
+            ?: bestSwatchArgb
+            ?: palette.dominantSwatch?.rgb
+        if (roleFallback != null) {
+            val roleHsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(roleFallback, roleHsv)
+            if (roleHsv[1] >= 0.10f) return@runCatching roleFallback
         }
 
         val w = safeBitmap.width
         val h = safeBitmap.height
         if (w <= 0 || h <= 0 || safeBitmap.isRecycled) {
-            return@runCatching palette.vibrantSwatch?.rgb ?: palette.dominantSwatch?.rgb ?: palette.mutedSwatch?.rgb
+            return@runCatching roleFallback ?: palette.mutedSwatch?.rgb
         }
         val pixels = IntArray(w * h)
         safeBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-        val stepX = (w / 12).coerceAtLeast(1)
-        val stepY = (h / 12).coerceAtLeast(1)
+        val stepX = (w / 14).coerceAtLeast(1)
+        val stepY = (h / 14).coerceAtLeast(1)
         var fallbackArgb: Int? = null
         var fallbackScore = -1f
         var y = stepY / 2
@@ -719,8 +757,8 @@ object ArtworkManager {
                     android.graphics.Color.colorToHSV(px, hsv)
                     val s = hsv[1]
                     val v = hsv[2]
-                    if (v >= 0.15f) {
-                        val score = s * (1f - abs(v - 0.58f))
+                    if (v in 0.18f..0.92f) {
+                        val score = s * (1f - abs(v - 0.56f))
                         if (score > fallbackScore) {
                             fallbackScore = score
                             fallbackArgb = px
@@ -732,8 +770,7 @@ object ArtworkManager {
             y += stepY
         }
         fallbackArgb
-            ?: palette.vibrantSwatch?.rgb
-            ?: palette.dominantSwatch?.rgb
+            ?: roleFallback
             ?: palette.mutedSwatch?.rgb
     }.getOrNull()
 

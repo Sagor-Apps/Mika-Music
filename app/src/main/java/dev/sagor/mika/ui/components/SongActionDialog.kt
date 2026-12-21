@@ -98,7 +98,10 @@ fun SongActionDialog(
     onPlayLast: () -> Unit,
     // Multi-selection specific callbacks
     onHideSongs: () -> Unit,
-    onShareSongs: () -> Unit
+    onShareSongs: () -> Unit,
+    // Optional Lyrics View toggle for 3-dot menus
+    isLyricsViewEnabled: Boolean? = null,
+    onToggleLyricsView: (() -> Unit)? = null
 ) {
     if (songs.isEmpty()) return
     val mikaColors = LocalMikaColors.current
@@ -350,6 +353,19 @@ fun SongActionDialog(
                                 onTrailingClick = { closeWithAnimation(onOpenLyricsEditor) },
                                 modifier = Modifier.testTag("song_action_edit_tags")
                             )
+                            if (onToggleLyricsView != null && isLyricsViewEnabled != null) {
+                                SongActionMenuRow(
+                                    icon = MikaIcons.Lyrics,
+                                    title = "Lyrics View",
+                                    subtitle = if (isLyricsViewEnabled) "Showing lyrics on player" else "Tap to show lyrics on player",
+                                    onRowClick = onToggleLyricsView,
+                                    trailingIcon = if (isLyricsViewEnabled) MikaIcons.Check else MikaIcons.Close,
+                                    trailingContentDescription = if (isLyricsViewEnabled) "Turn off Lyrics View" else "Turn on Lyrics View",
+                                    trailingTestTag = "song_action_lyrics_view_switch",
+                                    onTrailingClick = onToggleLyricsView,
+                                    modifier = Modifier.testTag("song_action_toggle_lyrics_view")
+                                )
+                            }
                             SongActionMenuRow(
                                 icon = MikaIcons.StyleTune,
                                 title = "Advanced",

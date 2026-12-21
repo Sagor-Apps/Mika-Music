@@ -247,20 +247,16 @@ fun YouTubePlaylistsTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Box {
-                    Surface(
+                    androidx.compose.material3.IconButton(
                         onClick = { sortMenuOpen = true },
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.testTag("yt_playlists_sort_button")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(MikaIcons.Sort, contentDescription = "Sort", modifier = Modifier.size(16.dp))
-                            Text(sortOrder.label, style = MaterialTheme.typography.labelLarge)
-                        }
+                        Icon(
+                            imageVector = MikaIcons.Sort,
+                            contentDescription = "Sort playlists",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                     MikaDropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
                         PlaylistsTabSortOrder.entries.forEach { order ->

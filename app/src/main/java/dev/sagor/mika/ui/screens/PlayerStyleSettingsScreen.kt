@@ -271,6 +271,18 @@ fun MiniPlayerSettingsScreen(
             }
             item {
                 StudioSliderCard(
+                    title = "Mini Player Height",
+                    valueLabel = "${draftMini.heightDp}dp",
+                    value = draftMini.heightDp.toFloat(),
+                    valueRange = 56f..112f,
+                    onValueChange = {
+                        draftMini = draftMini.copy(heightDp = it.roundToInt())
+                        onUpdateMiniPlayerConfig(draftMini)
+                    }
+                )
+            }
+            item {
+                StudioSliderCard(
                     title = "Artwork Size",
                     valueLabel = "${draftMini.artworkSizeDp}dp",
                     value = draftMini.artworkSizeDp.toFloat(),
@@ -750,16 +762,18 @@ private fun StudioSliderCard(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(valueLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
@@ -775,7 +789,8 @@ private fun StudioSwitchGroup(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             rows.forEachIndexed { idx, (label, checked, onChanged) ->
@@ -797,7 +812,8 @@ private fun StudioSwitchGroup(
                 if (idx < rows.lastIndex) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        thickness = 0.75.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                     )
                 }
             }
@@ -819,7 +835,8 @@ private fun VisualAndBackgroundEffectsCard(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
         Column(modifier = Modifier.padding(vertical = 6.dp)) {
             PlayerEffectsSwitchRow(

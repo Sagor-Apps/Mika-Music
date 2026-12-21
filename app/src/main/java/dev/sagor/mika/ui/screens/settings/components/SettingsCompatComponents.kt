@@ -90,6 +90,7 @@ internal fun ExcludedFoldersSheet(
     onDismiss: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    var searchQuery by remember { mutableStateOf("") }
     val mergedFolders = remember(availableFolders, excludedFolders) {
         val knownPaths = availableFolders.map { it.path }.toSet()
         val extraExcluded = excludedFolders
@@ -101,7 +102,15 @@ internal fun ExcludedFoldersSheet(
                     trackCount = 0
                 )
             }
-        (availableFolders + extraExcluded).sortedBy { it.name.lowercase() }
+        (availableFolders + extraExcluded).sortedWith(
+            compareByDescending<MediaScanner.DeviceFolderSummary> { it.path in excludedFolders }
+                .thenBy { it.name.lowercase() }
+        )
+    }
+    val filteredFolders = remember(mergedFolders, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) mergedFolders
+        else mergedFolders.filter { it.name.lowercase().contains(q) || it.path.lowercase().contains(q) }
     }
 
     ModalBottomSheet(
@@ -121,64 +130,168 @@ internal fun ExcludedFoldersSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "Excluded Folders",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Checked folders are skipped during library indexing",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = accent.copy(alpha = 0.14f),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = MikaIcons.FolderExclude,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Excluded Folders",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (excludedFolders.isEmpty()) {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                } else {
+                                    accent.copy(alpha = 0.16f)
+                                }
+                            ) {
+                                Text(
+                                    text = "${excludedFolders.size}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (excludedFolders.isEmpty()) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        accent
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Excluded folders are skipped during library scans",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 if (excludedFolders.isNotEmpty()) {
-                    TextButton(onClick = onClearAll) {
+                    TextButton(
+                        onClick = onClearAll,
+                        modifier = Modifier.testTag("excluded_folders_clear_all")
+                    ) {
                         Text("Clear All", fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (mergedFolders.size > 4 || searchQuery.isNotEmpty()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    placeholder = { Text("Search folders or paths...") },
+                    leadingIcon = {
+                        Icon(MikaIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            androidx.compose.material3.IconButton(onClick = { searchQuery = "" }) {
+                                Icon(MikaIcons.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("excluded_folders_search")
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             if (mergedFolders.isEmpty()) {
-                Column(
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp, horizontal = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.FolderExclude,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Text(
+                            text = "No device folders detected yet",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Scan your library first to pick folders to exclude.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else if (filteredFolders.isEmpty()) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = MikaIcons.FolderExclude,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(44.dp)
-                    )
                     Text(
-                        text = "No device audio folders detected yet",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        text = "No folders match \"$searchQuery\"",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 380.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(mergedFolders, key = { it.path }) { folder ->
+                    items(filteredFolders, key = { it.path }) { folder ->
                         val isExcluded = folder.path in excludedFolders
                         Surface(
                             onClick = { onToggleFolder(folder.path) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = if (isExcluded) {
                                 accent.copy(alpha = 0.12f)
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                            }
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                width = if (isExcluded) 1.5.dp else 1.dp,
+                                color = if (isExcluded) {
+                                    accent.copy(alpha = 0.65f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier
@@ -186,27 +299,58 @@ internal fun ExcludedFoldersSheet(
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Checkbox(
-                                    checked = isExcluded,
-                                    onCheckedChange = { onToggleFolder(folder.path) }
-                                )
-                                Spacer(Modifier.width(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isExcluded) {
+                                        accent.copy(alpha = 0.18f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                    },
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (isExcluded) MikaIcons.FolderExclude else MikaIcons.Folder,
+                                            contentDescription = null,
+                                            tint = if (isExcluded) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = folder.name,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
+                                        color = if (isExcluded) accent else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${folder.path} · ${folder.trackCount} files",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = folder.path,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (folder.trackCount > 0 || isExcluded) {
+                                        Text(
+                                            text = buildString {
+                                                if (folder.trackCount > 0) append("${folder.trackCount} files")
+                                                if (folder.trackCount > 0 && isExcluded) append(" · ")
+                                                if (isExcluded) append("Excluded")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isExcluded) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                            fontWeight = if (isExcluded) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    }
                                 }
+                                Checkbox(
+                                    checked = isExcluded,
+                                    onCheckedChange = { onToggleFolder(folder.path) }
+                                )
                             }
                         }
                     }
@@ -305,32 +449,33 @@ internal fun SettingsSectionCard(
     content: @Composable () -> Unit
 ) {
     val borderColor by animateColorAsState(
-        targetValue = if (highlighted) MaterialTheme.colorScheme.primary else Color.Transparent,
+        targetValue = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
         animationSpec = tween(durationMillis = 260),
         label = "card_highlight_border"
     )
-    MikaGlassSurface(
+    Surface(
         shape = RoundedCornerShape(12.dp),
-        tintStrength = if (highlighted) 0.16f else 0.08f,
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (highlighted) {
-                    Modifier.border(2.dp, borderColor, RoundedCornerShape(12.dp))
-                } else Modifier
-            )
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = if (highlighted) 2.dp else 1.dp,
+            color = borderColor
+        ),
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary
             )
             content()
         }

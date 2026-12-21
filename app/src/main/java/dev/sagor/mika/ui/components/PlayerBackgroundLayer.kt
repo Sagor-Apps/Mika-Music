@@ -162,7 +162,11 @@ fun PlayerBackgroundLayer(
         remember { mutableFloatStateOf(0.2f) }
     }
 
-    val blurDp = settings.playerBackgroundBlurDp.coerceIn(0, 28)
+    val blurDp = if (settings.enableBlurEffect) {
+        settings.playerBackgroundBlurDp.coerceAtLeast(16).coerceIn(0, 28)
+    } else {
+        settings.playerBackgroundBlurDp.coerceIn(0, 28)
+    }
     val dimAlpha = settings.playerBackgroundDimAlpha.coerceIn(0.15f, 0.75f)
     val intensity = settings.playerBackgroundIntensity.coerceIn(0.4f, 1.6f)
 
@@ -244,23 +248,30 @@ fun PlayerBackgroundLayer(
                 )
             }
             PlayerBackgroundMode.MESH_GRADIENT -> {
+                val cMid = remember(c1, c2) { androidx.compose.ui.graphics.lerp(c1, c2, 0.5f) }
                 val meshColors1 = remember(c1, intensity) {
+                    val peak = (0.50f * intensity).coerceIn(0.14f, 0.88f)
                     listOf(
-                        c1.copy(alpha = (0.44f * intensity).coerceIn(0.12f, 0.85f)),
-                        c1.copy(alpha = (0.14f * intensity).coerceIn(0.04f, 0.42f)),
+                        c1.copy(alpha = peak),
+                        c1.copy(alpha = peak * 0.52f),
+                        c1.copy(alpha = peak * 0.18f),
                         Color.Transparent
                     )
                 }
                 val meshColors2 = remember(c2, intensity) {
+                    val peak = (0.46f * intensity).coerceIn(0.12f, 0.84f)
                     listOf(
-                        c2.copy(alpha = (0.40f * intensity).coerceIn(0.10f, 0.82f)),
-                        c2.copy(alpha = (0.12f * intensity).coerceIn(0.03f, 0.36f)),
+                        c2.copy(alpha = peak),
+                        c2.copy(alpha = peak * 0.48f),
+                        c2.copy(alpha = peak * 0.15f),
                         Color.Transparent
                     )
                 }
-                val meshColors3 = remember(c1, intensity) {
+                val meshColors3 = remember(cMid, intensity) {
+                    val peak = (0.30f * intensity).coerceIn(0.08f, 0.62f)
                     listOf(
-                        c1.copy(alpha = (0.24f * intensity).coerceIn(0.06f, 0.56f)),
+                        cMid.copy(alpha = peak),
+                        cMid.copy(alpha = peak * 0.36f),
                         Color.Transparent
                     )
                 }
@@ -285,31 +296,31 @@ fun PlayerBackgroundLayer(
                         brush = Brush.radialGradient(
                             colors = meshColors1,
                             center = Offset(cx1, cy1),
-                            radius = size.width * 0.90f
+                            radius = size.width * 0.96f
                         ),
-                        radius = size.width * 0.90f,
+                        radius = size.width * 0.96f,
                         center = Offset(cx1, cy1)
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = meshColors2,
                             center = Offset(cx2, cy2),
-                            radius = size.width * 0.92f
+                            radius = size.width * 0.98f
                         ),
-                        radius = size.width * 0.92f,
+                        radius = size.width * 0.98f,
                         center = Offset(cx2, cy2)
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = meshColors3,
                             center = Offset(cx3, cy3),
-                            radius = size.width * 0.78f
+                            radius = size.width * 0.84f
                         ),
-                        radius = size.width * 0.78f,
+                        radius = size.width * 0.84f,
                         center = Offset(cx3, cy3)
                     )
                 }
-                val meshDim = (dimAlpha - 0.25f).coerceIn(0f, 0.50f)
+                val meshDim = (dimAlpha - 0.28f).coerceIn(0f, 0.46f)
                 if (meshDim > 0.01f) {
                     Box(
                         modifier = Modifier
@@ -319,22 +330,23 @@ fun PlayerBackgroundLayer(
                 }
             }
             PlayerBackgroundMode.AMBIENT_LIGHTS -> {
+                val cMid = remember(c1, c2) { androidx.compose.ui.graphics.lerp(c1, c2, 0.45f) }
                 val ambColor1 = remember(c1, intensity) {
-                    val base = c1.copy(alpha = (0.48f * intensity).coerceIn(0.12f, 0.85f))
-                    listOf(base, base.copy(alpha = base.alpha * 0.35f), Color.Transparent)
+                    val base = c1.copy(alpha = (0.52f * intensity).coerceIn(0.14f, 0.88f))
+                    listOf(base, base.copy(alpha = base.alpha * 0.50f), base.copy(alpha = base.alpha * 0.16f), Color.Transparent)
                 }
                 val ambColor2 = remember(c2, intensity) {
-                    val base = c2.copy(alpha = (0.42f * intensity).coerceIn(0.10f, 0.80f))
-                    listOf(base, base.copy(alpha = base.alpha * 0.35f), Color.Transparent)
+                    val base = c2.copy(alpha = (0.46f * intensity).coerceIn(0.12f, 0.84f))
+                    listOf(base, base.copy(alpha = base.alpha * 0.48f), base.copy(alpha = base.alpha * 0.14f), Color.Transparent)
                 }
-                val ambColor3 = remember(c1, intensity) {
-                    val base = c1.copy(alpha = (0.30f * intensity).coerceIn(0.08f, 0.65f))
-                    listOf(base, base.copy(alpha = base.alpha * 0.35f), Color.Transparent)
+                val ambColor3 = remember(cMid, intensity) {
+                    val base = cMid.copy(alpha = (0.34f * intensity).coerceIn(0.08f, 0.68f))
+                    listOf(base, base.copy(alpha = base.alpha * 0.42f), Color.Transparent)
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(baseBackgroundBrush)
                 )
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val animPhase = animPhaseState.value

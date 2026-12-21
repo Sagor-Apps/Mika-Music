@@ -93,6 +93,7 @@ import dev.sagor.mika.ui.components.mikaGlassFillBrush
 import dev.sagor.mika.ui.components.mikaReorderLongPressDrag
 import dev.sagor.mika.ui.components.rememberMikaReorderableState
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.LocalMikaSubpageHeaderStyles
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.UnifiedPlaylistEntry
@@ -126,7 +127,9 @@ fun PlaylistsScreen(
     existingNamesLowercase: Set<String> = emptySet(),
     currentSortField: PlaylistSortField? = null,
     currentSortDirection: SortDirection = SortDirection.DESCENDING,
-    onSelectSort: ((PlaylistSortField, SortDirection) -> Unit)? = null
+    onSelectSort: ((PlaylistSortField, SortDirection) -> Unit)? = null,
+    pinnedPlaylistKeys: Set<String> = emptySet(),
+    onTogglePinPlaylist: ((String) -> Unit)? = null
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var showRandomDialog by remember { mutableStateOf(false) }
@@ -143,11 +146,26 @@ fun PlaylistsScreen(
             smartPlaylists.map { it.smartPlaylist.name.trim().lowercase() }
     }
 
-    val effectiveUnifiedEntries = remember(unifiedEntries, playlists, smartPlaylists) {
-        unifiedEntries ?: (
+    val effectiveUnifiedEntries = remember(unifiedEntries, playlists, smartPlaylists, pinnedPlaylistKeys) {
+        val raw = unifiedEntries ?: (
             smartPlaylists.map { UnifiedPlaylistEntry.Smart(it) } +
                 playlists.map { UnifiedPlaylistEntry.Normal(it) }
             )
+        if (pinnedPlaylistKeys.isEmpty()) raw
+        else raw.sortedByDescending { entry ->
+            when (entry) {
+                is UnifiedPlaylistEntry.Normal -> "normal_${entry.playlist.id}" in pinnedPlaylistKeys
+                is UnifiedPlaylistEntry.Smart -> "smart_${entry.item.smartPlaylist.id}" in pinnedPlaylistKeys
+            }
+        }
+    }
+    val orderedNormalPlaylists = remember(playlists, pinnedPlaylistKeys) {
+        if (pinnedPlaylistKeys.isEmpty()) playlists
+        else playlists.sortedByDescending { "normal_${it.id}" in pinnedPlaylistKeys }
+    }
+    val orderedSmartPlaylists = remember(smartPlaylists, pinnedPlaylistKeys) {
+        if (pinnedPlaylistKeys.isEmpty()) smartPlaylists
+        else smartPlaylists.sortedByDescending { "smart_${it.smartPlaylist.id}" in pinnedPlaylistKeys }
     }
 
     if (showCreateDialog) {
@@ -258,12 +276,13 @@ fun PlaylistsScreen(
         },
         modifier = modifier.fillMaxSize()
     ) {
+        val miniInset = LocalMikaMiniPlayerBottomInset.current
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("playlists_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 164.dp + miniInset),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Quick Collections Grid (ALWAYS visible above the tabs across All / Normal / Smart)
@@ -658,26 +677,39 @@ fun PlaylistsScreen(
                             }
                         ) { entry ->
                             when (entry) {
-                                is UnifiedPlaylistEntry.Smart -> SmartPlaylistCardRow(
-                                    item = entry.item,
-                                    onOpen = { onOpenSmartPlaylist(entry.item.smartPlaylist.id) },
-                                    onEditRules = { onEditSmartPlaylist(entry.item.smartPlaylist) },
-                                    onDuplicate = { onDuplicateSmartPlaylist(entry.item.smartPlaylist) },
-                                    onQuickDelete = { deletingSmartPlaylist = entry.item.smartPlaylist }
-                                )
-                                is UnifiedPlaylistEntry.Normal -> NormalPlaylistCardRow(
-                                    pl = entry.playlist,
-                                    onOpen = { onOpenPlaylist(entry.playlist.id) },
-                                    onRename = { renamingPlaylist = entry.playlist },
-                                    onDelete = { deletingPlaylist = entry.playlist }
-                                )
+                                is UnifiedPlaylistEntry.Smart -> {
+                                    val pinKey = "smart_${entry.item.smartPlaylist.id}"
+                                    SmartPlaylistCardRow(
+                                        item = entry.item,
+                                        isPinned = pinKey in pinnedPlaylistKeys,
+                                        onTogglePin = onTogglePinPlaylist?.let { cb -> { cb(pinKey) } },
+                                        onOpen = { onOpenSmartPlaylist(entry.item.smartPlaylist.id) },
+                                        onEditRules = { onEditSmartPlaylist(entry.item.smartPlaylist) },
+                                        onDuplicate = { onDuplicateSmartPlaylist(entry.item.smartPlaylist) },
+                                        onQuickDelete = { deletingSmartPlaylist = entry.item.smartPlaylist }
+                                    )
+                                }
+                                is UnifiedPlaylistEntry.Normal -> {
+                                    val pinKey = "normal_${entry.playlist.id}"
+                                    NormalPlaylistCardRow(
+                                        pl = entry.playlist,
+                                        isPinned = pinKey in pinnedPlaylistKeys,
+                                        onTogglePin = onTogglePinPlaylist?.let { cb -> { cb(pinKey) } },
+                                        onOpen = { onOpenPlaylist(entry.playlist.id) },
+                                        onRename = { renamingPlaylist = entry.playlist },
+                                        onDelete = { deletingPlaylist = entry.playlist }
+                                    )
+                                }
                             }
                         }
                     }
                     1 -> {
-                        items(playlists, key = { "normal_${it.id}" }, contentType = { "playlist_row" }) { pl ->
+                        items(orderedNormalPlaylists, key = { "normal_${it.id}" }, contentType = { "playlist_row" }) { pl ->
+                            val pinKey = "normal_${pl.id}"
                             NormalPlaylistCardRow(
                                 pl = pl,
+                                isPinned = pinKey in pinnedPlaylistKeys,
+                                onTogglePin = onTogglePinPlaylist?.let { cb -> { cb(pinKey) } },
                                 onOpen = { onOpenPlaylist(pl.id) },
                                 onRename = { renamingPlaylist = pl },
                                 onDelete = { deletingPlaylist = pl }
@@ -685,9 +717,12 @@ fun PlaylistsScreen(
                         }
                     }
                     else -> {
-                        items(smartPlaylists, key = { "smart_${it.smartPlaylist.id}" }, contentType = { "smart_playlist_row" }) { item ->
+                        items(orderedSmartPlaylists, key = { "smart_${it.smartPlaylist.id}" }, contentType = { "smart_playlist_row" }) { item ->
+                            val pinKey = "smart_${item.smartPlaylist.id}"
                             SmartPlaylistCardRow(
                                 item = item,
+                                isPinned = pinKey in pinnedPlaylistKeys,
+                                onTogglePin = onTogglePinPlaylist?.let { cb -> { cb(pinKey) } },
                                 onOpen = { onOpenSmartPlaylist(item.smartPlaylist.id) },
                                 onEditRules = { onEditSmartPlaylist(item.smartPlaylist) },
                                 onDuplicate = { onDuplicateSmartPlaylist(item.smartPlaylist) },
@@ -704,6 +739,8 @@ fun PlaylistsScreen(
 @Composable
 private fun SmartPlaylistCardRow(
     item: SmartPlaylistWithSongs,
+    isPinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null,
     onOpen: () -> Unit,
     onEditRules: () -> Unit,
     onDuplicate: () -> Unit,
@@ -717,7 +754,7 @@ private fun SmartPlaylistCardRow(
         onClick = onOpen,
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, mikaGlassBorderBrush(accentTint = cardAccent)),
+        border = BorderStroke(if (isPinned) 1.3.dp else 1.dp, mikaGlassBorderBrush(accentTint = cardAccent)),
         modifier = Modifier.testTag("smart_playlist_card_${spl.id}")
     ) {
         Row(
@@ -754,6 +791,14 @@ private fun SmartPlaylistCardRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (isPinned) {
+                        Icon(
+                            imageVector = MikaIcons.PinBold,
+                            contentDescription = "Pinned playlist",
+                            tint = cardAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                     Text(
                         text = spl.name,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -801,6 +846,23 @@ private fun SmartPlaylistCardRow(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false }
                 ) {
+                    if (onTogglePin != null) {
+                        MikaDropdownMenuItem(
+                            text = { Text(if (isPinned) "Unpin" else "Pin to top") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isPinned) MikaIcons.PinBold else MikaIcons.Pin,
+                                    contentDescription = null,
+                                    tint = if (isPinned) cardAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onTogglePin()
+                            }
+                        )
+                    }
                     MikaDropdownMenuItem(
                         text = { Text(stringResource(R.string.smart_playlist_edit_rules)) },
                         leadingIcon = { Icon(MikaIcons.MagicPen, null, modifier = Modifier.size(20.dp)) },
@@ -847,23 +909,26 @@ private fun SmartPlaylistCardRow(
 @Composable
 private fun NormalPlaylistCardRow(
     pl: Playlist,
+    isPinned: Boolean = false,
+    onTogglePin: (() -> Unit)? = null,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val primary = MaterialTheme.colorScheme.primary
 
     Surface(
         onClick = onOpen,
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
-        border = BorderStroke(0.9.dp, mikaGlassBorderBrush()),
+        border = BorderStroke(if (isPinned) 1.3.dp else 0.9.dp, mikaGlassBorderBrush(accentTint = if (isPinned) primary else Color.Transparent)),
         modifier = Modifier.testTag("playlist_card_${pl.id}")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(mikaGlassFillBrush(tintColor = MaterialTheme.colorScheme.primary, tintStrength = 0.06f))
+                .background(mikaGlassFillBrush(tintColor = primary, tintStrength = if (isPinned) 0.10f else 0.06f))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -877,12 +942,26 @@ private fun NormalPlaylistCardRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = pl.name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (isPinned) {
+                        Icon(
+                            imageVector = MikaIcons.PinBold,
+                            contentDescription = "Pinned playlist",
+                            tint = primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Text(
+                        text = pl.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
                 Text(
                     text = "${pl.songCount} tracks · ${Formatters.formatDuration(pl.totalDurationMs)}",
                     style = MaterialTheme.typography.bodySmall,
@@ -904,6 +983,23 @@ private fun NormalPlaylistCardRow(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false }
                 ) {
+                    if (onTogglePin != null) {
+                        MikaDropdownMenuItem(
+                            text = { Text(if (isPinned) "Unpin" else "Pin to top") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isPinned) MikaIcons.PinBold else MikaIcons.Pin,
+                                    contentDescription = null,
+                                    tint = if (isPinned) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onTogglePin()
+                            }
+                        )
+                    }
                     MikaDropdownMenuItem(
                         text = { Text("Rename") },
                         leadingIcon = { Icon(MikaIcons.Edit, null, modifier = Modifier.size(20.dp)) },

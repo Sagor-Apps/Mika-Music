@@ -233,12 +233,14 @@ data class MiniPlayerConfig(
     val showProgressIndicator: Boolean = true,
     val showArtist: Boolean = true,
     val compactHeight: Boolean = false,
+    val heightDp: Int = 72,
     val swipeToChangeTrack: Boolean = true
 ) {
     fun sanitized(): MiniPlayerConfig = copy(
         cornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
         artworkSizeDp = artworkSizeDp.coerceIn(32, 80),
-        artworkCornerDp = artworkCornerDp.coerceIn(0, 32)
+        artworkCornerDp = artworkCornerDp.coerceIn(0, 32),
+        heightDp = heightDp.coerceIn(56, 112)
     )
 }
 
