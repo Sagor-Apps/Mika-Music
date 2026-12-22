@@ -1203,7 +1203,7 @@ object VideoScanner {
 
         fun resolveExistingMediaStoreVideo(relativePath: String, displayName: String): Uri? {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-            val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             val sel = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
             return runCatching {
                 resolver.query(collection, arrayOf(MediaStore.Video.Media._ID), sel, arrayOf(relativePath, displayName), null)?.use { c ->
@@ -1387,7 +1387,10 @@ object VideoScanner {
                         @Suppress("DEPRECATION")
                         val extRoot = Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
                         val rawRel = targetDir.absolutePath.removePrefix(extRoot).trim('/')
-                        val relPath = (if (rawRel.isNotBlank() && !rawRel.startsWith("/")) rawRel else "${Environment.DIRECTORY_MOVIES}/Mika").trimEnd('/') + "/"
+                        val fallbackRel = "${Environment.DIRECTORY_MOVIES}/Mika"
+                        val allowedRoots = setOf("movies", "dcim", "pictures", "download", "downloads")
+                        val topSeg = rawRel.substringBefore('/').lowercase()
+                        val relPath = (if (rawRel.isNotBlank() && !rawRel.startsWith("/") && topSeg in allowedRoots) rawRel else fallbackRel).trimEnd('/') + "/"
                         val existingMedia = resolveExistingMediaStoreVideo(relPath, requestedName)
                         var proceedMediaStore = true
                         var displayName = requestedName
@@ -1417,13 +1420,26 @@ object VideoScanner {
 
                         if (proceedMediaStore) {
                             val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                            val safeMime = mime.takeIf { it.startsWith("video/", ignoreCase = true) }
+                                ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.lowercase())
+                                    ?.takeIf { it.startsWith("video/", ignoreCase = true) }
+                                ?: "video/mp4"
                             val values = ContentValues().apply {
                                 put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                                put(MediaStore.MediaColumns.MIME_TYPE, safeMime)
                                 put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
                                 put(MediaStore.MediaColumns.IS_PENDING, 1)
                             }
                             val inserted = runCatching { resolver.insert(collection, values) }.getOrNull()
+                                ?: if (relPath != "$fallbackRel/") {
+                                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, "$fallbackRel/")
+                                    runCatching { resolver.insert(collection, values) }.getOrNull()
+                                } else null
+                                ?: run {
+                                    values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+                                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, "$fallbackRel/")
+                                    runCatching { resolver.insert(collection, values) }.getOrNull()
+                                }
                             if (inserted != null) {
                                 var copiedBytes = -1L
                                 val written = runCatching {
@@ -2948,9 +2964,9 @@ object VideoScanner {
             filePath = filePath,
             maxDim = maxDim
         ) ?: return null
-        val prepared = scaleSoftwareThumbnail(extracted, maxDim.coerceIn(160, 720)) ?: return null
+        val prepared = scaleSoftwareThumbnail(extracted, maxDim.coerceIn(256, 1024)) ?: return null
         val written = MikaPersistentCache.writeDirectFileAtomic(context, CacheCategory.VIDEO_THUMBS, tName) { fos ->
-            prepared.compress(Bitmap.CompressFormat.JPEG, 85, fos)
+            prepared.compress(Bitmap.CompressFormat.JPEG, 88, fos)
         }
         if (prepared !== extracted && !extracted.isRecycled) {
             extracted.recycle()
@@ -2965,13 +2981,13 @@ object VideoScanner {
         context: Context,
         contentUri: String,
         filePath: String = "",
-        maxDim: Int = 480
+        maxDim: Int = 1024
     ): Bitmap? {
         val file = ensureVideoThumbnailCached(
             context = context,
             contentUri = contentUri,
             filePath = filePath,
-            maxDim = maxOf(maxDim, 480)
+            maxDim = maxOf(maxDim, 1024)
         ) ?: return null
         val safeMaxDim = maxDim.coerceIn(64, 1080)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -2993,7 +3009,7 @@ object VideoScanner {
     }
 
     /**
-     * Lazy, bounded, LRU + disk cached video thumbnail loader.
+     * Lazy, bounded, LRU + disk cached video poster loader.
      * Prioritizes original embedded cover art/attachment first and falls back to a video frame only if none exists,
      * stored exclusively inside MikaPersistentCache (CacheCategory.VIDEO_THUMBS).
      */
@@ -3025,14 +3041,14 @@ object VideoScanner {
                     val rawBmp = extractPreferredVideoThumbnailBitmap(
                         context = context,
                         contentUri = video.contentUri,
-                        maxDim = 480
+                        maxDim = 1024
                     ) ?: return@withPermit null
 
                     coroutineContext.ensureActive()
-                    val scaled = scaleSoftwareThumbnail(rawBmp, 480) ?: return@withPermit null
+                    val scaled = scaleSoftwareThumbnail(rawBmp, 1024) ?: return@withPermit null
 
                     MikaPersistentCache.writeDirectFileAtomic(context, CacheCategory.VIDEO_THUMBS, tName) { fos ->
-                        scaled.compress(Bitmap.CompressFormat.JPEG, 85, fos)
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 88, fos)
                     }
 
                     val imageBitmap = scaled.asImageBitmap()

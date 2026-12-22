@@ -1782,9 +1782,12 @@ class MusicRepository(
             } else {
                 MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             }
+            val safeMime = mime.takeIf { it.startsWith("audio/", ignoreCase = true) || it.startsWith("video/", ignoreCase = true) }
+                ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.lowercase())
+                ?: if (isVideo) "video/mp4" else "audio/mpeg"
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, uniqueDisplayName)
-                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.MIME_TYPE, safeMime)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
@@ -1794,6 +1797,11 @@ class MusicRepository(
                     runCatching { resolver.insert(collectionUri, values) }.getOrNull()
                 } else {
                     null
+                }
+                ?: run {
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, if (isVideo) "video/mp4" else "audio/mpeg")
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, "$fallbackRel/")
+                    runCatching { resolver.insert(collectionUri, values) }.getOrNull()
                 }
             if (insertedUri != null) {
                 var copiedBytes = -1L

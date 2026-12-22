@@ -295,9 +295,107 @@ fun LyricsEditorDialog(
                         }
                     }
 
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                    )
+                    // Live Sync Status Strip
+                    val syncedCount = remember(lines) { lines.count { it.timestampMs != null } }
+                    val syncRatio = if (lines.isEmpty()) 0f else syncedCount.toFloat() / lines.size.toFloat()
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = accent.copy(alpha = 0.13f),
+                                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.28f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = MikaIcons.TickCircle,
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = "$syncedCount/${lines.size} synced",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = FontFamily.Monospace
+                                            ),
+                                            color = accent
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = { showLatencyDialog = true },
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = MikaIcons.TimerBroken,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = if (latencyMs == 0L) "0 ms" else "${if (latencyMs > 0L) "+" else ""}${latencyMs} ms",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFamily = FontFamily.Monospace
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.weight(1f))
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ) {
+                                    Text(
+                                        text = "${lines.size} lines",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            if (lines.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(2.5.dp)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(syncRatio.coerceIn(0f, 1f))
+                                            .height(2.5.dp)
+                                            .background(accent)
+                                    )
+                                }
+                            } else {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                )
+                            }
+                        }
+                    }
 
                     // Center scrollable lyrics list
                     Box(
@@ -316,38 +414,62 @@ fun LyricsEditorDialog(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(24.dp),
+                                        .padding(28.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center
                                 ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = accent.copy(alpha = 0.13f),
+                                        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+                                        modifier = Modifier.size(68.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = MikaIcons.Lyrics,
+                                                contentDescription = null,
+                                                tint = accent,
+                                                modifier = Modifier.size(30.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(16.dp))
                                     Text(
                                         text = "No lyric lines yet",
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.Bold
                                     )
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = "Add a line below or paste full lyrics in the Text editor.",
+                                        text = "Paste full lyrics in the Text editor or add lines one by one to begin syncing.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center
                                     )
-                                    Spacer(Modifier.height(16.dp))
+                                    Spacer(Modifier.height(18.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Button(onClick = { showRawTextDialog = true }) {
+                                        Button(
+                                            onClick = { showRawTextDialog = true },
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
                                             Icon(
                                                 MikaIcons.TextT,
                                                 contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(17.dp)
                                             )
                                             Spacer(Modifier.width(6.dp))
                                             Text("Paste Text", fontWeight = FontWeight.Bold)
                                         }
-                                        TextButton(onClick = { showAddLineDialog = true }) {
+                                        TextButton(
+                                            onClick = { showAddLineDialog = true },
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
                                             Icon(
                                                 MikaIcons.Add,
                                                 contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(17.dp)
                                             )
                                             Spacer(Modifier.width(4.dp))
                                             Text("Add Line", fontWeight = FontWeight.Bold)
@@ -374,14 +496,15 @@ fun LyricsEditorDialog(
                                         Surface(
                                             shape = rowShape,
                                             color = when {
-                                                isSelected -> accent.copy(alpha = 0.12f)
+                                                isSelected -> accent.copy(alpha = 0.13f)
                                                 isPlayingLine -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                                line.timestampMs != null -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f)
                                                 else -> Color.Transparent
                                             },
-                                            border = if (isSelected) {
-                                                BorderStroke(1.25.dp, accent.copy(alpha = 0.65f))
-                                            } else {
-                                                null
+                                            border = when {
+                                                isSelected -> BorderStroke(1.25.dp, accent.copy(alpha = 0.65f))
+                                                isPlayingLine -> BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+                                                else -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f))
                                             },
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -397,10 +520,24 @@ fun LyricsEditorDialog(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                    .padding(start = 6.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(3.dp)
+                                                        .height(26.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            when {
+                                                                isSelected -> accent
+                                                                isPlayingLine -> accent.copy(alpha = 0.65f)
+                                                                line.timestampMs != null -> accent.copy(alpha = 0.25f)
+                                                                else -> Color.Transparent
+                                                            }
+                                                        )
+                                                )
                                                 Text(
                                                     text = "${idx + 1}",
                                                     style = MaterialTheme.typography.labelSmall.copy(
@@ -409,13 +546,13 @@ fun LyricsEditorDialog(
                                                     ),
                                                     color = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                                     textAlign = TextAlign.End,
-                                                    modifier = Modifier.width(22.dp)
+                                                    modifier = Modifier.width(20.dp)
                                                 )
                                                 Icon(
                                                     imageVector = MikaIcons.LyricsGrip,
                                                     contentDescription = "Reorder handle",
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                                    modifier = Modifier.size(18.dp)
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                                 Surface(
                                                     shape = RoundedCornerShape(8.dp),
@@ -464,6 +601,14 @@ fun LyricsEditorDialog(
                                                             editingLineIndex = idx
                                                         }
                                                 )
+                                                if (isSelected) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.Edit,
+                                                        contentDescription = "Tap line text to edit",
+                                                        tint = accent.copy(alpha = 0.78f),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -495,19 +640,18 @@ fun LyricsEditorDialog(
 
                     // Bottom sync dock
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        tonalElevation = 4.dp,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                        tonalElevation = 6.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-                            )
 
                             // Interactive waveform timeline
                             LyricsWaveformTimeline(

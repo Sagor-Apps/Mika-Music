@@ -107,7 +107,7 @@ internal fun LazyListScope.settingsStorageCategoryItems(
         val breakdownEntries = listOf(
             StorageCacheCategoryRow(
                 title = "Artwork Cache",
-                subtitle = "Cached track covers & embedded artwork",
+                subtitle = "Full-size cached track covers & embedded artwork",
                 bytes = cacheBreakdown.artworkBytes,
                 icon = MikaIcons.Palette,
                 dotColor = accent,

@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Centralized, persistent, versioned, thread-safe disk cache rooted inside `CacheStorage.baseDir(context)/mika_cache`.
+ * Centralized, persistent, versioned, thread-safe disk cache rooted directly inside `CacheStorage.baseDir(context)`.
  *
  * Design guarantees:
  * - Stored in app-specific external files storage (`getExternalFilesDir(null)`, with `filesDir` fallback),
@@ -83,7 +83,7 @@ object MikaPersistentCache {
         val evictions: Long
     )
 
-    private const val ROOT_DIR_NAME = "mika_cache"
+    private const val LEGACY_ROOT_DIR_NAME = "mika_cache"
     private const val VERSION_MARKER_FILE = ".schema_ver"
     private const val ENVELOPE_MAGIC = 0x4D4B4331 // "MKC1"
     private const val TOUCH_THROTTLE_MS = 60_000L
@@ -105,12 +105,22 @@ object MikaPersistentCache {
     private val evictions = AtomicLong(0L)
 
     @Volatile
+    private var legacyRootCleaned = false
+
+    @Volatile
     internal var clockMs: () -> Long = { System.currentTimeMillis() }
 
     fun rootDir(context: Context): File {
-        val root = File(CacheStorage.baseDir(context), ROOT_DIR_NAME)
-        if (!root.exists()) root.mkdirs()
-        return root
+        val base = CacheStorage.baseDir(context)
+        if (!base.exists()) base.mkdirs()
+        if (!legacyRootCleaned) {
+            legacyRootCleaned = true
+            val legacy = File(base, LEGACY_ROOT_DIR_NAME)
+            if (legacy.exists()) {
+                runCatching { legacy.deleteRecursively() }
+            }
+        }
+        return base
     }
 
     fun categoryDir(context: Context, category: CacheCategory): File {

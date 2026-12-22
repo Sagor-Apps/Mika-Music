@@ -19,7 +19,7 @@ internal fun SettingsGroupCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(
             width = 1.dp,
@@ -41,6 +41,6 @@ internal fun SettingsInsetDivider(
     HorizontalDivider(
         modifier = modifier.padding(start = 68.dp, end = 16.dp),
         thickness = 0.75.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
     )
 }

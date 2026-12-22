@@ -54,10 +54,33 @@ object MediaScanner {
         }
     }
 
+    fun requiredVideoPermission(): String {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_VIDEO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+    }
+
+    fun requiredMediaPermissions(): List<String> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            listOf(Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_MEDIA_VIDEO)
+        } else {
+            listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
+
     fun hasAudioPermission(context: Context): Boolean {
         return ContextCompat.checkSelfPermission(
             context,
             requiredAudioPermission()
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun hasVideoPermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            requiredVideoPermission()
         ) == PackageManager.PERMISSION_GRANTED
     }
 

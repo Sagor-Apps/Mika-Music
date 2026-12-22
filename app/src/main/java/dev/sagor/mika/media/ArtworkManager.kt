@@ -152,10 +152,7 @@ object ArtworkManager {
             .data(data)
             .allowHardware(false)
             .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
-            .diskCachePolicy(
-                if (isVideo || !artworkCacheEnabled) coil.request.CachePolicy.DISABLED
-                else coil.request.CachePolicy.ENABLED
-            )
+            .diskCachePolicy(coil.request.CachePolicy.DISABLED)
             .size(coil.size.Size(safeDim, safeDim))
             .crossfade(crossfade)
             .build()
@@ -398,17 +395,17 @@ object ArtworkManager {
                 if (groupByAlbum && req.albumId > 0L) {
                     val albumFile = getCachedFileForAlbum(context, req.albumId)
                     runCatching {
-                        val thumb = PerTrackArtworkCache.ensureSoftwareScaled(
+                        val fullBmp = PerTrackArtworkCache.ensureSoftwareScaled(
                             persistCopy,
-                            PerTrackArtworkCache.THUMB_MAX_DIM_PX
+                            PerTrackArtworkCache.FULL_MAX_DIM_PX
                         ) ?: return@runCatching
                         try {
                             albumFile.parentFile?.mkdirs()
                             FileOutputStream(albumFile).use { out ->
-                                thumb.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                                fullBmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
                             }
                         } finally {
-                            if (thumb !== persistCopy && !thumb.isRecycled) thumb.recycle()
+                            if (fullBmp !== persistCopy && !fullBmp.isRecycled) fullBmp.recycle()
                             if (!persistCopy.isRecycled) persistCopy.recycle()
                         }
                     }
@@ -1044,11 +1041,7 @@ class TrackArtworkFetcher(
             imageLoader: ImageLoader
         ): Fetcher {
             val px = (options.size.width as? Dimension.Pixels)?.px ?: 600
-            val targetDim = if (px <= PerTrackArtworkCache.THUMB_BUCKET_THRESHOLD_PX) {
-                PerTrackArtworkCache.THUMB_MAX_DIM_PX
-            } else {
-                PerTrackArtworkCache.FULL_MAX_DIM_PX
-            }
+            val targetDim = px.coerceIn(64, PerTrackArtworkCache.FULL_MAX_DIM_PX)
             return TrackArtworkFetcher(context, data, targetDim)
         }
     }

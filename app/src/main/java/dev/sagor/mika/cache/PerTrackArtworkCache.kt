@@ -23,16 +23,19 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 object PerTrackArtworkCache {
-    const val CURRENT_CACHE_VERSION = 4
-    const val FULL_MAX_DIM_PX = 720
-    const val THUMB_MAX_DIM_PX = 360
+    const val CURRENT_CACHE_VERSION = 5
+    const val FULL_MAX_DIM_PX = 1024
+    const val THUMB_MAX_DIM_PX = FULL_MAX_DIM_PX
     const val THUMB_BUCKET_THRESHOLD_PX = 400
-    private const val WEBP_QUALITY = 85
+    private const val WEBP_QUALITY = 88
     private const val GC_THROTTLE_MS = 5 * 60 * 1000L
 
     private const val DIR_LEGACY_FULL = "artwork_full"
-    private const val DIR_THUMB = "artwork_thumb"
-    private const val DIR_HASH_MAP = "artwork_hash_map"
+    private const val DIR_LEGACY_THUMB = "artwork_thumb"
+    private const val DIR_LEGACY_HASH_MAP = "artwork_hash_map"
+    private const val DIR_LEGACY_MIKA_CACHE = "mika_cache"
+    private const val DIR_ARTWORK = "artwork"
+    private const val DIR_HASH_MAP = "artwork_map"
     private const val FILE_VERSION = "cache_version.txt"
 
     private val versionLock = Any()
@@ -45,7 +48,9 @@ object PerTrackArtworkCache {
     @Volatile
     private var checkedBasePath: String = ""
 
-    fun thumbDir(context: Context): File = File(CacheStorage.baseDir(context), DIR_THUMB)
+    fun thumbDir(context: Context): File = File(CacheStorage.baseDir(context), DIR_ARTWORK)
+
+    fun artworkDir(context: Context): File = thumbDir(context)
 
     fun hashMapDir(context: Context): File = File(CacheStorage.baseDir(context), DIR_HASH_MAP)
 
@@ -118,16 +123,21 @@ object PerTrackArtworkCache {
             val reset = if (existingVersion != CURRENT_CACHE_VERSION) {
                 resolvedStorageKeyCache.clear()
                 File(baseDir, DIR_LEGACY_FULL).deleteRecursively()
-                thumbDir(context).deleteRecursively()
+                File(baseDir, DIR_LEGACY_THUMB).deleteRecursively()
+                File(baseDir, DIR_LEGACY_HASH_MAP).deleteRecursively()
+                File(baseDir, DIR_LEGACY_MIKA_CACHE).deleteRecursively()
+                artworkDir(context).deleteRecursively()
                 hashMapDir(context).deleteRecursively()
-                thumbDir(context).mkdirs()
+                artworkDir(context).mkdirs()
                 writeAtomicText(vFile, CURRENT_CACHE_VERSION.toString())
                 true
             } else {
-                // Always remove legacy artwork_full directory if it somehow lingered
-                val legacyFull = File(baseDir, DIR_LEGACY_FULL)
-                if (legacyFull.exists()) legacyFull.deleteRecursively()
-                thumbDir(context).mkdirs()
+                // Always clean up legacy thumbnail/wrapper directories if any lingered
+                listOf(DIR_LEGACY_FULL, DIR_LEGACY_THUMB, DIR_LEGACY_HASH_MAP, DIR_LEGACY_MIKA_CACHE).forEach { name ->
+                    val legacy = File(baseDir, name)
+                    if (legacy.exists()) legacy.deleteRecursively()
+                }
+                artworkDir(context).mkdirs()
                 false
             }
             checkedCacheVersion = CURRENT_CACHE_VERSION
@@ -249,9 +259,12 @@ object PerTrackArtworkCache {
             checkedCacheVersion = -1
             checkedBasePath = ""
             File(baseDir, DIR_LEGACY_FULL).deleteRecursively()
-            thumbDir(context).deleteRecursively()
+            File(baseDir, DIR_LEGACY_THUMB).deleteRecursively()
+            File(baseDir, DIR_LEGACY_HASH_MAP).deleteRecursively()
+            File(baseDir, DIR_LEGACY_MIKA_CACHE).deleteRecursively()
+            artworkDir(context).deleteRecursively()
             hashMapDir(context).deleteRecursively()
-            thumbDir(context).mkdirs()
+            artworkDir(context).mkdirs()
             writeAtomicText(versionFile(context), CURRENT_CACHE_VERSION.toString())
             checkedCacheVersion = CURRENT_CACHE_VERSION
             checkedBasePath = baseDir.absolutePath
@@ -266,7 +279,7 @@ object PerTrackArtworkCache {
     ): Boolean {
         if (!ArtworkManager.artworkCacheEnabled || trackKey.isBlank() || sourceBitmap.isRecycled) return false
         ensureCacheVersionSync(context)
-        val thumbBmp = ensureSoftwareScaled(sourceBitmap, THUMB_MAX_DIM_PX) ?: return false
+        val thumbBmp = ensureSoftwareScaled(sourceBitmap, FULL_MAX_DIM_PX) ?: return false
         return persistWithOptionalHash(
             context = context,
             trackKey = trackKey,
@@ -713,7 +726,7 @@ object PerTrackArtworkCache {
         val thumbDest = thumbArtworkFile(context, trackKey)
         var scaled: Bitmap? = null
         return try {
-            scaled = ensureSoftwareScaled(thumbBitmap, THUMB_MAX_DIM_PX)
+            scaled = ensureSoftwareScaled(thumbBitmap, FULL_MAX_DIM_PX)
             if (scaled != null) {
                 writeWebpAtomic(thumbDest, scaled)
             } else {

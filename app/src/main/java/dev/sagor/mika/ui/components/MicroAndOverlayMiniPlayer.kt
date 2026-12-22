@@ -396,7 +396,7 @@ fun MicroMiniPlayer(
                             shadowElevation = 10.dp,
                             tonalElevation = 6.dp,
                             color = mikaColors.surfaceElevated,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(51.dp)
                         ) {
                             if (!customThumbnailUrl.isNullOrBlank()) {
                                 YouTubeImage(
@@ -408,8 +408,8 @@ fun MicroMiniPlayer(
                             } else {
                                 TrackArtwork(
                                     song = activeSong,
-                                    cornerRadius = 24.dp,
-                                    bitmapSizePx = 144,
+                                    cornerRadius = 25.5.dp,
+                                    bitmapSizePx = 160,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -421,7 +421,7 @@ fun MicroMiniPlayer(
                         color = accent,
                         shadowElevation = 10.dp,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(51.dp)
                             .testTag("mini_player_play_pause")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -431,7 +431,7 @@ fun MicroMiniPlayer(
                                     fallbackDurationMs = song.durationMs,
                                     isScrubbing = isScrubbing,
                                     scrubFraction = scrubFraction,
-                                    size = 42.dp,
+                                    size = 45.dp,
                                     color = MaterialTheme.colorScheme.onPrimary,
                                     trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.24f),
                                     strokeWidth = 2.4.dp
@@ -481,9 +481,9 @@ fun MicroMiniPlayer(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         val artSize = when (microStyle) {
-                            MicroMiniPlayerStyle.MINIMAL_TAG -> 38.dp
-                            MicroMiniPlayerStyle.VINYL_DISC -> 44.dp
-                            else -> 42.dp
+                            MicroMiniPlayerStyle.MINIMAL_TAG -> 41.dp
+                            MicroMiniPlayerStyle.VINYL_DISC -> 47.dp
+                            else -> 45.dp
                         }
                         val artRadius = when (microStyle) {
                             MicroMiniPlayerStyle.MINIMAL_TAG -> 11.dp
@@ -548,7 +548,7 @@ fun MicroMiniPlayer(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(47.dp)
                                         .clip(CircleShape)
                                         .background(
                                             if (microStyle == MicroMiniPlayerStyle.AURORA_PILL || isVinyl) {
@@ -564,7 +564,7 @@ fun MicroMiniPlayer(
                                             fallbackDurationMs = song.durationMs,
                                             isScrubbing = isScrubbing,
                                             scrubFraction = scrubFraction,
-                                            size = 40.dp,
+                                            size = 43.dp,
                                             color = accent,
                                             trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f),
                                             strokeWidth = 2.4.dp

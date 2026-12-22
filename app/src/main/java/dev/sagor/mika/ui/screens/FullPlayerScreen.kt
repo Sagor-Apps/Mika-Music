@@ -2337,15 +2337,11 @@ fun FullPlayerScreen(
                                     fgSecondary = fgSecondary,
                                     pillHeight = pillHeight,
                                     onClick = {
-                                        if (fpConfig.showSimpleLyricsInVisualizer) {
-                                            onOpenFullLyrics()
-                                        } else {
-                                            showLyricsMode = !showLyricsMode
-                                        }
+                                        showLyricsMode = !showLyricsMode
                                     },
                                     onLongClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        showLyricsMode = !showLyricsMode
+                                        showVisualizerMenu = true
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 )

@@ -952,6 +952,78 @@ object MikaIcons {
         )
     }
 
+    val FileFormatBroken: ImageVector by lazy {
+        brokenIcon(
+            "FileFormatBroken",
+            listOf(
+                "M20.5 11.3V7.04c0-4.03-.94-5.04-4.72-5.04H8.22C4.44 2 3.5 3.01 3.5 7.04V16.96C3.5 20.99 4.44 22 8.22 22h7.56c3.78 0 4.72-1.01 4.72-5.04",
+                "M14.5 2v4.5c0 1.1.9 2 2 2H20"
+            )
+        )
+    }
+
+    val WaveSineBroken: ImageVector by lazy {
+        brokenIcon(
+            "WaveSineBroken",
+            listOf(
+                "M3 12c1.6-6.2 4.2-6.2 5.8 0s4.2 6.2 5.8 0c.65-2.5 1.4-4.1 2.2-4.6",
+                "M19.2 7.6c.7.6 1.3 2 1.8 4.4"
+            )
+        )
+    }
+
+    val BitDepthStairsBroken: ImageVector by lazy {
+        brokenIcon(
+            "BitDepthStairsBroken",
+            listOf(
+                "M3.5 19.5h4.5v-4.2h4.5v-4.2",
+                "M12.5 11.1H17V6.9h3.5",
+                "M3.5 19.5v-2"
+            )
+        )
+    }
+
+    val StereoChannelsBroken: ImageVector by lazy {
+        brokenIcon(
+            "StereoChannelsBroken",
+            listOf(
+                "M6.5 6.2c0-1.2.9-2.2 2-2.2s2 1 2 2.2v11.6c0 1.2-.9 2.2-2 2.2s-2-1-2-2.2V10",
+                "M13.5 6.2c0-1.2.9-2.2 2-2.2s2 1 2 2.2v5.4",
+                "M17.5 15.2v2.6c0 1.2-.9 2.2-2 2.2s-2-1-2-2.2V10"
+            )
+        )
+    }
+
+    val DiscSimpleBroken: ImageVector by lazy {
+        brokenIcon(
+            "DiscSimpleBroken",
+            listOf(
+                "M4.2 6.1C2.8 7.7 2 9.8 2 12c0 5.52 4.48 10 10 10s10-4.48 10-10S17.52 2 12 2c-1.58 0-3.07.37-4.4 1.02",
+                "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4",
+                "M12 12.1h.01"
+            )
+        )
+    }
+
+    val SparkleBroken: ImageVector by lazy {
+        brokenIcon(
+            "SparkleBroken",
+            listOf(
+                "M12 2.6c.45 4.4 2.2 6.9 6.6 8.2.9.27.9 1.53 0 1.8-4.4 1.3-6.15 3.8-6.6 8.2-.09.9-1.41.9-1.5 0-.45-4.4-2.2-6.9-6.6-8.2-.9-.27-.9-1.53 0-1.8 2.8-.82 4.5-2.1 5.45-4.1"
+            )
+        )
+    }
+
+    val AspectFrameBroken: ImageVector by lazy {
+        brokenIcon(
+            "AspectFrameBroken",
+            listOf(
+                "M2 9c0-5 2-7 7-7h6c5 0 7 2 7 7v6c0 5-2 7-7 7H9c-5 0-7-2-7-7v-1.5",
+                "M7 10V7.5h2.5M17 14v2.5h-2.5"
+            )
+        )
+    }
+
     data class PlaybackTransportIcons(
         val previous: ImageVector,
         val play: ImageVector,

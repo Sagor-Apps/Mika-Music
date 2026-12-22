@@ -241,6 +241,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     private val _hasAudioPermission = MutableStateFlow(MediaScanner.hasAudioPermission(application))
     val hasAudioPermission: StateFlow<Boolean> = _hasAudioPermission.asStateFlow()
 
+    private val _hasVideoPermission = MutableStateFlow(MediaScanner.hasVideoPermission(application))
+    val hasVideoPermission: StateFlow<Boolean> = _hasVideoPermission.asStateFlow()
+
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
@@ -1134,11 +1137,21 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     private var lastResumeVideoSyncMs: Long = 0L
 
     fun syncAudioPermissionOnResume(granted: Boolean) {
-        if (_hasAudioPermission.value != granted) {
-            onPermissionChanged(granted)
+        syncMediaPermissionsOnResume(
+            audioGranted = granted,
+            videoGranted = MediaScanner.hasVideoPermission(app)
+        )
+    }
+
+    fun syncMediaPermissionsOnResume(audioGranted: Boolean, videoGranted: Boolean) {
+        if (_hasAudioPermission.value != audioGranted) {
+            onPermissionChanged(audioGranted)
+        }
+        if (_hasVideoPermission.value != videoGranted) {
+            onVideoPermissionChanged(videoGranted)
         }
         val now = System.currentTimeMillis()
-        if (settings.value.autoScanVideo && now - lastResumeVideoSyncMs > 15_000L) {
+        if (settings.value.autoScanVideo && videoGranted && now - lastResumeVideoSyncMs > 15_000L) {
             lastResumeVideoSyncMs = now
             refreshVideos(deepScan = false)
         }
@@ -1152,7 +1165,16 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             }
             rescanLibrary()
             refreshDeviceFolders()
-            refreshVideos()
+            if (_hasVideoPermission.value) refreshVideos()
+        }
+    }
+
+    fun onVideoPermissionChanged(granted: Boolean) {
+        val wasGranted = _hasVideoPermission.value
+        _hasVideoPermission.value = granted
+        if (granted && !wasGranted) {
+            refreshVideos(deepScan = true)
+            refreshVideoFolders()
         }
     }
 
@@ -1459,7 +1481,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                     "$base$suffix"
                 }
                 result.skipped > 0 -> "Skipped ${result.skipped} video(s) already at $destLabel"
-                else -> if (move) "Unable to move videos to $destLabel" else "Unable to copy videos to $destLabel"
+                else -> {
+                    val action = if (move) "move" else "copy"
+                    "Couldn't $action videos to $destLabel — pick a folder via 'Choose another device folder' if Android blocked direct access."
+                }
             }
         }
     }
@@ -3350,7 +3375,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                             "$baseMsg$suffix"
                         }
                         result.skipped > 0 -> "Skipped ${result.skipped} track(s) already in ${result.destinationLabel}"
-                        else -> if (result.moved) "Unable to move files to ${result.destinationLabel}" else "Unable to copy files to ${result.destinationLabel}"
+                        else -> {
+                            val action = if (result.moved) "move" else "copy"
+                            "Couldn't $action files to ${result.destinationLabel} — pick a folder via 'Choose another device folder' if Android blocked direct access."
+                        }
                     }
                 }
                 is MusicRepository.TransferResult.Failure -> {

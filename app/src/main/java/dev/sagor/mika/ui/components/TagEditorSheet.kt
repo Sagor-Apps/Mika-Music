@@ -166,11 +166,13 @@ fun TagEditorSheet(
 
     LaunchedEffect(singleSong.id, clearCustomArtwork) {
         if (clearCustomArtwork && resetPreviewBitmap == null) {
-            resetPreviewBitmap = ArtworkManager.loadOriginalEmbeddedOrFallbackBitmap(
-                context = context,
-                song = singleSong,
-                maxSafeDimension = 320
-            )
+            resetPreviewBitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ArtworkManager.loadOriginalEmbeddedOrFallbackBitmap(
+                    context = context,
+                    song = singleSong,
+                    maxSafeDimension = 320
+                )
+            }
         }
     }
 
@@ -195,14 +197,14 @@ fun TagEditorSheet(
         )
     }
 
-    val fieldShape = RoundedCornerShape(14.dp)
-    val cardBorder = BorderStroke(
-        1.dp,
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-    )
+    val fieldShape = remember { RoundedCornerShape(14.dp) }
+    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+    val cardBorder = remember(outlineVariant) {
+        BorderStroke(1.dp, outlineVariant.copy(alpha = 0.35f))
+    }
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = accent,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        unfocusedBorderColor = outlineVariant.copy(alpha = 0.65f),
         focusedLabelColor = accent,
         unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
         focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
@@ -210,6 +212,34 @@ fun TagEditorSheet(
     )
     val extBadge = remember(singleSong.filePath) {
         singleSong.filePath.substringAfterLast('.', "").uppercase().takeIf { it.length in 2..5 }
+    }
+    val modifiedCount by remember(
+        songs, isBatch, singleSong, title, artist, album, genre,
+        yearText, trackNumberText, moodModified, ratingModified,
+        pickedArtworkUri, clearCustomArtwork
+    ) {
+        androidx.compose.runtime.derivedStateOf {
+            var count = 0
+            if (isBatch) {
+                if (artist.isNotBlank()) count++
+                if (album.isNotBlank()) count++
+                if (genre.isNotBlank()) count++
+                if (yearText.isNotBlank()) count++
+            } else {
+                if (title.trim() != singleSong.title.trim()) count++
+                if (artist.trim() != singleSong.artist.trim()) count++
+                if (album.trim() != singleSong.album.trim()) count++
+                if (genre.trim() != singleSong.genre.trim()) count++
+                val origYear = if (singleSong.year > 0) singleSong.year.toString() else ""
+                if (yearText.trim() != origYear) count++
+                val origTrack = if (singleSong.trackNumber > 0) singleSong.trackNumber.toString() else ""
+                if (trackNumberText.trim() != origTrack) count++
+            }
+            if (moodModified) count++
+            if (ratingModified) count++
+            if (pickedArtworkUri != null || clearCustomArtwork) count++
+            count
+        }
     }
 
     ModalBottomSheet(
@@ -682,6 +712,18 @@ fun TagEditorSheet(
                                         modifier = Modifier.size(20.dp)
                                     )
                                 },
+                                trailingIcon = if (title.isNotEmpty()) {
+                                    {
+                                        IconButton(onClick = { title = "" }) {
+                                            Icon(
+                                                imageVector = MikaIcons.Close,
+                                                contentDescription = "Clear title",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                } else null,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("tag_title_input")
@@ -704,6 +746,18 @@ fun TagEditorSheet(
                                     modifier = Modifier.size(20.dp)
                                 )
                             },
+                            trailingIcon = if (artist.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { artist = "" }) {
+                                        Icon(
+                                            imageVector = MikaIcons.Close,
+                                            contentDescription = "Clear artist",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("tag_artist_input")
@@ -725,6 +779,18 @@ fun TagEditorSheet(
                                     modifier = Modifier.size(20.dp)
                                 )
                             },
+                            trailingIcon = if (album.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { album = "" }) {
+                                        Icon(
+                                            imageVector = MikaIcons.Close,
+                                            contentDescription = "Clear album",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("tag_album_input")
@@ -746,6 +812,18 @@ fun TagEditorSheet(
                                     modifier = Modifier.size(20.dp)
                                 )
                             },
+                            trailingIcon = if (genre.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { genre = "" }) {
+                                        Icon(
+                                            imageVector = MikaIcons.Close,
+                                            contentDescription = "Clear genre",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            } else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("tag_genre_input")
@@ -905,7 +983,12 @@ fun TagEditorSheet(
                     Icon(MikaIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (isBatch) "Apply to ${songs.size} Tracks" else "Save Changes",
+                        text = when {
+                            isBatch && modifiedCount > 0 -> "Apply ($modifiedCount) to ${songs.size}"
+                            isBatch -> "Apply to ${songs.size} Tracks"
+                            modifiedCount > 0 -> "Save Changes ($modifiedCount)"
+                            else -> "Save Changes"
+                        },
                         fontWeight = FontWeight.Bold
                     )
                 }

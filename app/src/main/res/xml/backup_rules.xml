@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <exclude domain="external" path="artwork/" />
+    <exclude domain="external" path="artwork_map/" />
+    <exclude domain="external" path="waveforms/" />
+    <exclude domain="external" path="metadata/" />
+    <exclude domain="external" path="lyrics/" />
+    <exclude domain="external" path="coil_disk/" />
+    <exclude domain="external" path="video_thumbs/" />
     <exclude domain="external" path="mika_cache/" />
     <exclude domain="external" path="artwork_full/" />
     <exclude domain="external" path="artwork_thumb/" />
     <exclude domain="external" path="cache_version.txt" />
+    <exclude domain="file" path="artwork/" />
+    <exclude domain="file" path="artwork_map/" />
     <exclude domain="file" path="mika_cache/" />
     <exclude domain="file" path="artwork_full/" />
     <exclude domain="file" path="artwork_thumb/" />

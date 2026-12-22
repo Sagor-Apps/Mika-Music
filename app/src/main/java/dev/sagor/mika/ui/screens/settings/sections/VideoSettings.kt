@@ -310,7 +310,7 @@ private fun VideoSettingSwitchRow(
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 4.dp)
+            .padding(horizontal = 2.dp, vertical = 6.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -318,8 +318,8 @@ private fun VideoSettingSwitchRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(mikaScaledIcon(22.dp))
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(mikaScaledIcon(20.dp))
         )
         Text(
             text = title,

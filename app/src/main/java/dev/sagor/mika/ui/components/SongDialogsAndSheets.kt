@@ -46,10 +46,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -380,12 +383,21 @@ fun MediaInfoDialog(
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     var copiedPath by remember(target) { mutableStateOf(false) }
+    var techInfo by remember(target) { mutableStateOf<ExtractedMediaTechInfo?>(null) }
 
     val isVideo = target is MediaInfoTarget.Video
     val dialogTag = if (isVideo) "video_info_dialog" else "song_info_dialog"
     val headerTitle = if (isVideo) "Video Information" else "Audio Information"
     val mediaBadge = if (isVideo) "VIDEO" else "AUDIO"
 
+    val rawUri = when (target) {
+        is MediaInfoTarget.Audio -> target.song.contentUri
+        is MediaInfoTarget.Video -> target.video.contentUri
+    }
+    val rawFilePath = when (target) {
+        is MediaInfoTarget.Audio -> target.song.filePath
+        is MediaInfoTarget.Video -> ""
+    }
     val rawPath = when (target) {
         is MediaInfoTarget.Audio -> target.song.filePath.ifBlank { target.song.contentUri }
         is MediaInfoTarget.Video -> target.video.contentUri.ifBlank { target.video.folderPath }
@@ -409,6 +421,17 @@ fun MediaInfoDialog(
         MediaPathFormatter.formatFolderDisplay(rawFolder, decodedPath)
     }
 
+    LaunchedEffect(rawUri, rawFilePath, isVideo) {
+        techInfo = withContext(Dispatchers.IO) {
+            extractMediaTechInfo(
+                context = context,
+                contentUri = rawUri,
+                filePath = rawFilePath,
+                isVideo = isVideo
+            )
+        }
+    }
+
     val containerBg = when {
         mikaColors.isDark && mikaColors.usePitchBlack -> Color(0xFF0E1017)
         mikaColors.isDark -> mikaColors.surfaceElevated
@@ -422,19 +445,19 @@ fun MediaInfoDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .widthIn(max = 460.dp)
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .widthIn(max = 480.dp)
                 .testTag(dialogTag),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(26.dp),
             color = containerBg,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.22f)),
             tonalElevation = 8.dp
         ) {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Header with icon, title, media badge, close
                 Row(
@@ -448,16 +471,16 @@ fun MediaInfoDialog(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(accent.copy(alpha = 0.15f)),
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(accent.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = if (isVideo) MikaIcons.VideoLinear else MikaIcons.MusicNote,
                                 contentDescription = null,
                                 tint = accent,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -474,10 +497,11 @@ fun MediaInfoDialog(
                                     text = mediaBadge,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.7.sp
                                     ),
                                     color = accent,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
                                 )
                             }
                         }
@@ -490,14 +514,14 @@ fun MediaInfoDialog(
                             imageVector = MikaIcons.Close,
                             contentDescription = "Close",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
 
                 // Hero Media Preview Card
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(0.75.dp, mikaColors.glassBorder.copy(alpha = 0.45f))
                 ) {
@@ -519,9 +543,9 @@ fun MediaInfoDialog(
 
                                 TrackArtwork(
                                     song = song,
-                                    cornerRadius = 12.dp,
-                                    bitmapSizePx = 180,
-                                    modifier = Modifier.size(66.dp)
+                                    cornerRadius = 14.dp,
+                                    bitmapSizePx = 220,
+                                    modifier = Modifier.size(68.dp)
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
@@ -564,7 +588,7 @@ fun MediaInfoDialog(
                                             .allowHardware(false)
                                             .memoryCachePolicy(CachePolicy.ENABLED)
                                             .diskCachePolicy(CachePolicy.DISABLED)
-                                            .size(Size(360, 220))
+                                            .size(Size(420, 260))
                                             .build()
                                     } else {
                                         ImageRequest.Builder(context)
@@ -572,15 +596,15 @@ fun MediaInfoDialog(
                                             .allowHardware(false)
                                             .memoryCachePolicy(CachePolicy.ENABLED)
                                             .diskCachePolicy(CachePolicy.DISABLED)
-                                            .size(Size(360, 220))
+                                            .size(Size(420, 260))
                                             .build()
                                     }
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .width(96.dp)
-                                        .height(60.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .width(102.dp)
+                                        .height(62.dp)
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -618,9 +642,11 @@ fun MediaInfoDialog(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    if (video.width > 0 && video.height > 0) {
+                                    val w = techInfo?.width ?: video.width
+                                    val h = techInfo?.height ?: video.height
+                                    if (w > 0 && h > 0) {
                                         Text(
-                                            text = "${video.width} × ${video.height}",
+                                            text = "$w × $h",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1
@@ -632,43 +658,18 @@ fun MediaInfoDialog(
                     }
                 }
 
-                // Quick Metric Strip
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                // 2-Column Pastel Capsule Technical Cards (reference design)
+                val techTiles = remember(target, techInfo) {
                     when (target) {
-                        is MediaInfoTarget.Audio -> {
-                            val song = target.song
-                            MediaMetricChip("Duration", Formatters.formatDuration(song.durationMs), accent)
-                            val fmt = song.mimeType.substringAfter("/", song.mimeType).uppercase().ifBlank { "AUDIO" }
-                            MediaMetricChip("Format", fmt, accent)
-                            if (song.sizeBytes > 0L) {
-                                MediaMetricChip("Size", Formatters.formatFileSize(song.sizeBytes), accent)
-                            }
-                            MediaMetricChip("Plays", "${song.playCount}", accent)
-                        }
-
-                        is MediaInfoTarget.Video -> {
-                            val video = target.video
-                            MediaMetricChip("Duration", Formatters.formatDuration(video.durationMs), accent)
-                            if (video.width > 0 && video.height > 0) {
-                                MediaMetricChip("Resolution", "${video.width} × ${video.height}", accent)
-                            }
-                            if (video.sizeBytes > 0L) {
-                                MediaMetricChip("Size", Formatters.formatFileSize(video.sizeBytes), accent)
-                            }
-                            val fmt = video.mimeType.substringAfter("/", video.mimeType).uppercase()
-                            if (fmt.isNotBlank()) {
-                                MediaMetricChip("Format", fmt, accent)
-                            }
-                        }
+                        is MediaInfoTarget.Audio -> buildAudioTechTiles(target.song, techInfo)
+                        is MediaInfoTarget.Video -> buildVideoTechTiles(target.video, techInfo)
                     }
                 }
+                MediaTechInfoGrid(tiles = techTiles)
 
-                // Location & Decoded File Path Card (placed prominently below metrics)
+                // Location & Decoded File Path Card
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(0.75.dp, mikaColors.glassBorder.copy(alpha = 0.45f))
                 ) {
@@ -710,14 +711,14 @@ fun MediaInfoDialog(
                                         clipboard.setText(AnnotatedString(decodedPath))
                                         copiedPath = true
                                     },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     color = accent.copy(alpha = if (copiedPath) 0.22f else 0.12f),
                                     modifier = Modifier.testTag("media_info_copy_path_btn")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
                                             imageVector = if (copiedPath) MikaIcons.Check else MikaIcons.Copy,
@@ -737,52 +738,83 @@ fun MediaInfoDialog(
                     }
                 }
 
-                // Metadata Details Card
-                val detailEntries = buildList {
-                    when (target) {
-                        is MediaInfoTarget.Audio -> {
-                            val song = target.song
-                            if (song.genre.isNotBlank()) add("Genre" to song.genre)
-                            if (song.year > 0) add("Release Year" to "${song.year}")
-                            if (song.bitrate > 0) add("Bitrate" to "${song.bitrate / 1000} kbps")
-                            if (song.mimeType.isNotBlank()) add("MIME Type" to song.mimeType)
-                            if (song.mood.isNotBlank()) add("Mood" to song.mood)
-                            if (song.rating > 0) add("Rating" to "★ ${song.rating}/5")
-                            if (song.dateAddedSec > 0L) add("Date Added" to Formatters.formatTimestamp(song.dateAddedSec * 1000L))
-                            if (song.lastPlayedAt > 0L) add("Last Played" to Formatters.formatTimestamp(song.lastPlayedAt))
-                        }
-
-                        is MediaInfoTarget.Video -> {
-                            val video = target.video
-                            if (video.mimeType.isNotBlank()) add("MIME Type" to video.mimeType)
-                            if (video.mood.isNotBlank()) add("Mood" to video.mood)
-                            if (video.rating > 0) add("Rating" to "★ ${video.rating}/5")
-                            if (video.lastPositionMs > 0L) add("Resume Position" to Formatters.formatDuration(video.lastPositionMs))
-                            if (video.dateAddedSec > 0L) add("Date Added" to Formatters.formatTimestamp(video.dateAddedSec * 1000L))
-                        }
-                    }
-                }
-                if (detailEntries.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(0.75.dp, mikaColors.glassBorder.copy(alpha = 0.45f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            detailEntries.forEachIndexed { idx, (label, value) ->
-                                if (idx > 0) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                // Extended Technical & Stream Details
+                val technicalDetails = remember(target, techInfo) {
+                    buildList {
+                        when (target) {
+                            is MediaInfoTarget.Audio -> {
+                                val song = target.song
+                                techInfo?.audioCodec?.let { add(Triple(MikaIcons.Cpu, "Audio Codec", it)) }
+                                val mime = techInfo?.mimeType ?: song.mimeType
+                                if (mime.isNotBlank()) add(Triple(MikaIcons.DocumentText, "MIME Type", mime))
+                                if (techInfo?.hasEmbeddedArt == true || song.hasArtwork) {
+                                    add(Triple(MikaIcons.ArtworkImage, "Artwork", if (techInfo?.hasEmbeddedArt == true) "Embedded" else "Cached"))
                                 }
-                                InfoRow(label, value)
+                            }
+                            is MediaInfoTarget.Video -> {
+                                val video = target.video
+                                val w = techInfo?.width?.takeIf { it > 0 } ?: video.width
+                                val h = techInfo?.height?.takeIf { it > 0 } ?: video.height
+                                formatAspectRatio(w, h)?.let { add(Triple(MikaIcons.AspectRatio, "Aspect Ratio", it)) }
+                                techInfo?.sampleRateHz?.let { add(Triple(MikaIcons.WaveSineBroken, "Sample Rate", formatSampleRate(it))) }
+                                techInfo?.channelCount?.let { add(Triple(MikaIcons.StereoChannelsBroken, "Channels", formatChannels(it))) }
+                                techInfo?.rotationDeg?.takeIf { it != 0 }?.let { add(Triple(MikaIcons.RotateScreen, "Rotation", "${it}°")) }
+                                val mime = techInfo?.mimeType ?: video.mimeType
+                                if (mime.isNotBlank()) add(Triple(MikaIcons.DocumentText, "MIME Type", mime))
                             }
                         }
                     }
                 }
+                MediaExtraDetailsSection(
+                    title = "Stream & Container",
+                    entries = technicalDetails
+                )
+
+                // Extended Library & Tag Metadata
+                val libraryDetails = remember(target, techInfo) {
+                    buildList {
+                        when (target) {
+                            is MediaInfoTarget.Audio -> {
+                                val song = target.song
+                                val albumArtistVal = song.albumArtist.ifBlank { techInfo?.albumArtist.orEmpty() }
+                                if (albumArtistVal.isNotBlank()) add(Triple(MikaIcons.User, "Album Artist", albumArtistVal))
+                                techInfo?.composer?.let { add(Triple(MikaIcons.Edit, "Composer", it)) }
+                                if (song.genre.isNotBlank()) add(Triple(MikaIcons.Category, "Genre", song.genre))
+                                if (song.year > 0) add(Triple(MikaIcons.Calendar, "Release Year", "${song.year}"))
+                                val trackText = techInfo?.trackNumber ?: song.trackNumber.takeIf { it > 0 }?.toString()
+                                val discText = techInfo?.discNumber
+                                when {
+                                    trackText != null && discText != null -> add(Triple(MikaIcons.Queue, "Track / Disc", "$trackText  •  Disc $discText"))
+                                    trackText != null -> add(Triple(MikaIcons.Queue, "Track Number", trackText))
+                                    discText != null -> add(Triple(MikaIcons.DiscSimpleBroken, "Disc Number", discText))
+                                }
+                                techInfo?.bpm?.let { add(Triple(MikaIcons.SoundControl, "BPM", it)) }
+                                add(Triple(MikaIcons.PlayCircleBroken, "Play Count", "${song.playCount}"))
+                                if (song.rating > 0) add(Triple(MikaIcons.StarFilled, "Rating", "${song.rating} / 5"))
+                                if (song.mood.isNotBlank()) add(Triple(MikaIcons.Mood, "Mood", song.mood))
+                                add(Triple(MikaIcons.Lyrics, "Lyrics", if (song.hasLyrics) "Available" else "None"))
+                                if (song.dateAddedSec > 0L) add(Triple(MikaIcons.CalendarTick, "Date Added", Formatters.formatTimestamp(song.dateAddedSec * 1000L)))
+                                val modifiedMs = techInfo?.fileLastModifiedMs ?: song.dateModifiedSec.takeIf { it > 0L }?.times(1000L)
+                                if (modifiedMs != null && modifiedMs > 0L) {
+                                    add(Triple(MikaIcons.Clock, "Last Modified", Formatters.formatTimestamp(modifiedMs)))
+                                }
+                                if (song.lastPlayedAt > 0L) add(Triple(MikaIcons.TimerBroken, "Last Played", Formatters.formatTimestamp(song.lastPlayedAt)))
+                            }
+                            is MediaInfoTarget.Video -> {
+                                val video = target.video
+                                if (video.lastPositionMs > 0L) add(Triple(MikaIcons.TimerBroken, "Resume At", Formatters.formatDuration(video.lastPositionMs)))
+                                if (video.rating > 0) add(Triple(MikaIcons.StarFilled, "Rating", "${video.rating} / 5"))
+                                if (video.mood.isNotBlank()) add(Triple(MikaIcons.Mood, "Mood", video.mood))
+                                if (video.dateAddedSec > 0L) add(Triple(MikaIcons.CalendarTick, "Date Added", Formatters.formatTimestamp(video.dateAddedSec * 1000L)))
+                                techInfo?.fileLastModifiedMs?.let { add(Triple(MikaIcons.Clock, "Last Modified", Formatters.formatTimestamp(it))) }
+                            }
+                        }
+                    }
+                }
+                MediaExtraDetailsSection(
+                    title = "Metadata & Activity",
+                    entries = libraryDetails
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -790,9 +822,10 @@ fun MediaInfoDialog(
                 ) {
                     Button(
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(50)
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Done", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp))
+                        Text("Done", fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 18.dp))
                     }
                 }
             }

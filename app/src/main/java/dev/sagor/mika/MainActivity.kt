@@ -900,7 +900,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         markActivityInteraction()
-        viewModel.syncAudioPermissionOnResume(MediaScanner.hasAudioPermission(this))
+        viewModel.syncMediaPermissionsOnResume(
+            audioGranted = MediaScanner.hasAudioPermission(this),
+            videoGranted = MediaScanner.hasVideoPermission(this)
+        )
         viewModel.videoPlaybackController.logAttachedSurfaceCount("onResume")
     }
 
@@ -1015,6 +1018,7 @@ fun MikaAppRoot(
     val sleepTimerState by viewModel.sleepTimerState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val hasAudioPermission by viewModel.hasAudioPermission.collectAsStateWithLifecycle()
+    val hasVideoPermission by viewModel.hasVideoPermission.collectAsStateWithLifecycle()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
     val allSongs by viewModel.sortedSongs.collectAsStateWithLifecycle()
     val librarySongs by viewModel.librarySongs.collectAsStateWithLifecycle()
@@ -1123,23 +1127,26 @@ fun MikaAppRoot(
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val granted = grants[MediaScanner.requiredAudioPermission()] == true ||
+        val audioGranted = grants[MediaScanner.requiredAudioPermission()] == true ||
             MediaScanner.hasAudioPermission(context)
-        viewModel.onPermissionChanged(granted)
+        val videoGranted = grants[MediaScanner.requiredVideoPermission()] == true ||
+            MediaScanner.hasVideoPermission(context)
+        viewModel.onPermissionChanged(audioGranted)
+        viewModel.onVideoPermissionChanged(videoGranted)
     }
 
     val requestAudioPermissions = {
         val perms = buildList {
-            add(MediaScanner.requiredAudioPermission())
+            addAll(MediaScanner.requiredMediaPermissions())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
-        }.toTypedArray()
+        }.distinct().toTypedArray()
         audioPermissionLauncher.launch(perms)
     }
 
     LaunchedEffect(Unit) {
-        if (!hasAudioPermission) {
+        if (!hasAudioPermission || !hasVideoPermission) {
             requestAudioPermissions()
         }
     }
@@ -3426,13 +3433,9 @@ fun MikaAppRoot(
                                 onRateAndMoodVideo = { rateMoodVideo = it },
                                 scrollToTopTrigger = videosScrollToTopTrigger,
                                 onSelectionModeChange = { active -> isVideoSelectionActive = active },
-                                hasStoragePermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    hasAudioPermission || videos.isNotEmpty() || settings.videoFolderUris.isNotEmpty()
-                                } else {
-                                    hasAudioPermission
-                                },
+                                hasStoragePermission = hasVideoPermission || videos.isNotEmpty() || settings.videoFolderUris.isNotEmpty(),
                                 onRequestStoragePermission = {
-                                    if (!hasAudioPermission) {
+                                    if (!hasVideoPermission) {
                                         requestAudioPermissions()
                                     } else {
                                         pickVideoFolderLauncher.launch(VideoScanner.suggestedVideosInitialTreeUri())
