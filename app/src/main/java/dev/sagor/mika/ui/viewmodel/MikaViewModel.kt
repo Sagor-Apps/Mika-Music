@@ -4792,4 +4792,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             topGenresTable = topGenresTable
         )
     }
+
+    suspend fun loadSongComposersMap(): Map<Long, String> = repository.loadSongComposersMap()
 }

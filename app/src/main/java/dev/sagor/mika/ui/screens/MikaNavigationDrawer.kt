@@ -95,7 +95,9 @@ fun MikaNavigationDrawerContent(
     onOpenMiniPlayerSettings: () -> Unit = {},
     onOpenPlayerSettings: () -> Unit = {},
     onOpenPlaylists: () -> Unit = {},
-    isPlaylistsSelected: Boolean = false
+    isPlaylistsSelected: Boolean = false,
+    onOpenQueues: () -> Unit = {},
+    onOpenLibraryCategory: (LibraryCategoryMode) -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val mikaColors = LocalMikaColors.current
@@ -235,7 +237,7 @@ fun MikaNavigationDrawerContent(
                 DrawerSectionLabel("LIBRARY")
 
                 DrawerMenuRow(
-                    label = "Songs",
+                    label = "Tracks",
                     icon = MikaIcons.MusicNote,
                     selected = selectedTab == MainTab.SONGS,
                     badgeText = allSongsCount.takeIf { it > 0 }?.toString(),
@@ -278,6 +280,17 @@ fun MikaNavigationDrawerContent(
                     },
                     testTag = "drawer_genres_item"
                 )
+                DrawerMenuRow(
+                    label = "Queues",
+                    icon = MikaIcons.Queue,
+                    selected = false,
+                    badgeText = null,
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenQueues()
+                    },
+                    testTag = "drawer_queues_item"
+                )
 
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -298,7 +311,7 @@ fun MikaNavigationDrawerContent(
                 )
 
                 DrawerMenuRow(
-                    label = "Favorites",
+                    label = "Favourites",
                     icon = MikaIcons.HeartBold,
                     selected = false,
                     badgeText = favoritesCount.takeIf { it > 0 }?.toString(),
@@ -331,7 +344,7 @@ fun MikaNavigationDrawerContent(
                     testTag = "drawer_recent_played_item"
                 )
                 DrawerMenuRow(
-                    label = "Play History",
+                    label = "History",
                     icon = MikaIcons.Changelog,
                     selected = false,
                     badgeText = historyCount.takeIf { it > 0 }?.toString(),
@@ -351,6 +364,39 @@ fun MikaNavigationDrawerContent(
                         onOpenCollection(CollectionType.MOST_PLAYED)
                     },
                     testTag = "drawer_most_played_item"
+                )
+                DrawerMenuRow(
+                    label = "Moods",
+                    icon = MikaIcons.Mood,
+                    selected = false,
+                    badgeText = null,
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenLibraryCategory(LibraryCategoryMode.MOODS)
+                    },
+                    testTag = "drawer_moods_item"
+                )
+                DrawerMenuRow(
+                    label = "Tags",
+                    icon = MikaIcons.TagEdit,
+                    selected = false,
+                    badgeText = null,
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenLibraryCategory(LibraryCategoryMode.TAGS)
+                    },
+                    testTag = "drawer_tags_item"
+                )
+                DrawerMenuRow(
+                    label = "Rating",
+                    icon = MikaIcons.Star,
+                    selected = false,
+                    badgeText = null,
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenLibraryCategory(LibraryCategoryMode.RATING)
+                    },
+                    testTag = "drawer_rating_item"
                 )
                 DrawerMenuRow(
                     label = "Recently Added",

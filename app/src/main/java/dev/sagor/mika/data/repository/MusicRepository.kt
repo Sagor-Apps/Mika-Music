@@ -2786,4 +2786,11 @@ class MusicRepository(
         permanentlyDeleteSongs(expired, attemptDeviceFileDelete = true)
         expired.size
     }
+
+    suspend fun loadSongComposersMap(): Map<Long, String> = withContext(Dispatchers.IO) {
+        dao.getAllSongStatsOnce()
+            .asSequence()
+            .filter { it.composer.isNotBlank() }
+            .associate { it.songId to it.composer.trim() }
+    }
 }

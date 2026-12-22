@@ -409,7 +409,7 @@ class SettingsDataStore(private val context: Context) {
             ?.filter { it.isNotBlank() }
             ?.mapNotNull { name -> runCatching { BottomNavDest.valueOf(name) }.getOrNull() }
             ?.toSet()
-            ?: emptySet())
+            ?: setOf(BottomNavDest.YOUTUBE))
             .let { hidden ->
                 if (hidden.size >= BottomNavDest.entries.size) hidden - BottomNavDest.HOME else hidden
             }

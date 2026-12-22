@@ -72,6 +72,7 @@ import dev.sagor.mika.model.Playlist
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.VideoItem
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import dev.sagor.mika.ui.components.HomeLibraryStatsSection
 import dev.sagor.mika.ui.components.MikaAutoHideHeaderContainer
 import dev.sagor.mika.ui.components.MikaGlassSurface
 import dev.sagor.mika.ui.components.MikaGlobalHeader
@@ -147,6 +148,8 @@ fun HomeScreen(
     artists: List<Artist> = emptyList(),
     onOpenAlbum: (Long) -> Unit = {},
     onOpenArtist: (Long) -> Unit = {},
+    onOpenAlbumsTab: () -> Unit = onNavigateToLibrarySongs,
+    onOpenArtistsTab: () -> Unit = onNavigateToLibrarySongs,
     isDrawerOpen: Boolean = false,
     selectedSongIds: Set<Long> = emptySet(),
     onToggleSongSelection: (Long) -> Unit = {},
@@ -538,6 +541,32 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+
+                // Library Stats asymmetric 3-card summary section
+                item(key = "home_library_stats_cards") {
+                    val totalDurationMs = remember(allSongs) {
+                        allSongs.sumOf { it.durationMs.coerceAtLeast(0L) }
+                    }
+                    val effectiveAlbumsCount = remember(albums, allSongs) {
+                        if (albums.isNotEmpty()) albums.size
+                        else allSongs.mapNotNull { it.album.trim().takeIf(String::isNotEmpty) }.distinct().size
+                    }
+                    val effectiveArtistsCount = remember(artists, allSongs) {
+                        if (artists.isNotEmpty()) artists.size
+                        else allSongs.mapNotNull { it.artist.trim().takeIf(String::isNotEmpty) }.distinct().size
+                    }
+                    HomeLibraryStatsSection(
+                        songsCount = allSongs.size,
+                        totalDurationMs = totalDurationMs,
+                        albumsCount = effectiveAlbumsCount,
+                        artistsCount = effectiveArtistsCount,
+                        onSongsClick = onNavigateToLibrarySongs,
+                        onShuffleAllClick = onShuffleAll,
+                        onAlbumsClick = onOpenAlbumsTab,
+                        onArtistsClick = onOpenArtistsTab,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
                 }
 
                 orderedHomeSections.forEach { sectionId ->

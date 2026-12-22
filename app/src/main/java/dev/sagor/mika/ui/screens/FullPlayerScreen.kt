@@ -420,14 +420,10 @@ fun FullPlayerScreen(
                                 if (!change.pressed) {
                                     if (lockedVertical) {
                                         val rawVy = velocityTracker.calculateVelocity().y
-                                        val effectiveVy = when {
-                                            totalY > 24f && rawVy < 320f -> 320f
-                                            else -> rawVy
-                                        }
                                         if (totalY < -85f && rawVy < -260f && !upwardTriggered) {
                                             latestOpenQueue()
                                         }
-                                        latestDragEnd(effectiveVy)
+                                        latestDragEnd(rawVy)
                                     }
                                     break
                                 }
@@ -438,9 +434,9 @@ fun FullPlayerScreen(
                                 velocityTracker.addPosition(change.uptimeMillis, change.position)
                                 totalX += delta.x
                                 totalY += delta.y
-                                val slop = if (latestShowLyricsMode) viewConfiguration.touchSlop.coerceAtLeast(18f) else 8f
+                                val slop = if (latestShowLyricsMode) viewConfiguration.touchSlop.coerceAtLeast(18f) else 10f
                                 if (!lockedVertical && !lockedHorizontal) {
-                                    if (abs(totalY) > slop && abs(totalY) >= abs(totalX) * 0.85f) {
+                                    if (abs(totalY) > slop && abs(totalY) >= abs(totalX) * 1.1f) {
                                         lockedVertical = true
                                     } else if (abs(totalX) > 22f && abs(totalX) > abs(totalY)) {
                                         lockedHorizontal = true
@@ -448,8 +444,8 @@ fun FullPlayerScreen(
                                 }
                                 if (lockedVertical) {
                                     change.consume()
-                                    if (totalY > 0f) {
-                                        latestDragDelta(delta.y * 2.2f)
+                                    if (totalY > 0f || delta.y > 0f) {
+                                        latestDragDelta(delta.y)
                                     } else if (totalY < -140f && !upwardTriggered) {
                                         upwardTriggered = true
                                         latestOpenQueue()

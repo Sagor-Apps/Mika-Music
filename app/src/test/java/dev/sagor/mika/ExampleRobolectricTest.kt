@@ -4448,7 +4448,7 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("customizer_bnav_drag_playlists"))
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("customizer_bnav_drag_playlists").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Playlist").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Playlists").performScrollTo().assertIsDisplayed()
     }
 
     @Test

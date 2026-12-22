@@ -232,7 +232,8 @@ class MikaUpdatesRegressionTest {
             composeRule.waitForIdle()
 
             composeRule.onNodeWithText("Master Equalizer").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("sound_control_eq_preset_dropdown").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("sound_control_eq_preset_row").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("sound_control_eq_preset_dropdown").assertDoesNotExist()
             composeRule.onNodeWithText("Frequency Bands").performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag("sound_control_frequency_bands").performScrollTo().assertIsDisplayed()
         }

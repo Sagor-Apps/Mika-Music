@@ -1,15 +1,19 @@
 package dev.sagor.mika.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -25,13 +29,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
+import dev.sagor.mika.model.AppIconPreset
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.theme.LocalMikaAppIconPreset
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import kotlin.math.roundToInt
@@ -120,9 +129,9 @@ fun MikaAutoHideHeaderContainer(
 
 /**
  * Shared global header used across all bottom-navigation main pages (Home, Folders,
- * Library, Playlists, Videos). Excludes Settings, Search, and YouTube.
+ * Tracks, Playlists, Videos). Excludes Settings, Search, and YouTube.
  *
- * Content: Iconsax Broken grid drawer icon on the left, fixed app name "Mika Player",
+ * Content: Active app icon on the left (opens navigation drawer), fixed app name "Mika Player",
  * and Search + Settings icons on the right.
  */
 @Composable
@@ -131,6 +140,7 @@ fun MikaGlobalHeader(
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    appIconPreset: AppIconPreset = LocalMikaAppIconPreset.current,
     onTitleClick: (() -> Unit)? = null,
     drawerButtonTestTag: String = "global_drawer_button",
     titleTestTag: String = "global_header_title",
@@ -141,6 +151,13 @@ fun MikaGlobalHeader(
     searchIconOverride: Boolean = false
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val iconRes = when (appIconPreset) {
+        AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
+        AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
+        AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
+        AppIconPreset.MI -> R.drawable.ic_app_preset_mi
+        AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -155,12 +172,21 @@ fun MikaGlobalHeader(
                 .size(48.dp)
                 .testTag(drawerButtonTestTag)
         ) {
-            Icon(
-                imageVector = MikaIcons.DrawerMenu,
-                contentDescription = "Open navigation menu",
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(mikaScaledIcon(24.dp))
-            )
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                modifier = Modifier
+                    .size(32.dp)
+                    .testTag("global_header_app_icon")
+            ) {
+                Image(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = "Open navigation menu",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         Column(

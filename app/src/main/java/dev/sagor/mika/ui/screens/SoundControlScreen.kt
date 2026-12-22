@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -919,6 +921,7 @@ private fun SpeedAndPitchTab(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EqualizerTab(
     equalizerState: EqualizerState,
@@ -1088,8 +1091,8 @@ private fun EqualizerTab(
                         secondary = secondary,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(192.dp)
-                            .padding(6.dp)
+                            .padding(8.dp)
+                            .height(248.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .testTag("sound_control_eq_preview")
                     )
@@ -1136,12 +1139,14 @@ private fun EqualizerTab(
                     )
                 }
 
-                LazyRow(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(vertical = 2.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sound_control_eq_preset_row")
                 ) {
-                    items(EqPreset.entries, key = { it.name }) { preset ->
+                    EqPreset.entries.forEach { preset ->
                         val selected = equalizerState.preset == preset
                         Surface(
                             onClick = { onEqSelectPreset(preset) },
@@ -1150,7 +1155,8 @@ private fun EqualizerTab(
                             border = BorderStroke(
                                 1.dp,
                                 if (selected) accent.copy(alpha = 0.75f) else mikaColors.glassBorder.copy(alpha = 0.65f)
-                            )
+                            ),
+                            modifier = Modifier.testTag("sound_control_eq_preset_${preset.name.lowercase()}")
                         ) {
                             Text(
                                 text = preset.label,
@@ -1158,28 +1164,12 @@ private fun EqualizerTab(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) accent else onSurface,
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
                             )
                         }
                     }
                 }
-
-                SettingsDropdownRow(
-                    title = "Equalizer Preset",
-                    selectedValue = equalizerState.preset,
-                    options = EqPreset.entries.map { preset ->
-                        SettingsDropdownOption(
-                            value = preset,
-                            label = preset.label,
-                            icon = MikaIcons.Equalizer,
-                            testTag = "sound_control_eq_preset_${preset.name.lowercase()}"
-                        )
-                    },
-                    onSelect = onEqSelectPreset,
-                    leadingIcon = MikaIcons.MagicPen,
-                    rowTestTag = "sound_control_eq_preset_dropdown",
-                    popupTestTag = "sound_control_eq_preset_popup"
-                )
             }
         }
 
@@ -1791,7 +1781,7 @@ private fun EqFullVisualizerGraph(
                     )
                 )
             )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(

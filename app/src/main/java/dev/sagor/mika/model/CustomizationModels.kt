@@ -65,14 +65,14 @@ enum class VisualizerStyle(val label: String) {
 enum class BottomNavDest(val label: String) {
     HOME("Home"),
     FOLDERS("Folders"),
-    LIBRARY("Library"),
-    PLAYLISTS("Playlist"),
+    LIBRARY("Tracks"),
+    PLAYLISTS("Playlists"),
     VIDEOS("Videos"),
     YOUTUBE("YouTube")
 }
 
 enum class BottomNavMode(val label: String, val description: String) {
-    DESTINATIONS("App Destinations", "Home, Folders, Library, Playlist, Videos & YouTube bar"),
+    DESTINATIONS("App Destinations", "Home, Folders, Tracks, Playlists, Videos & YouTube bar"),
     LIBRARY_TABS("Library Tabs", "Use your Library tabs in the bottom bar")
 }
 

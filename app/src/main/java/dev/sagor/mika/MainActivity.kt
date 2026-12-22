@@ -238,6 +238,8 @@ import dev.sagor.mika.ui.screens.AlbumDetailScreen
 import dev.sagor.mika.ui.screens.ArtistDetailScreen
 import dev.sagor.mika.ui.screens.BackupScreen
 import dev.sagor.mika.ui.screens.CollectionScreen
+import dev.sagor.mika.ui.screens.LibraryCategoryMode
+import dev.sagor.mika.ui.screens.LibraryCategoryScreen
 import dev.sagor.mika.ui.screens.FoldersScreen
 import dev.sagor.mika.ui.screens.FullPlayerScreen
 import dev.sagor.mika.ui.screens.FullVideoPlayerScreen
@@ -1415,7 +1417,7 @@ fun MikaAppRoot(
     val playerSpringSpec = remember {
         spring<Float>(
             dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
+            stiffness = Spring.StiffnessMediumLow
         )
     }
     fun openFullPlayer() {
@@ -1984,19 +1986,22 @@ fun MikaAppRoot(
             }
 
             val onDragExpansionDelta: (Float) -> Unit = { dyPx ->
-                val next = (playerExpansion.value - (dyPx / maxHeightPx)).coerceIn(0f, 1f)
+                val next = (playerExpansion.value - (dyPx / maxHeightPx.coerceAtLeast(1f))).coerceIn(0f, 1f)
                 coroutineScope.launch { playerExpansion.snapTo(next) }
             }
             val onDragExpansionEnd: (Float) -> Unit = { velocityY ->
+                val safeHeight = maxHeightPx.coerceAtLeast(1f)
+                val normalizedVelocity = (-velocityY / safeHeight).coerceIn(-6f, 6f)
                 val target = when {
-                    velocityY < -50f -> 1f
-                    velocityY > 50f -> 0f
-                    playerExpansion.value < 0.5f -> if (playerExpansion.value >= 0.03f) 1f else 0f
-                    else -> if (playerExpansion.value <= 0.965f) 0f else 1f
+                    velocityY < -420f -> 1f
+                    velocityY > 420f -> 0f
+                    playerExpansion.value >= 0.42f -> 1f
+                    else -> 0f
                 }
                 coroutineScope.launch {
                     playerExpansion.animateTo(
                         targetValue = target,
+                        initialVelocity = normalizedVelocity,
                         animationSpec = playerSpringSpec
                     )
                 }
@@ -2111,7 +2116,11 @@ fun MikaAppRoot(
                                 launchSingleTop = true
                             }
                         },
-                        isPlaylistsSelected = isOnPlaylistsRoute
+                        isPlaylistsSelected = isOnPlaylistsRoute,
+                        onOpenQueues = { showQueueSheet = true },
+                        onOpenLibraryCategory = { mode ->
+                            navController.navigate(MikaRoute.LibraryCategory(mode.name))
+                        }
                     )
                 }
             ) {
@@ -2277,6 +2286,14 @@ fun MikaAppRoot(
                                     artists = artists,
                                     onOpenAlbum = { id -> navController.navigate(MikaRoute.AlbumDetail(id)) },
                                     onOpenArtist = { id -> navController.navigate(MikaRoute.ArtistDetail(id)) },
+                                    onOpenAlbumsTab = {
+                                        viewModel.selectTab(MainTab.ALBUMS)
+                                        navController.navigate(MikaRoute.Library) { launchSingleTop = true }
+                                    },
+                                    onOpenArtistsTab = {
+                                        viewModel.selectTab(MainTab.ARTISTS)
+                                        navController.navigate(MikaRoute.Library) { launchSingleTop = true }
+                                    },
                                     isDrawerOpen = drawerState.isOpen,
                                     selectedSongIds = selectedSongIds,
                                     onToggleSongSelection = viewModel::toggleSongSelection,
@@ -2685,7 +2702,38 @@ fun MikaAppRoot(
                                     youTubeViewModel = youTubeSearchViewModel,
                                     onOpenYouTubeWatch = { videoId -> navController.navigate(MikaRoute.YouTubeWatch(videoId)) },
                                     onOpenYouTubeChannel = { channelId -> navController.navigate(MikaRoute.YouTubeChannel(channelId)) },
-                                    onOpenYouTubePlaylist = { playlistId -> navController.navigate(MikaRoute.YouTubePlaylistDetail(playlistId)) }
+                                    onOpenYouTubePlaylist = { playlistId -> navController.navigate(MikaRoute.YouTubePlaylistDetail(playlistId)) },
+                                    onBrowseSongs = {
+                                        viewModel.selectTab(MainTab.SONGS)
+                                        navController.navigate(MikaRoute.Library) { launchSingleTop = true }
+                                    },
+                                    onBrowseAlbums = {
+                                        viewModel.selectTab(MainTab.ALBUMS)
+                                        navController.navigate(MikaRoute.Library) { launchSingleTop = true }
+                                    },
+                                    onBrowseArtists = {
+                                        viewModel.selectTab(MainTab.ARTISTS)
+                                        navController.navigate(MikaRoute.Library) { launchSingleTop = true }
+                                    },
+                                    onBrowseGenres = { navController.navigate(MikaRoute.Genres) },
+                                    onBrowseFolders = {
+                                        navController.navigate(MikaRoute.Folders) {
+                                            popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onBrowsePlaylists = {
+                                        navController.navigate(MikaRoute.Playlists) {
+                                            popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onBrowseComposers = {
+                                        navController.navigate(MikaRoute.LibraryCategory(LibraryCategoryMode.COMPOSERS.name))
+                                    },
+                                    onBrowseYears = {
+                                        navController.navigate(MikaRoute.LibraryCategory(LibraryCategoryMode.YEARS.name))
+                                    }
                                 )
                             }
                         }
@@ -3173,6 +3221,38 @@ fun MikaAppRoot(
                                 onBulkHide = onBulkHideSelected,
                                 onBulkMoveToTrash = viewModel::bulkMoveToTrash,
                                 onBulkCopyOrMove = onBulkCopyOrMoveSelected
+                            )
+                        }
+
+                        composable<MikaRoute.LibraryCategory> { backStackEntry ->
+                            val route = backStackEntry.toRoute<MikaRoute.LibraryCategory>()
+                            val mode = LibraryCategoryMode.entries.firstOrNull {
+                                it.name == route.mode
+                            } ?: LibraryCategoryMode.MOODS
+                            var composerMap by remember(mode) { mutableStateOf<Map<Long, String>>(emptyMap()) }
+                            LaunchedEffect(mode, allSongs.size) {
+                                if (mode == LibraryCategoryMode.COMPOSERS) {
+                                    composerMap = viewModel.loadSongComposersMap()
+                                }
+                            }
+                            LibraryCategoryScreen(
+                                mode = mode,
+                                allSongs = allSongs,
+                                songComposersById = composerMap,
+                                currentSongId = playbackState.currentSong?.id,
+                                isPlaying = playbackState.isPlaying,
+                                showLyricsBadges = settings.showLyricsBadges,
+                                onBack = { navController.popBackStack() },
+                                onPlayAll = { list, shuffle -> viewModel.playAll(list, shuffle) },
+                                onPlaySong = { song, list -> viewModel.playSong(song, list) },
+                                onSongMoreClick = { openSongActionWindow(it) },
+                                onLyricsBadgeLongClick = openFullLyricsForSong,
+                                showLikeButton = settings.showLikeButtonInList,
+                                swipeLeftAction = settings.swipeLeftAction,
+                                swipeRightAction = settings.swipeRightAction,
+                                onToggleFavorite = { viewModel.toggleFavorite(it.id) },
+                                onExecuteSwipeAction = executeSwipeAction,
+                                onRateAndMood = { rateMoodSong = it }
                             )
                         }
 
@@ -3680,9 +3760,9 @@ fun MikaAppRoot(
                                     }
                                 }
                                 .graphicsLayer {
-                                    val t = (playerExpansion.value * 2.5f).coerceIn(0f, 1f)
-                                    translationY = t * size.height
-                                    alpha = 1f - t
+                                    val t = (playerExpansion.value * 1.45f).coerceIn(0f, 1f)
+                                    translationY = t * size.height * 0.92f
+                                    alpha = 1f - (t * 1.15f).coerceIn(0f, 1f)
                                 }
                         ) {
                             if (showSongSelectionDock) {
@@ -3886,6 +3966,7 @@ fun MikaAppRoot(
                                     (settings.bottomNavOrder + BottomNavDest.entries)
                                         .distinct()
                                         .filter { it !in settings.hiddenBottomNavItems }
+                                        .take(6)
                                         .ifEmpty { listOf(BottomNavDest.HOME) }
                                 }
                                 val visibleLibraryTabs = remember(settings.enabledTabs) {
@@ -4420,10 +4501,28 @@ fun MikaAppRoot(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = (playerExpansion.value.coerceIn(0f, 1f) * 0.55f).coerceIn(0f, 0.55f)
+                        }
+                        .background(Color.Black)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
                         .then(actionDialogBlurModifier)
                         .graphicsLayer {
-                            translationY = (1f - playerExpansion.value) * maxHeightPx
-                            alpha = (playerExpansion.value * 5f).coerceIn(0f, 1f)
+                            val exp = playerExpansion.value.coerceIn(0f, 1f)
+                            val cornerPx = ((1f - exp) * 28.dp.toPx()).coerceAtLeast(0f)
+                            translationY = (1f - exp) * maxHeightPx
+                            val scale = 0.95f + 0.05f * exp
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = (exp * 3.5f).coerceIn(0f, 1f)
+                            shape = RoundedCornerShape(
+                                topStart = cornerPx.toDp(),
+                                topEnd = cornerPx.toDp()
+                            )
+                            clip = exp < 0.999f
                         }
                 ) {
                     FullPlayerScreen(

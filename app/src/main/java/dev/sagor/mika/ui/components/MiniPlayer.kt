@@ -387,12 +387,7 @@ fun MiniPlayer(
                                                 latestDismissMiniplayer()
                                             }
                                         } else {
-                                            val effectiveVy = when {
-                                                totalY < -24f && rawVy > -320f -> -320f
-                                                totalY > 24f && rawVy < 320f -> 320f
-                                                else -> rawVy
-                                            }
-                                            latestDragEnd(effectiveVy)
+                                            latestDragEnd(rawVy)
                                         }
                                     }
                                     break
@@ -425,11 +420,11 @@ fun MiniPlayer(
                                             if (nextY <= 0f && delta.y < 0f) {
                                                 dismissingDrag = false
                                                 isDismissDragging = false
-                                                latestDragDelta(delta.y * 2.4f)
+                                                latestDragDelta(delta.y)
                                             }
                                         } else if (totalY < 0f || !latestDismissible) {
                                             if (delta.y < 0f || totalY < 0f) {
-                                                latestDragDelta(delta.y * 2.4f)
+                                                latestDragDelta(delta.y)
                                             }
                                         }
                                     } else if (axisLocked == 1 && latestSwipeToSkip) {

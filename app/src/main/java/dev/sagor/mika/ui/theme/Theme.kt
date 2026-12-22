@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.sagor.mika.model.AccentPalette
+import dev.sagor.mika.model.AppIconPreset
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.ArtworkGestureAction
 import dev.sagor.mika.model.GradientStyle
@@ -501,7 +502,8 @@ fun MikaTheme(
         LocalMikaListArtworkGestures provides listArtworkGestures,
         LocalMikaTrackTileConfig provides trackTileConfig,
         LocalMikaSubpageHeaderStyles provides subpageHeaderStyles,
-        LocalMikaMiniPlayerBottomInset provides 0.dp
+        LocalMikaMiniPlayerBottomInset provides 0.dp,
+        LocalMikaAppIconPreset provides settings.appIconPreset
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -513,3 +515,4 @@ fun MikaTheme(
 }
 
 val LocalMikaMiniPlayerBottomInset = compositionLocalOf { 0.dp }
+val LocalMikaAppIconPreset = compositionLocalOf { AppIconPreset.BOY }
