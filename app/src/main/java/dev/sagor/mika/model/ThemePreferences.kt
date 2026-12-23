@@ -306,7 +306,7 @@ data class AppSettings(
     val notificationCustomButtons: List<NotificationActionButton> = defaultNotificationCustomButtons,
     // Visual Effects & Player Background
     val enableBlurEffect: Boolean = false,
-    val enableGlowEffect: Boolean = true,
+    val enableGlowEffect: Boolean = false,
     val enableParallaxEffect: Boolean = false,
     val backgroundEffect: BackgroundEffect = BackgroundEffect.NONE,
     val playerBackgroundMode: PlayerBackgroundMode = PlayerBackgroundMode.NONE,

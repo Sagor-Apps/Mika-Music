@@ -1350,6 +1350,66 @@ class PlaybackController(
         }
     }
 
+    fun clearQueueDuplicates(): Int {
+        val player = mediaController
+        val currentIdx = _playbackState.value.currentIndex.takeIf { it in queueSongs.indices }
+            ?: player?.currentMediaItemIndex?.takeIf { it in queueSongs.indices }
+            ?: -1
+        val keptSongIds = HashSet<Long>()
+        if (currentIdx in queueSongs.indices) {
+            keptSongIds.add(queueSongs[currentIdx].id)
+        }
+        val toRemove = mutableListOf<Int>()
+        queueSongs.forEachIndexed { idx, song ->
+            if (idx == currentIdx) return@forEachIndexed
+            if (!keptSongIds.add(song.id)) {
+                toRemove.add(idx)
+            }
+        }
+        if (toRemove.isEmpty()) return 0
+        for (idx in toRemove.sortedDescending()) {
+            queueSongs.removeAt(idx)
+            if (player != null && idx in 0 until player.mediaItemCount) {
+                player.removeMediaItem(idx)
+            }
+        }
+        syncQueueSnapshot()
+        return toRemove.size
+    }
+
+    fun clearQueuePrevious(): Int {
+        val player = mediaController
+        val currentIdx = _playbackState.value.currentIndex.takeIf { it in queueSongs.indices }
+            ?: player?.currentMediaItemIndex?.takeIf { it in queueSongs.indices }
+            ?: -1
+        if (currentIdx <= 0) return 0
+        for (idx in (currentIdx - 1) downTo 0) {
+            queueSongs.removeAt(idx)
+            if (player != null && idx in 0 until player.mediaItemCount) {
+                player.removeMediaItem(idx)
+            }
+        }
+        syncQueueSnapshot()
+        return currentIdx
+    }
+
+    fun clearQueueNext(): Int {
+        val player = mediaController
+        val currentIdx = _playbackState.value.currentIndex.takeIf { it in queueSongs.indices }
+            ?: player?.currentMediaItemIndex?.takeIf { it in queueSongs.indices }
+            ?: -1
+        if (currentIdx !in queueSongs.indices || currentIdx >= queueSongs.lastIndex) return 0
+        val count = queueSongs.size - 1 - currentIdx
+        for (idx in queueSongs.lastIndex downTo (currentIdx + 1)) {
+            queueSongs.removeAt(idx)
+            if (player != null && idx in 0 until player.mediaItemCount) {
+                player.removeMediaItem(idx)
+            }
+        }
+        syncQueueSnapshot()
+        return count
+    }
+
     fun skipToQueueIndex(index: Int, autoPlay: Boolean = true) {
         val player = mediaController ?: return
         if (index !in queueSongs.indices) return

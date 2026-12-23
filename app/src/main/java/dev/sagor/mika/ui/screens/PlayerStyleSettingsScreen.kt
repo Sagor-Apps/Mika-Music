@@ -910,24 +910,24 @@ private fun VisualAndBackgroundEffectsCard(
         Column(modifier = Modifier.padding(vertical = 6.dp)) {
             PlayerEffectsSwitchRow(
                 icon = MikaIcons.Cleaning,
-                title = "Enable Blur Effect",
-                subtitle = "Might affect performance",
+                title = "Blur Effect",
+                subtitle = "Softly blurs album artwork and player backgrounds",
                 checked = settings.enableBlurEffect,
                 onCheckedChange = onToggleBlur,
                 testTag = "enable_blur_switch"
             )
             PlayerEffectsSwitchRow(
                 icon = MikaIcons.Sun,
-                title = "Enable Glow Effect",
-                subtitle = "Might affect performance",
+                title = "Glow Effect",
+                subtitle = "Adds a subtle ambient glow behind artwork and controls",
                 checked = settings.enableGlowEffect,
                 onCheckedChange = onToggleGlow,
                 testTag = "enable_glow_switch"
             )
             PlayerEffectsSwitchRow(
                 icon = MikaIcons.Fullscreen,
-                title = "Enable Parallax Effect",
-                subtitle = "Might affect performance",
+                title = "Parallax Effect",
+                subtitle = "Shifts player artwork gently with screen tilt",
                 checked = settings.enableParallaxEffect,
                 onCheckedChange = onToggleParallax,
                 testTag = "enable_parallax_switch"
@@ -951,7 +951,7 @@ private fun VisualAndBackgroundEffectsCard(
                     )
                 },
                 onSelect = onSelectBackgroundEffect,
-                subtitle = "Auto follows the season\nMight affect performance",
+                subtitle = "Adds ambient seasonal motion behind the player",
                 leadingIcon = MikaIcons.Star,
                 rowTestTag = "background_effect_row",
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)

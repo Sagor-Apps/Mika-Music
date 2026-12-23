@@ -225,7 +225,7 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
             AnimatedVisibility(visible = settings.showBottomNavBar) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                    Text("Bottom Bar Items", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("Navigation Tabs Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -243,9 +243,9 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
                     }
                     Text(
                         text = if (settings.bottomNavMode == BottomNavMode.LIBRARY_TABS) {
-                            "Shows your visible Library tabs directly in the bottom navigation bar."
+                            "Library Tabs mode is active — App Destinations are disabled."
                         } else {
-                            "Shows app sections (Home, Folders, Library & Videos) in the bottom navigation bar."
+                            "App Destinations mode is active — Library Tabs are hidden."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -359,23 +359,15 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
         }
     }
 
+    if (settings.bottomNavMode == BottomNavMode.LIBRARY_TABS) {
     item {
         val orderedTabs = remember(settings.enabledTabs) {
             (settings.enabledTabs + MainTab.entries).distinct()
         }
         SettingsSectionCard(
-            title = "Visible Tabs & Order",
+            title = "Library Tabs & Order",
             highlighted = false
         ) {
-            SettingsHighlightableRow(highlighted = activeHighlightKey == "hide_top_library_tabs") {
-                SettingsSwitchRowWithSubtitle(
-                    title = "Hide Top Library Tabs",
-                    subtitle = "Hide Library tabs from the top navigation bar",
-                    checked = settings.hideTopLibraryTabs,
-                    onCheckedChange = onSetHideTopLibraryTabs,
-                    modifier = Modifier.testTag("hide_top_library_tabs_switch")
-                )
-            }
 
             SettingsHighlightableRow(
                 highlighted = activeHighlightKey == "visible_tabs" || activeHighlightKey == "visible_tabs_list"
@@ -501,6 +493,7 @@ internal fun LazyListScope.settingsNavigationCategoryItems(
                 )
             }
         }
+    }
     }
 
     item {

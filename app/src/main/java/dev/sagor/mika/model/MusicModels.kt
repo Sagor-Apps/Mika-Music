@@ -225,7 +225,16 @@ fun normalizeFolderPath(rawPath: String): String {
     if (trimmed.isEmpty()) return ""
     val collapsed = trimmed.replace(Regex("/+"), "/")
     val withoutTrailing = if (collapsed.length > 1) collapsed.trimEnd('/') else collapsed
-    return if (withoutTrailing.startsWith("/")) withoutTrailing else "/$withoutTrailing"
+    val withLeadingSlash = if (withoutTrailing.startsWith("/")) withoutTrailing else "/$withoutTrailing"
+    return when {
+        withLeadingSlash.equals("/sdcard", ignoreCase = true) ||
+            withLeadingSlash.equals("/storage/self/primary", ignoreCase = true) -> "/storage/emulated/0"
+        withLeadingSlash.startsWith("/sdcard/", ignoreCase = true) ->
+            "/storage/emulated/0" + withLeadingSlash.substring("/sdcard".length)
+        withLeadingSlash.startsWith("/storage/self/primary/", ignoreCase = true) ->
+            "/storage/emulated/0" + withLeadingSlash.substring("/storage/self/primary".length)
+        else -> withLeadingSlash
+    }
 }
 
 /**

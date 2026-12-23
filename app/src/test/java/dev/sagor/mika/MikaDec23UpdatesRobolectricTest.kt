@@ -138,9 +138,9 @@ class MikaDec23UpdatesRobolectricTest {
                         line = sampleLine,
                         nextLineTimestampMs = 5_000L,
                         positionMs = 2_200L,
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        sungColor = Color.White,
-                        upcomingColor = Color.Gray
+                        activeColor = Color.White,
+                        upcomingColor = Color.Gray,
+                        style = MaterialTheme.typography.titleLarge
                     )
                     HomeLibraryStatsSection(
                         songsCount = 42,

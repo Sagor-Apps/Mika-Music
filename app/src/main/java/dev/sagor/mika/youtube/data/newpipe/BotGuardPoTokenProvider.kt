@@ -40,13 +40,14 @@ class PoTokenGenerationException(
 ) : IOException(message, cause)
 
 /**
- * Parsed descriptor from YouTube's `/youtubei/v1/att/get` BotGuard challenge endpoint.
+ * Parsed BotGuard challenge descriptor extracted from YouTube's anonymous homepage HTML.
  */
 data class BotGuardChallenge(
     val interpreterUrl: String,
     val program: String,
     val globalName: String,
-    val visitorData: String
+    val visitorData: String,
+    val eventId: String = ""
 )
 
 /**
@@ -105,6 +106,59 @@ object BotGuardChallengeParser {
     fun parse(rawJson: String): BotGuardChallenge? {
         val root = runCatching { json.parseToJsonElement(rawJson).jsonObject }.getOrNull() ?: return null
         val bg = root["bgChallenge"]?.jsonObjectOrNull() ?: return null
+        return parseChallengeObject(
+            bg = bg,
+            visitorData = root["responseContext"]?.jsonObjectOrNull()?.str("visitorData").orEmpty(),
+            eventId = root.str("eventId").orEmpty()
+        )
+    }
+
+    /**
+     * Parses both the initial BotGuard challenge blob and page `EVENT_ID` from YouTube's
+     * anonymous homepage HTML. Returns `null` if either required value is missing or invalid
+     * so callers fail closed instead of minting without page context.
+     */
+    fun parseHomepageHtml(html: String): BotGuardChallenge? {
+        if (html.isBlank()) return null
+        val eventId = extractEventId(html)?.takeIf { it.isNotBlank() } ?: return null
+        val bg = extractBalancedJsonObjectAfterKey(html, "bgChallenge")
+            ?: extractBalancedJsonObjectAfterKey(html, "botguardData")
+            ?: return null
+        val visitorData = extractVisitorData(html).orEmpty()
+        return parseChallengeObject(bg = bg, visitorData = visitorData, eventId = eventId)
+    }
+
+    fun extractEventId(html: String): String? {
+        if (html.isBlank()) return null
+        for (pattern in EVENT_ID_PATTERNS) {
+            val match = pattern.find(html)?.groupValues?.getOrNull(1)?.trim()
+            if (!match.isNullOrBlank()) {
+                val decoded = decodeJsonStringLiteral(match).trim()
+                if (decoded.isNotEmpty() && EVENT_ID_SAFE_REGEX.matches(decoded)) {
+                    return decoded
+                }
+            }
+        }
+        return null
+    }
+
+    fun extractVisitorData(html: String): String? {
+        if (html.isBlank()) return null
+        for (pattern in VISITOR_DATA_PATTERNS) {
+            val match = pattern.find(html)?.groupValues?.getOrNull(1)?.trim()
+            if (!match.isNullOrBlank()) {
+                val decoded = decodeJsonStringLiteral(match).trim()
+                if (decoded.isNotEmpty()) return decoded
+            }
+        }
+        return null
+    }
+
+    private fun parseChallengeObject(
+        bg: JsonObject,
+        visitorData: String,
+        eventId: String
+    ): BotGuardChallenge? {
         val rawUrl = bg["interpreterUrl"]?.jsonObjectOrNull()
             ?.str("privateDoNotAccessOrElseTrustedResourceUrlWrappedValue")
             ?: bg.str("interpreterUrl")
@@ -112,15 +166,68 @@ object BotGuardChallengeParser {
         val normalizedUrl = normalizeAndValidateInterpreterUrl(rawUrl) ?: return null
         val program = bg.str("program")?.takeIf { it.isNotBlank() } ?: return null
         val globalName = bg.str("globalName")?.takeIf { GLOBAL_NAME_REGEX.matches(it) } ?: return null
-        val visitorData = root["responseContext"]?.jsonObjectOrNull()
-            ?.str("visitorData")
-            .orEmpty()
         return BotGuardChallenge(
             interpreterUrl = normalizedUrl,
             program = program,
             globalName = globalName,
-            visitorData = visitorData
+            visitorData = visitorData,
+            eventId = eventId
         )
+    }
+
+    private fun extractBalancedJsonObjectAfterKey(html: String, key: String): JsonObject? {
+        val keyRegex = Regex("""["']$key["']\s*:\s*\{""")
+        var searchStart = 0
+        while (searchStart < html.length) {
+            val match = keyRegex.find(html, searchStart) ?: return null
+            val openBraceIdx = match.range.last
+            val slice = extractBalancedObjectSlice(html, openBraceIdx)
+            if (slice != null) {
+                val parsed = runCatching { json.parseToJsonElement(slice).jsonObject }.getOrNull()
+                if (parsed != null && parsed.containsKey("program") && parsed.containsKey("globalName")) {
+                    return parsed
+                }
+            }
+            searchStart = openBraceIdx + 1
+        }
+        return null
+    }
+
+    private fun extractBalancedObjectSlice(text: String, openIndex: Int): String? {
+        if (openIndex !in text.indices || text[openIndex] != '{') return null
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in openIndex until text.length) {
+            val ch = text[i]
+            if (inString) {
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    inString = false
+                }
+                continue
+            }
+            when (ch) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return text.substring(openIndex, i + 1)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun decodeJsonStringLiteral(raw: String): String {
+        if (!raw.contains('\\')) return raw
+        return runCatching {
+            val elem = json.parseToJsonElement("\"$raw\"")
+            (elem as? JsonPrimitive)?.contentOrNull ?: raw
+        }.getOrDefault(raw)
     }
 
     fun normalizeAndValidateInterpreterUrl(raw: String): String? {
@@ -159,6 +266,16 @@ object BotGuardChallengeParser {
 
     private val GLOBAL_NAME_REGEX = Regex("^[A-Za-z_$][A-Za-z0-9_$]{0,63}$")
     private val PO_TOKEN_REGEX = Regex("^[A-Za-z0-9_\\-+/=]+$")
+    private val EVENT_ID_SAFE_REGEX = Regex("^[A-Za-z0-9_\\-+=.]{4,128}$")
+    private val EVENT_ID_PATTERNS = listOf(
+        Regex("""window\.yt\.config_\.EVENT_ID\s*=\s*["']([^"']+)["']"""),
+        Regex("""ytcfg\.get\(\s*["']EVENT_ID["']\s*\)\s*===?\s*["']([^"']+)["']"""),
+        Regex("""["']EVENT_ID["']\s*:\s*["']([^"']+)["']""")
+    )
+    private val VISITOR_DATA_PATTERNS = listOf(
+        Regex("""["']VISITOR_DATA["']\s*:\s*["']([^"']+)["']"""),
+        Regex("""["']visitorData["']\s*:\s*["']([^"']+)["']""")
+    )
 }
 
 /**
@@ -289,35 +406,28 @@ class BotGuardPoTokenProvider(
     }
 
     private fun fetchBotGuardChallenge(): BotGuardChallenge {
-        val body = buildJsonObject {
-            put("context", buildJsonObject {
-                put("client", buildJsonObject {
-                    put("clientName", "WEB")
-                    put("clientVersion", CLIENT_VERSION)
-                    put("hl", "en")
-                    put("gl", Locale.getDefault().country.ifBlank { "US" })
-                })
-            })
-            put("engagementType", "ENGAGEMENT_TYPE_UNBOUND")
-        }.toString().toRequestBody(JSON_MEDIA_TYPE)
-
         val request = Request.Builder()
-            .url(ATT_GET_URL)
-            .post(body)
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json")
-            .header("Origin", ORIGIN)
-            .header("Referer", "$ORIGIN/")
+            .url(HOMEPAGE_URL)
+            .get()
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header("Accept-Language", "en-US,en;q=0.9")
             .header("User-Agent", NewPipeDownloader.DEFAULT_USER_AGENT)
             .build()
 
         httpClient.newCall(request).execute().use { response ->
-            val raw = response.body?.string()
-            if (!response.isSuccessful || raw.isNullOrBlank()) {
-                throw PoTokenGenerationException("BotGuard challenge request failed (HTTP ${response.code}).")
+            val html = response.body?.string()
+            if (!response.isSuccessful || html.isNullOrBlank()) {
+                throw PoTokenGenerationException("YouTube homepage request failed (HTTP ${response.code}).")
             }
-            return BotGuardChallengeParser.parse(raw)
-                ?: throw PoTokenGenerationException("BotGuard challenge response could not be parsed.")
+            val eventId = BotGuardChallengeParser.extractEventId(html)
+                ?: throw PoTokenGenerationException("YouTube homepage response did not include EVENT_ID.")
+            val challenge = BotGuardChallengeParser.parseHomepageHtml(html)
+                ?: throw PoTokenGenerationException("YouTube homepage response did not include a parseable BotGuard challenge.")
+            Log.d(
+                LOG_TAG,
+                "Fetched homepage BotGuard challenge eventIdLen=${eventId.length} visitorDataLen=${challenge.visitorData.length}"
+            )
+            return challenge
         }
     }
 
@@ -516,57 +626,8 @@ class BotGuardPoTokenProvider(
         webView = null
     }
 
-    private fun buildBotGuardHtml(challenge: BotGuardChallenge): String {
-        val safeUrl = Uri.parse(challenge.interpreterUrl).toString()
-            .replace("&", "&amp;")
-            .replace("\"", "&quot;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-        val quotedProgram = JSONObject.quote(challenge.program)
-        val quotedGlobal = JSONObject.quote(challenge.globalName)
-        return """
-            <!doctype html>
-            <html>
-            <head><meta charset="utf-8"></head>
-            <body>
-            <script>
-              window.__mikaPoState = { status: 'loading' };
-              window.__mikaAttest = null;
-              window.__mikaOnBgLoaded = function() {
-                try {
-                  var vm = window[$quotedGlobal];
-                  if (!vm || typeof vm.a !== 'function') {
-                    window.__mikaPoState = { status: 'error', error: 'BotGuard VM missing' };
-                    return;
-                  }
-                  var signalOut = [];
-                  var asyncFn = function(sync) {
-                    if (typeof sync === 'function') {
-                      sync(function(attestFn) {
-                        // Despite the name used elsewhere, this function produces the BotGuard
-                        // *attestation* (botguardResponse) when called with an identifier — it is
-                        // NOT the final poToken minter. The real per-content minter comes from
-                        // signalOut[0] once combined with an integrity token (phase 3).
-                        window.__mikaAttest = attestFn;
-                      }, [signalOut]);
-                    }
-                  };
-                  vm.a($quotedProgram, asyncFn, true, undefined, function() {}, undefined, signalOut);
-                  window.__mikaSignalOut = signalOut;
-                  window.__mikaPoState = { status: 'ready' };
-                } catch (e) {
-                  window.__mikaPoState = { status: 'error', error: String(e) };
-                }
-              };
-              window.__mikaOnBgError = function() {
-                window.__mikaPoState = { status: 'error', error: 'Interpreter failed to load' };
-              };
-            </script>
-            <script src="$safeUrl" onload="window.__mikaOnBgLoaded()" onerror="window.__mikaOnBgError()"></script>
-            </body>
-            </html>
-        """.trimIndent()
-    }
+    private fun buildBotGuardHtml(challenge: BotGuardChallenge): String =
+        buildBotGuardRuntimeHtml(challenge)
 
     /** Phase 1: produces the BotGuard attestation (`botguardResponse`), NOT the final poToken. */
     private fun buildAttestationJs(identifier: String): String {
@@ -658,8 +719,7 @@ class BotGuardPoTokenProvider(
     companion object {
         private const val LOG_TAG = "YouTubePoToken"
         private const val ORIGIN = "https://www.youtube.com"
-        private const val ATT_GET_URL = "https://www.youtube.com/youtubei/v1/att/get?prettyPrint=false"
-        private const val CLIENT_VERSION = "2.20260101.01.00"
+        private const val HOMEPAGE_URL = "https://www.youtube.com/"
         private const val WEBVIEW_TIMEOUT_SEC = 10L
         private const val FAILURE_COOLDOWN_MS = 60_000L
         private const val POLL_INTERVAL_MS = 180L
@@ -672,5 +732,61 @@ class BotGuardPoTokenProvider(
         private const val WAA_API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
         private const val GENERATE_IT_URL =
             "https://jnn-pa.googleapis.com/\$rpc/google.internal.waa.v1.Waa/GenerateIT"
+
+        internal fun buildBotGuardRuntimeHtml(challenge: BotGuardChallenge): String {
+            val safeUrl = Uri.parse(challenge.interpreterUrl).toString()
+                .replace("&", "&amp;")
+                .replace("\"", "&quot;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+            val quotedProgram = JSONObject.quote(challenge.program)
+            val quotedGlobal = JSONObject.quote(challenge.globalName)
+            val quotedEventId = JSONObject.quote(challenge.eventId)
+            return """
+                <!doctype html>
+                <html>
+                <head><meta charset="utf-8"></head>
+                <body>
+                <script>
+                  window.__mikaPoState = { status: 'loading' };
+                  window.__mikaAttest = null;
+                  window.__mikaOnBgLoaded = function() {
+                    try {
+                      var vm = window[$quotedGlobal];
+                      if (!vm || typeof vm.a !== 'function') {
+                        window.__mikaPoState = { status: 'error', error: 'BotGuard VM missing' };
+                        return;
+                      }
+                      var signalOut = [];
+                      var asyncFn = function(sync) {
+                        if (typeof sync === 'function') {
+                          sync(function(attestFn) {
+                            // Despite the name used elsewhere, this function produces the BotGuard
+                            // *attestation* (botguardResponse) when called with an identifier — it is
+                            // NOT the final poToken minter. The real per-content minter comes from
+                            // signalOut[0] once combined with an integrity token (phase 3).
+                            window.__mikaAttest = attestFn;
+                          }, [signalOut]);
+                        }
+                      };
+                      window.yt = window.yt || {};
+                      window.yt.config_ = window.yt.config_ || {};
+                      window.yt.config_.EVENT_ID = $quotedEventId;
+                      vm.a($quotedProgram, asyncFn, true, undefined, function() {}, undefined, signalOut);
+                      window.__mikaSignalOut = signalOut;
+                      window.__mikaPoState = { status: 'ready' };
+                    } catch (e) {
+                      window.__mikaPoState = { status: 'error', error: String(e) };
+                    }
+                  };
+                  window.__mikaOnBgError = function() {
+                    window.__mikaPoState = { status: 'error', error: 'Interpreter failed to load' };
+                  };
+                </script>
+                <script src="$safeUrl" onload="window.__mikaOnBgLoaded()" onerror="window.__mikaOnBgError()"></script>
+                </body>
+                </html>
+            """.trimIndent()
+        }
     }
 }

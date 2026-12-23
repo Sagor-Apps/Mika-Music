@@ -217,7 +217,7 @@ data class BackupSettingsDto(
     val notificationShowClose: Boolean = true,
     val notificationCustomButtons: List<String> = defaultNotificationCustomButtons.map { it.name },
     val enableBlurEffect: Boolean = false,
-    val enableGlowEffect: Boolean = true,
+    val enableGlowEffect: Boolean = false,
     val enableParallaxEffect: Boolean = false,
     val backgroundEffect: String = "NONE",
     val playerBackgroundMode: String = PlayerBackgroundMode.NONE.name,

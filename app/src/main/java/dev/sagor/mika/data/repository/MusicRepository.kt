@@ -1217,6 +1217,11 @@ class MusicRepository(
         data class SafTree(val treeUri: String, val displayName: String) : FolderTransferTarget
     }
 
+    data class RecoverableDeleteItem(
+        val uri: Uri,
+        val intentSender: IntentSender
+    )
+
     sealed interface TransferResult {
         data class Transferred(
             val succeeded: Int,
@@ -1227,7 +1232,8 @@ class MusicRepository(
             val updatedSongs: List<Song>,
             val migratedSongPairs: List<Pair<Long, Song>> = emptyList(),
             val pendingSystemDeleteUris: List<Uri> = emptyList(),
-            val pendingRecoverableSenders: List<IntentSender> = emptyList()
+            val pendingRecoverableSenders: List<IntentSender> = emptyList(),
+            val pendingRecoverableItems: List<RecoverableDeleteItem> = emptyList()
         ) : TransferResult
 
         data class Failure(val message: String) : TransferResult
@@ -1284,6 +1290,7 @@ class MusicRepository(
         val migratedPairs = mutableListOf<Pair<Long, Song>>()
         val pendingDeleteUris = LinkedHashSet<Uri>()
         val pendingSenders = mutableListOf<IntentSender>()
+        val pendingRecoverableItems = mutableListOf<RecoverableDeleteItem>()
         var succeeded = 0
         var skipped = 0
         var failed = 0
@@ -1338,7 +1345,12 @@ class MusicRepository(
                     updatedSongs.add(outcome.resultSong)
                     migratedPairs.add(outcome.oldSongId to outcome.resultSong)
                     outcome.pendingDeleteUri?.let { pendingDeleteUris.add(it) }
-                    outcome.recoverableSender?.let { pendingSenders.add(it) }
+                    outcome.recoverableSender?.let { sender ->
+                        pendingSenders.add(sender)
+                        outcome.pendingDeleteUri?.let { uri ->
+                            pendingRecoverableItems.add(RecoverableDeleteItem(uri, sender))
+                        }
+                    }
                 }
                 SingleTransferOutcome.Skipped -> skipped++
                 SingleTransferOutcome.Failed -> failed++
@@ -1368,7 +1380,8 @@ class MusicRepository(
                 updatedSongs = updatedSongs,
                 migratedSongPairs = migratedPairs,
                 pendingSystemDeleteUris = pendingDeleteUris.toList(),
-                pendingRecoverableSenders = pendingSenders
+                pendingRecoverableSenders = pendingSenders,
+                pendingRecoverableItems = pendingRecoverableItems
             )
         }
     }

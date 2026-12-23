@@ -664,7 +664,7 @@ class SettingsDataStore(private val context: Context) {
                 runCatching { VideoOrientationMode.valueOf(it) }.getOrNull()
             } ?: VideoOrientationMode.VIDEO,
             enableBlurEffect = prefs[Keys.ENABLE_BLUR_EFFECT] ?: false,
-            enableGlowEffect = prefs[Keys.ENABLE_GLOW_EFFECT] ?: true,
+            enableGlowEffect = prefs[Keys.ENABLE_GLOW_EFFECT] ?: false,
             enableParallaxEffect = prefs[Keys.ENABLE_PARALLAX_EFFECT] ?: false,
             backgroundEffect = prefs[Keys.BACKGROUND_EFFECT]?.let { runCatching { BackgroundEffect.valueOf(it) }.getOrNull() }
                 ?: BackgroundEffect.NONE,
@@ -1565,6 +1565,7 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateBottomNavMode(mode: BottomNavMode) {
         context.mikaDataStore.edit {
             it[Keys.BOTTOM_NAV_MODE] = mode.name
+            it[Keys.HIDE_TOP_LIBRARY_TABS] = (mode == BottomNavMode.DESTINATIONS)
         }
     }
 

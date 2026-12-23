@@ -181,9 +181,28 @@ data class SystemVideoDeleteRequest(
 
 data class SystemTransferDeleteRequest(
     val mediaStoreUris: List<Uri>,
-    val recoverableSenders: List<android.content.IntentSender> = emptyList(),
-    val isVideo: Boolean
+    val recoverableItems: List<MusicRepository.RecoverableDeleteItem> = emptyList(),
+    val recoverableSenders: List<android.content.IntentSender> = recoverableItems.map { it.intentSender },
+    val isVideo: Boolean,
+    val totalMovedCount: Int = mediaStoreUris.size.coerceAtLeast(recoverableItems.size),
+    val currentIndex: Int = 0,
+    val grantedUris: List<Uri> = emptyList(),
+    val deniedUris: List<Uri> = emptyList()
 )
+
+internal fun formatPartialMoveDeleteMessage(
+    totalMoved: Int,
+    deletedOriginals: Int,
+    keptOriginals: Int
+): String {
+    val keptWord = if (keptOriginals == 1) "original" else "originals"
+    return when {
+        keptOriginals <= 0 -> "Original source file(s) removed after move"
+        deletedOriginals <= 0 && totalMoved <= 1 -> "Copied to destination; original source kept"
+        deletedOriginals <= 0 -> "Moved $totalMoved — $keptOriginals $keptWord kept (permission denied)"
+        else -> "Moved $deletedOriginals of $totalMoved — $keptOriginals $keptWord kept (permission denied)"
+    }
+}
 
 private data class FolderBrowserPrefs(
     val folderSortField: FolderSortField,
@@ -1462,11 +1481,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 refreshVideos()
                 refreshVideoFolders()
             }
-            if (result.moved && (result.pendingDeleteUris.isNotEmpty() || result.pendingRecoverableSenders.isNotEmpty())) {
+            if (result.moved && (result.pendingDeleteUris.isNotEmpty() || result.pendingRecoverableItems.isNotEmpty() || result.pendingRecoverableSenders.isNotEmpty())) {
                 _pendingSystemTransferDeleteRequest.value = SystemTransferDeleteRequest(
                     mediaStoreUris = result.pendingDeleteUris,
+                    recoverableItems = result.pendingRecoverableItems,
                     recoverableSenders = result.pendingRecoverableSenders,
-                    isVideo = true
+                    isVideo = true,
+                    totalMovedCount = maxOf(result.succeeded, result.pendingDeleteUris.size, result.pendingRecoverableItems.size)
                 )
             }
             val verb = if (move) "Moved" else "Copied"
@@ -1489,8 +1510,44 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun completeSystemTransferDeleteRequest(accepted: Boolean) {
+    fun completeSystemTransferDeleteRequest(accepted: Boolean, isBatched: Boolean = false) {
         val req = _pendingSystemTransferDeleteRequest.value ?: return
+        if (!isBatched && req.recoverableItems.isNotEmpty()) {
+            val item = req.recoverableItems.getOrNull(req.currentIndex)
+            val nextGranted = if (accepted && item != null) req.grantedUris + item.uri else req.grantedUris
+            val nextDenied = if (!accepted && item != null) req.deniedUris + item.uri else req.deniedUris
+            val nextIndex = req.currentIndex + 1
+            if (nextIndex < req.recoverableItems.size) {
+                _pendingSystemTransferDeleteRequest.value = req.copy(
+                    currentIndex = nextIndex,
+                    grantedUris = nextGranted,
+                    deniedUris = nextDenied
+                )
+                return
+            }
+            _pendingSystemTransferDeleteRequest.value = null
+            if (nextGranted.isNotEmpty()) {
+                if (req.isVideo) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        nextGranted.forEach { uri ->
+                            VideoScanner.removePersistedVideoUri(app, uri.toString())
+                        }
+                        refreshVideos()
+                        refreshVideoFolders()
+                    }
+                } else {
+                    rescanLibrary()
+                    refreshDeviceFolders()
+                }
+            }
+            _statusMessage.value = formatPartialMoveDeleteMessage(
+                totalMoved = maxOf(req.totalMovedCount, nextGranted.size + nextDenied.size),
+                deletedOriginals = nextGranted.size,
+                keptOriginals = nextDenied.size
+            )
+            return
+        }
+
         _pendingSystemTransferDeleteRequest.value = null
         if (accepted) {
             if (req.isVideo) {
@@ -3397,11 +3454,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching { repository.scanLibrary() }
                     refreshDeviceFolders()
                     clearSelection()
-                    if (result.moved && (result.pendingSystemDeleteUris.isNotEmpty() || result.pendingRecoverableSenders.isNotEmpty())) {
+                    if (result.moved && (result.pendingSystemDeleteUris.isNotEmpty() || result.pendingRecoverableItems.isNotEmpty() || result.pendingRecoverableSenders.isNotEmpty())) {
                         _pendingSystemTransferDeleteRequest.value = SystemTransferDeleteRequest(
                             mediaStoreUris = result.pendingSystemDeleteUris,
+                            recoverableItems = result.pendingRecoverableItems,
                             recoverableSenders = result.pendingRecoverableSenders,
-                            isVideo = false
+                            isVideo = false,
+                            totalMovedCount = maxOf(result.succeeded, result.pendingSystemDeleteUris.size, result.pendingRecoverableItems.size)
                         )
                     }
                     val verb = if (result.moved) "Moved" else "Copied"
@@ -4473,6 +4532,15 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     ): Map<String, MediaFolderBucket> {
         val buckets = linkedMapOf<String, MediaFolderBucket>()
         val audioPathsByName = mutableMapOf<String, MutableSet<String>>()
+        val audioKeyByRelative = mutableMapOf<String, String>()
+
+        fun relativeStorageKey(normPath: String): String {
+            val lower = normPath.lowercase(java.util.Locale.ROOT)
+            return when {
+                lower.startsWith("/storage/emulated/0/") -> lower.removePrefix("/storage/emulated/0/")
+                else -> lower.trimStart('/')
+            }.trimEnd('/')
+        }
 
         songs.forEach { song ->
             val normPath = dev.sagor.mika.model.normalizeFolderPath(song.folderPath)
@@ -4482,6 +4550,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             val bucket = buckets.getOrPut(key) { MediaFolderBucket(normPath, displayName) }
             bucket.songs.add(song)
             audioPathsByName.getOrPut(displayName.lowercase(java.util.Locale.ROOT)) { mutableSetOf() }.add(normPath)
+            val relKey = relativeStorageKey(normPath)
+            if (relKey.isNotEmpty()) {
+                audioKeyByRelative.putIfAbsent(relKey, key)
+            }
         }
 
         val uniqueAudioByName = audioPathsByName.mapNotNull { (lowerName, paths) ->
@@ -4490,9 +4562,14 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
         videos.forEach { video ->
             val normPath = dev.sagor.mika.model.resolveUnifiedVideoFolderPath(video, uniqueAudioByName)
-            val key = normPath.lowercase(java.util.Locale.ROOT)
+            val directKey = normPath.lowercase(java.util.Locale.ROOT)
+            val relMatchKey = if (buckets.containsKey(directKey)) {
+                directKey
+            } else {
+                audioKeyByRelative[relativeStorageKey(normPath)] ?: directKey
+            }
             val displayName = video.folderName.trim().ifBlank { normPath.substringAfterLast('/').ifBlank { "Videos" } }
-            val bucket = buckets.getOrPut(key) { MediaFolderBucket(normPath, displayName) }
+            val bucket = buckets.getOrPut(relMatchKey) { MediaFolderBucket(normPath, displayName) }
             bucket.videos.add(video)
         }
 

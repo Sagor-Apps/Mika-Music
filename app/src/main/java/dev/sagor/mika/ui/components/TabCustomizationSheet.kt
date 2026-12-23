@@ -477,9 +477,14 @@ fun BottomNavCustomizationSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Bottom Bar Items",
+                        text = "Navigation Tabs Mode",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Choose either App Destinations or Library Tabs — only one can be active at a time.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -496,31 +501,6 @@ fun BottomNavCustomizationSheet(
                                     .testTag("sheet_bottom_nav_mode_${mode.name.lowercase()}")
                             )
                         }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Hide Top Library Tabs",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Remove Library tabs from the top bar",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        MikaSwitch(
-                            checked = settings.hideTopLibraryTabs,
-                            onCheckedChange = onSetHideTopLibraryTabs,
-                            modifier = Modifier.testTag("sheet_hide_top_library_tabs_switch")
-                        )
                     }
                 }
             }

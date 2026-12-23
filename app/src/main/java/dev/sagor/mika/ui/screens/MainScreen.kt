@@ -492,8 +492,11 @@ fun MainLibraryScreen(
                     }
                 }
 
-                // Horizontally Scrollable Navigation Tabs with 5 selectable styles (can be hidden when using Bottom Library Tabs)
-                if (!settings.hideTopLibraryTabs) {
+                // Horizontally Scrollable Navigation Tabs (only when Library Tabs mode is active without bottom bar)
+                if (settings.bottomNavMode == dev.sagor.mika.model.BottomNavMode.LIBRARY_TABS &&
+                    !settings.showBottomNavBar &&
+                    !settings.hideTopLibraryTabs
+                ) {
                     val tabStyle = settings.libraryTabStyle
                     val accent = MaterialTheme.colorScheme.primary
                     val secondaryAccent = dev.sagor.mika.ui.theme.LocalMikaColors.current.accentSecondary

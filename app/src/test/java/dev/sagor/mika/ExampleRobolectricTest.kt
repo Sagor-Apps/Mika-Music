@@ -4663,6 +4663,8 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("queue_menu_clear_button").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("queue_clear_all_option").performClick()
+        composeTestRule.waitForIdle()
         assertFalse(cleared)
         composeTestRule.onNodeWithTag("queue_clear_confirm_dialog").assertIsDisplayed()
         composeTestRule.onNodeWithTag("queue_clear_confirm_button").performClick()

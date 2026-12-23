@@ -929,6 +929,7 @@ object VideoScanner {
         val moved: Boolean,
         val pendingDeleteUris: List<Uri> = emptyList(),
         val pendingRecoverableSenders: List<IntentSender> = emptyList(),
+        val pendingRecoverableItems: List<MusicRepository.RecoverableDeleteItem> = emptyList(),
         val migratedUriPairs: List<Pair<String, String>> = emptyList()
     )
 
@@ -1143,6 +1144,7 @@ object VideoScanner {
         var fail = 0
         val pendingDeleteUris = LinkedHashSet<Uri>()
         val pendingSenders = mutableListOf<IntentSender>()
+        val pendingRecoverableItems = mutableListOf<MusicRepository.RecoverableDeleteItem>()
         val migratedPairs = mutableListOf<Pair<String, String>>()
         val resolver = context.contentResolver
 
@@ -1312,7 +1314,12 @@ object VideoScanner {
                                     if (move) {
                                         val del = tryDeleteMovedVideoSource(context, video)
                                         del.pendingDeleteUri?.let { pendingDeleteUris.add(it) }
-                                        del.recoverableSender?.let { pendingSenders.add(it) }
+                                        del.recoverableSender?.let { sender ->
+                                            pendingSenders.add(sender)
+                                            del.pendingDeleteUri?.let { uri ->
+                                                pendingRecoverableItems.add(MusicRepository.RecoverableDeleteItem(uri, sender))
+                                            }
+                                        }
                                     }
                                     transferred = true
                                 } else {
@@ -1374,7 +1381,12 @@ object VideoScanner {
                                 if (move) {
                                     val del = tryDeleteMovedVideoSource(context, video)
                                     del.pendingDeleteUri?.let { pendingDeleteUris.add(it) }
-                                    del.recoverableSender?.let { pendingSenders.add(it) }
+                                    del.recoverableSender?.let { sender ->
+                                        pendingSenders.add(sender)
+                                        del.pendingDeleteUri?.let { uri ->
+                                            pendingRecoverableItems.add(MusicRepository.RecoverableDeleteItem(uri, sender))
+                                        }
+                                    }
                                 }
                                 transferred = true
                             } else {
@@ -1463,7 +1475,12 @@ object VideoScanner {
                                     if (move) {
                                         val del = tryDeleteMovedVideoSource(context, video)
                                         del.pendingDeleteUri?.let { pendingDeleteUris.add(it) }
-                                        del.recoverableSender?.let { pendingSenders.add(it) }
+                                        del.recoverableSender?.let { sender ->
+                                            pendingSenders.add(sender)
+                                            del.pendingDeleteUri?.let { uri ->
+                                                pendingRecoverableItems.add(MusicRepository.RecoverableDeleteItem(uri, sender))
+                                            }
+                                        }
                                     }
                                     transferred = true
                                 } else {
@@ -1501,6 +1518,7 @@ object VideoScanner {
             moved = move,
             pendingDeleteUris = pendingDeleteUris.toList(),
             pendingRecoverableSenders = pendingSenders,
+            pendingRecoverableItems = pendingRecoverableItems,
             migratedUriPairs = migratedPairs
         )
     }
@@ -1918,7 +1936,11 @@ object VideoScanner {
                                     mimeType = mime,
                                     folderName = bucket,
                                     dateAddedSec = added,
-                                    thumbnailPath = cachedThumb?.absolutePath
+                                    thumbnailPath = cachedThumb?.absolutePath,
+                                    folderPath = resolveAbsoluteVideoFolderPath(
+                                        dataPath = dataPath,
+                                        relPath = relPath
+                                    )
                                 ),
                                 dateModifiedSec = mod,
                                 filePath = dataPath,
@@ -2057,7 +2079,11 @@ object VideoScanner {
                                     mimeType = mime,
                                     folderName = bucket,
                                     dateAddedSec = added,
-                                    thumbnailPath = cachedThumb?.absolutePath
+                                    thumbnailPath = cachedThumb?.absolutePath,
+                                    folderPath = resolveAbsoluteVideoFolderPath(
+                                        dataPath = dataPath,
+                                        relPath = relPath
+                                    )
                                 ),
                                 dateModifiedSec = mod,
                                 filePath = dataPath,
@@ -2331,7 +2357,11 @@ object VideoScanner {
                                 mimeType = mime,
                                 folderName = bucket,
                                 dateAddedSec = added,
-                                thumbnailPath = cachedThumb?.absolutePath
+                                thumbnailPath = cachedThumb?.absolutePath,
+                                folderPath = resolveAbsoluteVideoFolderPath(
+                                    dataPath = dataPath,
+                                    relPath = relPath
+                                )
                             )
                         )
                     }
@@ -2462,7 +2492,11 @@ object VideoScanner {
                                 mimeType = mime,
                                 folderName = bucket,
                                 dateAddedSec = added,
-                                thumbnailPath = cachedThumb?.absolutePath
+                                thumbnailPath = cachedThumb?.absolutePath,
+                                folderPath = resolveAbsoluteVideoFolderPath(
+                                    dataPath = dataPath,
+                                    relPath = relPath
+                                )
                             )
                         )
                     }
@@ -2588,7 +2622,8 @@ object VideoScanner {
                 mimeType = cached.mimeType,
                 folderName = cached.folderName.ifBlank { folderName },
                 dateAddedSec = cached.dateAddedSec,
-                thumbnailPath = cachedThumb?.absolutePath
+                thumbnailPath = cachedThumb?.absolutePath,
+                folderPath = file.parentFile?.absolutePath.orEmpty()
             )
         }
 
@@ -2634,7 +2669,8 @@ object VideoScanner {
             mimeType = mime,
             folderName = folderName,
             dateAddedSec = lastModSec,
-            thumbnailPath = cachedThumb?.absolutePath
+            thumbnailPath = cachedThumb?.absolutePath,
+            folderPath = file.parentFile?.absolutePath.orEmpty()
         )
     }
 
@@ -3181,6 +3217,22 @@ object VideoScanner {
             }
         }
         return fallbackFolderName.replace('\\', '/').trim('/').ifBlank { "Videos" }
+    }
+
+    private fun resolveAbsoluteVideoFolderPath(
+        dataPath: String,
+        relPath: String
+    ): String {
+        if (dataPath.isNotBlank()) {
+            val parent = File(dataPath).parent
+            if (!parent.isNullOrBlank()) return dev.sagor.mika.model.normalizeFolderPath(parent)
+        }
+        if (relPath.isNotBlank()) {
+            @Suppress("DEPRECATION")
+            val extRoot = Environment.getExternalStorageDirectory().absolutePath.trimEnd('/')
+            return dev.sagor.mika.model.normalizeFolderPath("$extRoot/${relPath.trim('/')}")
+        }
+        return ""
     }
 
     private fun stripStorageRootPrefix(path: String): String {

@@ -616,12 +616,12 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     ),
     SettingsSearchItem(
         id = "hide_top_library_tabs",
-        title = "Hide Top Library Tabs",
-        subtitle = "Hide Library tabs from the top navigation bar",
-        keywords = "hide top library tabs",
+        title = "Navigation Tabs Mode",
+        subtitle = "Switch between App Destinations and Library Tabs",
+        keywords = "navigation tabs mode hide top library tabs app destinations",
         icon = MikaIcons.Category,
         category = SettingsCategory.NAVIGATION,
-        sectionKey = "visible_tabs"
+        sectionKey = "bottom_nav"
     ),
     SettingsSearchItem(
         id = "visible_tabs",

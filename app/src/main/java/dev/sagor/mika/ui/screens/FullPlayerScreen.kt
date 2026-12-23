@@ -2448,6 +2448,14 @@ fun FullPlayerScreen(
                 )
             }
         }
+        if (!isDesktopPane) {
+            dev.sagor.mika.ui.components.PartyModeEdgeOverlay(
+                enabled = settings.partyModeEnabled,
+                edgeColorsSwitching = settings.partyModeEdgeColorsSwitching,
+                isPlaying = playbackState.isPlaying,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 

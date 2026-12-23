@@ -221,25 +221,51 @@ fun FoldersScreen(
         browserState.currentPath,
         enableFoldersHierarchy
     ) {
-        if (hasPreMergedVideos || (enableFoldersHierarchy && browserState.currentPath != null) || videos.isEmpty()) {
-            rawFolders
-        } else {
-            // Fallback merge for standalone callers/tests that pass unmerged allFolders + videos.
-            val byKey = linkedMapOf<String, FolderItem>()
-            val uniqueAudioByName = mutableMapOf<String, MutableSet<String>>()
-            rawFolders.forEach { folder ->
-                val norm = dev.sagor.mika.model.normalizeFolderPath(folder.path)
-                val key = norm.lowercase(java.util.Locale.ROOT)
-                byKey[key] = folder.copy(path = norm)
-                uniqueAudioByName.getOrPut(folder.name.trim().lowercase(java.util.Locale.ROOT)) { mutableSetOf() }.add(norm)
+        fun relStorageKey(raw: String): String {
+            val lower = dev.sagor.mika.model.normalizeFolderPath(raw).lowercase(java.util.Locale.ROOT)
+            return when {
+                lower.startsWith("/storage/emulated/0/") -> lower.removePrefix("/storage/emulated/0/")
+                else -> lower.trimStart('/')
+            }.trimEnd('/')
+        }
+
+        val byKey = linkedMapOf<String, FolderItem>()
+        val keyByRel = mutableMapOf<String, String>()
+        val uniqueAudioByName = mutableMapOf<String, MutableSet<String>>()
+        rawFolders.forEach { folder ->
+            val norm = dev.sagor.mika.model.normalizeFolderPath(folder.path)
+            val directKey = norm.lowercase(java.util.Locale.ROOT)
+            val relKey = relStorageKey(norm)
+            val targetKey = if (byKey.containsKey(directKey)) directKey else keyByRel[relKey] ?: directKey
+            val existing = byKey[targetKey]
+            if (existing != null) {
+                byKey[targetKey] = existing.copy(
+                    songCount = existing.songCount + folder.songCount,
+                    subfolderCount = maxOf(existing.subfolderCount, folder.subfolderCount),
+                    representativeSong = existing.representativeSong ?: folder.representativeSong,
+                    totalDurationMs = existing.totalDurationMs + folder.totalDurationMs,
+                    totalSizeBytes = existing.totalSizeBytes + folder.totalSizeBytes,
+                    videoCount = existing.videoCount + folder.videoCount,
+                    representativeVideo = existing.representativeVideo ?: folder.representativeVideo
+                )
+            } else {
+                byKey[targetKey] = folder.copy(path = norm)
+                if (relKey.isNotEmpty()) keyByRel.putIfAbsent(relKey, targetKey)
             }
+            if (folder.songCount > 0) {
+                uniqueAudioByName.getOrPut(folder.name.trim().lowercase(java.util.Locale.ROOT)) { mutableSetOf() }.add(byKey[targetKey]!!.path)
+            }
+        }
+        if (!hasPreMergedVideos && !(enableFoldersHierarchy && browserState.currentPath != null) && videos.isNotEmpty()) {
             val uniqueNameMap = uniqueAudioByName.mapNotNull { (k, v) -> if (v.size == 1) k to v.first() else null }.toMap()
             videos.groupBy { dev.sagor.mika.model.resolveUnifiedVideoFolderPath(it, uniqueNameMap) }
                 .forEach { (normPath, items) ->
-                    val key = normPath.lowercase(java.util.Locale.ROOT)
-                    val existing = byKey[key]
+                    val directKey = normPath.lowercase(java.util.Locale.ROOT)
+                    val relKey = relStorageKey(normPath)
+                    val targetKey = if (byKey.containsKey(directKey)) directKey else keyByRel[relKey] ?: directKey
+                    val existing = byKey[targetKey]
                     if (existing != null) {
-                        byKey[key] = existing.copy(
+                        byKey[targetKey] = existing.copy(
                             videoCount = existing.videoCount + items.size,
                             representativeVideo = existing.representativeVideo ?: items.firstOrNull(),
                             totalDurationMs = existing.totalDurationMs + items.sumOf { it.durationMs },
@@ -248,7 +274,7 @@ fun FoldersScreen(
                     } else {
                         val name = items.firstOrNull()?.folderName?.trim().takeIf { !it.isNullOrEmpty() }
                             ?: normPath.substringAfterLast('/').ifBlank { "Videos" }
-                        byKey[key] = FolderItem(
+                        byKey[targetKey] = FolderItem(
                             name = name,
                             path = normPath,
                             songCount = 0,
@@ -259,10 +285,11 @@ fun FoldersScreen(
                             videoCount = items.size,
                             representativeVideo = items.firstOrNull()
                         )
+                        if (relKey.isNotEmpty()) keyByRel.putIfAbsent(relKey, targetKey)
                     }
                 }
-            byKey.values.toList()
         }
+        byKey.values.toList()
     }
 
     val displayedSongs = remember(browserState.songs, folderQuery) {

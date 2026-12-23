@@ -1391,7 +1391,12 @@ fun MikaAppRoot(
     val systemTransferDeleteLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-        viewModel.completeSystemTransferDeleteRequest(result.resultCode == Activity.RESULT_OK)
+        val req = pendingSystemTransferDeleteRequest
+        val isBatched = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && (req?.mediaStoreUris?.isNotEmpty() == true)
+        viewModel.completeSystemTransferDeleteRequest(
+            accepted = result.resultCode == Activity.RESULT_OK,
+            isBatched = isBatched
+        )
     }
 
     LaunchedEffect(pendingSystemTransferDeleteRequest) {
@@ -1401,16 +1406,27 @@ fun MikaAppRoot(
                 val pi = MediaStore.createDeleteRequest(context.contentResolver, req.mediaStoreUris)
                 systemTransferDeleteLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
             }.onFailure {
-                viewModel.completeSystemTransferDeleteRequest(false)
+                viewModel.completeSystemTransferDeleteRequest(accepted = false, isBatched = true)
+            }
+        } else if (req.recoverableItems.isNotEmpty()) {
+            val currentItem = req.recoverableItems.getOrNull(req.currentIndex)
+            if (currentItem != null) {
+                runCatching {
+                    systemTransferDeleteLauncher.launch(IntentSenderRequest.Builder(currentItem.intentSender).build())
+                }.onFailure {
+                    viewModel.completeSystemTransferDeleteRequest(accepted = false, isBatched = false)
+                }
+            } else {
+                viewModel.completeSystemTransferDeleteRequest(accepted = false, isBatched = false)
             }
         } else if (req.recoverableSenders.isNotEmpty()) {
             runCatching {
                 systemTransferDeleteLauncher.launch(IntentSenderRequest.Builder(req.recoverableSenders.first()).build())
             }.onFailure {
-                viewModel.completeSystemTransferDeleteRequest(false)
+                viewModel.completeSystemTransferDeleteRequest(accepted = false, isBatched = true)
             }
         } else {
-            viewModel.completeSystemTransferDeleteRequest(false)
+            viewModel.completeSystemTransferDeleteRequest(accepted = false, isBatched = true)
         }
     }
 
@@ -5486,14 +5502,7 @@ fun MikaAppRoot(
                 )
             }
 
-            if (!isInPipMode) {
-                dev.sagor.mika.ui.components.PartyModeEdgeOverlay(
-                    enabled = settings.partyModeEnabled,
-                    edgeColorsSwitching = settings.partyModeEdgeColorsSwitching,
-                    isPlaying = playbackState.isPlaying,
-                    modifier = Modifier.zIndex(28f)
-                )
-            }
+            // PartyModeEdgeOverlay is now scoped strictly inside FullPlayerScreen.
 
             AnimatedVisibility(
                 visible = showFloatingOverlayMiniPlayer && playbackState.currentSong != null && !isInPipMode,
@@ -5538,6 +5547,7 @@ fun MikaAppRoot(
                 exit = slideOutVertically { it } + fadeOut(),
                 modifier = Modifier.zIndex(25f)
             ) {
+                val queuePlayHistory by viewModel.playHistory.collectAsStateWithLifecycle()
                 QueueSheet(
                     playbackState = playbackState,
                     onSelectIndex = viewModel.playbackController::skipToQueueIndex,
@@ -5550,6 +5560,10 @@ fun MikaAppRoot(
                     onToggleFavorite = viewModel::toggleFavorite,
                     onToggleShuffle = viewModel.playbackController::toggleShuffle,
                     onAddSongsToQueue = { songs -> viewModel.addToQueue(songs) },
+                    playHistory = queuePlayHistory,
+                    onClearDuplicates = viewModel.playbackController::clearQueueDuplicates,
+                    onClearPrevious = viewModel.playbackController::clearQueuePrevious,
+                    onClearNext = viewModel.playbackController::clearQueueNext,
                     onOpenEqualizer = {
                         showQueueSheet = false
                         if (!isOnSoundControlRoute) {
