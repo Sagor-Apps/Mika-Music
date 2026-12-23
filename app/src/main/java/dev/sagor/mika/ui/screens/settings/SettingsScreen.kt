@@ -249,6 +249,9 @@ fun SettingsScreen(
     onResetHomeSectionLayout: () -> Unit = {},
     onSetFoldersHierarchy: (Boolean, Boolean) -> Unit = { _, _ -> },
     onSetShowStatisticsFeature: (Boolean) -> Unit = {},
+    onSetPartyModeEnabled: (Boolean) -> Unit = {},
+    onSetPartyModeEdgeColorsSwitching: (Boolean) -> Unit = {},
+    onSetResumeUiEnabled: (Boolean) -> Unit = {},
     onSetIncludeVideosInLibrary: (Boolean) -> Unit = {},
     onSetQueueSwipeEnabled: (Boolean) -> Unit = {},
     onSetQueueSwipeActions: (TrackSwipeAction?, TrackSwipeAction?) -> Unit = { _, _ -> },
@@ -863,7 +866,8 @@ fun SettingsScreen(
                             "home_customization" to 8,
                             "home_sections" to 8,
                             "statistics_layout" to 9,
-                            "stats_sections" to 9
+                            "stats_sections" to 9,
+                            "party_mode_and_resume_ui" to 10
                         )
                         SettingsCategory.NAVIGATION -> mapOf(
                             "bottom_nav" to 0,
@@ -1012,7 +1016,10 @@ fun SettingsScreen(
                                     onSetTrackThumbnailSizeDp = onSetTrackThumbnailSizeDp,
                                     onSetTrackTileHeightDp = onSetTrackTileHeightDp,
                                     onSetTrackSwipeActions = onSetTrackSwipeActions,
-                                    onSetListArtworkGestures = onSetListArtworkGestures
+                                    onSetListArtworkGestures = onSetListArtworkGestures,
+                                    onSetPartyModeEnabled = onSetPartyModeEnabled,
+                                    onSetPartyModeEdgeColorsSwitching = onSetPartyModeEdgeColorsSwitching,
+                                    onSetResumeUiEnabled = onSetResumeUiEnabled
                                 )
                                 SettingsCategory.NAVIGATION -> settingsNavigationCategoryItems(
                                     settings = settings,

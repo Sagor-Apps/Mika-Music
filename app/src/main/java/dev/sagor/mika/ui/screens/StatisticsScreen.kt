@@ -871,13 +871,6 @@ fun StatisticsScreen(
                         )
                     }
 
-                    StatsSectionId.CODEC_EFFICIENCY -> item(key = sectionId.name) {
-                        CodecEfficiencyAnalyticsCard(
-                            analytics = analytics,
-                            accent = accent
-                        )
-                    }
-
                     StatsSectionId.LISTENING_LEADERBOARD -> item(key = sectionId.name) {
                         ListeningLeaderboardAnalyticsCard(
                             analytics = analytics,

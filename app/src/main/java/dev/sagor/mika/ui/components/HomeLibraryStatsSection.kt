@@ -91,14 +91,30 @@ fun HomeLibraryStatsSection(
     val durationLabel = remember(totalDurationMs) { formatMusicTotalDuration(totalDurationMs) }
     val cardShape = RoundedCornerShape(28.dp)
 
-    val songsTintStart = lerp(surfaceBase, primary, if (isDark) 0.12f else 0.05f)
-    val songsTintEnd = lerp(surfaceBase, primary, if (isDark) 0.30f else 0.21f)
-
-    val albumsTintStart = lerp(surfaceBase, tertiary, if (isDark) 0.11f else 0.04f)
+    val songsFill = mikaGlassFillBrush(
+        tintColor = primary,
+        tintStrength = if (isDark) 0.16f else 0.12f,
+        frostedAlpha = if (isDark) 0.96f else 0.98f
+    )
+    val albumsFill = mikaGlassFillBrush(
+        tintColor = tertiary,
+        tintStrength = if (isDark) 0.15f else 0.11f,
+        frostedAlpha = if (isDark) 0.96f else 0.98f
+    )
+    val artistsFill = mikaGlassFillBrush(
+        tintColor = secondary,
+        tintStrength = if (isDark) 0.15f else 0.11f,
+        frostedAlpha = if (isDark) 0.96f else 0.98f
+    )
     val albumsTintEnd = lerp(surfaceBase, tertiary, if (isDark) 0.28f else 0.20f)
-
-    val artistsTintStart = lerp(surfaceBase, secondary, if (isDark) 0.11f else 0.04f)
-    val artistsTintEnd = lerp(surfaceBase, secondary, if (isDark) 0.28f else 0.19f)
+    val songsBorder = BorderStroke(1.dp, mikaGlassBorderBrush(accentTint = primary))
+    val albumsBorder = BorderStroke(1.dp, mikaGlassBorderBrush(accentTint = tertiary))
+    val artistsBorder = BorderStroke(1.dp, mikaGlassBorderBrush(accentTint = secondary))
+    val shuffleFill = mikaGlassFillBrush(
+        tintColor = primary,
+        tintStrength = if (isDark) 0.20f else 0.14f,
+        frostedAlpha = 1f
+    )
 
     val chevronBg = onCard.copy(alpha = if (isDark) 0.14f else 0.08f)
 
@@ -113,16 +129,10 @@ fun HomeLibraryStatsSection(
         Surface(
             shape = cardShape,
             color = Color.Transparent,
-            border = borderStroke,
+            border = songsBorder,
             modifier = Modifier
                 .weight(1.06f)
                 .fillMaxHeight()
-                .mikaClayElevation(
-                    cornerRadius = 28.dp,
-                    isDark = isDark,
-                    tintColor = primary,
-                    elevationDp = 9.dp
-                )
                 .clip(cardShape)
                 .clickable(onClick = onSongsClick)
                 .testTag("home_stats_songs_card")
@@ -130,7 +140,7 @@ fun HomeLibraryStatsSection(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.linearGradient(listOf(songsTintStart, songsTintEnd)))
+                    .background(songsFill)
             ) {
                 // Decorative vertical waveform bars across the middle
                 Canvas(
@@ -218,24 +228,12 @@ fun HomeLibraryStatsSection(
                     Surface(
                         onClick = onShuffleAllClick,
                         shape = RoundedCornerShape(50),
-                        color = if (isDark) {
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-                        } else {
-                            Color.White
-                        },
-                        shadowElevation = 4.dp,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.95f)
-                        ),
+                        color = Color.Transparent,
+                        border = songsBorder,
                         modifier = Modifier
-                            .height(44.dp)
-                            .mikaClayElevation(
-                                cornerRadius = 22.dp,
-                                isDark = isDark,
-                                tintColor = primary,
-                                elevationDp = 5.dp
-                            )
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(shuffleFill)
                             .testTag("home_stats_shuffle_all_button")
                     ) {
                         Row(
@@ -272,16 +270,10 @@ fun HomeLibraryStatsSection(
             Surface(
                 shape = cardShape,
                 color = Color.Transparent,
-                border = borderStroke,
+                border = albumsBorder,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .mikaClayElevation(
-                        cornerRadius = 28.dp,
-                        isDark = isDark,
-                        tintColor = tertiary,
-                        elevationDp = 8.dp
-                    )
                     .clip(cardShape)
                     .clickable(onClick = onAlbumsClick)
                     .testTag("home_stats_albums_card")
@@ -289,7 +281,7 @@ fun HomeLibraryStatsSection(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.linearGradient(listOf(albumsTintStart, albumsTintEnd)))
+                        .background(albumsFill)
                 ) {
                     // Subtle vinyl record concentric rings anchored bottom-right
                     Canvas(
@@ -360,16 +352,10 @@ fun HomeLibraryStatsSection(
             Surface(
                 shape = cardShape,
                 color = Color.Transparent,
-                border = borderStroke,
+                border = artistsBorder,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .mikaClayElevation(
-                        cornerRadius = 28.dp,
-                        isDark = isDark,
-                        tintColor = secondary,
-                        elevationDp = 8.dp
-                    )
                     .clip(cardShape)
                     .clickable(onClick = onArtistsClick)
                     .testTag("home_stats_artists_card")
@@ -377,7 +363,7 @@ fun HomeLibraryStatsSection(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.linearGradient(listOf(artistsTintStart, artistsTintEnd)))
+                        .background(artistsFill)
                 ) {
                     // 3 overlapping circular grouped-avatar icons anchored bottom-right
                     Box(

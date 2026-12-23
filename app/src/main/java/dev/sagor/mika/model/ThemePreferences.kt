@@ -329,6 +329,10 @@ data class AppSettings(
     val forceMiniPlayerTrackColors: Boolean = false,
     val usePitchBlack: Boolean = false,
     val customDarkAccentArgb: Long = 0L,
+    // Party Mode & Resume UI
+    val partyModeEnabled: Boolean = false,
+    val partyModeEdgeColorsSwitching: Boolean = false,
+    val resumeUiEnabled: Boolean = false,
     // Artwork Gestures (legacy fields kept synced + separate Player vs Song List contexts)
     val doubleTapToToggleLyrics: Boolean = true,
     val artworkTapAction: ArtworkGestureAction = ArtworkGestureAction.ARTWORK_OPEN,

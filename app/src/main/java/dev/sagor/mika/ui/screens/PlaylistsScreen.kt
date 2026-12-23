@@ -67,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.R
 import dev.sagor.mika.model.CollectionType
@@ -129,7 +130,10 @@ fun PlaylistsScreen(
     currentSortDirection: SortDirection = SortDirection.DESCENDING,
     onSelectSort: ((PlaylistSortField, SortDirection) -> Unit)? = null,
     pinnedPlaylistKeys: Set<String> = emptySet(),
-    onTogglePinPlaylist: ((String) -> Unit)? = null
+    onTogglePinPlaylist: ((String) -> Unit)? = null,
+    resumeUiEnabled: Boolean = false,
+    lastPlayedPlaylistKey: String = "",
+    onResumePlaylist: ((UnifiedPlaylistEntry) -> Unit)? = null
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var showRandomDialog by remember { mutableStateOf(false) }
@@ -442,6 +446,97 @@ fun PlaylistsScreen(
                 }
             }
 
+            val resumeEntry = if (!resumeUiEnabled || lastPlayedPlaylistKey.isBlank()) null
+            else effectiveUnifiedEntries.firstOrNull { entry ->
+                when (entry) {
+                    is UnifiedPlaylistEntry.Normal -> "normal_${entry.playlist.id}" == lastPlayedPlaylistKey
+                    is UnifiedPlaylistEntry.Smart -> "smart_${entry.item.smartPlaylist.id}" == lastPlayedPlaylistKey
+                }
+            }
+            if (resumeEntry != null) {
+                item(key = "playlists_resume_banner") {
+                    val accent = MaterialTheme.colorScheme.primary
+                    val resumeSongs = when (resumeEntry) {
+                        is UnifiedPlaylistEntry.Normal -> resumeEntry.playlist.songs
+                        is UnifiedPlaylistEntry.Smart -> resumeEntry.item.songs
+                    }
+                    val resumeName = resumeEntry.name
+                    val resumeMeta = when (resumeEntry) {
+                        is UnifiedPlaylistEntry.Normal -> "${resumeEntry.playlist.songCount} tracks · Normal Playlist"
+                        is UnifiedPlaylistEntry.Smart -> "${resumeEntry.item.matchingCount} tracks · Smart Playlist"
+                    }
+                    dev.sagor.mika.ui.components.MikaGlassSurface(
+                        shape = RoundedCornerShape(16.dp),
+                        tintColor = accent,
+                        tintStrength = 0.14f,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("playlists_resume_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            PlaylistCollageArtwork(
+                                songs = resumeSongs,
+                                cornerRadius = 10.dp,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "LAST PLAYED PLAYLIST",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.5.sp
+                                    ),
+                                    color = accent
+                                )
+                                Text(
+                                    text = resumeName,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = resumeMeta,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    if (onResumePlaylist != null) {
+                                        onResumePlaylist(resumeEntry)
+                                    } else when (resumeEntry) {
+                                        is UnifiedPlaylistEntry.Normal -> {
+                                            if (onPlayPlaylist != null) onPlayPlaylist(resumeEntry.playlist)
+                                            else onOpenPlaylist(resumeEntry.playlist.id)
+                                        }
+                                        is UnifiedPlaylistEntry.Smart -> onPlaySmartPlaylist(resumeEntry.item)
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("playlists_resume_button")
+                            ) {
+                                Icon(MikaIcons.PlayBold, contentDescription = "Resume playlist", modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Resume", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "playlists_section_header") {
                 Spacer(Modifier.height(2.dp))
                 Row(
@@ -682,6 +777,7 @@ fun PlaylistsScreen(
                                     SmartPlaylistCardRow(
                                         item = entry.item,
                                         isPinned = pinKey in pinnedPlaylistKeys,
+                                        isLastPlayed = resumeUiEnabled && lastPlayedPlaylistKey == pinKey,
                                         onTogglePin = onTogglePinPlaylist?.let { cb -> { cb(pinKey) } },
                                         onOpen = { onOpenSmartPlaylist(entry.item.smartPlaylist.id) },
                                         onEditRules = { onEditSmartPlaylist(entry.item.smartPlaylist) },
@@ -694,6 +790,7 @@ fun PlaylistsScreen(
                                     NormalPlaylistCardRow(
                                         pl = entry.playlist,
                                         isPinned = pinKey in pinnedPlaylistKeys,
+                                        isLastPlayed = resumeUiEnabled && lastPlayedPlaylistKey == pinKey,
                                         onTogglePin = onTogglePinPlaylist?.let { cb -> { cb(pinKey) } },
                                         onOpen = { onOpenPlaylist(entry.playlist.id) },
                                         onRename = { renamingPlaylist = entry.playlist },
@@ -709,6 +806,7 @@ fun PlaylistsScreen(
                             NormalPlaylistCardRow(
                                 pl = pl,
                                 isPinned = pinKey in pinnedPlaylistKeys,
+                                isLastPlayed = resumeUiEnabled && lastPlayedPlaylistKey == pinKey,
                                 onTogglePin = onTogglePinPlaylist?.let { cb -> { cb(pinKey) } },
                                 onOpen = { onOpenPlaylist(pl.id) },
                                 onRename = { renamingPlaylist = pl },
@@ -722,6 +820,7 @@ fun PlaylistsScreen(
                             SmartPlaylistCardRow(
                                 item = item,
                                 isPinned = pinKey in pinnedPlaylistKeys,
+                                isLastPlayed = resumeUiEnabled && lastPlayedPlaylistKey == pinKey,
                                 onTogglePin = onTogglePinPlaylist?.let { cb -> { cb(pinKey) } },
                                 onOpen = { onOpenSmartPlaylist(item.smartPlaylist.id) },
                                 onEditRules = { onEditSmartPlaylist(item.smartPlaylist) },
@@ -740,6 +839,7 @@ fun PlaylistsScreen(
 private fun SmartPlaylistCardRow(
     item: SmartPlaylistWithSongs,
     isPinned: Boolean = false,
+    isLastPlayed: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
     onOpen: () -> Unit,
     onEditRules: () -> Unit,
@@ -754,7 +854,11 @@ private fun SmartPlaylistCardRow(
         onClick = onOpen,
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
-        border = BorderStroke(if (isPinned) 1.3.dp else 1.dp, mikaGlassBorderBrush(accentTint = cardAccent)),
+        border = if (isLastPlayed) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            BorderStroke(if (isPinned) 1.3.dp else 1.dp, mikaGlassBorderBrush(accentTint = cardAccent))
+        },
         modifier = Modifier.testTag("smart_playlist_card_${spl.id}")
     ) {
         Row(
@@ -818,6 +922,22 @@ private fun SmartPlaylistCardRow(
                             color = cardAccent,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
+                    }
+                    if (isLastPlayed) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                text = "LAST PLAYED",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 9.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
                 val ruleCount = spl.totalRuleCount()
@@ -910,6 +1030,7 @@ private fun SmartPlaylistCardRow(
 private fun NormalPlaylistCardRow(
     pl: Playlist,
     isPinned: Boolean = false,
+    isLastPlayed: Boolean = false,
     onTogglePin: (() -> Unit)? = null,
     onOpen: () -> Unit,
     onRename: () -> Unit,
@@ -922,7 +1043,11 @@ private fun NormalPlaylistCardRow(
         onClick = onOpen,
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
-        border = BorderStroke(if (isPinned) 1.3.dp else 0.9.dp, mikaGlassBorderBrush(accentTint = if (isPinned) primary else Color.Transparent)),
+        border = if (isLastPlayed) {
+            BorderStroke(2.dp, primary)
+        } else {
+            BorderStroke(if (isPinned) 1.3.dp else 0.9.dp, mikaGlassBorderBrush(accentTint = if (isPinned) primary else Color.Transparent))
+        },
         modifier = Modifier.testTag("playlist_card_${pl.id}")
     ) {
         Row(
@@ -961,6 +1086,22 @@ private fun NormalPlaylistCardRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (isLastPlayed) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = primary
+                        ) {
+                            Text(
+                                text = "LAST PLAYED",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 9.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
                 Text(
                     text = "${pl.songCount} tracks · ${Formatters.formatDuration(pl.totalDurationMs)}",

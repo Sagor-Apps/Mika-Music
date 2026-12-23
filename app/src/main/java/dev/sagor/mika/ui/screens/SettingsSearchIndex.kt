@@ -215,6 +215,33 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
 
     // Appearance
     SettingsSearchItem(
+        id = "party_mode",
+        title = "Enable Party Mode",
+        subtitle = "Apply fancy edge breathing effect",
+        keywords = "party mode edge breathing glow effect",
+        icon = MikaIcons.MagicPen,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "party_mode_and_resume_ui"
+    ),
+    SettingsSearchItem(
+        id = "party_mode_edge_colors",
+        title = "Edge Colors Switching",
+        subtitle = "Cycle vibrant colors along screen edges during Party Mode",
+        keywords = "party mode edge colors switching rainbow",
+        icon = MikaIcons.Palette,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "party_mode_and_resume_ui"
+    ),
+    SettingsSearchItem(
+        id = "resume_ui",
+        title = "RESUME_UI",
+        subtitle = "shows the resume button & highlights the last played item in pages like albums & playlists",
+        keywords = "resume ui last played album playlist highlight button",
+        icon = MikaIcons.PlayBold,
+        category = SettingsCategory.APPEARANCE,
+        sectionKey = "party_mode_and_resume_ui"
+    ),
+    SettingsSearchItem(
         id = "launcher_icon",
         title = "Launcher App Icon",
         subtitle = "Switch between built-in Mika launcher icon presets",

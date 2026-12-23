@@ -34,6 +34,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -55,6 +66,7 @@ import dev.sagor.mika.model.StatsSectionId
 import dev.sagor.mika.model.SubpageHeaderStyle
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.ui.components.MikaReorderableColumn
+import dev.sagor.mika.ui.components.MikaSwitch
 import dev.sagor.mika.ui.components.SubpageHeaderStyleDialog
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.CompactSlimSlider
@@ -124,7 +136,10 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
         ArtworkGestureAction?,
         ArtworkGestureAction?,
         ArtworkGestureAction?
-    ) -> Unit = { _, _, _, _ -> }
+    ) -> Unit = { _, _, _, _ -> },
+    onSetPartyModeEnabled: (Boolean) -> Unit = {},
+    onSetPartyModeEdgeColorsSwitching: (Boolean) -> Unit = {},
+    onSetResumeUiEnabled: (Boolean) -> Unit = {}
 ) {
     item {
         SettingsSectionCard(
@@ -693,4 +708,220 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
             }
         }
     }
+
+    item(key = "party_mode_and_resume_ui") {
+        SettingsSectionCard(
+            title = "Party Mode & Resume UI",
+            highlighted = activeHighlightKey == "party_mode" ||
+                activeHighlightKey == "party_mode_edge_colors" ||
+                activeHighlightKey == "resume_ui"
+        ) {
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "party_mode") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSetPartyModeEnabled(!settings.partyModeEnabled) }
+                        .padding(vertical = 4.dp)
+                        .testTag("setting_party_mode_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    PartyModeEdgeIcon(
+                        tint = accent,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Enable Party Mode",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Apply fancy edge breathing effect",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    MikaSwitch(
+                        checked = settings.partyModeEnabled,
+                        onCheckedChange = onSetPartyModeEnabled,
+                        modifier = Modifier.testTag("setting_party_mode_switch")
+                    )
+                }
+            }
+
+            // Nested child row connected by vertical line on the left
+            val edgeSwitchingEnabled = settings.partyModeEnabled
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "party_mode_edge_colors") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 13.dp)
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = edgeSwitchingEnabled) {
+                            onSetPartyModeEdgeColorsSwitching(!settings.partyModeEdgeColorsSwitching)
+                        }
+                        .alpha(if (edgeSwitchingEnabled) 1f else 0.45f)
+                        .padding(vertical = 4.dp)
+                        .testTag("setting_party_edge_colors_row"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(2.dp)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
+                    )
+                    Box(modifier = Modifier.width(18.dp))
+                    EdgeColorTriadIcon(
+                        tint = if (edgeSwitchingEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Box(modifier = Modifier.width(14.dp))
+                    Text(
+                        text = "Edge Colors Switching",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MikaSwitch(
+                        checked = settings.partyModeEdgeColorsSwitching,
+                        onCheckedChange = onSetPartyModeEdgeColorsSwitching,
+                        enabled = edgeSwitchingEnabled,
+                        modifier = Modifier.testTag("setting_party_edge_colors_switch")
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "resume_ui") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSetResumeUiEnabled(!settings.resumeUiEnabled) }
+                        .padding(vertical = 4.dp)
+                        .testTag("setting_resume_ui_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ResumeBrokenPlayIcon(
+                        tint = accent,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "RESUME_UI",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "shows the resume button & highlights the last played item in pages like albums & playlists",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    MikaSwitch(
+                        checked = settings.resumeUiEnabled,
+                        onCheckedChange = onSetResumeUiEnabled,
+                        modifier = Modifier.testTag("setting_resume_ui_switch")
+                    )
+                }
+            }
+        }
+    }
 }
+
+@androidx.compose.runtime.Composable
+private fun PartyModeEdgeIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val inset = 2.5.dp.toPx()
+        val rectW = size.width - inset * 2
+        val rectH = size.height - inset * 2
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(inset, inset),
+            size = Size(rectW, rectH),
+            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+            style = stroke
+        )
+        drawCircle(
+            color = tint.copy(alpha = 0.85f),
+            radius = 2.6.dp.toPx(),
+            center = Offset(size.width * 0.5f, size.height * 0.5f)
+        )
+        drawLine(
+            color = tint,
+            start = Offset(inset + 3.dp.toPx(), inset + 4.dp.toPx()),
+            end = Offset(inset + 7.dp.toPx(), inset + 4.dp.toPx()),
+            strokeWidth = 1.8.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = Offset(size.width - inset - 7.dp.toPx(), size.height - inset - 4.dp.toPx()),
+            end = Offset(size.width - inset - 3.dp.toPx(), size.height - inset - 4.dp.toPx()),
+            strokeWidth = 1.8.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun EdgeColorTriadIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val r = 4.2.dp.toPx()
+        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(color = tint, radius = r, center = Offset(size.width * 0.5f, size.height * 0.30f), style = stroke)
+        drawCircle(color = tint, radius = r, center = Offset(size.width * 0.31f, size.height * 0.67f), style = stroke)
+        drawCircle(color = tint, radius = r, center = Offset(size.width * 0.69f, size.height * 0.67f), style = stroke)
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun ResumeBrokenPlayIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val strokeWidth = 2.dp.toPx()
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val radius = (minOf(size.width, size.height) / 2f) - 2.5.dp.toPx()
+        val topLeft = Offset((size.width - radius * 2f) / 2f, (size.height - radius * 2f) / 2f)
+        val arcSize = Size(radius * 2f, radius * 2f)
+        // Outer dashed / broken circle inspired by screenshot
+        drawArc(color = tint, startAngle = -75f, sweepAngle = 210f, useCenter = false, topLeft = topLeft, size = arcSize, style = stroke)
+        drawArc(color = tint, startAngle = 155f, sweepAngle = 36f, useCenter = false, topLeft = topLeft, size = arcSize, style = stroke)
+        drawArc(color = tint, startAngle = 212f, sweepAngle = 36f, useCenter = false, topLeft = topLeft, size = arcSize, style = stroke)
+        // Play triangle
+        val cx = size.width * 0.52f
+        val cy = size.height * 0.50f
+        val path = Path().apply {
+            moveTo(cx - 3.6.dp.toPx(), cy - 5.dp.toPx())
+            lineTo(cx + 5.dp.toPx(), cy)
+            lineTo(cx - 3.6.dp.toPx(), cy + 5.dp.toPx())
+            close()
+        }
+        drawPath(path = path, color = tint, style = stroke)
+    }
+}
+

@@ -2751,7 +2751,8 @@ private fun FullPlayerVisualizerPill(
                 FullPlayerSimpleLyricLine(
                     lyrics = lyrics,
                     progressFlow = progressFlow,
-                    fgPrimary = fgPrimary
+                    fgPrimary = fgPrimary,
+                    accentColor = accentColor
                 )
             } else {
                 FullPlayerVisualizerCanvas(
@@ -2772,33 +2773,66 @@ private fun FullPlayerVisualizerPill(
 private fun FullPlayerSimpleLyricLine(
     lyrics: LyricsData?,
     progressFlow: StateFlow<PlaybackProgressState>,
-    fgPrimary: Color
+    fgPrimary: Color,
+    accentColor: Color = fgPrimary
 ) {
     val progressState by progressFlow.collectAsStateWithLifecycle()
-    val activeLyricText = remember(lyrics, progressState.positionMs) {
-        if (lyrics == null || lyrics.lines.isEmpty()) {
-            "No synced lyrics · Hold for styles"
-        } else if (!lyrics.isSynced) {
-            lyrics.lines.first().text
-        } else {
-            val idx = lyrics.lines.indexOfLast { it.timestampMs <= progressState.positionMs }.coerceAtLeast(0)
-            lyrics.lines[idx].text
-        }
+    val activeIdx = remember(lyrics, progressState.positionMs) {
+        if (lyrics == null || lyrics.lines.isEmpty() || !lyrics.isSynced) -1
+        else lyrics.lines.indexOfLast { it.timestampMs <= progressState.positionMs }.coerceAtLeast(0)
+    }
+    val activeLineKey = when {
+        lyrics == null || lyrics.lines.isEmpty() -> "empty"
+        !lyrics.isSynced -> "plain"
+        else -> "synced_$activeIdx"
     }
     AnimatedContent(
-        targetState = activeLyricText,
+        targetState = activeLineKey,
         transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(180)) },
         label = "simple_line_lyric"
-    ) { line ->
-        Text(
-            text = line,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = fgPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
+    ) { key ->
+        when {
+            key == "empty" || lyrics == null || lyrics.lines.isEmpty() -> {
+                Text(
+                    text = "No synced lyrics · Hold for styles",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = fgPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            key == "plain" -> {
+                Text(
+                    text = lyrics.lines.first().text,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = fgPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            else -> {
+                val idx = key.removePrefix("synced_").toIntOrNull()?.coerceIn(0, lyrics.lines.lastIndex) ?: 0
+                val line = lyrics.lines[idx]
+                val nextTs = lyrics.lines.getOrNull(idx + 1)?.timestampMs
+                dev.sagor.mika.ui.components.KaraokeLyricsText(
+                    line = line,
+                    nextLineTimestampMs = nextTs,
+                    positionMs = progressState.positionMs,
+                    activeColor = accentColor,
+                    upcomingColor = fgPrimary.copy(alpha = 0.56f),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    enableGlow = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 }
 

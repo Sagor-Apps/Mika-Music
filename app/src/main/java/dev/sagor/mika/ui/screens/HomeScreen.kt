@@ -74,9 +74,11 @@ import dev.sagor.mika.model.VideoItem
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import dev.sagor.mika.ui.components.HomeLibraryStatsSection
 import dev.sagor.mika.ui.components.MikaAutoHideHeaderContainer
-import dev.sagor.mika.ui.components.MikaClaySurface
+import dev.sagor.mika.ui.components.MikaGlassSurface
 import dev.sagor.mika.ui.components.MikaGlobalHeader
-import dev.sagor.mika.ui.components.mikaClayElevation
+import dev.sagor.mika.ui.components.mikaFrostedBlur
+import dev.sagor.mika.ui.components.mikaGlass
+import dev.sagor.mika.ui.components.mikaGlassBorderBrush
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
@@ -384,31 +386,70 @@ fun HomeScreen(
                 }
             }
 
-            MikaVerticalFastScroller(
-                listState = listState,
-                totalItems = orderedHomeSections.size + 1,
+            val ambientTertiary = MaterialTheme.colorScheme.tertiary
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                LazyColumn(
-                    state = listState,
+                // Soft ambient radial backdrop orbs so frosted glass cards have luminous depth
+                androidx.compose.foundation.Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .testTag("home_screen"),
-                    contentPadding = PaddingValues(top = 0.dp, bottom = bottomClearance),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .mikaFrostedBlur(radius = 28.dp)
                 ) {
+                    val orbAlpha = if (mikaColors.isDark) 0.22f else 0.16f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(accent.copy(alpha = orbAlpha), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(size.width * 0.16f, size.height * 0.10f),
+                            radius = size.minDimension * 0.62f
+                        ),
+                        radius = size.minDimension * 0.62f,
+                        center = androidx.compose.ui.geometry.Offset(size.width * 0.16f, size.height * 0.10f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(secondary.copy(alpha = orbAlpha * 0.9f), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(size.width * 0.88f, size.height * 0.28f),
+                            radius = size.minDimension * 0.56f
+                        ),
+                        radius = size.minDimension * 0.56f,
+                        center = androidx.compose.ui.geometry.Offset(size.width * 0.88f, size.height * 0.28f)
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(ambientTertiary.copy(alpha = orbAlpha * 0.72f), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(size.width * 0.34f, size.height * 0.68f),
+                            radius = size.minDimension * 0.58f
+                        ),
+                        radius = size.minDimension * 0.58f,
+                        center = androidx.compose.ui.geometry.Offset(size.width * 0.34f, size.height * 0.68f)
+                    )
+                }
+
+                MikaVerticalFastScroller(
+                    listState = listState,
+                    totalItems = orderedHomeSections.size + 1,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("home_screen"),
+                        contentPadding = PaddingValues(top = 0.dp, bottom = bottomClearance),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
 
                 // Permission Prompt Banner (only when library empty & ungranted)
                 if (!hasAudioPermission && allSongs.isEmpty()) {
                     item(key = "home_permission_card") {
                         val permissionContext = LocalContext.current
-                        MikaClaySurface(
-                            cornerRadius = 24.dp,
+                        MikaGlassSurface(
+                            shape = RoundedCornerShape(24.dp),
                             tintColor = accent,
-                            tintStrength = 0.11f,
-                            elevationDp = 8.dp,
+                            tintStrength = 0.12f,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         ) {
                             Column(
@@ -491,11 +532,10 @@ fun HomeScreen(
                             in 17..20 -> Triple("Good Evening", MikaIcons.Moon, secondary)
                             else -> Triple("Good Night", MikaIcons.Moon, Color(0xFF6366F1))
                         }
-                        MikaClaySurface(
-                            cornerRadius = 24.dp,
+                        MikaGlassSurface(
+                            shape = RoundedCornerShape(24.dp),
                             tintColor = greetingTint,
-                            tintStrength = 0.08f,
-                            elevationDp = 6.dp,
+                            tintStrength = 0.10f,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp)
@@ -511,14 +551,12 @@ fun HomeScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(38.dp)
-                                        .mikaClayElevation(
-                                            cornerRadius = 14.dp,
-                                            isDark = mikaColors.isDark,
+                                        .mikaGlass(
+                                            shape = RoundedCornerShape(14.dp),
                                             tintColor = greetingTint,
-                                            elevationDp = 4.dp
-                                        )
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(greetingTint.copy(alpha = 0.18f)),
+                                            tintStrength = 0.24f,
+                                            borderWidth = 0.8.dp
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -661,11 +699,10 @@ fun HomeScreen(
                             ) {
                                 items(mixes, key = { it.id }, contentType = { "home_mix_card" }) { mix ->
                                     val leadSong = mix.songs.firstOrNull()
-                                    MikaClaySurface(
-                                        cornerRadius = 22.dp,
+                                    MikaGlassSurface(
+                                        shape = RoundedCornerShape(22.dp),
                                         tintColor = mix.accent,
-                                        tintStrength = 0.08f,
-                                        elevationDp = 7.dp,
+                                        tintStrength = 0.11f,
                                         modifier = Modifier
                                             .width(188.dp)
                                             .clip(RoundedCornerShape(22.dp))
@@ -1220,6 +1257,7 @@ fun HomeScreen(
             }
             }
         }
+        }
     }
 }
 
@@ -1233,11 +1271,10 @@ private fun HomeQuickActionCard(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalMikaColors.current.isDark
-    MikaClaySurface(
-        cornerRadius = 22.dp,
+    MikaGlassSurface(
+        shape = RoundedCornerShape(22.dp),
         tintColor = tint,
-        tintStrength = 0.10f,
-        elevationDp = 6.dp,
+        tintStrength = 0.12f,
         modifier = modifier
             .heightIn(min = 60.dp)
             .clip(RoundedCornerShape(22.dp))
@@ -1253,14 +1290,12 @@ private fun HomeQuickActionCard(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .mikaClayElevation(
-                        cornerRadius = 13.dp,
-                        isDark = isDark,
+                    .mikaGlass(
+                        shape = RoundedCornerShape(13.dp),
                         tintColor = tint,
-                        elevationDp = 4.dp
-                    )
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(tint.copy(alpha = if (isDark) 0.24f else 0.16f)),
+                        tintStrength = if (isDark) 0.28f else 0.20f,
+                        borderWidth = 0.8.dp
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1315,14 +1350,12 @@ private fun HomeIconSectionHeader(
             Box(
                 modifier = Modifier
                     .size(30.dp)
-                    .mikaClayElevation(
-                        cornerRadius = 10.dp,
-                        isDark = isDark,
+                    .mikaGlass(
+                        shape = RoundedCornerShape(10.dp),
                         tintColor = primary,
-                        elevationDp = 3.dp
-                    )
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(primary.copy(alpha = if (isDark) 0.22f else 0.14f)),
+                        tintStrength = if (isDark) 0.26f else 0.18f,
+                        borderWidth = 0.75.dp
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1384,23 +1417,19 @@ private fun HomeArtworkTileCard(
             )
             .padding(bottom = 2.dp)
     ) {
+        val tileShape = RoundedCornerShape(18.dp)
         Box(
             modifier = Modifier
                 .size(90.dp)
-                .mikaClayElevation(
-                    cornerRadius = 18.dp,
-                    isDark = isDark,
-                    tintColor = if (isCurrent) primary else null,
-                    elevationDp = 5.dp
-                )
-                .then(
-                    if (isSelected) {
-                        Modifier.border(
-                            width = 2.dp,
-                            color = primary,
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                    } else Modifier
+                .clip(tileShape)
+                .border(
+                    width = if (isSelected) 2.dp else 0.9.dp,
+                    brush = if (isSelected) {
+                        Brush.linearGradient(listOf(primary, primary))
+                    } else {
+                        mikaGlassBorderBrush(accentTint = if (isCurrent) primary else Color.White)
+                    },
+                    shape = tileShape
                 )
         ) {
             TrackArtwork(

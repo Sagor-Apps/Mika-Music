@@ -251,9 +251,17 @@ fun resolveUnifiedVideoFolderPath(
 }
 
 @Immutable
+data class LyricWord(
+    val timestampMs: Long,
+    val text: String,
+    val endTimestampMs: Long = 0L
+)
+
+@Immutable
 data class LyricLine(
     val timestampMs: Long,
-    val text: String
+    val text: String,
+    val words: List<LyricWord> = emptyList()
 )
 
 @Immutable
@@ -312,15 +320,6 @@ data class DailyListeningStat(
 )
 
 @Immutable
-data class CodecEfficiencyStat(
-    val codec: String,
-    val trackCount: Int,
-    val totalSizeBytes: Long,
-    val totalDurationMs: Long,
-    val mbPerMinute: Float
-)
-
-@Immutable
 data class AnalyticsLeaderRow(
     val title: String,
     val subtitle: String,
@@ -341,7 +340,6 @@ data class ListeningAnalyticsData(
     val ratedTracksCount: Int = 0,
     val moodTaggedCount: Int = 0,
     val dailyActivity: List<DailyListeningStat> = emptyList(),
-    val codecEfficiency: List<CodecEfficiencyStat> = emptyList(),
     val topArtistsTable: List<AnalyticsLeaderRow> = emptyList(),
     val topAlbumsTable: List<AnalyticsLeaderRow> = emptyList(),
     val topGenresTable: List<AnalyticsLeaderRow> = emptyList(),

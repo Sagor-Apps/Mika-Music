@@ -74,6 +74,7 @@ import dev.sagor.mika.media.LyricsParser
 import dev.sagor.mika.model.LyricsData
 import dev.sagor.mika.model.PlaybackProgressState
 import dev.sagor.mika.model.PlaybackUiState
+import dev.sagor.mika.ui.components.KaraokeLyricsText
 import dev.sagor.mika.ui.components.MikaIconTooltip
 import dev.sagor.mika.ui.components.MikaSleekSlider
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
@@ -110,6 +111,7 @@ fun LyricsScreen(
     var fontSizeSp by remember { mutableFloatStateOf(20f) }
     var centeredAlign by remember { mutableStateOf(true) }
     var autoScrollEnabled by remember { mutableStateOf(true) }
+    var karaokeEnabled by remember { mutableStateOf(true) }
     var showEditorDialog by remember { mutableStateOf(false) }
     var showRevertConfirm by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf<String?>(null) }
@@ -249,12 +251,15 @@ fun LyricsScreen(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             if (lyrics != null && lyrics.sourceLabel.isNotBlank()) {
+                                val hasEnhancedWords = remember(lyrics) {
+                                    lyrics.lines.any { it.words.isNotEmpty() }
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = accent.copy(alpha = 0.16f)
                                 ) {
                                     Text(
-                                        text = lyrics.sourceLabel,
+                                        text = if (hasEnhancedWords) "${lyrics.sourceLabel} · Word Sync" else lyrics.sourceLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = accent,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -266,7 +271,7 @@ fun LyricsScreen(
                         MikaTooltipIconButton(
                             description = "Open player",
                             onClick = onOpenPlayer,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(MikaIcons.Disc, contentDescription = "Open player", modifier = Modifier.size(22.dp))
                         }
@@ -330,6 +335,14 @@ fun LyricsScreen(
                     }
 
                     if (lyrics?.isSynced == true) {
+                        item {
+                            FilterChip(
+                                selected = karaokeEnabled,
+                                onClick = { karaokeEnabled = !karaokeEnabled },
+                                label = { Text("Karaoke", fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.testTag("lyrics_karaoke_toggle")
+                            )
+                        }
                         item {
                             FilterChip(
                                 selected = autoScrollEnabled,
@@ -508,17 +521,36 @@ fun LyricsScreen(
                                         )
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
-                                    Text(
-                                        text = line.text,
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontSize = if (isActive) (fontSizeSp + 2f).sp else fontSizeSp.sp,
-                                            lineHeight = ((if (isActive) fontSizeSp + 2f else fontSizeSp) * 1.38f).sp,
-                                            fontWeight = if (isActive || !lyrics.isSynced) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        color = targetColor,
-                                        textAlign = if (centeredAlign) TextAlign.Center else TextAlign.Start,
-                                        modifier = Modifier.fillMaxWidth()
+                                    val lineStyle = MaterialTheme.typography.titleLarge.copy(
+                                        fontSize = if (isActive) (fontSizeSp + 2f).sp else fontSizeSp.sp,
+                                        lineHeight = ((if (isActive) fontSizeSp + 2f else fontSizeSp) * 1.38f).sp,
+                                        fontWeight = if (isActive || !lyrics.isSynced) FontWeight.Bold else FontWeight.Medium
                                     )
+                                    val align = if (centeredAlign) TextAlign.Center else TextAlign.Start
+                                    if (isActive && karaokeEnabled) {
+                                        val nextTs = lyrics.lines.getOrNull(index + 1)?.timestampMs
+                                        KaraokeLyricsText(
+                                            line = line,
+                                            nextLineTimestampMs = nextTs,
+                                            positionMs = progress.positionMs,
+                                            activeColor = accent,
+                                            upcomingColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.50f),
+                                            style = lineStyle,
+                                            textAlign = align,
+                                            enableGlow = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("lyrics_active_karaoke_line")
+                                        )
+                                    } else {
+                                        Text(
+                                            text = line.text,
+                                            style = lineStyle,
+                                            color = targetColor,
+                                            textAlign = align,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -564,7 +596,7 @@ fun LyricsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
-                                MikaTooltipIconButton(description = "Previous", onClick = onSkipPrevious, modifier = Modifier.size(44.dp)) {
+                                MikaTooltipIconButton(description = "Previous", onClick = onSkipPrevious, modifier = Modifier.size(48.dp)) {
                                     Icon(MikaIcons.PreviousBold, contentDescription = "Previous", modifier = Modifier.size(24.dp))
                                 }
                                 MikaIconTooltip(description = if (playbackState.isPlaying) "Pause" else "Play") {
@@ -584,7 +616,7 @@ fun LyricsScreen(
                                         }
                                     }
                                 }
-                                MikaTooltipIconButton(description = "Next", onClick = onSkipNext, modifier = Modifier.size(44.dp)) {
+                                MikaTooltipIconButton(description = "Next", onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
                                     Icon(MikaIcons.NextBold, contentDescription = "Next", modifier = Modifier.size(24.dp))
                                 }
                             }

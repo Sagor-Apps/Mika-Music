@@ -7,6 +7,7 @@ import dev.sagor.mika.cache.CacheStorage
 import dev.sagor.mika.cache.MikaPersistentCache
 import dev.sagor.mika.cache.MikaPersistentCache.CacheCategory
 import dev.sagor.mika.model.LyricLine
+import dev.sagor.mika.model.LyricWord
 import dev.sagor.mika.model.LyricsData
 import dev.sagor.mika.model.Song
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,8 @@ import java.util.Locale
 object LyricsParser {
 
     private val lrcLineRegex = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?](.*)""")
+    private val lineTimestampTagRegex = Regex("""\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?]""")
+    private val enhancedWordTagRegex = Regex("""<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>""")
     private val lyricsTagKeys = setOf(
         "LYRICS",
         "UNSYNCEDLYRICS",
@@ -38,7 +41,7 @@ object LyricsParser {
         "LYRIC"
     )
 
-    private const val CACHE_KEY_PREFIX = "lyr_v2_"
+    private const val CACHE_KEY_PREFIX = "lyr_v3_"
 
     private data class CachedLyricsResult(val data: LyricsData?)
     private val lyricsMemoryCache = LruCache<String, CachedLyricsResult>(64)
@@ -276,6 +279,14 @@ object LyricsParser {
                     val utf = line.text.toByteArray(StandardCharsets.UTF_8)
                     dos.writeInt(utf.size)
                     dos.write(utf)
+                    dos.writeInt(line.words.size)
+                    for (word in line.words) {
+                        dos.writeLong(word.timestampMs)
+                        dos.writeLong(word.endTimestampMs)
+                        val wordUtf = word.text.toByteArray(StandardCharsets.UTF_8)
+                        dos.writeInt(wordUtf.size)
+                        dos.write(wordUtf)
+                    }
                 }
             }
         }
@@ -297,7 +308,27 @@ object LyricsParser {
                     if (len < 0 || len > 65_536) return@runCatching null
                     val buf = ByteArray(len)
                     dis.readFully(buf)
-                    lines.add(LyricLine(ts, String(buf, StandardCharsets.UTF_8)))
+                    val wordCount = dis.readInt().coerceIn(0, 500)
+                    val words = if (wordCount > 0) ArrayList<LyricWord>(wordCount) else emptyList()
+                    if (wordCount > 0) {
+                        val mutableWords = words as ArrayList<LyricWord>
+                        repeat(wordCount) {
+                            val wStart = dis.readLong()
+                            val wEnd = dis.readLong()
+                            val wLen = dis.readInt()
+                            if (wLen < 0 || wLen > 4_096) return@runCatching null
+                            val wBuf = ByteArray(wLen)
+                            dis.readFully(wBuf)
+                            mutableWords.add(
+                                LyricWord(
+                                    timestampMs = wStart,
+                                    text = String(wBuf, StandardCharsets.UTF_8),
+                                    endTimestampMs = wEnd
+                                )
+                            )
+                        }
+                    }
+                    lines.add(LyricLine(ts, String(buf, StandardCharsets.UTF_8), words))
                 }
                 CachedLyricsResult(LyricsData(isSynced = synced, lines = lines, sourceLabel = source))
             }
@@ -357,29 +388,46 @@ object LyricsParser {
             if (trimmed.isEmpty()) continue
             val matches = lrcLineRegex.findAll(trimmed).toList()
             if (matches.isNotEmpty()) {
-                val textPart = trimmed.replace(Regex("""\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?]"""), "").trim()
-                if (textPart.isNotEmpty()) {
+                val rawBody = trimmed.replace(lineTimestampTagRegex, "").trim()
+                if (rawBody.isNotEmpty()) {
                     for (m in matches) {
                         val min = m.groupValues[1].toLongOrNull() ?: 0L
                         val sec = m.groupValues[2].toLongOrNull() ?: 0L
                         val fracStr = m.groupValues[3]
-                        val ms = when (fracStr.length) {
-                            1 -> (fracStr.toLongOrNull() ?: 0L) * 100L
-                            2 -> (fracStr.toLongOrNull() ?: 0L) * 10L
-                            3 -> fracStr.toLongOrNull() ?: 0L
-                            else -> 0L
+                        val totalMs = timestampToMs(min, sec, fracStr)
+                        val (cleanText, parsedWords) = parseEnhancedWords(rawBody, totalMs)
+                        if (cleanText.isNotEmpty()) {
+                            synced.add(LyricLine(totalMs, cleanText, parsedWords))
                         }
-                        val totalMs = min * 60_000L + sec * 1000L + ms
-                        synced.add(LyricLine(totalMs, textPart))
                     }
                 }
             }
         }
 
         if (synced.isNotEmpty()) {
+            val sorted = synced.sortedBy { it.timestampMs }
+            val finalized = sorted.mapIndexed { index, line ->
+                if (line.words.isEmpty()) {
+                    line
+                } else {
+                    val nextLineStart = sorted.getOrNull(index + 1)?.timestampMs
+                        ?: (line.words.last().timestampMs + 2_200L)
+                    val closedWords = line.words.mapIndexed { wIdx, w ->
+                        val nextW = line.words.getOrNull(wIdx + 1)?.timestampMs
+                        val endMs = when {
+                            w.endTimestampMs > w.timestampMs -> w.endTimestampMs
+                            nextW != null && nextW > w.timestampMs -> nextW
+                            nextLineStart > w.timestampMs -> nextLineStart
+                            else -> w.timestampMs + 350L
+                        }
+                        w.copy(endTimestampMs = endMs)
+                    }
+                    line.copy(words = closedWords)
+                }
+            }
             return LyricsData(
                 isSynced = true,
-                lines = synced.sortedBy { it.timestampMs },
+                lines = finalized,
                 sourceLabel = sourceLabel
             )
         }
@@ -394,6 +442,134 @@ object LyricsParser {
             lines = cleanedPlain,
             sourceLabel = sourceLabel
         )
+    }
+
+    private fun timestampToMs(min: Long, sec: Long, fracStr: String): Long {
+        val ms = when (fracStr.length) {
+            1 -> (fracStr.toLongOrNull() ?: 0L) * 100L
+            2 -> (fracStr.toLongOrNull() ?: 0L) * 10L
+            3 -> fracStr.toLongOrNull() ?: 0L
+            else -> 0L
+        }
+        return min * 60_000L + sec * 1000L + ms
+    }
+
+    private fun parseEnhancedWords(rawBody: String, lineStartMs: Long): Pair<String, List<LyricWord>> {
+        val tagMatches = enhancedWordTagRegex.findAll(rawBody).toList()
+        if (tagMatches.isEmpty()) {
+            return rawBody.trim() to emptyList()
+        }
+        val words = mutableListOf<LyricWord>()
+        val cleanBuilder = StringBuilder()
+
+        val firstStart = tagMatches.first().range.first
+        if (firstStart > 0) {
+            val leadChunk = rawBody.substring(0, firstStart).trim()
+            if (leadChunk.isNotEmpty()) {
+                val leadTokens = leadChunk.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                val firstTagMs = timestampToMs(
+                    tagMatches.first().groupValues[1].toLongOrNull() ?: 0L,
+                    tagMatches.first().groupValues[2].toLongOrNull() ?: 0L,
+                    tagMatches.first().groupValues[3]
+                )
+                val span = (firstTagMs - lineStartMs).coerceAtLeast(180L * leadTokens.size)
+                val step = span / leadTokens.size.coerceAtLeast(1)
+                leadTokens.forEachIndexed { i, tok ->
+                    val wStart = lineStartMs + i * step
+                    words.add(LyricWord(timestampMs = wStart, text = tok, endTimestampMs = wStart + step))
+                    if (cleanBuilder.isNotEmpty()) cleanBuilder.append(' ')
+                    cleanBuilder.append(tok)
+                }
+            }
+        }
+
+        for (idx in tagMatches.indices) {
+            val m = tagMatches[idx]
+            val wordStartMs = timestampToMs(
+                m.groupValues[1].toLongOrNull() ?: 0L,
+                m.groupValues[2].toLongOrNull() ?: 0L,
+                m.groupValues[3]
+            )
+            val segStart = m.range.last + 1
+            val segEnd = tagMatches.getOrNull(idx + 1)?.range?.first ?: rawBody.length
+            val segment = rawBody.substring(segStart, segEnd).trim()
+            if (segment.isEmpty()) continue
+            val nextTagMs = tagMatches.getOrNull(idx + 1)?.let { nm ->
+                timestampToMs(
+                    nm.groupValues[1].toLongOrNull() ?: 0L,
+                    nm.groupValues[2].toLongOrNull() ?: 0L,
+                    nm.groupValues[3]
+                )
+            } ?: 0L
+            val tokens = segment.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            if (tokens.size == 1) {
+                words.add(
+                    LyricWord(
+                        timestampMs = wordStartMs,
+                        text = tokens[0],
+                        endTimestampMs = if (nextTagMs > wordStartMs) nextTagMs else 0L
+                    )
+                )
+                if (cleanBuilder.isNotEmpty()) cleanBuilder.append(' ')
+                cleanBuilder.append(tokens[0])
+            } else {
+                val totalChars = tokens.sumOf { it.length.coerceAtLeast(1) }.coerceAtLeast(1)
+                val span = if (nextTagMs > wordStartMs) nextTagMs - wordStartMs else tokens.size * 320L
+                var cursor = wordStartMs
+                tokens.forEachIndexed { tIdx, tok ->
+                    val frac = tok.length.coerceAtLeast(1).toFloat() / totalChars.toFloat()
+                    val dur = if (tIdx == tokens.lastIndex) {
+                        (wordStartMs + span - cursor).coerceAtLeast(120L)
+                    } else {
+                        (span * frac).toLong().coerceAtLeast(100L)
+                    }
+                    words.add(LyricWord(timestampMs = cursor, text = tok, endTimestampMs = cursor + dur))
+                    cursor += dur
+                    if (cleanBuilder.isNotEmpty()) cleanBuilder.append(' ')
+                    cleanBuilder.append(tok)
+                }
+            }
+        }
+        return cleanBuilder.toString().trim() to words
+    }
+
+    /**
+     * Resolves word-level karaoke timings for a lyric line.
+     * Uses exact enhanced LRC `<mm:ss.xx>` timestamps when available, or smoothly distributes
+     * timing proportionally by character weight across the line window for standard LRC files.
+     */
+    fun resolveWordTimingsForLine(
+        line: LyricLine,
+        nextLineTimestampMs: Long?
+    ): List<LyricWord> {
+        if (line.words.isNotEmpty()) return line.words
+        val tokens = line.text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return emptyList()
+        val rawWindow = if (nextLineTimestampMs != null && nextLineTimestampMs > line.timestampMs) {
+            (nextLineTimestampMs - line.timestampMs).coerceIn(600L, 12_000L)
+        } else {
+            (tokens.size * 420L).coerceIn(1_400L, 7_000L)
+        }
+        val activeWindow = (rawWindow * 0.92f).toLong().coerceAtLeast(450L)
+        val weights = tokens.map { token ->
+            val base = token.length.coerceAtLeast(1).toFloat()
+            val punctBonus = if (token.lastOrNull() in setOf(',', ';', '.', '!', '?')) 1.4f else 0f
+            base + punctBonus
+        }
+        val totalWeight = weights.sum().coerceAtLeast(1f)
+        val result = ArrayList<LyricWord>(tokens.size)
+        var cursor = line.timestampMs
+        tokens.forEachIndexed { idx, token ->
+            val dur = if (idx == tokens.lastIndex) {
+                (line.timestampMs + activeWindow - cursor).coerceAtLeast(110L)
+            } else {
+                (activeWindow * (weights[idx] / totalWeight)).toLong().coerceAtLeast(90L)
+            }
+            val end = cursor + dur
+            result.add(LyricWord(timestampMs = cursor, text = token, endTimestampMs = end))
+            cursor = end
+        }
+        return result
     }
 
     fun formatLrcTimestamp(ms: Long): String {
@@ -426,9 +602,12 @@ object LyricsParser {
 
     fun stripLrcTimestamps(rawText: String): String {
         val tagRegex = Regex("""\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?]\s*""")
+        val wordTagRegex = Regex("""<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>\s*""")
         return rawText.replace("\r\n", "\n").replace('\r', '\n')
             .lines()
-            .joinToString("\n") { line -> line.replace(tagRegex, "").trimEnd() }
+            .joinToString("\n") { line ->
+                line.replace(tagRegex, "").replace(wordTagRegex, "").trimEnd()
+            }
     }
 
     fun stampLineTimestamp(rawText: String, lineIndex: Int, timestampMs: Long): String {

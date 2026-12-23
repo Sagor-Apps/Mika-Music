@@ -42,7 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sagor.mika.model.AnalyticsLeaderRow
-import dev.sagor.mika.model.CodecEfficiencyStat
 import dev.sagor.mika.model.DailyListeningStat
 import dev.sagor.mika.model.ListeningAnalyticsData
 import dev.sagor.mika.model.Song
@@ -203,49 +202,6 @@ internal fun DiscoveryCurationAnalyticsCard(
                     accent = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.weight(1f)
                 )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun CodecEfficiencyAnalyticsCard(
-    analytics: ListeningAnalyticsData,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    MikaGlassSurface(
-        shape = RoundedCornerShape(12.dp),
-        tintColor = accent,
-        tintStrength = 0.06f,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("analytics_codec_card")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            AnalyticsSectionHeader(
-                icon = MikaIcons.StatusUp,
-                title = "Codec & Storage Efficiency",
-                badge = "${analytics.codecEfficiency.size} formats"
-            )
-            if (analytics.codecEfficiency.isEmpty()) {
-                AnalyticsEmptyHint("Scan your library to inspect codec density and storage efficiency.")
-            } else {
-                val maxTracks = analytics.codecEfficiency.maxOf { it.trackCount }.coerceAtLeast(1)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    analytics.codecEfficiency.forEach { stat ->
-                        CodecEfficiencyRow(
-                            stat = stat,
-                            fraction = (stat.trackCount.toFloat() / maxTracks.toFloat()).coerceIn(0.06f, 1f),
-                            accent = accent
-                        )
-                    }
-                }
             }
         }
     }
@@ -493,57 +449,6 @@ private fun DailyListeningBarsChart(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun CodecEfficiencyRow(
-    stat: CodecEfficiencyStat,
-    fraction: Float,
-    accent: Color
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = accent.copy(alpha = 0.14f)
-                ) {
-                    Text(
-                        text = stat.codec,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-                Text(
-                    text = "${stat.trackCount} tracks · ${Formatters.formatFileSize(stat.totalSizeBytes)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-            Text(
-                text = String.format(Locale.US, "%.1f MB/m", stat.mbPerMinute),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        LinearProgressIndicator(
-            progress = { fraction },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(5.dp)
-                .clip(CircleShape),
-            color = accent.copy(alpha = 0.85f),
-            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        )
     }
 }
 

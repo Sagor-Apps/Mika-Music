@@ -36,7 +36,6 @@ import dev.sagor.mika.model.BottomNavDest
 import dev.sagor.mika.model.BottomNavMode
 import dev.sagor.mika.model.BottomNavStyle
 import dev.sagor.mika.model.CacheBreakdown
-import dev.sagor.mika.model.CodecEfficiencyStat
 import dev.sagor.mika.model.CrossfadeStyle
 import dev.sagor.mika.model.DailyListeningStat
 import dev.sagor.mika.model.SoundControlSettings
@@ -362,6 +361,12 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     val settings: StateFlow<AppSettings> = repository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
+
+    val lastPlayedAlbumId: StateFlow<Long> = repository.settingsDataStore.lastPlayedAlbumIdFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), -1L)
+
+    val lastPlayedPlaylistKey: StateFlow<String> = repository.settingsDataStore.lastPlayedPlaylistKeyFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     val audioBookmarks: StateFlow<List<AudioBookmark>> = repository.settingsDataStore.audioBookmarksFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -1825,11 +1830,38 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             playbackController.togglePlayPause()
             return
         }
+        recordLastPlayedContext(song, playlistId)
         playbackController.playSong(song, queueContext, playlistId)
     }
 
     fun playAll(songs: List<Song>, shuffle: Boolean = false, playlistId: Long? = null) {
+        songs.firstOrNull()?.let { recordLastPlayedContext(it, playlistId) }
         playbackController.playQueue(songs, startIndex = 0, shuffle = shuffle, playlistId = playlistId)
+    }
+
+    private fun recordLastPlayedContext(song: Song, playlistId: Long?) {
+        viewModelScope.launch {
+            if (song.albumId > 0L) {
+                repository.settingsDataStore.updateLastPlayedAlbumId(song.albumId)
+            }
+            if (playlistId != null && playlistId > 0L) {
+                repository.settingsDataStore.updateLastPlayedPlaylistKey("normal_$playlistId")
+            }
+        }
+    }
+
+    fun recordLastPlayedAlbum(albumId: Long) {
+        if (albumId <= 0L) return
+        viewModelScope.launch {
+            repository.settingsDataStore.updateLastPlayedAlbumId(albumId)
+        }
+    }
+
+    fun recordLastPlayedPlaylistKey(key: String) {
+        if (key.isBlank()) return
+        viewModelScope.launch {
+            repository.settingsDataStore.updateLastPlayedPlaylistKey(key)
+        }
     }
 
     fun playNext(song: Song) {
@@ -2434,6 +2466,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         if (songs.isEmpty()) return
         viewModelScope.launch {
             repository.markSmartPlaylistPlayed(item.smartPlaylist.id)
+            repository.settingsDataStore.updateLastPlayedPlaylistKey("smart_${item.smartPlaylist.id}")
         }
         if (shuffle) {
             playAll(songs, shuffle = true)
@@ -2521,6 +2554,18 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setUsePitchBlack(enabled: Boolean) {
         viewModelScope.launch { repository.settingsDataStore.updateUsePitchBlack(enabled) }
+    }
+
+    fun setPartyModeEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updatePartyMode(enabled = enabled) }
+    }
+
+    fun setPartyModeEdgeColorsSwitching(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updatePartyMode(edgeColorsSwitching = enabled) }
+    }
+
+    fun setResumeUiEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateResumeUiEnabled(enabled) }
     }
 
     fun setGradientStyle(style: GradientStyle) {
@@ -4792,24 +4837,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         val ratedCount = songs.count { it.rating > 0 }
         val moodCount = songs.count { it.mood.isNotBlank() }
 
-        val codecStats = songs.groupBy { s ->
-            val ext = s.filePath.substringAfterLast('.', "").uppercase()
-            if (ext.isNotBlank() && ext.length <= 5) ext
-            else s.mimeType.substringAfterLast('/', "AUDIO").uppercase().replace("MPEG", "MP3")
-        }.map { (codec, list) ->
-            val totalBytes = list.sumOf { it.sizeBytes }
-            val totalDur = list.sumOf { it.durationMs }
-            val minutes = (totalDur / 60_000f).coerceAtLeast(0.1f)
-            val mbPerMin = (totalBytes / (1024f * 1024f)) / minutes
-            CodecEfficiencyStat(
-                codec = codec,
-                trackCount = list.size,
-                totalSizeBytes = totalBytes,
-                totalDurationMs = totalDur,
-                mbPerMinute = mbPerMin
-            )
-        }.sortedByDescending { it.totalSizeBytes }
-
         val topArtistsTable = songs.groupBy { it.artist.ifBlank { "Unknown Artist" } }
             .map { (artist, list) ->
                 val plays = list.sumOf { it.playCount }
@@ -4880,7 +4907,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             ratedTracksCount = ratedCount,
             moodTaggedCount = moodCount,
             dailyActivity = last7Days,
-            codecEfficiency = codecStats,
             topArtistsTable = topArtistsTable,
             topAlbumsTable = topAlbumsTable,
             topTracksTable = topTracksTable,

@@ -266,6 +266,8 @@ fun MainLibraryScreen(
     onFabPlayNext: () -> Unit = {},
     onFabPlayLast: () -> Unit = {},
     externalTabRetapTrigger: Int = 0,
+    lastPlayedAlbumId: Long = -1L,
+    onResumeAlbum: ((Album) -> Unit)? = null,
     sortMenuContent: (@Composable () -> Unit)? = null
 ) {
     val tabs = if (visibleTabs.isEmpty()) MainTab.entries else visibleTabs
@@ -770,7 +772,10 @@ fun MainLibraryScreen(
                             MainTab.ALBUMS -> AlbumsScreen(
                                 albums = albums,
                                 onAlbumClick = onOpenAlbum,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.ALBUMS] ?: 0
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.ALBUMS] ?: 0,
+                                resumeUiEnabled = settings.resumeUiEnabled,
+                                lastPlayedAlbumId = lastPlayedAlbumId,
+                                onResumeAlbum = onResumeAlbum
                             )
 
                             MainTab.ARTISTS -> ArtistsScreen(

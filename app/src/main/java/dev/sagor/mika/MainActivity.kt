@@ -1012,6 +1012,8 @@ fun MikaAppRoot(
     }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val lastPlayedAlbumId by viewModel.lastPlayedAlbumId.collectAsStateWithLifecycle()
+    val lastPlayedPlaylistKey by viewModel.lastPlayedPlaylistKey.collectAsStateWithLifecycle()
     val activeSoundControl by viewModel.activeSoundControl.collectAsStateWithLifecycle()
     val artworkColors by viewModel.currentArtworkColors.collectAsStateWithLifecycle()
     val brightArtworkColors by viewModel.currentBrightArtworkColors.collectAsStateWithLifecycle()
@@ -2489,6 +2491,11 @@ fun MikaAppRoot(
                                     folderSortDirection = folderSortDirection,
                                     playbackState = playbackState,
                                     selectedSongIds = selectedSongIds,
+                                    lastPlayedAlbumId = lastPlayedAlbumId,
+                                    onResumeAlbum = { album ->
+                                        viewModel.recordLastPlayedAlbum(album.id)
+                                        navController.navigate(MikaRoute.AlbumDetail(album.id))
+                                    },
                                     onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
                                     onSelectTab = viewModel::selectTab,
                                     onRequestPermission = requestAudioPermissions,
@@ -2942,6 +2949,9 @@ fun MikaAppRoot(
                                 onResetHomeSectionLayout = viewModel::resetHomeSectionLayout,
                                 onSetFoldersHierarchy = viewModel::setFoldersHierarchy,
                                 onSetShowStatisticsFeature = viewModel::setShowStatisticsFeature,
+                                onSetPartyModeEnabled = viewModel::setPartyModeEnabled,
+                                onSetPartyModeEdgeColorsSwitching = viewModel::setPartyModeEdgeColorsSwitching,
+                                onSetResumeUiEnabled = viewModel::setResumeUiEnabled,
                                 onSetIncludeVideosInLibrary = viewModel::setIncludeVideosInLibrary,
                                 onSetQueueSwipeEnabled = viewModel::setQueueSwipeEnabled,
                                 onSetQueueSwipeActions = viewModel::setQueueSwipeActions,
@@ -3642,7 +3652,7 @@ fun MikaAppRoot(
                                     onPlaySmartPlaylist = { item -> viewModel.playSmartPlaylist(item, shuffle = false) },
                                     onPlayPlaylist = { pl ->
                                         if (pl.songs.isNotEmpty()) {
-                                            viewModel.playAll(pl.songs, false)
+                                            viewModel.playAll(pl.songs, false, playlistId = pl.id)
                                         }
                                     },
                                     scrollToTopTrigger = playlistsScrollToTopTrigger,
@@ -3653,6 +3663,28 @@ fun MikaAppRoot(
                                     onSelectSort = viewModel::setPlaylistSort,
                                     pinnedPlaylistKeys = settings.pinnedPlaylistKeys,
                                     onTogglePinPlaylist = viewModel::togglePinPlaylist,
+                                    resumeUiEnabled = settings.resumeUiEnabled,
+                                    lastPlayedPlaylistKey = lastPlayedPlaylistKey,
+                                    onResumePlaylist = { entry ->
+                                        when (entry) {
+                                            is dev.sagor.mika.ui.viewmodel.UnifiedPlaylistEntry.Normal -> {
+                                                viewModel.recordLastPlayedPlaylistKey("normal_${entry.playlist.id}")
+                                                if (entry.playlist.songs.isNotEmpty()) {
+                                                    viewModel.playAll(entry.playlist.songs, false, playlistId = entry.playlist.id)
+                                                } else {
+                                                    navController.navigate(MikaRoute.PlaylistDetail(entry.playlist.id))
+                                                }
+                                            }
+                                            is dev.sagor.mika.ui.viewmodel.UnifiedPlaylistEntry.Smart -> {
+                                                viewModel.recordLastPlayedPlaylistKey("smart_${entry.item.smartPlaylist.id}")
+                                                if (entry.item.songs.isNotEmpty()) {
+                                                    viewModel.playSmartPlaylist(entry.item, shuffle = false)
+                                                } else {
+                                                    navController.navigate(MikaRoute.SmartPlaylistDetail(entry.item.smartPlaylist.id))
+                                                }
+                                            }
+                                        }
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f)
@@ -5451,6 +5483,15 @@ fun MikaAppRoot(
                         }
                     },
                     confirmButton = {}
+                )
+            }
+
+            if (!isInPipMode) {
+                dev.sagor.mika.ui.components.PartyModeEdgeOverlay(
+                    enabled = settings.partyModeEnabled,
+                    edgeColorsSwitching = settings.partyModeEdgeColorsSwitching,
+                    isPlaying = playbackState.isPlaying,
+                    modifier = Modifier.zIndex(28f)
                 )
             }
 

@@ -335,7 +335,6 @@ enum class StatsSectionId(val label: String) {
     GENRE_BREAKDOWN("Genre Breakdown"),
     YEAR_DISTRIBUTION("Release Year Span"),
     FORMATS("Audio Formats"),
-    CODEC_EFFICIENCY("Codec & Storage"),
     OBSESSION("Biggest Obsession"),
     DISCOVERIES("Fresh Discoveries"),
     COMPLETED_ALBUMS("Completed Albums")

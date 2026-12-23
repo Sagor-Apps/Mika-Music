@@ -369,6 +369,11 @@ class SettingsDataStore(private val context: Context) {
         val FULL_PLAYER_CONFIG_JSON = stringPreferencesKey("full_player_config_json")
         val SOUND_CONTROL_JSON = stringPreferencesKey("sound_control_json")
         val HAS_NORMALIZED_DUPLICATE_PLAYLISTS = booleanPreferencesKey("has_normalized_duplicate_PLAYLISTS")
+        val PARTY_MODE_ENABLED = booleanPreferencesKey("party_mode_enabled")
+        val PARTY_MODE_EDGE_COLORS_SWITCHING = booleanPreferencesKey("party_mode_edge_colors_switching")
+        val RESUME_UI_ENABLED = booleanPreferencesKey("resume_ui_enabled")
+        val LAST_PLAYED_ALBUM_ID = longPreferencesKey("last_played_album_id")
+        val LAST_PLAYED_PLAYLIST_KEY = stringPreferencesKey("last_played_playlist_key")
     }
 
     private val defaultLibraryTabs = listOf(
@@ -377,6 +382,14 @@ class SettingsDataStore(private val context: Context) {
         MainTab.ARTISTS,
         MainTab.GENRES
     )
+
+    val lastPlayedAlbumIdFlow: Flow<Long> = context.mikaDataStore.data.map { prefs ->
+        prefs[Keys.LAST_PLAYED_ALBUM_ID] ?: -1L
+    }
+
+    val lastPlayedPlaylistKeyFlow: Flow<String> = context.mikaDataStore.data.map { prefs ->
+        prefs[Keys.LAST_PLAYED_PLAYLIST_KEY] ?: ""
+    }
 
     val settingsFlow: Flow<AppSettings> = context.mikaDataStore.data.map { prefs ->
         val rawTabs = prefs[Keys.ENABLED_TABS]
@@ -488,6 +501,9 @@ class SettingsDataStore(private val context: Context) {
             pickColorsFromWallpaper = prefs[Keys.PICK_COLORS_WALLPAPER] ?: false,
             forceMiniPlayerTrackColors = prefs[Keys.FORCE_MINI_TRACK_COLORS] ?: false,
             usePitchBlack = prefs[Keys.USE_PITCH_BLACK] ?: false,
+            partyModeEnabled = prefs[Keys.PARTY_MODE_ENABLED] ?: false,
+            partyModeEdgeColorsSwitching = prefs[Keys.PARTY_MODE_EDGE_COLORS_SWITCHING] ?: false,
+            resumeUiEnabled = prefs[Keys.RESUME_UI_ENABLED] ?: false,
             gradientStyle = prefs[Keys.GRADIENT_STYLE]?.let { runCatching { GradientStyle.valueOf(it) }.getOrNull() }
                 ?: GradientStyle.AURORA_DUAL,
             applyGradientToMiniPlayer = prefs[Keys.GRADIENT_MINI_PLAYER] ?: true,
@@ -849,6 +865,28 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun updateUsePitchBlack(enabled: Boolean) {
         context.mikaDataStore.edit { it[Keys.USE_PITCH_BLACK] = enabled }
+    }
+
+    suspend fun updatePartyMode(
+        enabled: Boolean? = null,
+        edgeColorsSwitching: Boolean? = null
+    ) {
+        context.mikaDataStore.edit { prefs ->
+            enabled?.let { prefs[Keys.PARTY_MODE_ENABLED] = it }
+            edgeColorsSwitching?.let { prefs[Keys.PARTY_MODE_EDGE_COLORS_SWITCHING] = it }
+        }
+    }
+
+    suspend fun updateResumeUiEnabled(enabled: Boolean) {
+        context.mikaDataStore.edit { it[Keys.RESUME_UI_ENABLED] = enabled }
+    }
+
+    suspend fun updateLastPlayedAlbumId(albumId: Long) {
+        context.mikaDataStore.edit { it[Keys.LAST_PLAYED_ALBUM_ID] = albumId }
+    }
+
+    suspend fun updateLastPlayedPlaylistKey(key: String) {
+        context.mikaDataStore.edit { it[Keys.LAST_PLAYED_PLAYLIST_KEY] = key }
     }
 
     suspend fun updateGradientStyle(style: GradientStyle) {
@@ -1790,6 +1828,9 @@ class SettingsDataStore(private val context: Context) {
             prefs.remove(Keys.WIDGET_CONFIG_JSON)
             prefs.remove(Keys.MINI_PLAYER_CONFIG_JSON)
             prefs.remove(Keys.FULL_PLAYER_CONFIG_JSON)
+            prefs.remove(Keys.PARTY_MODE_ENABLED)
+            prefs.remove(Keys.PARTY_MODE_EDGE_COLORS_SWITCHING)
+            prefs.remove(Keys.RESUME_UI_ENABLED)
         }
     }
 
@@ -1974,6 +2015,9 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.FULL_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(restored.fullPlayerConfig.sanitized())
             it[Keys.SOUND_CONTROL_JSON] = widgetJson.encodeToString(restored.soundControl.sanitized())
             it[Keys.AUTO_PURGE_TRASH_30_DAYS] = restored.autoPurgeTrash30Days
+            it[Keys.PARTY_MODE_ENABLED] = restored.partyModeEnabled
+            it[Keys.PARTY_MODE_EDGE_COLORS_SWITCHING] = restored.partyModeEdgeColorsSwitching
+            it[Keys.RESUME_UI_ENABLED] = restored.resumeUiEnabled
         }
     }
 
