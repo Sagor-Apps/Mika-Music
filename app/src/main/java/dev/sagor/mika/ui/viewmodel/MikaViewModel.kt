@@ -149,7 +149,8 @@ data class FolderBrowserState(
     val currentPath: String? = null,
     val breadcrumbs: List<Pair<String, String?>> = listOf("All Folders" to null),
     val subfolders: List<FolderItem> = emptyList(),
-    val songs: List<Song> = emptyList()
+    val songs: List<Song> = emptyList(),
+    val videos: List<VideoItem> = emptyList()
 )
 
 data class PendingBackupPreview(
@@ -660,13 +661,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SmartPlaylistScopeOptions())
 
     val libraryStats: StateFlow<LibraryStats> = combine(
-        libraryStructuralSongs,
+        combine(libraryStructuralSongs, _rawVideos) { s, v -> s to v },
         playlists,
         trashedSongs,
         hiddenSongs,
         repository.totalPlayEventsFlow
-    ) { songs, playlistList, trashed, hidden, totalPlayEvents ->
-        computeLibraryStats(songs, playlistList, trashed.size, hidden.size, totalPlayEvents)
+    ) { (songs, videos), playlistList, trashed, hidden, totalPlayEvents ->
+        computeLibraryStats(songs, playlistList, trashed.size, hidden.size, totalPlayEvents, videos)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibraryStats())
@@ -818,33 +819,27 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .map { Triple(it.folderListSortField, it.folderListSortDirection, it.pinnedFolders) }
         .distinctUntilChanged()
 
-    val allFolders: StateFlow<List<FolderItem>> = combine(libraryStructuralSongs, folderListSortPrefs) { songs, (sortField, sortDir, pinned) ->
-        val rawFolders = songs.groupBy { it.folderPath }
-            .map { (path, list) ->
-                FolderItem(
-                    name = list.firstOrNull()?.folderName ?: path.substringAfterLast('/'),
-                    path = path,
-                    songCount = list.size,
-                    subfolderCount = 0,
-                    representativeSong = list.firstOrNull(),
-                    totalDurationMs = list.sumOf { it.durationMs },
-                    totalSizeBytes = list.sumOf { it.sizeBytes }
-                )
-            }
+    val allFolders: StateFlow<List<FolderItem>> = combine(
+        libraryStructuralSongs,
+        _rawVideos,
+        folderListSortPrefs
+    ) { songs, videos, (sortField, sortDir, pinned) ->
+        val rawFolders = buildUnifiedFlatFolders(songs, videos)
         sortFolders(rawFolders, sortField, sortDir, pinned)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val folderBrowserState: StateFlow<FolderBrowserState> = combine(
-        libraryStructuralSongs,
+        combine(libraryStructuralSongs, _rawVideos) { s, v -> s to v },
         _currentFolderPath,
         _folderSortField,
         _folderSortDirection,
         folderBrowserPrefs
-    ) { songs, currentPath, sortField, sortDir, prefs ->
+    ) { (songs, videos), currentPath, sortField, sortDir, prefs ->
         buildFolderBrowserState(
             songs = songs,
+            videos = videos,
             currentPath = currentPath,
             sortField = sortField,
             sortDir = sortDir,
@@ -2623,6 +2618,11 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleBottomNavDestHidden(dest: BottomNavDest) {
         val current = settings.value.hiddenBottomNavItems
         val next = if (dest in current) {
+            val visibleNow = BottomNavDest.entries.count { it !in current }
+            if (visibleNow >= dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS) {
+                _statusMessage.value = "You can show up to ${dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS} tabs in the bottom bar"
+                return
+            }
             current - dest
         } else {
             val visibleAfter = BottomNavDest.entries.count { it !in current && it != dest }
@@ -4143,6 +4143,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun updateVirtualizer(strength: Int) = playbackController.updateVirtualizer(strength)
     fun resetEqualizer() = playbackController.resetEqualizer()
 
+    fun resetSoundControl() {
+        setSoundControl(SoundControlSettings(), speedOverride = 1.0f)
+        setSkipSilence(false)
+        resetEqualizer()
+        _statusMessage.value = "Sound control reset to default"
+    }
+
     fun shareSong(context: Context, song: Song) {
         runCatching {
             val shareUri: Uri = if (song.filePath.isNotBlank() && File(song.filePath).exists()) {
@@ -4356,7 +4363,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     ): List<FolderItem> {
         val cmp: Comparator<FolderItem> = when (field) {
             FolderSortField.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
-            FolderSortField.TRACK_COUNT -> compareBy<FolderItem> { it.songCount }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            FolderSortField.TRACK_COUNT -> compareBy<FolderItem> { it.totalCount }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             FolderSortField.SUBFOLDER_COUNT -> compareBy<FolderItem> { it.subfolderCount }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             FolderSortField.SIZE -> compareBy<FolderItem> { it.totalSizeBytes }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
             FolderSortField.DURATION -> compareBy<FolderItem> { it.totalDurationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
@@ -4408,8 +4415,83 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         return if (direction == SortDirection.DESCENDING) sorted.reversed() else sorted
     }
 
+    private data class MediaFolderBucket(
+        val displayPath: String,
+        val displayName: String,
+        val songs: MutableList<Song> = mutableListOf(),
+        val videos: MutableList<VideoItem> = mutableListOf()
+    )
+
+    private fun groupUnifiedMediaByFolder(
+        songs: List<Song>,
+        videos: List<VideoItem>
+    ): Map<String, MediaFolderBucket> {
+        val buckets = linkedMapOf<String, MediaFolderBucket>()
+        val audioPathsByName = mutableMapOf<String, MutableSet<String>>()
+
+        songs.forEach { song ->
+            val normPath = dev.sagor.mika.model.normalizeFolderPath(song.folderPath)
+                .ifBlank { dev.sagor.mika.model.normalizeFolderPath("/${song.folderName.ifBlank { "Music" }}") }
+            val key = normPath.lowercase(java.util.Locale.ROOT)
+            val displayName = song.folderName.trim().ifBlank { normPath.substringAfterLast('/').ifBlank { "Music" } }
+            val bucket = buckets.getOrPut(key) { MediaFolderBucket(normPath, displayName) }
+            bucket.songs.add(song)
+            audioPathsByName.getOrPut(displayName.lowercase(java.util.Locale.ROOT)) { mutableSetOf() }.add(normPath)
+        }
+
+        val uniqueAudioByName = audioPathsByName.mapNotNull { (lowerName, paths) ->
+            if (paths.size == 1) lowerName to paths.first() else null
+        }.toMap()
+
+        videos.forEach { video ->
+            val normPath = dev.sagor.mika.model.resolveUnifiedVideoFolderPath(video, uniqueAudioByName)
+            val key = normPath.lowercase(java.util.Locale.ROOT)
+            val displayName = video.folderName.trim().ifBlank { normPath.substringAfterLast('/').ifBlank { "Videos" } }
+            val bucket = buckets.getOrPut(key) { MediaFolderBucket(normPath, displayName) }
+            bucket.videos.add(video)
+        }
+
+        return buckets
+    }
+
+    private fun buildUnifiedFlatFolders(
+        songs: List<Song>,
+        videos: List<VideoItem>
+    ): List<FolderItem> {
+        return groupUnifiedMediaByFolder(songs, videos).values.map { bucket ->
+            FolderItem(
+                name = bucket.displayName,
+                path = bucket.displayPath,
+                songCount = bucket.songs.size,
+                subfolderCount = 0,
+                representativeSong = bucket.songs.firstOrNull(),
+                totalDurationMs = bucket.songs.sumOf { it.durationMs } + bucket.videos.sumOf { it.durationMs },
+                totalSizeBytes = bucket.songs.sumOf { it.sizeBytes } + bucket.videos.sumOf { it.sizeBytes },
+                videoCount = bucket.videos.size,
+                representativeVideo = bucket.videos.firstOrNull()
+            )
+        }
+    }
+
+    private fun sortVideosForFolder(
+        videos: List<VideoItem>,
+        sortField: SortField,
+        sortDir: SortDirection
+    ): List<VideoItem> {
+        val cmp: Comparator<VideoItem> = when (sortField) {
+            SortField.TITLE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            SortField.DURATION -> compareBy<VideoItem> { it.durationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            SortField.DATE_ADDED, SortField.DATE_MODIFIED -> compareBy<VideoItem> { it.dateAddedSec }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            SortField.FILE_SIZE -> compareBy<VideoItem> { it.sizeBytes }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            else -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        }
+        val sorted = videos.sortedWith(cmp)
+        return if (sortDir == SortDirection.DESCENDING) sorted.reversed() else sorted
+    }
+
     private fun buildFolderBrowserState(
         songs: List<Song>,
+        videos: List<VideoItem> = emptyList(),
         currentPath: String?,
         sortField: SortField,
         sortDir: SortDirection,
@@ -4419,59 +4501,64 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         skipSingleSubfolder: Boolean = true,
         pinnedFolders: Set<String> = emptySet()
     ): FolderBrowserState {
-        if (songs.isEmpty()) return FolderBrowserState()
+        if (songs.isEmpty() && videos.isEmpty()) return FolderBrowserState()
 
-        val grouped = songs.groupBy { it.folderPath }
+        val canonicalBuckets = groupUnifiedMediaByFolder(songs, videos)
+        val groupedByDisplayPath = canonicalBuckets.values.associateBy { it.displayPath }
+        val canonicalToDisplay = canonicalBuckets.entries.associate { it.key to it.value.displayPath }
+        val normalizedCurrentPath = currentPath?.let { raw ->
+            val key = dev.sagor.mika.model.folderPathCanonicalKey(raw)
+            canonicalToDisplay[key] ?: dev.sagor.mika.model.normalizeFolderPath(raw)
+        }
 
         if (!enableHierarchy) {
-            if (currentPath == null || !grouped.containsKey(currentPath)) {
-                val flatFolders = grouped.map { (path, list) ->
-                    FolderItem(
-                        name = list.firstOrNull()?.folderName ?: path.substringAfterLast('/'),
-                        path = path,
-                        songCount = list.size,
-                        subfolderCount = 0,
-                        representativeSong = list.firstOrNull(),
-                        totalDurationMs = list.sumOf { it.durationMs },
-                        totalSizeBytes = list.sumOf { it.sizeBytes }
-                    )
-                }
+            if (normalizedCurrentPath == null || !groupedByDisplayPath.containsKey(normalizedCurrentPath)) {
+                val flatFolders = buildUnifiedFlatFolders(songs, videos)
                 return FolderBrowserState(
                     currentPath = null,
                     breadcrumbs = listOf("All Folders" to null),
                     subfolders = sortFolders(flatFolders, folderSortField, folderSortDir, pinnedFolders),
-                    songs = emptyList()
+                    songs = emptyList(),
+                    videos = emptyList()
                 )
             }
-            val directSongs = sortSongs(grouped[currentPath].orEmpty(), sortField, sortDir)
-            val folderName = grouped[currentPath]?.firstOrNull()?.folderName ?: currentPath.substringAfterLast('/')
+            val bucket = groupedByDisplayPath[normalizedCurrentPath]!!
             return FolderBrowserState(
-                currentPath = currentPath,
-                breadcrumbs = listOf("All Folders" to null, folderName to currentPath),
+                currentPath = bucket.displayPath,
+                breadcrumbs = listOf("All Folders" to null, bucket.displayName to bucket.displayPath),
                 subfolders = emptyList(),
-                songs = directSongs
+                songs = sortSongs(bucket.songs, sortField, sortDir),
+                videos = sortVideosForFolder(bucket.videos, sortField, sortDir)
             )
         }
 
         fun immediateChildPathsFor(basePath: String?): List<String> {
             val prefix = if (basePath == null) "/" else "$basePath/"
-            return grouped.keys
+            val prefixLower = prefix.lowercase(java.util.Locale.ROOT)
+            val baseLower = basePath?.lowercase(java.util.Locale.ROOT)
+            return groupedByDisplayPath.keys
                 .filter { path ->
-                    if (basePath == null) true else path.startsWith(prefix) && path != basePath
+                    val pathLower = path.lowercase(java.util.Locale.ROOT)
+                    if (basePath == null) true else pathLower.startsWith(prefixLower) && pathLower != baseLower
                 }
                 .map { fullPath ->
-                    val relative = if (basePath == null) fullPath.trimStart('/') else fullPath.removePrefix(prefix)
+                    val relative = if (basePath == null) fullPath.trimStart('/') else fullPath.drop(prefix.length)
                     val childSegment = relative.substringBefore('/')
                     if (basePath == null) "/$childSegment" else "$basePath/$childSegment"
                 }
-                .distinct()
+                .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+        }
+
+        fun bucketForPath(path: String): MediaFolderBucket? {
+            return canonicalBuckets[dev.sagor.mika.model.folderPathCanonicalKey(path)]
         }
 
         fun collapseSingleSubfolder(candidatePath: String): String {
             if (!skipSingleSubfolder) return candidatePath
             var cursor = candidatePath
             while (true) {
-                val directCount = grouped[cursor]?.size ?: 0
+                val bucket = bucketForPath(cursor)
+                val directCount = (bucket?.songs?.size ?: 0) + (bucket?.videos?.size ?: 0)
                 if (directCount > 0) break
                 val children = immediateChildPathsFor(cursor)
                 if (children.size != 1) break
@@ -4480,43 +4567,45 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             return cursor
         }
 
-        val effectiveCurrentPath = if (currentPath == null && skipSingleSubfolder) {
-            // If everything sits inside one top root (e.g. /storage/emulated/0), skip straight past trivial roots
+        val effectiveCurrentPath = if (normalizedCurrentPath == null && skipSingleSubfolder) {
             val roots = immediateChildPathsFor(null)
-            if (roots.size == 1 && grouped[roots.first()].isNullOrEmpty()) {
+            if (roots.size == 1 && bucketForPath(roots.first()) == null) {
                 collapseSingleSubfolder(roots.first())
             } else {
                 null
             }
         } else {
-            currentPath
+            normalizedCurrentPath
         }
 
-        val directSongs = if (effectiveCurrentPath != null) {
-            sortSongs(grouped[effectiveCurrentPath].orEmpty(), sortField, sortDir)
-        } else {
-            emptyList()
-        }
+        val currentBucket = effectiveCurrentPath?.let(::bucketForPath)
+        val directSongs = currentBucket?.let { sortSongs(it.songs, sortField, sortDir) }.orEmpty()
+        val directVideos = currentBucket?.let { sortVideosForFolder(it.videos, sortField, sortDir) }.orEmpty()
 
         val immediateSubfolders = immediateChildPathsFor(effectiveCurrentPath)
             .map { rawChild ->
                 val resolvedChild = collapseSingleSubfolder(rawChild)
-                val matchingSongs = grouped.entries
-                    .filter { it.key == resolvedChild || it.key.startsWith("$resolvedChild/") }
-                    .flatMap { it.value }
+                val resolvedLower = resolvedChild.lowercase(java.util.Locale.ROOT)
+                val matchingBuckets = canonicalBuckets.entries
+                    .filter { (key, _) -> key == resolvedLower || key.startsWith("$resolvedLower/") }
+                    .map { it.value }
+                val allSongsInSub = matchingBuckets.flatMap { it.songs }
+                val allVideosInSub = matchingBuckets.flatMap { it.videos }
                 val label = if (effectiveCurrentPath != null) {
-                    resolvedChild.removePrefix("$effectiveCurrentPath/").ifBlank { resolvedChild.substringAfterLast('/') }
+                    resolvedChild.drop(effectiveCurrentPath.length + 1).ifBlank { resolvedChild.substringAfterLast('/') }
                 } else {
                     resolvedChild.trimStart('/').ifBlank { resolvedChild }
                 }
                 FolderItem(
                     name = label,
                     path = resolvedChild,
-                    songCount = matchingSongs.size,
-                    subfolderCount = grouped.keys.count { it != resolvedChild && it.startsWith("$resolvedChild/") },
-                    representativeSong = matchingSongs.firstOrNull(),
-                    totalDurationMs = matchingSongs.sumOf { it.durationMs },
-                    totalSizeBytes = matchingSongs.sumOf { it.sizeBytes }
+                    songCount = allSongsInSub.size,
+                    subfolderCount = canonicalBuckets.keys.count { it != resolvedLower && it.startsWith("$resolvedLower/") },
+                    representativeSong = allSongsInSub.firstOrNull(),
+                    totalDurationMs = allSongsInSub.sumOf { it.durationMs } + allVideosInSub.sumOf { it.durationMs },
+                    totalSizeBytes = allSongsInSub.sumOf { it.sizeBytes } + allVideosInSub.sumOf { it.sizeBytes },
+                    videoCount = allVideosInSub.size,
+                    representativeVideo = allVideosInSub.firstOrNull()
                 )
             }
 
@@ -4527,8 +4616,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 var acc = ""
                 for (seg in segments) {
                     acc += "/$seg"
-                    val hasDirectOrBranch = !grouped[acc].isNullOrEmpty() || !skipSingleSubfolder || immediateChildPathsFor(acc).size > 1
-                    if (hasDirectOrBranch || acc == effectiveCurrentPath) {
+                    val hasDirectOrBranch = bucketForPath(acc) != null || !skipSingleSubfolder || immediateChildPathsFor(acc).size > 1
+                    if (hasDirectOrBranch || acc.equals(effectiveCurrentPath, ignoreCase = true)) {
                         add(seg to acc)
                     }
                 }
@@ -4539,7 +4628,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             currentPath = effectiveCurrentPath,
             breadcrumbs = breadcrumbs,
             subfolders = sortFolders(immediateSubfolders, folderSortField, folderSortDir, pinnedFolders),
-            songs = directSongs
+            songs = directSongs,
+            videos = directVideos
         )
     }
 
@@ -4548,10 +4638,15 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         playlists: List<Playlist>,
         trashedCount: Int,
         hiddenCount: Int,
-        totalPlayEvents: Int
+        totalPlayEvents: Int,
+        videos: List<VideoItem> = emptyList()
     ): LibraryStats {
         if (songs.isEmpty()) {
+            val videoFoldersCount = videos.map { dev.sagor.mika.model.resolveUnifiedVideoFolderPath(it) }
+                .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+                .size
             return LibraryStats(
+                foldersCount = videoFoldersCount,
                 playlistsCount = playlists.size,
                 trashedCount = trashedCount,
                 hiddenCount = hiddenCount,
@@ -4563,7 +4658,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         val favoritesCount = songs.count { it.isFavorite }
         val albumsCount = songs.distinctBy { it.albumId to it.album }.size
         val artistsCount = songs.distinctBy { it.artistId to it.artist }.size
-        val foldersCount = songs.distinctBy { it.folderPath }.size
+        val foldersCount = buildUnifiedFlatFolders(songs, videos).size
         val lyricsCount = songs.count { it.hasLyrics }
         val songsPlayedCount = songs.count { it.playCount > 0 }
         val totalPlayCountSum = songs.sumOf { it.playCount }

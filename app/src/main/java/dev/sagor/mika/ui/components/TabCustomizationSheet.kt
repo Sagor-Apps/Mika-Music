@@ -400,11 +400,36 @@ fun BottomNavCustomizationSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("bottom_nav_customizer_done")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Done", fontWeight = FontWeight.Bold)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (visibleCount >= dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS) {
+                            accent.copy(alpha = 0.18f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        modifier = Modifier.testTag("bottom_nav_visible_count_badge")
+                    ) {
+                        Text(
+                            text = "$visibleCount/${dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (visibleCount >= dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS) {
+                                accent
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("bottom_nav_customizer_done")
+                    ) {
+                        Text("Done", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
@@ -501,6 +526,16 @@ fun BottomNavCustomizationSheet(
             }
 
             if (settings.bottomNavMode == BottomNavMode.DESTINATIONS) {
+                Text(
+                    text = if (visibleCount >= dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS) {
+                        "Maximum ${dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS} tabs selected. Uncheck one to add another."
+                    } else {
+                        "Choose up to ${dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS} tabs to show in the bottom bar."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (visibleCount >= dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
                 LazyColumn(
                     state = destListState,
                     userScrollEnabled = reorderState.draggingKey == null,
@@ -513,7 +548,7 @@ fun BottomNavCustomizationSheet(
                 ) {
                     itemsIndexed(reorderState.items, key = { _, dest -> dest.name }) { _, dest ->
                         val isVisible = dest !in settings.hiddenBottomNavItems
-                        val canHide = !isVisible || visibleCount > 1
+                        val canToggle = if (isVisible) visibleCount > 1 else visibleCount < dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS
                         val isDragging = reorderState.isDraggingKey(dest.name)
 
                         val destIcon = when (dest) {
@@ -523,6 +558,17 @@ fun BottomNavCustomizationSheet(
                             BottomNavDest.PLAYLISTS -> MikaIcons.Playlist
                             BottomNavDest.VIDEOS -> MikaIcons.VideoLinear
                             BottomNavDest.YOUTUBE -> MikaIcons.Youtube
+                            BottomNavDest.ALBUMS -> MikaIcons.Disc
+                            BottomNavDest.ARTISTS -> MikaIcons.User
+                            BottomNavDest.GENRES -> MikaIcons.Category
+                            BottomNavDest.QUEUES -> MikaIcons.Queue
+                            BottomNavDest.FAVOURITES -> MikaIcons.HeartLinear
+                            BottomNavDest.HISTORY -> MikaIcons.Clock
+                            BottomNavDest.MOST_PLAYED -> MikaIcons.TrendUp
+                            BottomNavDest.MOODS -> MikaIcons.Mood
+                            BottomNavDest.TAGS -> MikaIcons.TagEdit
+                            BottomNavDest.RATING -> MikaIcons.Star
+                            BottomNavDest.STATISTICS -> MikaIcons.Chart
                         }
 
                         MikaGlassSurface(
@@ -570,7 +616,7 @@ fun BottomNavCustomizationSheet(
                                 Checkbox(
                                     checked = isVisible,
                                     onCheckedChange = { onToggleDestHidden(dest) },
-                                    enabled = canHide,
+                                    enabled = canToggle,
                                     colors = CheckboxDefaults.colors(checkedColor = accent),
                                     modifier = Modifier.testTag("customizer_bnav_toggle_${dest.name.lowercase()}")
                                 )
@@ -597,10 +643,21 @@ fun BottomNavCustomizationSheet(
                                         text = when (dest) {
                                             BottomNavDest.HOME -> "Global Audio & Video hub"
                                             BottomNavDest.FOLDERS -> "Device folders & hierarchy"
-                                            BottomNavDest.LIBRARY -> "Music library tabs"
+                                            BottomNavDest.LIBRARY -> "All tracks in your library"
                                             BottomNavDest.PLAYLISTS -> "Your playlists & smart lists"
                                             BottomNavDest.VIDEOS -> "Offline video player hub"
                                             BottomNavDest.YOUTUBE -> "YouTube videos, channels & playlists"
+                                            BottomNavDest.ALBUMS -> "Browse music by album"
+                                            BottomNavDest.ARTISTS -> "Browse music by artist"
+                                            BottomNavDest.GENRES -> "Browse music by genre"
+                                            BottomNavDest.QUEUES -> "Open the current playback queue"
+                                            BottomNavDest.FAVOURITES -> "Your liked tracks"
+                                            BottomNavDest.HISTORY -> "Recently played listening log"
+                                            BottomNavDest.MOST_PLAYED -> "Your top repeat tracks"
+                                            BottomNavDest.MOODS -> "Browse tracks by mood"
+                                            BottomNavDest.TAGS -> "Browse tracks by metadata tags"
+                                            BottomNavDest.RATING -> "Browse tracks by star rating"
+                                            BottomNavDest.STATISTICS -> "Listening stats & insights"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,

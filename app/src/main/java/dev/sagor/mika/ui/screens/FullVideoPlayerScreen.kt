@@ -37,6 +37,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -414,6 +415,7 @@ fun FullVideoPlayerScreen(
     onSetTemporarySpeed: ((Float) -> Unit)? = null,
     onReleaseTemporarySpeed: (() -> Unit)? = null,
     soundControlContent: (@Composable (onClose: () -> Unit) -> Unit)? = null,
+    onResetSoundControl: (() -> Unit)? = null,
     onToggleFavorite: (() -> Unit)? = null,
     onOpenRateAndMood: (() -> Unit)? = null,
     onShowVideoInfo: (() -> Unit)? = null,
@@ -2381,7 +2383,7 @@ fun FullVideoPlayerScreen(
                             )
                             VideoDockQuickActionButton(
                                 icon = MikaIcons.SoundControl,
-                                contentDescription = "Speed & Sound",
+                                contentDescription = "Speed & Sound (double-tap to reset)",
                                 active = showSoundControlOverlay,
                                 accent = accent,
                                 onClick = {
@@ -2390,6 +2392,12 @@ fun FullVideoPlayerScreen(
                                         showSoundControlOverlay = true
                                     } else {
                                         showSpeedDialog = true
+                                    }
+                                },
+                                onDoubleClick = onResetSoundControl?.let { reset ->
+                                    {
+                                        bumpInteraction()
+                                        reset()
                                     }
                                 },
                                 modifier = Modifier.testTag("video_dock_sound_control_button")
@@ -2946,6 +2954,7 @@ private fun QueueSidePanelRow(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun VideoOverlayCircleButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -2955,6 +2964,7 @@ private fun VideoOverlayCircleButton(
     size: androidx.compose.ui.unit.Dp,
     iconSize: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
+    onDoubleClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -2976,13 +2986,31 @@ private fun VideoOverlayCircleButton(
                 scaleY = pressScale
             }
             .clip(CircleShape)
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onClick()
+            .then(
+                if (onDoubleClick != null) {
+                    Modifier.combinedClickable(
+                        enabled = enabled,
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onClick()
+                        },
+                        onDoubleClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onDoubleClick()
+                        }
+                    )
+                } else {
+                    Modifier.clickable(
+                        enabled = enabled,
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onClick()
+                        }
+                    )
                 }
             )
     ) {
@@ -3026,6 +3054,7 @@ private fun VideoDockQuickActionButton(
     active: Boolean,
     accent: Color,
     onClick: () -> Unit,
+    onDoubleClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -3037,6 +3066,7 @@ private fun VideoDockQuickActionButton(
         size = 38.dp,
         iconSize = 18.dp,
         onClick = onClick,
+        onDoubleClick = onDoubleClick,
         enabled = enabled,
         modifier = modifier
     )

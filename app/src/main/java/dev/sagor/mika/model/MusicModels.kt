@@ -209,8 +209,46 @@ data class FolderItem(
     val subfolderCount: Int,
     val representativeSong: Song?,
     val totalDurationMs: Long = 0L,
-    val totalSizeBytes: Long = 0L
-)
+    val totalSizeBytes: Long = 0L,
+    val videoCount: Int = 0,
+    val representativeVideo: VideoItem? = null
+) {
+    val totalCount: Int get() = songCount + videoCount
+}
+
+/**
+ * Normalizes a filesystem folder path so audio and video entries from the same physical folder
+ * collapse to one canonical key (leading slash, forward slashes, no duplicate/trailing slashes).
+ */
+fun normalizeFolderPath(rawPath: String): String {
+    val trimmed = rawPath.trim().replace('\\', '/')
+    if (trimmed.isEmpty()) return ""
+    val collapsed = trimmed.replace(Regex("/+"), "/")
+    val withoutTrailing = if (collapsed.length > 1) collapsed.trimEnd('/') else collapsed
+    return if (withoutTrailing.startsWith("/")) withoutTrailing else "/$withoutTrailing"
+}
+
+/**
+ * Case-insensitive canonical key for matching physical folders across scanners on Android storage.
+ */
+fun folderPathCanonicalKey(rawPath: String): String =
+    normalizeFolderPath(rawPath).lowercase(java.util.Locale.ROOT)
+
+/**
+ * Resolves a video's normalized physical folder path. Falls back to matching a unique audio folder
+ * with the same folder name when a video entry has no explicit folderPath, and otherwise places it
+ * under `/Videos/<folderName>`.
+ */
+fun resolveUnifiedVideoFolderPath(
+    video: VideoItem,
+    uniqueAudioPathByLowerName: Map<String, String> = emptyMap()
+): String {
+    val explicit = normalizeFolderPath(video.folderPath)
+    if (explicit.isNotEmpty()) return explicit
+    val fallbackName = video.folderName.trim().ifBlank { "Videos" }
+    val matchedAudioPath = uniqueAudioPathByLowerName[fallbackName.lowercase(java.util.Locale.ROOT)]
+    return matchedAudioPath ?: normalizeFolderPath("/Videos/$fallbackName")
+}
 
 @Immutable
 data class LyricLine(

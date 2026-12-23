@@ -109,6 +109,7 @@ fun MikaDesktopNavigationRail(
         (settings.bottomNavOrder + BottomNavDest.entries)
             .distinct()
             .filter { it !in settings.hiddenBottomNavItems }
+            .take(dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS)
             .ifEmpty { listOf(BottomNavDest.HOME) }
     }
     val visibleLibraryTabs = remember(settings.enabledTabs) {
@@ -173,10 +174,21 @@ fun MikaDesktopNavigationRail(
                         val isSelected = when (dest) {
                             BottomNavDest.HOME -> isOnHomeRoute
                             BottomNavDest.FOLDERS -> isOnFoldersRoute
-                            BottomNavDest.LIBRARY -> isOnLibraryRoute
+                            BottomNavDest.LIBRARY -> isOnLibraryRoute && selectedTab == MainTab.SONGS
                             BottomNavDest.PLAYLISTS -> isOnPlaylistsRoute
                             BottomNavDest.VIDEOS -> isOnVideosRoute
                             BottomNavDest.YOUTUBE -> isOnYouTubeRoute
+                            BottomNavDest.ALBUMS -> isOnLibraryRoute && selectedTab == MainTab.ALBUMS
+                            BottomNavDest.ARTISTS -> isOnLibraryRoute && selectedTab == MainTab.ARTISTS
+                            BottomNavDest.GENRES -> isOnLibraryRoute && selectedTab == MainTab.GENRES
+                            BottomNavDest.QUEUES,
+                            BottomNavDest.FAVOURITES,
+                            BottomNavDest.HISTORY,
+                            BottomNavDest.MOST_PLAYED,
+                            BottomNavDest.MOODS,
+                            BottomNavDest.TAGS,
+                            BottomNavDest.RATING,
+                            BottomNavDest.STATISTICS -> false
                         }
                         val iconVector = when (dest) {
                             BottomNavDest.HOME -> if (isSelected) MikaIcons.HomeBold else MikaIcons.HomeLinear
@@ -185,6 +197,17 @@ fun MikaDesktopNavigationRail(
                             BottomNavDest.PLAYLISTS -> if (isSelected) MikaIcons.PlaylistBold else MikaIcons.Playlist
                             BottomNavDest.VIDEOS -> if (isSelected) MikaIcons.VideoBold else MikaIcons.VideoLinear
                             BottomNavDest.YOUTUBE -> if (isSelected) MikaIcons.YoutubeBold else MikaIcons.Youtube
+                            BottomNavDest.ALBUMS -> MikaIcons.Disc
+                            BottomNavDest.ARTISTS -> MikaIcons.User
+                            BottomNavDest.GENRES -> MikaIcons.Category
+                            BottomNavDest.QUEUES -> MikaIcons.Queue
+                            BottomNavDest.FAVOURITES -> if (isSelected) MikaIcons.HeartBold else MikaIcons.HeartLinear
+                            BottomNavDest.HISTORY -> MikaIcons.Clock
+                            BottomNavDest.MOST_PLAYED -> MikaIcons.TrendUp
+                            BottomNavDest.MOODS -> MikaIcons.Mood
+                            BottomNavDest.TAGS -> MikaIcons.TagEdit
+                            BottomNavDest.RATING -> if (isSelected) MikaIcons.StarFilled else MikaIcons.Star
+                            BottomNavDest.STATISTICS -> MikaIcons.Chart
                         }
                         DesktopRailItem(
                             label = dest.label,
@@ -338,6 +361,7 @@ fun DesktopNowPlayingPane(
     onOpenPlayerBackground: () -> Unit,
     onShareSong: (Song) -> Unit,
     onOpenSoundControl: () -> Unit,
+    onResetSoundControl: (() -> Unit)? = null,
     onUpdateFullPlayerConfig: (FullPlayerConfig) -> Unit,
     playbackVideoAspectRatio: Float,
     onAttachVideoSurface: (SurfaceView) -> Unit,
@@ -411,6 +435,7 @@ fun DesktopNowPlayingPane(
                     onOpenPlayerEditing = onOpenPlayerEditing,
                     onShareSong = onShareSong,
                     onOpenSoundControl = onOpenSoundControl,
+                    onResetSoundControl = onResetSoundControl,
                     onUpdateFullPlayerConfig = onUpdateFullPlayerConfig,
                     playbackVideoAspectRatio = playbackVideoAspectRatio,
                     onAttachVideoSurface = onAttachVideoSurface,

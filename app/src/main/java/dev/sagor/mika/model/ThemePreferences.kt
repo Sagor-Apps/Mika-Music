@@ -236,7 +236,7 @@ data class AppSettings(
     val hideTopLibraryTabs: Boolean = true,
     val bottomNavStyle: BottomNavStyle = BottomNavStyle.CLASSIC_BAR,
     val bottomNavOrder: List<BottomNavDest> = BottomNavDest.entries,
-    val hiddenBottomNavItems: Set<BottomNavDest> = setOf(BottomNavDest.YOUTUBE),
+    val hiddenBottomNavItems: Set<BottomNavDest> = defaultHiddenBottomNavItems,
     val libraryFabAction: LibraryFabAction = LibraryFabAction.NONE,
     val enabledPipModes: Set<PipContentMode> = emptySet(),
     // Simultaneous / mixed playback with other player apps

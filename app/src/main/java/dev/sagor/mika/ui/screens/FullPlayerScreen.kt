@@ -251,6 +251,7 @@ fun FullPlayerScreen(
     onOpenPlayerEditing: () -> Unit = {},
     onShareSong: (Song) -> Unit = {},
     onOpenSoundControl: () -> Unit = onOpenSpeedPitch,
+    onResetSoundControl: (() -> Unit)? = null,
     onUpdateFullPlayerConfig: (FullPlayerConfig) -> Unit = {},
     playbackVideoAspectRatio: Float = 16f / 9f,
     onAttachVideoSurface: (SurfaceView) -> Unit = {},
@@ -1988,17 +1989,32 @@ fun FullPlayerScreen(
                         }
                     }
 
-                    MikaTooltipIconButton(
-                        description = "Sound control",
-                        onClick = onOpenSoundControl,
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = quickActionItemModifier("full_player_quick_sound_control")
                     ) {
-                        Icon(
-                            imageVector = MikaIcons.SoundControl,
-                            contentDescription = "Sound control",
-                            tint = if (isCustomSpeedOrPitch || isEqualizerEnabled) accent else fgSecondary,
-                            modifier = Modifier.size(quickIconSize)
-                        )
+                        MikaIconTooltip(description = "Sound control (double-tap to reset)") {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        onClick = onOpenSoundControl,
+                                        onDoubleClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            (onResetSoundControl ?: onResetEqualizer).invoke()
+                                        }
+                                    )
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.SoundControl,
+                                    contentDescription = "Sound control",
+                                    tint = if (isCustomSpeedOrPitch || isEqualizerEnabled) accent else fgSecondary,
+                                    modifier = Modifier.size(quickIconSize)
+                                )
+                            }
+                        }
                     }
 
                     Box(
@@ -2395,20 +2411,29 @@ fun FullPlayerScreen(
                             Spacer(Modifier.weight(1f))
                         }
 
-                        MikaTooltipIconButton(
-                            description = "Sound control",
-                            onClick = onOpenSoundControl,
-                            modifier = Modifier
-                                .widthIn(min = utilityBtnWidth)
-                                .heightIn(min = desktopMinRowHeight)
-                                .testTag("full_player_sound_control")
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.SoundControl,
-                                contentDescription = "Sound control",
-                                tint = if (isCustomSpeedOrPitch || isEqualizerEnabled) accent else fgPrimary.copy(alpha = 0.88f),
-                                modifier = Modifier.size(utilityIconSize)
-                            )
+                        MikaIconTooltip(description = "Sound control (double-tap to reset)") {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .widthIn(min = maxOf(utilityBtnWidth, 48.dp))
+                                    .heightIn(min = maxOf(desktopMinRowHeight, 48.dp))
+                                    .clip(CircleShape)
+                                    .combinedClickable(
+                                        onClick = onOpenSoundControl,
+                                        onDoubleClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            (onResetSoundControl ?: onResetEqualizer).invoke()
+                                        }
+                                    )
+                                    .testTag("full_player_sound_control")
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.SoundControl,
+                                    contentDescription = "Sound control",
+                                    tint = if (isCustomSpeedOrPitch || isEqualizerEnabled) accent else fgPrimary.copy(alpha = 0.88f),
+                                    modifier = Modifier.size(utilityIconSize)
+                                )
+                            }
                         }
                     }
                 }

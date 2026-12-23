@@ -314,14 +314,22 @@ class NewPipeYouTubeRepository(
 
     override suspend fun fetchPlaylistDetailRemote(playlistId: String): Playlist? =
         withContext(Dispatchers.IO) {
+            if (playlistId.isBlank()) return@withContext null
+            var emptyAuthFallback: Playlist? = null
             if (hasActiveSession && (playlistId == "WL" || playlistId == "LL" || playlistId.startsWith("PL"))) {
                 val authPl = runCatching { authClient?.fetchPlaylistDetail(playlistId) }.getOrNull()
-                if (authPl != null) return@withContext authPl
+                if (authPl != null && authPl.items.isNotEmpty()) return@withContext authPl
+                emptyAuthFallback = authPl
             }
 
             val service = serviceProvider()
             val url = "https://www.youtube.com/playlist?list=$playlistId"
-            val info = PlaylistInfo.getInfo(service, url)
+            val info = runCatching { PlaylistInfo.getInfo(service, url) }
+                .onFailure { t ->
+                    Log.w(CHANNEL_LOG_TAG, "PlaylistInfo.getInfo failed for $playlistId: ${t.javaClass.simpleName}: ${t.message}")
+                    if (emptyAuthFallback != null) return@withContext emptyAuthFallback
+                }
+                .getOrThrow()
             val now = System.currentTimeMillis()
             val items = info.relatedItems.orEmpty()
                 .filterIsInstance<StreamInfoItem>()

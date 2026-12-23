@@ -62,13 +62,57 @@ enum class VisualizerStyle(val label: String) {
     DOT_MATRIX("Dot Matrix")
 }
 
+const val MAX_BOTTOM_NAV_TABS = 6
+
 enum class BottomNavDest(val label: String) {
     HOME("Home"),
     FOLDERS("Folders"),
     LIBRARY("Tracks"),
     PLAYLISTS("Playlists"),
     VIDEOS("Videos"),
-    YOUTUBE("YouTube")
+    YOUTUBE("YouTube"),
+    ALBUMS("Albums"),
+    ARTISTS("Artists"),
+    GENRES("Genres"),
+    QUEUES("Queues"),
+    FAVOURITES("Favourites"),
+    HISTORY("History"),
+    MOST_PLAYED("Most Played"),
+    MOODS("Moods"),
+    TAGS("Tags"),
+    RATING("Rating"),
+    STATISTICS("Statistics")
+}
+
+val defaultHiddenBottomNavItems: Set<BottomNavDest> = setOf(
+    BottomNavDest.YOUTUBE,
+    BottomNavDest.ALBUMS,
+    BottomNavDest.ARTISTS,
+    BottomNavDest.GENRES,
+    BottomNavDest.QUEUES,
+    BottomNavDest.FAVOURITES,
+    BottomNavDest.HISTORY,
+    BottomNavDest.MOST_PLAYED,
+    BottomNavDest.MOODS,
+    BottomNavDest.TAGS,
+    BottomNavDest.RATING,
+    BottomNavDest.STATISTICS
+)
+
+fun normalizeHiddenBottomNavItems(
+    order: List<BottomNavDest>,
+    hidden: Set<BottomNavDest>
+): Set<BottomNavDest> {
+    val ordered = (order.distinct() + BottomNavDest.entries.filter { it !in order })
+    val visible = ordered.filter { it !in hidden }
+    return when {
+        visible.isEmpty() -> ordered.toSet() - BottomNavDest.HOME
+        visible.size > MAX_BOTTOM_NAV_TABS -> {
+            val allowed = visible.take(MAX_BOTTOM_NAV_TABS).toSet()
+            ordered.filter { it !in allowed }.toSet()
+        }
+        else -> hidden
+    }
 }
 
 enum class BottomNavMode(val label: String, val description: String) {

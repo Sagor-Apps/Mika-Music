@@ -459,7 +459,8 @@ class CachedYouTubeRepository(
             return@flow
         }
 
-        if (forceRefresh || !isFresh || cached == null) {
+        val hasNoContent = cached != null && cached.videos.isEmpty() && cached.playlists.isEmpty()
+        if (forceRefresh || !isFresh || cached == null || hasNoContent) {
             try {
                 val remote = source.fetchChannelDetailRemote(channelId)
                 if (remote == null) {
@@ -478,9 +479,17 @@ class CachedYouTubeRepository(
                     indexedVideos[it.id] = it
                     fileStore.writeVideo(it)
                 }
-                stampedPlaylists.forEach {
-                    indexedPlaylists[it.id] = it
-                    fileStore.writePlaylist(it)
+                stampedPlaylists.forEach { summaryPl ->
+                    val existing = indexedPlaylists[summaryPl.id] ?: fileStore.readPlaylist(summaryPl.id)
+                    if (existing != null && existing.items.isNotEmpty()) {
+                        // Keep populated playlist detail cache intact instead of clobbering with empty summary.
+                        indexedPlaylists[summaryPl.id] = existing
+                    } else {
+                        // Mark summary-only playlists as stale so opening them always fetches full videos.
+                        val staleSummary = if (summaryPl.items.isEmpty()) summaryPl.copy(cachedAt = 0L) else summaryPl
+                        indexedPlaylists[staleSummary.id] = staleSummary
+                        fileStore.writePlaylist(staleSummary)
+                    }
                 }
                 enforceCacheBudget()
 
@@ -619,7 +628,8 @@ class CachedYouTubeRepository(
                 return@flow
             }
 
-            if (cached == null || (!cached.isUserOwned && (forceRefresh || !isFresh))) {
+            val hasEmptyNonUserPlaylist = cached != null && !cached.isUserOwned && cached.items.isEmpty()
+            if (cached == null || (!cached.isUserOwned && (forceRefresh || !isFresh || hasEmptyNonUserPlaylist))) {
                 try {
                     val remote = source.fetchPlaylistDetailRemote(playlistId)
                     if (remote == null) {
@@ -629,6 +639,7 @@ class CachedYouTubeRepository(
                     val stamped = remote.copy(cachedAt = System.currentTimeMillis())
                     fileStore.writePlaylist(stamped)
                     indexedPlaylists[stamped.id] = stamped
+                    stamped.items.forEach { indexedVideos[it.video.id] = it.video }
                     emit(YouTubeUiState.Success(stamped, isFromCache = false, isStale = false))
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t

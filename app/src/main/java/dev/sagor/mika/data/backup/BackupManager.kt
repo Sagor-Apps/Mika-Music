@@ -1117,12 +1117,12 @@ object BackupManager {
         val parsedNavOrder = bottomNavOrder.mapNotNull { runCatching { BottomNavDest.valueOf(it) }.getOrNull() }
             .distinct()
             .let { list -> (list + BottomNavDest.entries.filter { it !in list }) }
-        val parsedHiddenNav = hiddenBottomNavItems
-            .mapNotNull { runCatching { BottomNavDest.valueOf(it) }.getOrNull() }
-            .toSet()
-            .let { hidden ->
-                if (hidden.size >= BottomNavDest.entries.size) hidden - BottomNavDest.HOME else hidden
-            }
+        val parsedHiddenNav = dev.sagor.mika.model.normalizeHiddenBottomNavItems(
+            order = parsedNavOrder,
+            hidden = hiddenBottomNavItems
+                .mapNotNull { runCatching { BottomNavDest.valueOf(it) }.getOrNull() }
+                .toSet()
+        )
         val parsedHiddenStats = hiddenStatsSections
             .mapNotNull { runCatching { StatsSectionId.valueOf(it) }.getOrNull() }
             .toSet()

@@ -348,15 +348,19 @@ class VideoPlaybackController(
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 45_000, 600, 1_500)
+            .setBufferDurationsMs(15_000, 50_000, 500, 1_500)
+            .setBackBuffer(10_000, /* retainBackBufferFromKeyframe = */ true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         return ExoPlayer.Builder(context, renderersFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(videoAudioAttributes, !cachedAllowSimultaneous)
             .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
             .build().also { player ->
                 player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                player.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+                player.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
                 player.skipSilenceEnabled = cachedSkipSilence
                 player.addListener(object : Player.Listener {
                     override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -483,7 +487,7 @@ class VideoPlaybackController(
                     is SurfaceView -> player.setVideoSurfaceView(target)
                     is TextureView -> player.setVideoTextureView(target)
                 }
-                player.pauseAtEndOfMediaItems = !cachedAutoPlayNextVideo
+                player.pauseAtEndOfMediaItems = (!cachedAutoPlayNextVideo && _state.value.repeatMode == RepeatMode.OFF)
                 exoPlayer = player
             }
     }

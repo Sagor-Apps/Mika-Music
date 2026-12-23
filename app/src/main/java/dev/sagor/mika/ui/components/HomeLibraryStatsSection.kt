@@ -86,21 +86,21 @@ fun HomeLibraryStatsSection(
     val tertiary = MaterialTheme.colorScheme.tertiary
     val borderStroke = BorderStroke(
         width = 1.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.42f else 0.52f)
+        color = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.90f)
     )
     val durationLabel = remember(totalDurationMs) { formatMusicTotalDuration(totalDurationMs) }
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShape = RoundedCornerShape(28.dp)
 
-    val songsTintStart = lerp(surfaceBase, primary, if (isDark) 0.14f else 0.06f)
-    val songsTintEnd = lerp(surfaceBase, primary, if (isDark) 0.30f else 0.19f)
+    val songsTintStart = lerp(surfaceBase, primary, if (isDark) 0.12f else 0.05f)
+    val songsTintEnd = lerp(surfaceBase, primary, if (isDark) 0.30f else 0.21f)
 
-    val albumsTintStart = lerp(surfaceBase, tertiary, if (isDark) 0.12f else 0.05f)
-    val albumsTintEnd = lerp(surfaceBase, tertiary, if (isDark) 0.28f else 0.19f)
+    val albumsTintStart = lerp(surfaceBase, tertiary, if (isDark) 0.11f else 0.04f)
+    val albumsTintEnd = lerp(surfaceBase, tertiary, if (isDark) 0.28f else 0.20f)
 
-    val artistsTintStart = lerp(surfaceBase, secondary, if (isDark) 0.12f else 0.05f)
-    val artistsTintEnd = lerp(surfaceBase, secondary, if (isDark) 0.28f else 0.18f)
+    val artistsTintStart = lerp(surfaceBase, secondary, if (isDark) 0.11f else 0.04f)
+    val artistsTintEnd = lerp(surfaceBase, secondary, if (isDark) 0.28f else 0.19f)
 
-    val chevronBg = onCard.copy(alpha = if (isDark) 0.12f else 0.09f)
+    val chevronBg = onCard.copy(alpha = if (isDark) 0.14f else 0.08f)
 
     Row(
         modifier = modifier
@@ -117,6 +117,12 @@ fun HomeLibraryStatsSection(
             modifier = Modifier
                 .weight(1.06f)
                 .fillMaxHeight()
+                .mikaClayElevation(
+                    cornerRadius = 28.dp,
+                    isDark = isDark,
+                    tintColor = primary,
+                    elevationDp = 9.dp
+                )
                 .clip(cardShape)
                 .clickable(onClick = onSongsClick)
                 .testTag("home_stats_songs_card")
@@ -217,9 +223,19 @@ fun HomeLibraryStatsSection(
                         } else {
                             Color.White
                         },
-                        shadowElevation = 2.dp,
+                        shadowElevation = 4.dp,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.95f)
+                        ),
                         modifier = Modifier
-                            .height(42.dp)
+                            .height(44.dp)
+                            .mikaClayElevation(
+                                cornerRadius = 22.dp,
+                                isDark = isDark,
+                                tintColor = primary,
+                                elevationDp = 5.dp
+                            )
                             .testTag("home_stats_shuffle_all_button")
                     ) {
                         Row(
@@ -260,6 +276,12 @@ fun HomeLibraryStatsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .mikaClayElevation(
+                        cornerRadius = 28.dp,
+                        isDark = isDark,
+                        tintColor = tertiary,
+                        elevationDp = 8.dp
+                    )
                     .clip(cardShape)
                     .clickable(onClick = onAlbumsClick)
                     .testTag("home_stats_albums_card")
@@ -342,6 +364,12 @@ fun HomeLibraryStatsSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .mikaClayElevation(
+                        cornerRadius = 28.dp,
+                        isDark = isDark,
+                        tintColor = secondary,
+                        elevationDp = 8.dp
+                    )
                     .clip(cardShape)
                     .clickable(onClick = onArtistsClick)
                     .testTag("home_stats_artists_card")

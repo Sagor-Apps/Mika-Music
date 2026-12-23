@@ -62,6 +62,8 @@ object MikaMotion {
             destination.hasRoute<MikaRoute.Playlists>() -> BottomNavDest.PLAYLISTS
             destination.hasRoute<MikaRoute.Videos>() -> BottomNavDest.VIDEOS
             destination.hasRoute<MikaRoute.YouTube>() -> BottomNavDest.YOUTUBE
+            destination.hasRoute<MikaRoute.Genres>() -> BottomNavDest.GENRES
+            destination.hasRoute<MikaRoute.Statistics>() -> BottomNavDest.STATISTICS
             else -> null
         }
     }

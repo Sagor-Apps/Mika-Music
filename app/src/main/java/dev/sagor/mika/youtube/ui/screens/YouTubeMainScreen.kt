@@ -115,27 +115,58 @@ fun YouTubeMainScreen(
     var playlistTargetVideo by remember { mutableStateOf<Video?>(null) }
 
     val tabs = YouTubeTab.entries
+    val selectedTabIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
     val pagerState = rememberPagerState(
-        initialPage = tabs.indexOf(selectedTab).coerceAtLeast(0),
+        initialPage = selectedTabIndex,
         pageCount = { tabs.size }
     )
     val pagerEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    var scrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var targetPage by remember { mutableStateOf<Int?>(null) }
+
+    fun animateToTab(idx: Int) {
+        val clamped = idx.coerceIn(0, tabs.lastIndex)
+        targetPage = clamped
+        scrollJob?.cancel()
+        scrollJob = scope.launch {
+            try {
+                if (pagerState.currentPage != clamped || pagerState.currentPageOffsetFraction != 0f) {
+                    pagerState.animateScrollToPage(
+                        page = clamped,
+                        animationSpec = tween(durationMillis = 240, easing = pagerEasing)
+                    )
+                }
+            } finally {
+                if (targetPage == clamped) {
+                    // Ensure pager always snaps cleanly to the final page if animation ended early.
+                    if (pagerState.currentPage != clamped || pagerState.currentPageOffsetFraction != 0f) {
+                        runCatching { pagerState.scrollToPage(clamped) }
+                    }
+                    targetPage = null
+                }
+            }
+        }
+    }
 
     LaunchedEffect(selectedTab) {
-        val targetIdx = tabs.indexOf(selectedTab).coerceAtLeast(0)
-        if (pagerState.currentPage != targetIdx) {
-            pagerState.animateScrollToPage(
-                page = targetIdx,
-                animationSpec = tween(durationMillis = 280, easing = pagerEasing)
-            )
+        val idx = tabs.indexOf(selectedTab).coerceAtLeast(0)
+        if (targetPage == null && (pagerState.settledPage != idx || pagerState.currentPage != idx)) {
+            animateToTab(idx)
         }
     }
 
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }
+        snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
-            .collect { page ->
-                tabs.getOrNull(page)?.let { viewModel.selectTab(it) }
+            .collect { settled ->
+                val pending = targetPage
+                if (pending != null && pending != settled) return@collect
+                targetPage = null
+                tabs.getOrNull(settled)?.let { tab ->
+                    if (tab != selectedTab) {
+                        viewModel.selectTab(tab)
+                    }
+                }
             }
     }
 
@@ -337,7 +368,7 @@ fun YouTubeMainScreen(
                 YouTubeOfflineBanner(visible = !isOnline)
 
                 SecondaryScrollableTabRow(
-                    selectedTabIndex = pagerState.currentPage,
+                    selectedTabIndex = selectedTabIndex,
                     containerColor = MaterialTheme.colorScheme.background,
                     edgePadding = 12.dp,
                     modifier = Modifier
@@ -346,15 +377,12 @@ fun YouTubeMainScreen(
                 ) {
                     tabs.forEachIndexed { idx, tab ->
                         Tab(
-                            selected = pagerState.currentPage == idx,
+                            selected = selectedTabIndex == idx,
                             onClick = {
-                                viewModel.selectTab(tab)
-                                scope.launch {
-                                    pagerState.animateScrollToPage(
-                                        page = idx,
-                                        animationSpec = tween(durationMillis = 280, easing = pagerEasing)
-                                    )
+                                if (selectedTab != tab) {
+                                    viewModel.selectTab(tab)
                                 }
+                                animateToTab(idx)
                             },
                             text = {
                                 Row(
@@ -363,7 +391,7 @@ fun YouTubeMainScreen(
                                 ) {
                                     Text(
                                         text = tab.label,
-                                        fontWeight = if (pagerState.currentPage == idx) FontWeight.Bold else FontWeight.Medium
+                                        fontWeight = if (selectedTabIndex == idx) FontWeight.Bold else FontWeight.Medium
                                     )
                                     val newUploadsCount = if (tab == YouTubeTab.CHANNELS) {
                                         channels.count { it.hasNewVideo }

@@ -404,15 +404,15 @@ class SettingsDataStore(private val context: Context) {
         } else {
             (rawNavOrder + BottomNavDest.entries.filter { it !in rawNavOrder })
         }
-        val hiddenBottomNavItems = (prefs[Keys.HIDDEN_BOTTOM_NAV_ITEMS]
-            ?.split(",")
-            ?.filter { it.isNotBlank() }
-            ?.mapNotNull { name -> runCatching { BottomNavDest.valueOf(name) }.getOrNull() }
-            ?.toSet()
-            ?: setOf(BottomNavDest.YOUTUBE))
-            .let { hidden ->
-                if (hidden.size >= BottomNavDest.entries.size) hidden - BottomNavDest.HOME else hidden
-            }
+        val hiddenBottomNavItems = dev.sagor.mika.model.normalizeHiddenBottomNavItems(
+            order = bottomNavOrder,
+            hidden = prefs[Keys.HIDDEN_BOTTOM_NAV_ITEMS]
+                ?.split(",")
+                ?.filter { it.isNotBlank() }
+                ?.mapNotNull { name -> runCatching { BottomNavDest.valueOf(name) }.getOrNull() }
+                ?.toSet()
+                ?: dev.sagor.mika.model.defaultHiddenBottomNavItems
+        )
 
         val rawStatsOrder = prefs[Keys.STATS_SECTION_ORDER]
             ?.split(",")
@@ -1550,12 +1550,15 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun updateHiddenBottomNavItems(hidden: Set<BottomNavDest>) {
-        // Always keep at least one destination visible (HOME stays visible if all else hidden)
-        val safeHidden = if (hidden.size >= BottomNavDest.entries.size) {
-            hidden - BottomNavDest.HOME
-        } else hidden
-        context.mikaDataStore.edit {
-            it[Keys.HIDDEN_BOTTOM_NAV_ITEMS] = safeHidden.joinToString(",") { d -> d.name }
+        context.mikaDataStore.edit { prefs ->
+            val currentOrder = prefs[Keys.BOTTOM_NAV_ORDER]
+                ?.split(",")
+                ?.mapNotNull { name -> runCatching { BottomNavDest.valueOf(name) }.getOrNull() }
+                ?.distinct()
+                .orEmpty()
+                .let { list -> list + BottomNavDest.entries.filter { d -> d !in list } }
+            val safeHidden = dev.sagor.mika.model.normalizeHiddenBottomNavItems(currentOrder, hidden)
+            prefs[Keys.HIDDEN_BOTTOM_NAV_ITEMS] = safeHidden.joinToString(",") { d -> d.name }
         }
     }
 
@@ -1794,9 +1797,7 @@ class SettingsDataStore(private val context: Context) {
         val orderedTabs = restored.enabledTabs.distinct().ifEmpty { defaultLibraryTabs }
         val defaultTab = if (restored.defaultTab in orderedTabs) restored.defaultTab else orderedTabs.first()
         val navOrder = (restored.bottomNavOrder.distinct() + BottomNavDest.entries.filter { it !in restored.bottomNavOrder })
-        val safeHiddenNav = if (restored.hiddenBottomNavItems.size >= BottomNavDest.entries.size) {
-            restored.hiddenBottomNavItems - BottomNavDest.HOME
-        } else restored.hiddenBottomNavItems
+        val safeHiddenNav = dev.sagor.mika.model.normalizeHiddenBottomNavItems(navOrder, restored.hiddenBottomNavItems)
         val safeHiddenStats = if (restored.hiddenStatsSections.size >= StatsSectionId.entries.size) {
             restored.hiddenStatsSections - StatsSectionId.OVERVIEW
         } else restored.hiddenStatsSections

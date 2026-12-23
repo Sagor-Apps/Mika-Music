@@ -1968,6 +1968,68 @@ fun MikaAppRoot(
                             }
                         }
                     }
+                    BottomNavDest.ALBUMS -> {
+                        if (!isOnLibraryRoute) {
+                            navController.navigate(MikaRoute.Library) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                        viewModel.selectTab(MainTab.ALBUMS)
+                    }
+                    BottomNavDest.ARTISTS -> {
+                        if (!isOnLibraryRoute) {
+                            navController.navigate(MikaRoute.Library) {
+                                popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                        viewModel.selectTab(MainTab.ARTISTS)
+                    }
+                    BottomNavDest.GENRES -> {
+                        navController.navigate(MikaRoute.Genres) {
+                            popUpTo(navController.graph.startDestinationId) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    }
+                    BottomNavDest.QUEUES -> {
+                        showQueueSheet = true
+                    }
+                    BottomNavDest.FAVOURITES -> {
+                        navController.navigate(MikaRoute.Collection(CollectionType.FAVORITES.name)) {
+                            launchSingleTop = true
+                        }
+                    }
+                    BottomNavDest.HISTORY -> {
+                        navController.navigate(MikaRoute.Collection(CollectionType.RECENTLY_PLAYED.name)) {
+                            launchSingleTop = true
+                        }
+                    }
+                    BottomNavDest.MOST_PLAYED -> {
+                        navController.navigate(MikaRoute.Collection(CollectionType.MOST_PLAYED.name)) {
+                            launchSingleTop = true
+                        }
+                    }
+                    BottomNavDest.MOODS -> {
+                        navController.navigate(MikaRoute.LibraryCategory(LibraryCategoryMode.MOODS.name)) {
+                            launchSingleTop = true
+                        }
+                    }
+                    BottomNavDest.TAGS -> {
+                        navController.navigate(MikaRoute.LibraryCategory(LibraryCategoryMode.TAGS.name)) {
+                            launchSingleTop = true
+                        }
+                    }
+                    BottomNavDest.RATING -> {
+                        navController.navigate(MikaRoute.LibraryCategory(LibraryCategoryMode.RATING.name)) {
+                            launchSingleTop = true
+                        }
+                    }
+                    BottomNavDest.STATISTICS -> {
+                        navController.navigate(MikaRoute.Statistics) {
+                            launchSingleTop = true
+                        }
+                    }
                 }
             }
 
@@ -3966,8 +4028,8 @@ fun MikaAppRoot(
                                     (settings.bottomNavOrder + BottomNavDest.entries)
                                         .distinct()
                                         .filter { it !in settings.hiddenBottomNavItems }
-                                        .take(6)
-                                        .ifEmpty { listOf(BottomNavDest.HOME) }
+                                    .take(dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS)
+                                    .ifEmpty { listOf(BottomNavDest.HOME) }
                                 }
                                 val visibleLibraryTabs = remember(settings.enabledTabs) {
                                     settings.enabledTabs.ifEmpty { listOf(MainTab.SONGS) }
@@ -4212,10 +4274,26 @@ fun MikaAppRoot(
                                                 when (dest) {
                                                     BottomNavDest.HOME -> isOnHomeRoute
                                                     BottomNavDest.FOLDERS -> isOnFoldersRoute
-                                                    BottomNavDest.LIBRARY -> isOnLibraryRoute
+                                                    BottomNavDest.LIBRARY -> isOnLibraryRoute && (
+                                                        selectedTab == MainTab.SONGS ||
+                                                            (BottomNavDest.ALBUMS in settings.hiddenBottomNavItems && selectedTab == MainTab.ALBUMS) ||
+                                                            (BottomNavDest.ARTISTS in settings.hiddenBottomNavItems && selectedTab == MainTab.ARTISTS) ||
+                                                            (BottomNavDest.GENRES in settings.hiddenBottomNavItems && selectedTab == MainTab.GENRES)
+                                                        )
                                                     BottomNavDest.PLAYLISTS -> isOnPlaylistsRoute
                                                     BottomNavDest.VIDEOS -> isOnVideosRoute
                                                     BottomNavDest.YOUTUBE -> isOnYouTubeRoute
+                                                    BottomNavDest.ALBUMS -> isOnLibraryRoute && selectedTab == MainTab.ALBUMS
+                                                    BottomNavDest.ARTISTS -> isOnLibraryRoute && selectedTab == MainTab.ARTISTS
+                                                    BottomNavDest.GENRES -> isOnLibraryRoute && selectedTab == MainTab.GENRES
+                                                    BottomNavDest.QUEUES -> showQueueSheet
+                                                    BottomNavDest.FAVOURITES,
+                                                    BottomNavDest.HISTORY,
+                                                    BottomNavDest.MOST_PLAYED,
+                                                    BottomNavDest.MOODS,
+                                                    BottomNavDest.TAGS,
+                                                    BottomNavDest.RATING,
+                                                    BottomNavDest.STATISTICS -> false
                                                 }
                                             }
                                             BoxWithConstraints(
@@ -4292,6 +4370,17 @@ fun MikaAppRoot(
                                                             BottomNavDest.PLAYLISTS -> if (isSelected) MikaIcons.PlaylistBold else MikaIcons.Playlist
                                                             BottomNavDest.VIDEOS -> if (isSelected) MikaIcons.VideoBold else MikaIcons.VideoLinear
                                                             BottomNavDest.YOUTUBE -> if (isSelected) MikaIcons.YoutubeBold else MikaIcons.Youtube
+                                                            BottomNavDest.ALBUMS -> MikaIcons.Disc
+                                                            BottomNavDest.ARTISTS -> MikaIcons.User
+                                                            BottomNavDest.GENRES -> MikaIcons.Category
+                                                            BottomNavDest.QUEUES -> MikaIcons.Queue
+                                                            BottomNavDest.FAVOURITES -> if (isSelected) MikaIcons.HeartBold else MikaIcons.HeartLinear
+                                                            BottomNavDest.HISTORY -> MikaIcons.Clock
+                                                            BottomNavDest.MOST_PLAYED -> MikaIcons.TrendUp
+                                                            BottomNavDest.MOODS -> MikaIcons.Mood
+                                                            BottomNavDest.TAGS -> MikaIcons.TagEdit
+                                                            BottomNavDest.RATING -> if (isSelected) MikaIcons.StarFilled else MikaIcons.Star
+                                                            BottomNavDest.STATISTICS -> MikaIcons.Chart
                                                         }
                                                         val itemTint by animateColorAsState(
                                                             targetValue = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -4470,6 +4559,7 @@ fun MikaAppRoot(
                                         navController.navigate(MikaRoute.SoundControl) { launchSingleTop = true }
                                     }
                                 },
+                                onResetSoundControl = viewModel::resetSoundControl,
                                 onUpdateFullPlayerConfig = viewModel::saveFullPlayerConfig,
                                 playbackVideoAspectRatio = playbackVideoAspectRatio,
                                 onAttachVideoSurface = viewModel.playbackController::attachVideoSurfaceView,
@@ -4592,6 +4682,7 @@ fun MikaAppRoot(
                         onOpenSoundControl = {
                             showSoundControlFromPlayer = true
                         },
+                        onResetSoundControl = viewModel::resetSoundControl,
                         onUpdateFullPlayerConfig = viewModel::saveFullPlayerConfig,
                         playbackVideoAspectRatio = playbackVideoAspectRatio,
                         onAttachVideoSurface = viewModel.playbackController::attachVideoSurfaceView,
@@ -4774,6 +4865,7 @@ fun MikaAppRoot(
                             sharedQueueIndex = playbackState.currentIndex,
                             onSelectSharedQueueIndex = viewModel::selectSharedQueueIndexFromFullVideo,
                             onSelectVideoQueueIndex = viewModel.videoPlaybackController::skipToIndex,
+                            onResetSoundControl = viewModel::resetSoundControl,
                             soundControlContent = { onClose ->
                                 CompositionLocalProvider(LocalMikaMiniPlayerBottomInset provides 0.dp) {
                                     SoundControlScreen(
