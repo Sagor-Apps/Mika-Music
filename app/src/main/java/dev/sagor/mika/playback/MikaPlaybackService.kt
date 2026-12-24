@@ -195,6 +195,8 @@ class MikaPlaybackService : MediaSessionService() {
     private var notificationCustomButtons: List<NotificationActionButton> = defaultNotificationCustomButtons
     @Volatile
     private var stopAfterCurrentTrack: Boolean = false
+    @Volatile
+    private var isShuttingDown: Boolean = false
     private var lastHandleAudioFocus: Boolean? = null
     private var lastNotificationTapAction: NotificationTapAction? = null
     private var lastPlaybackActiveElapsedMs: Long = SystemClock.elapsedRealtime()
@@ -503,6 +505,7 @@ class MikaPlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 mediaSession?.setCustomLayout(buildCustomLayout(mediaItem))
                 val controller = app.playbackController
+                controller.updateLiveStreamMetadata(null)
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
                     controller.sleepTimerState.value.stopAtEndOfTrack
                 ) {
@@ -512,7 +515,7 @@ class MikaPlaybackService : MediaSessionService() {
                 }
 
                 val songId = mediaItem?.mediaId?.toLongOrNull()
-                if (songId != null && songId != -1L) {
+                if (songId != null && songId > 0L) {
                     lastActiveSongId = songId
                     lastActivePositionMs = player.currentPosition.coerceAtLeast(0L)
                     lastActiveDurationMs = player.duration.coerceAtLeast(0L)
@@ -526,6 +529,19 @@ class MikaPlaybackService : MediaSessionService() {
                 } else {
                     crossfadeJob?.cancel()
                     player.volume = basePlayerVolume
+                }
+            }
+
+            override fun onMetadata(metadata: androidx.media3.common.Metadata) {
+                for (i in 0 until metadata.length()) {
+                    val entry = metadata.get(i)
+                    if (entry is androidx.media3.extractor.metadata.icy.IcyInfo) {
+                        val title = entry.title?.trim()
+                        if (!title.isNullOrEmpty()) {
+                            app.playbackController.updateLiveStreamMetadata(title)
+                            break
+                        }
+                    }
                 }
             }
 
@@ -986,7 +1002,13 @@ class MikaPlaybackService : MediaSessionService() {
         )
     }
 
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        if (isShuttingDown) return
+        super.onUpdateNotification(session, startInForegroundRequired)
+    }
+
     private fun shutdownPlaybackService(app: MikaApplication, clearMedia: Boolean) {
+        isShuttingDown = true
         AudioSpectrumAnalyzer.reset()
         idleWatcherJob?.cancel()
         idleWatcherJob = null
@@ -1003,7 +1025,9 @@ class MikaPlaybackService : MediaSessionService() {
                 player.clearMediaItems()
             }
         }
+        app.playbackController.updateLiveStreamMetadata(null)
         MikaMusicWidgetProvider.requestWidgetUpdate(applicationContext)
+        androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -1100,18 +1124,24 @@ class MikaPlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val app = application as? MikaApplication
-        val isPlayingNow = ::player.isInitialized && (player.isPlaying || player.playWhenReady)
+        val isPlayingNow = ::player.isInitialized && (
+            player.isPlaying ||
+                (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady)
+            )
         val hasMedia = ::player.isInitialized && player.mediaItemCount > 0
         if (shouldKillServiceOnTaskRemoved(killPlayerOnDismiss, isPlaying = isPlayingNow, hasMedia = hasMedia)) {
             if (app != null) {
-                shutdownPlaybackService(app, clearMedia = false)
+                shutdownPlaybackService(app, clearMedia = true)
             } else {
+                isShuttingDown = true
+                androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
         } else if (app != null && ::player.isInitialized) {
             persistFromServicePlayer(app)
         }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

@@ -865,6 +865,11 @@ fun QueueSheet(
                                                 .border(1.5.dp, Brush.horizontalGradient(listOf(accent, secondaryAccent)), rowShape)
                                             PlayingTrackHighlightStyle.SUBTLE_TINT -> Modifier
                                                 .background(accent.copy(alpha = 0.11f), rowShape)
+                                            PlayingTrackHighlightStyle.FULL_RECTANGLE -> Modifier
+                                                .background(
+                                                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (mikaColors.isDark) 0.72f else 0.88f),
+                                                    RoundedCornerShape(0.dp)
+                                                )
                                         }
                                         else -> Modifier
                                     }
@@ -952,6 +957,7 @@ fun QueueSheet(
                                         val qArtCorner = when (qTileStyle) {
                                             SongTileStyle.COMPACT_DENSE -> 8.dp
                                             SongTileStyle.SHOWCASE_META -> 12.dp
+                                            SongTileStyle.DIVIDER_FLAT -> 6.dp
                                             else -> 10.dp
                                         }
                                         val qRowBg = if (!isCurrent) {

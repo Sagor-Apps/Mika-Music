@@ -1,0 +1,66 @@
+package dev.sagor.mika.model
+
+import androidx.compose.runtime.Immutable
+
+enum class RadioSearchMode(val label: String) {
+    ALL("All"),
+    NAME("Name"),
+    COUNTRY("Country"),
+    TAG("Genre")
+}
+
+@Immutable
+data class RadioStation(
+    val stationUuid: String,
+    val name: String,
+    val streamUrl: String,
+    val country: String = "",
+    val countryCode: String = "",
+    val tags: String = "",
+    val faviconUrl: String = "",
+    val bitrate: Int = 0,
+    val codec: String = "",
+    val homepage: String = "",
+    val votes: Int = 0
+) {
+    val primaryGenre: String
+        get() = tags
+            .split(',')
+            .map { it.trim() }
+            .firstOrNull { it.isNotBlank() }
+            ?.replaceFirstChar { it.uppercase() }
+            .orEmpty()
+
+    val formattedSubtitle: String
+        get() = buildList {
+            if (country.isNotBlank()) add(country.trim())
+            if (primaryGenre.isNotBlank()) add(primaryGenre)
+            if (bitrate > 0) add("${bitrate} kbps")
+        }.joinToString(" · ").ifBlank { "Live Radio" }
+
+    fun toLiveSong(): Song {
+        val stableId = -((stationUuid.hashCode().toLong() and 0x7FFFFFFFL) + 100_000L)
+        return Song(
+            id = stableId,
+            title = name.ifBlank { "Live Radio" },
+            artist = country.ifBlank { "Internet Radio" },
+            album = primaryGenre.ifBlank { "LIVE" },
+            albumId = -1L,
+            artistId = -1L,
+            durationMs = 0L,
+            contentUri = streamUrl,
+            filePath = "",
+            folderPath = "",
+            folderName = "Radio",
+            mimeType = "audio/mpeg",
+            sizeBytes = 0L,
+            dateAddedSec = 0L,
+            dateModifiedSec = 0L,
+            genre = primaryGenre,
+            bitrate = bitrate,
+            isLiveStream = true,
+            streamLogoUrl = faviconUrl,
+            radioStationUuid = stationUuid
+        )
+    }
+}

@@ -80,6 +80,7 @@ fun MikaNavigationDrawerContent(
     onCloseDrawer: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenVideos: () -> Unit = {},
+    onOpenRadio: () -> Unit = {},
     onOpenGenres: () -> Unit,
     onOpenCollection: (CollectionType) -> Unit,
     onOpenStatistics: () -> Unit,
@@ -220,6 +221,17 @@ fun MikaNavigationDrawerContent(
                         onOpenVideos()
                     },
                     testTag = "drawer_videos_item"
+                )
+                DrawerMenuRow(
+                    label = "Radio",
+                    icon = dev.sagor.mika.ui.icons.RadioBrokenIcons.Radio,
+                    selected = false,
+                    badgeText = null,
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenRadio()
+                    },
+                    testTag = "drawer_radio_item"
                 )
                 Spacer(Modifier.height(6.dp))
                 DrawerSectionLabel("LIBRARY")

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -268,6 +269,10 @@ fun MainLibraryScreen(
     externalTabRetapTrigger: Int = 0,
     lastPlayedAlbumId: Long = -1L,
     onResumeAlbum: ((Album) -> Unit)? = null,
+    lastPlayedArtistId: Long = -1L,
+    onResumeArtist: ((Artist) -> Unit)? = null,
+    lastPlayedGenreName: String = "",
+    onResumeGenre: ((GenreItem) -> Unit)? = null,
     sortMenuContent: (@Composable () -> Unit)? = null
 ) {
     val tabs = if (visibleTabs.isEmpty()) MainTab.entries else visibleTabs
@@ -784,13 +789,19 @@ fun MainLibraryScreen(
                             MainTab.ARTISTS -> ArtistsScreen(
                                 artists = artists,
                                 onArtistClick = onOpenArtist,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.ARTISTS] ?: 0
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.ARTISTS] ?: 0,
+                                resumeUiEnabled = settings.resumeUiEnabled,
+                                lastPlayedArtistId = lastPlayedArtistId,
+                                onResumeArtist = onResumeArtist
                             )
 
                             MainTab.GENRES -> EmbeddedGenresTab(
                                 genres = genres,
                                 onOpenGenre = onOpenGenre,
-                                scrollToTopTrigger = scrollToTopCounts[MainTab.GENRES] ?: 0
+                                scrollToTopTrigger = scrollToTopCounts[MainTab.GENRES] ?: 0,
+                                resumeUiEnabled = settings.resumeUiEnabled,
+                                lastPlayedGenreName = lastPlayedGenreName,
+                                onResumeGenre = onResumeGenre
                             )
                         }
                     }
@@ -1044,7 +1055,10 @@ private fun UnifiedSubTabActionBar(
 private fun EmbeddedGenresTab(
     genres: List<GenreItem>,
     onOpenGenre: (String) -> Unit,
-    scrollToTopTrigger: Int = 0
+    scrollToTopTrigger: Int = 0,
+    resumeUiEnabled: Boolean = false,
+    lastPlayedGenreName: String = "",
+    onResumeGenre: ((GenreItem) -> Unit)? = null
 ) {
     if (genres.isEmpty()) {
         Column(
@@ -1070,10 +1084,17 @@ private fun EmbeddedGenresTab(
                 listState.animateScrollToItem(0)
             }
         }
+        val resumeGenre = if (resumeUiEnabled && lastPlayedGenreName.isNotBlank()) {
+            genres.firstOrNull { it.name.equals(lastPlayedGenreName, ignoreCase = true) }
+        } else null
+        val accent = MaterialTheme.colorScheme.primary
         MikaVerticalFastScroller(
             listState = listState,
-            totalItems = genres.size,
-            sectionLabelProvider = { idx -> genres.getOrNull(idx)?.name?.trim()?.firstOrNull()?.uppercase() },
+            totalItems = genres.size + if (resumeGenre != null) 1 else 0,
+            sectionLabelProvider = { idx ->
+                val adjusted = (idx - if (resumeGenre != null) 1 else 0).coerceAtLeast(0)
+                genres.getOrNull(adjusted)?.name?.trim()?.firstOrNull()?.uppercase()
+            },
             modifier = Modifier.fillMaxSize()
         ) {
             LazyColumn(
@@ -1084,11 +1105,82 @@ private fun EmbeddedGenresTab(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 172.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (resumeGenre != null) {
+                    item(key = "genres_resume_banner") {
+                        dev.sagor.mika.ui.components.MikaGlassSurface(
+                            shape = RoundedCornerShape(16.dp),
+                            tintColor = accent,
+                            tintStrength = 0.14f,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("genres_resume_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                TrackArtwork(
+                                    song = resumeGenre.representativeSong,
+                                    cornerRadius = 10.dp,
+                                    bitmapSizePx = 140,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "LAST PLAYED GENRE",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.5.sp
+                                        ),
+                                        color = accent
+                                    )
+                                    Text(
+                                        text = resumeGenre.name,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${resumeGenre.songCount} tracks · ${Formatters.formatDuration(resumeGenre.totalDurationMs)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                androidx.compose.material3.Button(
+                                    onClick = {
+                                        if (onResumeGenre != null) onResumeGenre(resumeGenre)
+                                        else onOpenGenre(resumeGenre.name)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("genres_resume_button")
+                                ) {
+                                    Icon(MikaIcons.PlayBold, contentDescription = "Resume genre", modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Resume", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
                 items(genres, key = { it.name }) { genre ->
+                    val isLastPlayed = resumeUiEnabled && lastPlayedGenreName.isNotBlank() &&
+                        genre.name.equals(lastPlayedGenreName, ignoreCase = true)
                     Surface(
                         onClick = { onOpenGenre(genre.name) },
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface
+                        color = if (isLastPlayed) accent.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
+                        border = if (isLastPlayed) androidx.compose.foundation.BorderStroke(1.8.dp, accent) else null,
+                        modifier = if (isLastPlayed) Modifier.testTag("genre_row_last_played_${genre.name}") else Modifier
                     ) {
                         Row(
                             modifier = Modifier

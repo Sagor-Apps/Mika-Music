@@ -7,6 +7,7 @@ import coil.ImageLoaderFactory
 import dev.sagor.mika.data.db.MikaDatabase
 import dev.sagor.mika.data.prefs.SettingsDataStore
 import dev.sagor.mika.data.repository.MusicRepository
+import dev.sagor.mika.data.repository.RadioRepository
 import dev.sagor.mika.media.ArtworkManager
 import dev.sagor.mika.playback.AudioEffectsController
 import dev.sagor.mika.playback.PlaybackController
@@ -67,6 +68,9 @@ class MikaApplication : Application(), ImageLoaderFactory {
     lateinit var repository: MusicRepository
         private set
 
+    lateinit var radioRepository: RadioRepository
+        private set
+
     lateinit var audioEffectsController: AudioEffectsController
         private set
 
@@ -87,6 +91,7 @@ class MikaApplication : Application(), ImageLoaderFactory {
         database = MikaDatabase.getInstance(this)
         settingsDataStore = SettingsDataStore(this)
         repository = MusicRepository(this, database.mikaDao(), settingsDataStore)
+        radioRepository = RadioRepository(database.radioStationDao())
         audioEffectsController = AudioEffectsController()
         playbackController = PlaybackController(this, repository, audioEffectsController)
         videoPlaybackController = VideoPlaybackController(this, repository, audioEffectsController)

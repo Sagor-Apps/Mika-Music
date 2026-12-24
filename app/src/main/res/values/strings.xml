@@ -33,7 +33,7 @@
     <string name="settings_kill_mode_never">Never</string>
     <string name="settings_notification_tap_title">On Notification Tap</string>
     <string name="settings_notification_tap_open_app">Open App</string>
-    <string name="settings_notification_tap_open_miniplayer">Open Miniplayer</string>
+    <string name="settings_notification_tap_open_miniplayer">Open Full Player</string>
     <string name="settings_notification_tap_open_queue">Open Queue</string>
     <string name="settings_dismissible_miniplayer_title">Dismissible Miniplayer</string>
     <string name="settings_auto_play_next_prev_title">Auto Play on Next/Previous</string>

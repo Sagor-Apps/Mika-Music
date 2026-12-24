@@ -321,7 +321,8 @@ enum class PlayingTrackHighlightStyle(val label: String, val description: String
     LEFT_ACCENT_BAR("Accent Bar", "Crisp left indicator strip with soft tint"),
     GLASS_PILL("Frosted Card", "Elevated glass container with accent ring"),
     NEON_BORDER("Neon Outline", "Luminous accent border with subtle fill"),
-    SUBTLE_TINT("Minimal Tint", "Clean soft accent tint with bold title")
+    SUBTLE_TINT("Minimal Tint", "Clean soft accent tint with bold title"),
+    FULL_RECTANGLE("Full Block", "Solid edge-to-edge rectangular active highlight")
 }
 
 enum class StatsSectionId(val label: String) {
@@ -441,7 +442,8 @@ enum class SongTileStyle(val label: String, val description: String) {
     ELEVATED_CARD("Card Tile", "Elevated rounded surface card with soft border"),
     GLASS_TILE("Glass Capsule", "Frosted translucent surface with accent border"),
     COMPACT_DENSE("Compact Dense", "Slim spacing & compact 44dp artwork"),
-    SHOWCASE_META("Showcase Meta", "Larger 62dp artwork with album & duration badge")
+    SHOWCASE_META("Showcase Meta", "Larger 62dp artwork with album & duration badge"),
+    DIVIDER_FLAT("Clean Divider", "Flat edge-to-edge rows with subtle hairline dividers")
 }
 
 @Immutable

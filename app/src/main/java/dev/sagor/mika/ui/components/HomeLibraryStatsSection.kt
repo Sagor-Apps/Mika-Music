@@ -121,7 +121,7 @@ fun HomeLibraryStatsSection(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(228.dp)
+            .height(223.dp)
             .testTag("home_library_stats_section"),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -231,6 +231,7 @@ fun HomeLibraryStatsSection(
                         color = Color.Transparent,
                         border = songsBorder,
                         modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
                             .height(48.dp)
                             .clip(RoundedCornerShape(50))
                             .background(shuffleFill)
@@ -365,32 +366,24 @@ fun HomeLibraryStatsSection(
                         .fillMaxSize()
                         .background(artistsFill)
                 ) {
-                    // 3 overlapping circular grouped-avatar icons anchored bottom-right
+                    // Single oversized circular artist emblem anchored bottom-right
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 10.dp, bottom = 10.dp)
-                            .width(74.dp)
-                            .height(34.dp)
+                            .offset(x = 22.dp, y = 24.dp)
+                            .size(110.dp)
+                            .clip(CircleShape)
+                            .background(onCard.copy(alpha = if (isDark) 0.14f else 0.16f)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        listOf(0.dp, 20.dp, 40.dp).forEach { xOffset ->
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = xOffset)
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(onCard.copy(alpha = if (isDark) 0.16f else 0.18f))
-                                    .border(1.5.dp, onCard.copy(alpha = if (isDark) 0.30f else 0.34f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.User,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = if (isDark) 0.72f else 0.90f),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
+                        Icon(
+                            imageVector = MikaIcons.User,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = if (isDark) 0.65f else 0.85f),
+                            modifier = Modifier
+                                .size(46.dp)
+                                .offset(x = (-14).dp, y = (-14).dp)
+                        )
                     }
 
                     Row(

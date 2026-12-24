@@ -16,6 +16,7 @@ sealed interface MikaRoute {
     @Serializable data object Genres : MikaRoute
     @Serializable data object Lyrics : MikaRoute
     @Serializable data object Videos : MikaRoute
+    @Serializable data object Radio : MikaRoute
     @Serializable data object Playlists : MikaRoute
     @Serializable data object SoundControl : MikaRoute
     @Serializable data object WidgetSettings : MikaRoute

@@ -87,6 +87,13 @@ class PlaybackController(
     private val _videoAspectRatio = MutableStateFlow(16f / 9f)
     val videoAspectRatio: StateFlow<Float> = _videoAspectRatio.asStateFlow()
 
+    private val _liveStreamMetadata = MutableStateFlow<String?>(null)
+    val liveStreamMetadata: StateFlow<String?> = _liveStreamMetadata.asStateFlow()
+
+    fun updateLiveStreamMetadata(title: String?) {
+        _liveStreamMetadata.value = title?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
     val equalizerState: StateFlow<EqualizerState> = audioEffectsController.state
 
     private var attachedVideoSurfaceView: SurfaceView? = null
@@ -188,6 +195,7 @@ class PlaybackController(
     }
 
     private suspend fun resolveSavedTrackPosition(song: Song, settings: AppSettings? = null): Long {
+        if (song.isLiveStream) return 0L
         val activeSettings = settings ?: getFreshSettings()
         if (song.isVideoTrack()) {
             if (!activeSettings.rememberVideoPosition || song.durationMs <= 0L) return 0L
@@ -221,7 +229,7 @@ class PlaybackController(
         durationOverrideMs: Long = 0L,
         persistToDbNow: Boolean = true
     ) {
-        if (isIsolatedQueueMode) return
+        if (isIsolatedQueueMode || song.isLiveStream) return
         val effectiveDuration = maxOf(song.durationMs, durationOverrideMs)
         val currentSettings = cachedSettings
         if (song.isVideoTrack()) {
@@ -625,6 +633,9 @@ class PlaybackController(
                 syncCurrentItemFromPlayer()
                 prefetchAdjacentArtwork()
                 val newSong = _playbackState.value.currentSong
+                if (newSong == null || !newSong.isLiveStream || previousSong?.id != newSong.id) {
+                    _liveStreamMetadata.value = null
+                }
                 activeTrackedSong = newSong
                 val isInitialAutoResume = (
                     newSong != null &&
@@ -1137,7 +1148,7 @@ class PlaybackController(
         scope.launch(Dispatchers.IO) {
             val loader = ArtworkManager.buildImageLoader(context)
             adjacent.forEach { song ->
-                if (!song.isVideoTrack()) {
+                if (!song.isVideoTrack() && !song.isLiveStream) {
                     runCatching {
                         val req = ArtworkManager.buildSongArtworkRequest(
                             context = context,
@@ -1154,6 +1165,7 @@ class PlaybackController(
     }
 
     private suspend fun extractJpegBytes(song: Song): ByteArray? {
+        if (song.isLiveStream) return null
         val maxInlineIpcBytes = 240_000
         if (song.isVideoTrack()) {
             val cachedWebp = dev.sagor.mika.media.VideoScanner.getValidCachedThumbnailFile(context, song.contentUri)
@@ -1183,6 +1195,7 @@ class PlaybackController(
         val player = mediaController ?: return
         val idx = player.currentMediaItemIndex
         val song = queueSongs.getOrNull(idx) ?: return
+        if (song.isLiveStream) return
         if (idx in 0 until player.mediaItemCount &&
             player.getMediaItemAt(idx).mediaMetadata.artworkData != null
         ) {
@@ -1711,6 +1724,7 @@ class PlaybackController(
     }
 
     fun seekTo(positionMs: Long, persistToDisk: Boolean = true) {
+        if (_playbackState.value.currentSong?.isLiveStream == true) return
         val player = mediaController ?: return
         val maxDur = player.duration.takeIf { it > 0L }
             ?: (_playbackState.value.currentSong?.durationMs ?: Long.MAX_VALUE)
@@ -1731,6 +1745,7 @@ class PlaybackController(
     }
 
     fun seekRelative(deltaMs: Long, persistToDisk: Boolean = true) {
+        if (_playbackState.value.currentSong?.isLiveStream == true) return
         val player = mediaController ?: return
         val maxDur = player.duration.takeIf { it > 0L }
             ?: (_playbackState.value.currentSong?.durationMs ?: 0L)
@@ -2345,6 +2360,7 @@ class PlaybackController(
         if (isIsolatedQueueMode) return
         val p = mediaController ?: return
         val song = _playbackState.value.currentSong ?: queueSongs.getOrNull(p.currentMediaItemIndex) ?: return
+        if (song.isLiveStream) return
         val pos = (positionOverrideMs ?: currentEffectivePositionMs(p, song)).coerceAtLeast(0L)
         val shuffle = p.shuffleModeEnabled
         val repeat = p.repeatMode.toDomainRepeat()
@@ -2510,6 +2526,21 @@ class PlaybackController(
         artworkBytes: ByteArray?,
         cachedFileNames: Set<String>? = null
     ): MediaItem {
+        if (isLiveStream) {
+            val metadataBuilder = MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist.ifBlank { "Live Radio" })
+                .setAlbumTitle(album.ifBlank { "LIVE" })
+                .setIsPlayable(true)
+            if (streamLogoUrl.isNotBlank()) {
+                runCatching { metadataBuilder.setArtworkUri(Uri.parse(streamLogoUrl)) }
+            }
+            return MediaItem.Builder()
+                .setMediaId(id.toString())
+                .setUri(Uri.parse(contentUri))
+                .setMediaMetadata(metadataBuilder.build())
+                .build()
+        }
         val trackKey = resolvedTrackKey()
         val cachedFile = if (isVideoTrack()) {
             dev.sagor.mika.media.VideoScanner.getValidCachedThumbnailFile(context, contentUri)

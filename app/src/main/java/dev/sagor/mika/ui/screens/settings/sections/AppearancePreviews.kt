@@ -142,15 +142,21 @@ internal fun PlayingHighlightMiniPreview(
         PlayingTrackHighlightStyle.GLASS_PILL -> MaterialTheme.colorScheme.surfaceContainerHigh
         PlayingTrackHighlightStyle.NEON_BORDER -> accent.copy(alpha = 0.10f)
         PlayingTrackHighlightStyle.SUBTLE_TINT -> accent.copy(alpha = 0.12f)
+        PlayingTrackHighlightStyle.FULL_RECTANGLE -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val previewShape = if (style == PlayingTrackHighlightStyle.FULL_RECTANGLE) {
+        RoundedCornerShape(0.dp)
+    } else {
+        RoundedCornerShape(7.dp)
     }
     Box(
         modifier = Modifier
             .size(width = 46.dp, height = 20.dp)
-            .clip(RoundedCornerShape(7.dp))
+            .clip(previewShape)
             .background(bgColor)
             .then(
                 if (borderColor != Color.Transparent) {
-                    Modifier.border(1.2.dp, borderColor, RoundedCornerShape(7.dp))
+                    Modifier.border(1.2.dp, borderColor, previewShape)
                 } else Modifier
             ),
         contentAlignment = Alignment.CenterStart
@@ -182,7 +188,8 @@ internal fun SongTileMiniPreview(
 ) {
     val bgColor = when (style) {
         SongTileStyle.CLASSIC_ROW,
-        SongTileStyle.COMPACT_DENSE -> Color.Transparent
+        SongTileStyle.COMPACT_DENSE,
+        SongTileStyle.DIVIDER_FLAT -> Color.Transparent
         SongTileStyle.ELEVATED_CARD -> MaterialTheme.colorScheme.surfaceContainerHigh
         SongTileStyle.GLASS_TILE -> accent.copy(alpha = 0.14f)
         SongTileStyle.SHOWCASE_META -> MaterialTheme.colorScheme.surfaceContainerHigh
@@ -203,46 +210,58 @@ internal fun SongTileMiniPreview(
         SongTileStyle.SHOWCASE_META -> 18.dp
         else -> 14.dp
     }
-    Row(
-        modifier = Modifier
-            .size(width = 50.dp, height = heightDp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(bgColor)
-            .then(
-                if (borderColor != Color.Transparent) {
-                    Modifier.border(1.dp, borderColor, RoundedCornerShape(8.dp))
-                } else Modifier
-            )
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Box(
+    val tilePreviewShape = if (style == SongTileStyle.DIVIDER_FLAT) RoundedCornerShape(0.dp) else RoundedCornerShape(8.dp)
+    Column(modifier = Modifier.size(width = 50.dp, height = heightDp)) {
+        Row(
             modifier = Modifier
-                .size(thumbDp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(accent.copy(alpha = 0.72f))
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(tilePreviewShape)
+                .background(bgColor)
+                .then(
+                    if (borderColor != Color.Transparent) {
+                        Modifier.border(1.dp, borderColor, tilePreviewShape)
+                    } else Modifier
+                )
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
+                    .size(thumbDp)
+                    .clip(RoundedCornerShape(if (style == SongTileStyle.DIVIDER_FLAT) 2.dp else 4.dp))
+                    .background(accent.copy(alpha = 0.72f))
             )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(if (style == SongTileStyle.SHOWCASE_META) 0.85f else 0.65f)
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (style == SongTileStyle.SHOWCASE_META) accent.copy(alpha = 0.65f)
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                        )
+                )
+            }
+        }
+        if (style == SongTileStyle.DIVIDER_FLAT) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(if (style == SongTileStyle.SHOWCASE_META) 0.85f else 0.65f)
-                    .height(2.5.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (style == SongTileStyle.SHOWCASE_META) accent.copy(alpha = 0.65f)
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                    )
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
             )
         }
     }

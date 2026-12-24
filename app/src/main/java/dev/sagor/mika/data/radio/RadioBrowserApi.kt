@@ -1,0 +1,147 @@
+package dev.sagor.mika.data.radio
+
+import dev.sagor.mika.model.RadioSearchMode
+import dev.sagor.mika.model.RadioStation
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+class RadioBrowserApi(
+    private val hosts: List<String> = DEFAULT_HOSTS
+) {
+    companion object {
+        val DEFAULT_HOSTS = listOf(
+            "https://de1.api.radio-browser.info",
+            "https://nl1.api.radio-browser.info",
+            "https://at1.api.radio-browser.info"
+        )
+        private const val USER_AGENT = "MikaPlayer/1.0 (Android)"
+        private const val CONNECT_TIMEOUT_MS = 8_000
+        private const val READ_TIMEOUT_MS = 10_000
+        private const val DEFAULT_LIMIT = 40
+
+        fun parseStationsJson(json: String): List<RadioStation> {
+            val trimmed = json.trim()
+            if (trimmed.isEmpty() || !trimmed.startsWith("[")) return emptyList()
+            val array = runCatching { JSONArray(trimmed) }.getOrNull() ?: return emptyList()
+            val result = ArrayList<RadioStation>(array.length())
+            val seenUrls = HashSet<String>(array.length())
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val uuid = obj.optString("stationuuid").trim()
+                val name = obj.optString("name").trim()
+                val resolvedUrl = obj.optString("url_resolved").trim()
+                val rawUrl = obj.optString("url").trim()
+                val streamUrl = resolvedUrl.ifBlank { rawUrl }
+                if (uuid.isEmpty() || name.isEmpty() || streamUrl.isEmpty()) continue
+                if (!streamUrl.startsWith("http://", ignoreCase = true) &&
+                    !streamUrl.startsWith("https://", ignoreCase = true)
+                ) continue
+                if (!seenUrls.add(streamUrl.lowercase())) continue
+                result.add(
+                    RadioStation(
+                        stationUuid = uuid,
+                        name = name,
+                        streamUrl = streamUrl,
+                        country = obj.optString("country").trim(),
+                        countryCode = obj.optString("countrycode").trim(),
+                        tags = obj.optString("tags").trim(),
+                        faviconUrl = obj.optString("favicon").trim(),
+                        bitrate = obj.optInt("bitrate", 0).coerceAtLeast(0),
+                        codec = obj.optString("codec").trim(),
+                        homepage = obj.optString("homepage").trim(),
+                        votes = obj.optInt("votes", 0).coerceAtLeast(0)
+                    )
+                )
+            }
+            return result
+        }
+    }
+
+    suspend fun fetchTopStations(limit: Int = DEFAULT_LIMIT): Result<List<RadioStation>> =
+        fetchPath("/json/stations/topclick?limit=$limit&hidebroken=true&order=clickcount&reverse=true")
+
+    suspend fun fetchByCountry(country: String, limit: Int = DEFAULT_LIMIT): Result<List<RadioStation>> {
+        val encoded = encodeSegment(country.trim())
+        return fetchPath("/json/stations/bycountry/$encoded?limit=$limit&hidebroken=true&order=clickcount&reverse=true")
+    }
+
+    suspend fun fetchByTag(tag: String, limit: Int = DEFAULT_LIMIT): Result<List<RadioStation>> {
+        val encoded = encodeSegment(tag.trim().lowercase())
+        return fetchPath("/json/stations/bytag/$encoded?limit=$limit&hidebroken=true&order=clickcount&reverse=true")
+    }
+
+    suspend fun searchStations(
+        query: String,
+        mode: RadioSearchMode,
+        limit: Int = DEFAULT_LIMIT
+    ): Result<List<RadioStation>> {
+        val clean = query.trim()
+        if (clean.isEmpty()) return Result.success(emptyList())
+        val encoded = encodeQuery(clean)
+        val path = when (mode) {
+            RadioSearchMode.NAME ->
+                "/json/stations/search?name=$encoded&limit=$limit&hidebroken=true&order=clickcount&reverse=true"
+            RadioSearchMode.COUNTRY ->
+                "/json/stations/bycountry/${encodeSegment(clean)}?limit=$limit&hidebroken=true&order=clickcount&reverse=true"
+            RadioSearchMode.TAG ->
+                "/json/stations/bytag/${encodeSegment(clean.lowercase())}?limit=$limit&hidebroken=true&order=clickcount&reverse=true"
+            RadioSearchMode.ALL ->
+                "/json/stations/search?name=$encoded&limit=$limit&hidebroken=true&order=clickcount&reverse=true"
+        }
+        val primary = fetchPath(path)
+        if (mode != RadioSearchMode.ALL) return primary
+        val primaryList = primary.getOrNull().orEmpty()
+        if (primaryList.size >= 8) return primary
+        val byTag = fetchPath("/json/stations/bytag/${encodeSegment(clean.lowercase())}?limit=20&hidebroken=true&order=clickcount&reverse=true")
+            .getOrNull().orEmpty()
+        val byCountry = fetchPath("/json/stations/bycountry/${encodeSegment(clean)}?limit=20&hidebroken=true&order=clickcount&reverse=true")
+            .getOrNull().orEmpty()
+        val merged = LinkedHashMap<String, RadioStation>()
+        (primaryList + byTag + byCountry).forEach { station ->
+            merged.putIfAbsent(station.stationUuid, station)
+        }
+        return if (merged.isEmpty() && primary.isFailure) primary else Result.success(merged.values.toList())
+    }
+
+    private suspend fun fetchPath(path: String): Result<List<RadioStation>> = withContext(Dispatchers.IO) {
+        var lastError: Throwable? = null
+        for (host in hosts) {
+            val result = runCatching {
+                val url = URL("$host$path")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    setRequestProperty("User-Agent", USER_AGENT)
+                    setRequestProperty("Accept", "application/json")
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        error("Radio API HTTP $code")
+                    }
+                    BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
+                        parseStationsJson(reader.readText())
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            }
+            if (result.isSuccess) return@withContext result
+            lastError = result.exceptionOrNull()
+        }
+        Result.failure(lastError ?: IllegalStateException("Unable to reach Radio Browser API"))
+    }
+
+    private fun encodeQuery(value: String): String =
+        URLEncoder.encode(value, "UTF-8")
+
+    private fun encodeSegment(value: String): String =
+        URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+}

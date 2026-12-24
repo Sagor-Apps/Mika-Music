@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -142,6 +143,8 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
     ) -> Unit = { _, _, _, _ -> },
     onSetPartyModeEnabled: (Boolean) -> Unit = {},
     onSetPartyModeEdgeColorsSwitching: (Boolean) -> Unit = {},
+    onSetPartyModePulseEnabled: (Boolean) -> Unit = {},
+    onSetPartyModeColorPreset: (dev.sagor.mika.model.PartyModeColorPreset) -> Unit = {},
     onSetResumeUiEnabled: (Boolean) -> Unit = {},
     onSetLibraryFabAction: (LibraryFabAction) -> Unit = {}
 ) {
@@ -802,6 +805,76 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                         modifier = Modifier.testTag("setting_party_edge_colors_switch")
                     )
                 }
+
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = edgeSwitchingEnabled) {
+                            onSetPartyModePulseEnabled(!settings.partyModePulseEnabled)
+                        }
+                        .padding(vertical = 4.dp)
+                        .testTag("setting_party_pulse_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Beat Pulsing",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MikaSwitch(
+                        checked = settings.partyModePulseEnabled,
+                        onCheckedChange = onSetPartyModePulseEnabled,
+                        enabled = edgeSwitchingEnabled,
+                        modifier = Modifier.testTag("setting_party_pulse_switch")
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+                var partyColorMenuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = edgeSwitchingEnabled) { partyColorMenuOpen = true }
+                        .padding(vertical = 4.dp)
+                        .testTag("setting_party_color_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Party Edge Color",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    androidx.compose.foundation.layout.Box {
+                        Text(
+                            text = settings.partyModeColorPreset.label,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = accent
+                        )
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = partyColorMenuOpen,
+                            onDismissRequest = { partyColorMenuOpen = false }
+                        ) {
+                            dev.sagor.mika.model.PartyModeColorPreset.entries.forEach { preset ->
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text(preset.label) },
+                                    onClick = {
+                                        onSetPartyModeColorPreset(preset)
+                                        partyColorMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -827,7 +900,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "RESUME_UI",
+                            text = "Resume button",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )

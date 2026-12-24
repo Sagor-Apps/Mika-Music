@@ -120,6 +120,7 @@ fun MiniPlayer(
     customThumbnailUrl: String? = null,
     showFavoriteButton: Boolean = true,
     isFavoriteOverride: Boolean? = null,
+    liveStreamMetadata: String? = null,
     modifier: Modifier = Modifier
 ) {
     val song = playbackState.currentSong ?: return
@@ -330,11 +331,12 @@ fun MiniPlayer(
                                         break
                                     }
                                     val d = change.position - down.position
-                                    if (abs(d.x) > touchSlop || abs(d.y) > touchSlop) {
+                                    val verticalSlop = (touchSlop * 0.65f).coerceAtLeast(8f)
+                                    if (abs(d.x) > touchSlop || abs(d.y) > verticalSlop) {
                                         currentPos = change.position
                                         totalX = d.x
                                         totalY = d.y
-                                        axisLocked = if (abs(totalX) > abs(totalY) * 1.25f) 1 else 2
+                                        axisLocked = if (abs(totalY) >= abs(totalX) * 0.9f && abs(totalY) > verticalSlop) 2 else 1
                                         if (axisLocked == 2 && totalY > 0f && latestDismissible) {
                                             dismissingDrag = true
                                             isDismissDragging = true
@@ -347,7 +349,7 @@ fun MiniPlayer(
 
                             if (releasedEarly) return@awaitEachGesture
 
-                            if (timedOut && totalDurMs > 0L) {
+                            if (timedOut && totalDurMs > 0L && !song.isLiveStream) {
                                 scrubMode = true
                                 scrubTotalDurationMs = totalDurMs
                                 isScrubbing = true
@@ -403,7 +405,7 @@ fun MiniPlayer(
                                     val widthPx = size.width.toFloat().coerceAtLeast(200f)
                                     scrubFraction = (startFraction + totalX / widthPx).coerceIn(0f, 1f)
                                 } else {
-                                    if (axisLocked == 0 && (abs(totalX) > touchSlop || abs(totalY) > touchSlop)) {
+                                    if (axisLocked == 0 && (abs(totalX) > touchSlop || abs(totalY) > (touchSlop * 0.65f).coerceAtLeast(8f))) {
                                         axisLocked = if (abs(totalX) > abs(totalY) * 1.3f) 1 else 2
                                         if (axisLocked == 2 && totalY > 0f && latestDismissible) {
                                             dismissingDrag = true
@@ -473,7 +475,7 @@ fun MiniPlayer(
                         .fillMaxWidth()
                         .then(if (applyNavigationBarsPadding) Modifier.navigationBarsPadding() else Modifier)
                 ) {
-                    if (miniPlayerConfig.style == MiniPlayerStyle.MINIMAL && (miniPlayerConfig.showProgressIndicator || isScrubbing)) {
+                    if (!song.isLiveStream && miniPlayerConfig.style == MiniPlayerStyle.MINIMAL && (miniPlayerConfig.showProgressIndicator || isScrubbing)) {
                         MiniPlayerMinimalLinearProgress(
                             progressFlow = progressFlow,
                             fallbackDurationMs = song.durationMs,
@@ -536,13 +538,33 @@ fun MiniPlayer(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Text(
-                                text = song.title,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = song.title,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (song.isLiveStream) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.9f),
+                                        modifier = Modifier.testTag("mini_player_live_badge")
+                                    ) {
+                                        Text(
+                                            text = "LIVE",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onError,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                            }
                             if (isScrubbing && scrubTotalDurationMs > 0L) {
                                 val scrubPosMs = (scrubFraction * scrubTotalDurationMs).toLong()
                                 Text(
@@ -553,11 +575,17 @@ fun MiniPlayer(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("mini_player_scrub_indicator")
                                 )
-                            } else if (miniPlayerConfig.showArtist) {
+                            } else if (miniPlayerConfig.showArtist || song.isLiveStream) {
+                                val subtitleText = if (song.isLiveStream) {
+                                    liveStreamMetadata?.takeIf { it.isNotBlank() }
+                                        ?: song.artist.ifBlank { "Live Radio" }
+                                } else {
+                                    song.artist.ifBlank { "Unknown Artist" }
+                                }
                                 Text(
-                                    text = song.artist.ifBlank { "Unknown Artist" },
+                                    text = subtitleText,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (song.isLiveStream && !liveStreamMetadata.isNullOrBlank()) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -607,7 +635,8 @@ fun MiniPlayer(
                             fallbackDurationMs = song.durationMs,
                             isScrubbing = isScrubbing,
                             scrubFraction = scrubFraction,
-                            showRing = (miniPlayerConfig.showProgressIndicator || isScrubbing) &&
+                            showRing = !song.isLiveStream &&
+                                (miniPlayerConfig.showProgressIndicator || isScrubbing) &&
                                 miniPlayerConfig.style != MiniPlayerStyle.MINIMAL,
                             accentColor = accent,
                             playIcon = transportIcons.play,

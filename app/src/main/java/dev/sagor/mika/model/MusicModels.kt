@@ -119,7 +119,10 @@ data class Song(
     val hasArtwork: Boolean = false,
     val artworkExtracted: Boolean = false,
     val extractedAt: Long = 0L,
-    val customAccentArgb: Long = 0L
+    val customAccentArgb: Long = 0L,
+    val isLiveStream: Boolean = false,
+    val streamLogoUrl: String = "",
+    val radioStationUuid: String = ""
 ) {
     fun resolvedTrackKey(): String =
         trackKey.ifBlank { computeTrackKey(filePath = filePath, contentUri = contentUri, id = id) }

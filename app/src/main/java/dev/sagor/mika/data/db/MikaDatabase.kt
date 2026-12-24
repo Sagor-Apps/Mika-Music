@@ -19,13 +19,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VideoEntity::class,
         SmartPlaylistEntity::class,
         SongStatsEntity::class,
-        SongTextFtsEntity::class
+        SongTextFtsEntity::class,
+        FavoriteRadioStationEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 abstract class MikaDatabase : RoomDatabase() {
     abstract fun mikaDao(): MikaDao
+    abstract fun radioStationDao(): RadioStationDao
 
     companion object {
         @Volatile
@@ -321,6 +323,30 @@ abstract class MikaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `favorite_radio_stations` (
+                        `stationUuid` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `streamUrl` TEXT NOT NULL,
+                        `country` TEXT NOT NULL,
+                        `countryCode` TEXT NOT NULL,
+                        `tags` TEXT NOT NULL,
+                        `faviconUrl` TEXT NOT NULL,
+                        `bitrate` INTEGER NOT NULL,
+                        `codec` TEXT NOT NULL,
+                        `homepage` TEXT NOT NULL,
+                        `votes` INTEGER NOT NULL,
+                        `savedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`stationUuid`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): MikaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: run {
@@ -347,7 +373,8 @@ abstract class MikaDatabase : RoomDatabase() {
                             MIGRATION_12_13,
                             MIGRATION_13_14,
                             MIGRATION_14_15,
-                            MIGRATION_15_16
+                            MIGRATION_15_16,
+                            MIGRATION_16_17
                         )
                         .build()
                         .also { INSTANCE = it }

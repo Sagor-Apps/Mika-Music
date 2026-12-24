@@ -1,0 +1,44 @@
+package dev.sagor.mika.data.repository
+
+import dev.sagor.mika.data.db.RadioStationDao
+import dev.sagor.mika.data.db.toFavoriteEntity
+import dev.sagor.mika.data.db.toModel
+import dev.sagor.mika.data.radio.RadioBrowserApi
+import dev.sagor.mika.model.RadioSearchMode
+import dev.sagor.mika.model.RadioStation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+class RadioRepository(
+    private val dao: RadioStationDao,
+    private val api: RadioBrowserApi = RadioBrowserApi()
+) {
+    val favoritesFlow: Flow<List<RadioStation>> =
+        dao.observeFavorites().map { list -> list.map { it.toModel() } }
+
+    val favoriteIdsFlow: Flow<Set<String>> =
+        dao.observeFavoriteIds().map { it.toSet() }
+
+    suspend fun toggleFavorite(station: RadioStation): Boolean {
+        val currentlyFav = dao.isFavorite(station.stationUuid)
+        return if (currentlyFav) {
+            dao.deleteById(station.stationUuid)
+            false
+        } else {
+            dao.upsert(station.toFavoriteEntity())
+            true
+        }
+    }
+
+    suspend fun fetchTopStations(): Result<List<RadioStation>> =
+        api.fetchTopStations()
+
+    suspend fun fetchByCountry(country: String): Result<List<RadioStation>> =
+        api.fetchByCountry(country)
+
+    suspend fun fetchByTag(tag: String): Result<List<RadioStation>> =
+        api.fetchByTag(tag)
+
+    suspend fun searchStations(query: String, mode: RadioSearchMode): Result<List<RadioStation>> =
+        api.searchStations(query, mode)
+}

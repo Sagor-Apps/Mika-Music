@@ -62,6 +62,7 @@ import dev.sagor.mika.model.MikaFontOption
 import dev.sagor.mika.model.NotificationActionButton
 import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.model.PartyModeColorPreset
 import dev.sagor.mika.model.PipContentMode
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.PlaybackProgressState
@@ -383,6 +384,15 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
 
     val lastPlayedAlbumId: StateFlow<Long> = repository.settingsDataStore.lastPlayedAlbumIdFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), -1L)
+
+    val lastPlayedArtistId: StateFlow<Long> = repository.settingsDataStore.lastPlayedArtistIdFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), -1L)
+
+    val lastPlayedGenreName: StateFlow<String> = repository.settingsDataStore.lastPlayedGenreNameFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    val lastPlayedSongId: StateFlow<Long> = repository.settingsDataStore.lastPlayedSongIdFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), -1L)
 
     val lastPlayedPlaylistKey: StateFlow<String> = repository.settingsDataStore.lastPlayedPlaylistKeyFlow
@@ -1899,8 +1909,17 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun recordLastPlayedContext(song: Song, playlistId: Long?) {
         viewModelScope.launch {
+            if (song.id > 0L && !song.isLiveStream) {
+                repository.settingsDataStore.updateLastPlayedSongId(song.id)
+            }
             if (song.albumId > 0L) {
                 repository.settingsDataStore.updateLastPlayedAlbumId(song.albumId)
+            }
+            if (song.artistId > 0L) {
+                repository.settingsDataStore.updateLastPlayedArtistId(song.artistId)
+            }
+            if (song.genre.isNotBlank()) {
+                repository.settingsDataStore.updateLastPlayedGenreName(song.genre)
             }
             if (playlistId != null && playlistId > 0L) {
                 repository.settingsDataStore.updateLastPlayedPlaylistKey("normal_$playlistId")
@@ -1915,11 +1934,39 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun recordLastPlayedArtist(artistId: Long) {
+        if (artistId <= 0L) return
+        viewModelScope.launch {
+            repository.settingsDataStore.updateLastPlayedArtistId(artistId)
+        }
+    }
+
+    fun recordLastPlayedGenre(genreName: String) {
+        if (genreName.isBlank()) return
+        viewModelScope.launch {
+            repository.settingsDataStore.updateLastPlayedGenreName(genreName)
+        }
+    }
+
     fun recordLastPlayedPlaylistKey(key: String) {
         if (key.isBlank()) return
         viewModelScope.launch {
             repository.settingsDataStore.updateLastPlayedPlaylistKey(key)
         }
+    }
+
+    fun resumeCollectionPlayback(songs: List<Song>, playlistId: Long? = null) {
+        if (songs.isEmpty()) return
+        val current = playbackController.playbackState.value.currentSong
+        if (current != null && songs.any { it.id == current.id }) {
+            playbackController.togglePlayPause()
+            return
+        }
+        val preferredId = lastPlayedSongId.value
+        val target = songs.firstOrNull { it.id == preferredId }
+            ?: songs.filter { it.lastPlayedAt > 0L }.maxByOrNull { it.lastPlayedAt }
+            ?: songs.first()
+        playSong(target, songs, playlistId = playlistId)
     }
 
     fun playNext(song: Song) {
@@ -2620,6 +2667,14 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPartyModeEdgeColorsSwitching(enabled: Boolean) {
         viewModelScope.launch { repository.settingsDataStore.updatePartyMode(edgeColorsSwitching = enabled) }
+    }
+
+    fun setPartyModePulseEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updatePartyModePulseEnabled(enabled) }
+    }
+
+    fun setPartyModeColorPreset(preset: PartyModeColorPreset) {
+        viewModelScope.launch { repository.settingsDataStore.updatePartyModeColorPreset(preset) }
     }
 
     fun setResumeUiEnabled(enabled: Boolean) {

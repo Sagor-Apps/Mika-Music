@@ -123,6 +123,30 @@ fun TrackArtwork(
             ),
         contentAlignment = Alignment.Center
     ) {
+        if (song != null && song.isLiveStream) {
+            if (!isImageLoaded || song.streamLogoUrl.isBlank()) {
+                androidx.compose.material3.Icon(
+                    imageVector = dev.sagor.mika.ui.icons.RadioBrokenIcons.Radio,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+            if (song.streamLogoUrl.isNotBlank()) {
+                AsyncImage(
+                    model = coil.request.ImageRequest.Builder(context)
+                        .data(song.streamLogoUrl)
+                        .crossfade(crossfade)
+                        .build(),
+                    contentDescription = "${song.title} logo",
+                    contentScale = if (preserveAspectRatio) ContentScale.Fit else ContentScale.Crop,
+                    onSuccess = { isImageLoaded = true },
+                    onError = { isImageLoaded = false },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            return@Box
+        }
         if (!preserveAspectRatio || !isImageLoaded || isExtractedEmpty) {
             TrackArtworkPlaceholder()
         }

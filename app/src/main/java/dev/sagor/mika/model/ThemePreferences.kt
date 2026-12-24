@@ -135,8 +135,19 @@ enum class KillPlayerOnDismissMode(val label: String) {
 
 enum class NotificationTapAction(val label: String) {
     OPEN_APP("Open App"),
-    OPEN_MINIPLAYER("Open Miniplayer"),
+    OPEN_MINIPLAYER("Open Full Player"),
     OPEN_QUEUE("Open Queue")
+}
+
+enum class PartyModeColorPreset(val label: String) {
+    THEME("Theme"),
+    NEON_PINK("Neon Pink"),
+    ELECTRIC_CYAN("Electric Cyan"),
+    SUNSET_GOLD("Sunset Gold"),
+    EMERALD("Emerald"),
+    ROYAL_VIOLET("Royal Violet"),
+    CRIMSON("Crimson"),
+    ICE_BLUE("Ice Blue")
 }
 
 const val MIN_AUTO_KILL_IDLE_MINUTES = 1
@@ -333,6 +344,8 @@ data class AppSettings(
     // Party Mode & Resume UI
     val partyModeEnabled: Boolean = false,
     val partyModeEdgeColorsSwitching: Boolean = false,
+    val partyModePulseEnabled: Boolean = true,
+    val partyModeColorPreset: PartyModeColorPreset = PartyModeColorPreset.THEME,
     val resumeUiEnabled: Boolean = false,
     // Artwork Gestures (legacy fields kept synced + separate Player vs Song List contexts)
     val doubleTapToToggleLyrics: Boolean = true,

@@ -251,6 +251,8 @@ fun SettingsScreen(
     onSetShowStatisticsFeature: (Boolean) -> Unit = {},
     onSetPartyModeEnabled: (Boolean) -> Unit = {},
     onSetPartyModeEdgeColorsSwitching: (Boolean) -> Unit = {},
+    onSetPartyModePulseEnabled: (Boolean) -> Unit = {},
+    onSetPartyModeColorPreset: (dev.sagor.mika.model.PartyModeColorPreset) -> Unit = {},
     onSetResumeUiEnabled: (Boolean) -> Unit = {},
     onSetIncludeVideosInLibrary: (Boolean) -> Unit = {},
     onSetQueueSwipeEnabled: (Boolean) -> Unit = {},
@@ -1009,6 +1011,8 @@ fun SettingsScreen(
                                     onSetListArtworkGestures = onSetListArtworkGestures,
                                     onSetPartyModeEnabled = onSetPartyModeEnabled,
                                     onSetPartyModeEdgeColorsSwitching = onSetPartyModeEdgeColorsSwitching,
+                                    onSetPartyModePulseEnabled = onSetPartyModePulseEnabled,
+                                    onSetPartyModeColorPreset = onSetPartyModeColorPreset,
                                     onSetResumeUiEnabled = onSetResumeUiEnabled,
                                     onSetLibraryFabAction = onSetLibraryFabAction
                                 )

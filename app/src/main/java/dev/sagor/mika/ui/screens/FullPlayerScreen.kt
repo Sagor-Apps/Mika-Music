@@ -167,6 +167,7 @@ import dev.sagor.mika.ui.components.PlayerBackgroundLayer
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.components.rememberParallaxOffset
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.icons.RadioBrokenIcons
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.theme.rememberIsAppForeground
@@ -261,6 +262,7 @@ fun FullPlayerScreen(
     isDesktopPane: Boolean = false,
     onExpandToFullScreen: (() -> Unit)? = null,
     attachVideoSurfaceWhenDesktopPane: Boolean = true,
+    liveStreamMetadata: String? = null,
     modifier: Modifier = Modifier
 ) {
     val song = playbackState.currentSong ?: return
@@ -435,9 +437,9 @@ fun FullPlayerScreen(
                                 velocityTracker.addPosition(change.uptimeMillis, change.position)
                                 totalX += delta.x
                                 totalY += delta.y
-                                val slop = if (latestShowLyricsMode) viewConfiguration.touchSlop.coerceAtLeast(18f) else 10f
+                                val slop = if (latestShowLyricsMode) viewConfiguration.touchSlop.coerceAtLeast(18f) else 7f
                                 if (!lockedVertical && !lockedHorizontal) {
-                                    if (abs(totalY) > slop && abs(totalY) >= abs(totalX) * 1.1f) {
+                                    if (abs(totalY) > slop && abs(totalY) >= abs(totalX) * 0.9f) {
                                         lockedVertical = true
                                     } else if (abs(totalX) > 22f && abs(totalX) > abs(totalY)) {
                                         lockedHorizontal = true
@@ -1535,7 +1537,12 @@ fun FullPlayerScreen(
                 )
                 Spacer(Modifier.height(if (isDesktopPane) 2.dp else 3.dp))
                 Text(
-                    text = Formatters.formatArtistAndAlbum(song.artist, song.album),
+                    text = if (song.isLiveStream) {
+                        liveStreamMetadata?.takeIf { it.isNotBlank() }
+                            ?: Formatters.formatArtistAndAlbum(song.artist, song.album)
+                    } else {
+                        Formatters.formatArtistAndAlbum(song.artist, song.album)
+                    },
                     style = if (isDesktopPane) {
                         MaterialTheme.typography.bodyMedium.copy(
                             fontSize = (14f * paneScale).coerceIn(11f, 14f).sp,
@@ -2085,29 +2092,80 @@ fun FullPlayerScreen(
                 else -> settings.seekBarStyle
             }
             val compactSkipChips = isDesktopPane && paneMaxWidth < 290.dp
-            // Thicker Rounded Seekbar / Waveform (slightly wider than surrounding rows)
-            FullPlayerProgressSection(
-                trackKey = song.id,
-                progressFlow = progressFlow,
-                sliderDragFractionState = sliderDragFractionState,
-                seekBarStyle = effectiveSeekBarStyle,
-                isPlaying = playbackState.isPlaying,
-                trackWaveform = trackWaveform,
-                liveWaveformHistoryFlow = liveWaveformHistoryFlow,
-                waveformBarCount = if (isDesktopPane) (fpConfig.waveformBarCount * widthScale).toInt().coerceAtLeast(18) else fpConfig.waveformBarCount,
-                accentColor = accent,
-                secondaryColor = secondaryAccent,
-                fgPrimary = fgPrimary,
-                fgSecondary = fgSecondary,
-                onSeekTo = onSeekTo,
-                trackHeight = if (isDesktopPane) (8.dp * paneScale).coerceIn(5.dp, 8.dp) else 8.dp,
-                thumbRadius = if (isDesktopPane) (10.dp * paneScale).coerceIn(7.dp, 10.dp) else 10.dp,
-                touchHeight = if (compactVertical) 24.dp else if (isDesktopPane) 30.dp else 40.dp,
-                showCompactTimestamps = !compactVertical && (compactSkipChips || !fpConfig.showSkipChips),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = if (isDesktopPane) (8.dp * widthScale).coerceIn(4.dp, 8.dp) else 8.dp)
-            )
+            if (song.isLiveStream) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (compactVertical) 24.dp else 40.dp)
+                        .padding(horizontal = if (isDesktopPane) (12.dp * widthScale).coerceIn(6.dp, 12.dp) else 16.dp)
+                        .testTag("full_player_live_indicator"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = RadioBrokenIcons.Signal,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "LIVE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (playbackState.isPlaying) accent.copy(alpha = 0.72f)
+                                else fgSecondary.copy(alpha = 0.30f)
+                            )
+                    )
+                    Text(
+                        text = if (playbackState.isPlaying) "Streaming" else "Paused",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = fgSecondary
+                    )
+                }
+            } else {
+                // Thicker Rounded Seekbar / Waveform (slightly wider than surrounding rows)
+                FullPlayerProgressSection(
+                    trackKey = song.id,
+                    progressFlow = progressFlow,
+                    sliderDragFractionState = sliderDragFractionState,
+                    seekBarStyle = effectiveSeekBarStyle,
+                    isPlaying = playbackState.isPlaying,
+                    trackWaveform = trackWaveform,
+                    liveWaveformHistoryFlow = liveWaveformHistoryFlow,
+                    waveformBarCount = if (isDesktopPane) (fpConfig.waveformBarCount * widthScale).toInt().coerceAtLeast(18) else fpConfig.waveformBarCount,
+                    accentColor = accent,
+                    secondaryColor = secondaryAccent,
+                    fgPrimary = fgPrimary,
+                    fgSecondary = fgSecondary,
+                    onSeekTo = onSeekTo,
+                    trackHeight = if (isDesktopPane) (8.dp * paneScale).coerceIn(5.dp, 8.dp) else 8.dp,
+                    thumbRadius = if (isDesktopPane) (10.dp * paneScale).coerceIn(7.dp, 10.dp) else 10.dp,
+                    touchHeight = if (compactVertical) 24.dp else if (isDesktopPane) 30.dp else 40.dp,
+                    showCompactTimestamps = !compactVertical && (compactSkipChips || !fpConfig.showSkipChips),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = if (isDesktopPane) (8.dp * widthScale).coerceIn(4.dp, 8.dp) else 8.dp)
+                )
+            }
 
             Spacer(Modifier.height(if (compactVertical) 2.dp else if (isDesktopPane) (20.dp * heightScale).coerceIn(4.dp, 18.dp) else 24.dp))
 
@@ -2453,6 +2511,8 @@ fun FullPlayerScreen(
                 enabled = settings.partyModeEnabled,
                 edgeColorsSwitching = settings.partyModeEdgeColorsSwitching,
                 isPlaying = playbackState.isPlaying,
+                colorPreset = settings.partyModeColorPreset,
+                pulseEnabled = settings.partyModePulseEnabled,
                 modifier = Modifier.fillMaxSize()
             )
         }

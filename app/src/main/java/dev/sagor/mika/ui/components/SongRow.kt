@@ -119,10 +119,12 @@ fun SongRow(
     val highlightStyle = LocalMikaPlayingHighlightStyle.current
     val tileStyle = LocalMikaSongTileStyle.current
     val tileConfig = LocalMikaTrackTileConfig.current
-    val tileShape = remember(mikaColors.cornerRadiusDp, tileStyle) {
-        when (tileStyle) {
-            SongTileStyle.COMPACT_DENSE -> RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(8, 12).dp)
-            SongTileStyle.GLASS_TILE -> RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(12, 14).dp)
+    val tileShape = remember(mikaColors.cornerRadiusDp, tileStyle, highlightStyle, isCurrentTrack) {
+        when {
+            (isCurrentTrack && highlightStyle == PlayingTrackHighlightStyle.FULL_RECTANGLE) ||
+                tileStyle == SongTileStyle.DIVIDER_FLAT -> RoundedCornerShape(0.dp)
+            tileStyle == SongTileStyle.COMPACT_DENSE -> RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(8, 12).dp)
+            tileStyle == SongTileStyle.GLASS_TILE -> RoundedCornerShape(mikaColors.cornerRadiusDp.coerceIn(12, 14).dp)
             else -> shape
         }
     }
@@ -175,10 +177,13 @@ fun SongRow(
                 )
             PlayingTrackHighlightStyle.SUBTLE_TINT -> Modifier
                 .background(accent.copy(alpha = 0.10f))
+            PlayingTrackHighlightStyle.FULL_RECTANGLE -> Modifier
+                .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (mikaColors.isDark) 0.72f else 0.88f))
         }
         else -> when (tileStyle) {
             SongTileStyle.CLASSIC_ROW,
-            SongTileStyle.COMPACT_DENSE -> Modifier
+            SongTileStyle.COMPACT_DENSE,
+            SongTileStyle.DIVIDER_FLAT -> Modifier
             SongTileStyle.ELEVATED_CARD -> Modifier
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f), tileShape)
@@ -242,7 +247,7 @@ fun SongRow(
             SongTileStyle.COMPACT_DENSE -> 5.dp
             SongTileStyle.ELEVATED_CARD, SongTileStyle.GLASS_TILE -> 9.dp
             SongTileStyle.SHOWCASE_META -> 10.dp
-            SongTileStyle.CLASSIC_ROW -> 8.dp
+            SongTileStyle.CLASSIC_ROW, SongTileStyle.DIVIDER_FLAT -> 8.dp
         }
         val baseArtSize = when (tileStyle) {
             SongTileStyle.COMPACT_DENSE -> 44.dp
@@ -253,6 +258,7 @@ fun SongRow(
         val artCorner = when (tileStyle) {
             SongTileStyle.COMPACT_DENSE -> 9.dp
             SongTileStyle.SHOWCASE_META -> 13.dp
+            SongTileStyle.DIVIDER_FLAT -> 6.dp
             else -> 11.dp
         }
 
@@ -636,6 +642,15 @@ fun SongRow(
                     }
                 }
             }
+        }
+        if (tileStyle == SongTileStyle.DIVIDER_FLAT) {
+            androidx.compose.material3.HorizontalDivider(
+                thickness = 0.6.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = artSize + 24.dp, end = 12.dp)
+            )
         }
     }
 }

@@ -953,11 +953,14 @@ fun MikaAppRoot(
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val lastPlayedAlbumId by viewModel.lastPlayedAlbumId.collectAsStateWithLifecycle()
+    val lastPlayedArtistId by viewModel.lastPlayedArtistId.collectAsStateWithLifecycle()
+    val lastPlayedGenreName by viewModel.lastPlayedGenreName.collectAsStateWithLifecycle()
     val lastPlayedPlaylistKey by viewModel.lastPlayedPlaylistKey.collectAsStateWithLifecycle()
     val activeSoundControl by viewModel.activeSoundControl.collectAsStateWithLifecycle()
     val artworkColors by viewModel.currentArtworkColors.collectAsStateWithLifecycle()
     val brightArtworkColors by viewModel.currentBrightArtworkColors.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val liveStreamMetadata by viewModel.playbackController.liveStreamMetadata.collectAsStateWithLifecycle()
     val equalizerState by viewModel.equalizerState.collectAsStateWithLifecycle()
     val sleepTimerState by viewModel.sleepTimerState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
@@ -1452,9 +1455,9 @@ fun MikaAppRoot(
             }
             NotificationTapAction.OPEN_MINIPLAYER -> {
                 if (playbackState.currentSong != null) {
-                    playerExpansion.snapTo(0f)
+                    showFloatingOverlayMiniPlayer = false
                     showQueueSheet = false
-                    showFloatingOverlayMiniPlayer = true
+                    openFullPlayer()
                 }
             }
             NotificationTapAction.OPEN_QUEUE -> {
@@ -1722,16 +1725,6 @@ fun MikaAppRoot(
     BackHandler(enabled = drawerState.isOpen) {
         coroutineScope.launch { drawerState.close() }
     }
-    BackHandler(
-        enabled = !drawerState.isOpen &&
-            isPlayerExpandedForBack &&
-            !showSoundControlFromPlayer &&
-            !hasBlockingModalSheet &&
-            playbackState.currentSong != null &&
-            !videoState.isFullScreenOpen
-    ) {
-        minimizeFullPlayer()
-    }
 
     val songPlayerAccentOverride = playbackState.currentSong?.customAccentArgb
         ?.takeIf { it != 0L }
@@ -1995,18 +1988,30 @@ fun MikaAppRoot(
                 }
             }
 
+            var dragInProgress by remember { mutableStateOf(false) }
+            var dragStartExpansion by remember { mutableFloatStateOf(0f) }
+            var dragAccumulatedY by remember { mutableFloatStateOf(0f) }
             val onDragExpansionDelta: (Float) -> Unit = { dyPx ->
+                if (!dragInProgress) {
+                    dragInProgress = true
+                    dragStartExpansion = playerExpansion.value
+                    dragAccumulatedY = 0f
+                }
+                dragAccumulatedY += dyPx
                 val next = (playerExpansion.value - (dyPx / maxHeightPx.coerceAtLeast(1f))).coerceIn(0f, 1f)
                 coroutineScope.launch { playerExpansion.snapTo(next) }
             }
             val onDragExpansionEnd: (Float) -> Unit = { velocityY ->
+                val startedCollapsed = dragStartExpansion < 0.5f
+                val totalDy = dragAccumulatedY
+                dragInProgress = false
+                dragAccumulatedY = 0f
                 val safeHeight = maxHeightPx.coerceAtLeast(1f)
                 val normalizedVelocity = (-velocityY / safeHeight).coerceIn(-6f, 6f)
-                val target = when {
-                    velocityY < -420f -> 1f
-                    velocityY > 420f -> 0f
-                    playerExpansion.value >= 0.42f -> 1f
-                    else -> 0f
+                val target = if (startedCollapsed) {
+                    if (velocityY < -180f || totalDy < -52f || playerExpansion.value >= 0.12f) 1f else 0f
+                } else {
+                    if (velocityY > 180f || totalDy > 52f || playerExpansion.value <= 0.88f) 0f else 1f
                 }
                 coroutineScope.launch {
                     playerExpansion.animateTo(
@@ -2087,6 +2092,11 @@ fun MikaAppRoot(
                         onOpenAbout = { navController.navigate(MikaRoute.About) },
                         onOpenVideos = {
                             navController.navigate(MikaRoute.Videos) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenRadio = {
+                            navController.navigate(MikaRoute.Radio) {
                                 launchSingleTop = true
                             }
                         },
@@ -2444,7 +2454,32 @@ fun MikaAppRoot(
                                     lastPlayedAlbumId = lastPlayedAlbumId,
                                     onResumeAlbum = { album ->
                                         viewModel.recordLastPlayedAlbum(album.id)
-                                        navController.navigate(MikaRoute.AlbumDetail(album.id))
+                                        val albumSongs = allSongs.filter { it.albumId == album.id }
+                                        if (albumSongs.isNotEmpty()) {
+                                            viewModel.resumeCollectionPlayback(albumSongs)
+                                        } else {
+                                            navController.navigate(MikaRoute.AlbumDetail(album.id))
+                                        }
+                                    },
+                                    lastPlayedArtistId = lastPlayedArtistId,
+                                    onResumeArtist = { artist ->
+                                        viewModel.recordLastPlayedArtist(artist.id)
+                                        val artistSongs = allSongs.filter { it.artistId == artist.id }
+                                        if (artistSongs.isNotEmpty()) {
+                                            viewModel.resumeCollectionPlayback(artistSongs)
+                                        } else {
+                                            navController.navigate(MikaRoute.ArtistDetail(artist.id))
+                                        }
+                                    },
+                                    lastPlayedGenreName = lastPlayedGenreName,
+                                    onResumeGenre = { genre ->
+                                        viewModel.recordLastPlayedGenre(genre.name)
+                                        val genreSongs = allSongs.filter { it.genre.equals(genre.name, ignoreCase = true) }
+                                        if (genreSongs.isNotEmpty()) {
+                                            viewModel.resumeCollectionPlayback(genreSongs)
+                                        } else {
+                                            navController.navigate(MikaRoute.GenreDetail(genre.name))
+                                        }
                                     },
                                     onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
                                     onSelectTab = viewModel::selectTab,
@@ -2889,6 +2924,8 @@ fun MikaAppRoot(
                                 onSetShowStatisticsFeature = viewModel::setShowStatisticsFeature,
                                 onSetPartyModeEnabled = viewModel::setPartyModeEnabled,
                                 onSetPartyModeEdgeColorsSwitching = viewModel::setPartyModeEdgeColorsSwitching,
+                                onSetPartyModePulseEnabled = viewModel::setPartyModePulseEnabled,
+                                onSetPartyModeColorPreset = viewModel::setPartyModeColorPreset,
                                 onSetResumeUiEnabled = viewModel::setResumeUiEnabled,
                                 onSetIncludeVideosInLibrary = viewModel::setIncludeVideosInLibrary,
                                 onSetQueueSwipeEnabled = viewModel::setQueueSwipeEnabled,
@@ -3538,6 +3575,20 @@ fun MikaAppRoot(
                                 }
                             )
                         }
+                        composable<MikaRoute.Radio> {
+                            val radioVm: dev.sagor.mika.ui.viewmodel.RadioViewModel = viewModel()
+                            val bottomInsetDp = LocalMikaMiniPlayerBottomInset.current.value.toInt().coerceAtLeast(24) + 24
+                            Box(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                                dev.sagor.mika.ui.screens.RadioScreen(
+                                    viewModel = radioVm,
+                                    currentStationUuid = playbackState.currentSong?.takeIf { it.isLiveStream }?.radioStationUuid,
+                                    isPlaying = playbackState.isPlaying,
+                                    liveStreamMetadata = liveStreamMetadata,
+                                    bottomClearanceDp = bottomInsetDp,
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+                        }
                         composable<MikaRoute.Playlists> {
                             val playlistsHeaderState = rememberMikaAutoHideHeaderState()
                             Column(
@@ -3607,7 +3658,7 @@ fun MikaAppRoot(
                                             is dev.sagor.mika.ui.viewmodel.UnifiedPlaylistEntry.Normal -> {
                                                 viewModel.recordLastPlayedPlaylistKey("normal_${entry.playlist.id}")
                                                 if (entry.playlist.songs.isNotEmpty()) {
-                                                    viewModel.playAll(entry.playlist.songs, false, playlistId = entry.playlist.id)
+                                                    viewModel.resumeCollectionPlayback(entry.playlist.songs, playlistId = entry.playlist.id)
                                                 } else {
                                                     navController.navigate(MikaRoute.PlaylistDetail(entry.playlist.id))
                                                 }
@@ -3615,7 +3666,7 @@ fun MikaAppRoot(
                                             is dev.sagor.mika.ui.viewmodel.UnifiedPlaylistEntry.Smart -> {
                                                 viewModel.recordLastPlayedPlaylistKey("smart_${entry.item.smartPlaylist.id}")
                                                 if (entry.item.songs.isNotEmpty()) {
-                                                    viewModel.playSmartPlaylist(entry.item, shuffle = false)
+                                                    viewModel.resumeCollectionPlayback(entry.item.songs)
                                                 } else {
                                                     navController.navigate(MikaRoute.SmartPlaylistDetail(entry.item.smartPlaylist.id))
                                                 }
@@ -3776,7 +3827,8 @@ fun MikaAppRoot(
                                             onSeekTo = viewModel.playbackController::seekTo,
                                             onToggleFavorite = viewModel::toggleFavorite,
                                             miniPlayerConfig = settings.miniPlayerConfig,
-                                            playbackIconStyle = settings.playbackIconStyle
+                                            playbackIconStyle = settings.playbackIconStyle,
+                                            liveStreamMetadata = liveStreamMetadata
                                         )
                                     }
                                     ActiveMiniMediaSource.LOCAL_VIDEO -> {
@@ -4508,6 +4560,16 @@ fun MikaAppRoot(
                             clip = exp < 0.999f
                         }
                 ) {
+                    BackHandler(
+                        enabled = !drawerState.isOpen &&
+                            isPlayerExpandedForBack &&
+                            !showSoundControlFromPlayer &&
+                            !hasBlockingModalSheet &&
+                            playbackState.currentSong != null &&
+                            !videoState.isFullScreenOpen
+                    ) {
+                        minimizeFullPlayer()
+                    }
                     FullPlayerScreen(
                         playbackState = playbackState,
                         isFavorite = currentFavorite,
@@ -4588,7 +4650,8 @@ fun MikaAppRoot(
                             viewModel.refreshDeviceFolders()
                             folderTransferInitialMove = false
                             folderTransferSongs = listOf(s)
-                        }
+                        },
+                        liveStreamMetadata = liveStreamMetadata
                     )
 
                     AnimatedVisibility(

@@ -42,6 +42,7 @@ import dev.sagor.mika.model.MiniPlayerConfig
 import dev.sagor.mika.model.NotificationActionButton
 import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.model.PartyModeColorPreset
 import dev.sagor.mika.model.PipContentMode
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.clampAutoKillIdleMinutes
@@ -373,8 +374,13 @@ class SettingsDataStore(private val context: Context) {
         val HAS_NORMALIZED_DUPLICATE_PLAYLISTS = booleanPreferencesKey("has_normalized_duplicate_PLAYLISTS")
         val PARTY_MODE_ENABLED = booleanPreferencesKey("party_mode_enabled")
         val PARTY_MODE_EDGE_COLORS_SWITCHING = booleanPreferencesKey("party_mode_edge_colors_switching")
+        val PARTY_MODE_PULSE_ENABLED = booleanPreferencesKey("party_mode_pulse_enabled")
+        val PARTY_MODE_COLOR_PRESET = stringPreferencesKey("party_mode_color_preset")
         val RESUME_UI_ENABLED = booleanPreferencesKey("resume_ui_enabled")
         val LAST_PLAYED_ALBUM_ID = longPreferencesKey("last_played_album_id")
+        val LAST_PLAYED_ARTIST_ID = longPreferencesKey("last_played_artist_id")
+        val LAST_PLAYED_GENRE_NAME = stringPreferencesKey("last_played_genre_name")
+        val LAST_PLAYED_SONG_ID = longPreferencesKey("last_played_song_id")
         val LAST_PLAYED_PLAYLIST_KEY = stringPreferencesKey("last_played_playlist_key")
     }
 
@@ -387,6 +393,18 @@ class SettingsDataStore(private val context: Context) {
 
     val lastPlayedAlbumIdFlow: Flow<Long> = context.mikaDataStore.data.map { prefs ->
         prefs[Keys.LAST_PLAYED_ALBUM_ID] ?: -1L
+    }
+
+    val lastPlayedArtistIdFlow: Flow<Long> = context.mikaDataStore.data.map { prefs ->
+        prefs[Keys.LAST_PLAYED_ARTIST_ID] ?: -1L
+    }
+
+    val lastPlayedGenreNameFlow: Flow<String> = context.mikaDataStore.data.map { prefs ->
+        prefs[Keys.LAST_PLAYED_GENRE_NAME] ?: ""
+    }
+
+    val lastPlayedSongIdFlow: Flow<Long> = context.mikaDataStore.data.map { prefs ->
+        prefs[Keys.LAST_PLAYED_SONG_ID] ?: -1L
     }
 
     val lastPlayedPlaylistKeyFlow: Flow<String> = context.mikaDataStore.data.map { prefs ->
@@ -505,6 +523,10 @@ class SettingsDataStore(private val context: Context) {
             usePitchBlack = prefs[Keys.USE_PITCH_BLACK] ?: false,
             partyModeEnabled = prefs[Keys.PARTY_MODE_ENABLED] ?: false,
             partyModeEdgeColorsSwitching = prefs[Keys.PARTY_MODE_EDGE_COLORS_SWITCHING] ?: false,
+            partyModePulseEnabled = prefs[Keys.PARTY_MODE_PULSE_ENABLED] ?: true,
+            partyModeColorPreset = prefs[Keys.PARTY_MODE_COLOR_PRESET]
+                ?.let { raw -> runCatching { PartyModeColorPreset.valueOf(raw) }.getOrNull() }
+                ?: PartyModeColorPreset.THEME,
             resumeUiEnabled = prefs[Keys.RESUME_UI_ENABLED] ?: false,
             gradientStyle = prefs[Keys.GRADIENT_STYLE]?.let { runCatching { GradientStyle.valueOf(it) }.getOrNull() }
                 ?: GradientStyle.AURORA_DUAL,
@@ -881,12 +903,32 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updatePartyModePulseEnabled(enabled: Boolean) {
+        context.mikaDataStore.edit { it[Keys.PARTY_MODE_PULSE_ENABLED] = enabled }
+    }
+
+    suspend fun updatePartyModeColorPreset(preset: PartyModeColorPreset) {
+        context.mikaDataStore.edit { it[Keys.PARTY_MODE_COLOR_PRESET] = preset.name }
+    }
+
     suspend fun updateResumeUiEnabled(enabled: Boolean) {
         context.mikaDataStore.edit { it[Keys.RESUME_UI_ENABLED] = enabled }
     }
 
     suspend fun updateLastPlayedAlbumId(albumId: Long) {
         context.mikaDataStore.edit { it[Keys.LAST_PLAYED_ALBUM_ID] = albumId }
+    }
+
+    suspend fun updateLastPlayedArtistId(artistId: Long) {
+        context.mikaDataStore.edit { it[Keys.LAST_PLAYED_ARTIST_ID] = artistId }
+    }
+
+    suspend fun updateLastPlayedGenreName(genreName: String) {
+        context.mikaDataStore.edit { it[Keys.LAST_PLAYED_GENRE_NAME] = genreName }
+    }
+
+    suspend fun updateLastPlayedSongId(songId: Long) {
+        context.mikaDataStore.edit { it[Keys.LAST_PLAYED_SONG_ID] = songId }
     }
 
     suspend fun updateLastPlayedPlaylistKey(key: String) {
@@ -2029,6 +2071,8 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.AUTO_PURGE_TRASH_30_DAYS] = restored.autoPurgeTrash30Days
             it[Keys.PARTY_MODE_ENABLED] = restored.partyModeEnabled
             it[Keys.PARTY_MODE_EDGE_COLORS_SWITCHING] = restored.partyModeEdgeColorsSwitching
+            it[Keys.PARTY_MODE_PULSE_ENABLED] = restored.partyModePulseEnabled
+            it[Keys.PARTY_MODE_COLOR_PRESET] = restored.partyModeColorPreset.name
             it[Keys.RESUME_UI_ENABLED] = restored.resumeUiEnabled
         }
     }

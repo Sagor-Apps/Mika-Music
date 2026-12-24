@@ -458,7 +458,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("home_screen"),
-                        contentPadding = PaddingValues(top = 0.dp, bottom = bottomClearance),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = bottomClearance),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
 

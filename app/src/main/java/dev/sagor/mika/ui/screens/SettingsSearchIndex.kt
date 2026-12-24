@@ -234,7 +234,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     ),
     SettingsSearchItem(
         id = "resume_ui",
-        title = "RESUME_UI",
+        title = "Resume button",
         subtitle = "shows the resume button & highlights the last played item in pages like albums & playlists",
         keywords = "resume ui last played album playlist highlight button",
         icon = MikaIcons.PlayBold,
@@ -683,7 +683,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "notification_tap",
         title = "On Notification Tap",
-        subtitle = "Open App, Open Miniplayer or Open Queue",
+        subtitle = "Open App, Open Full Player or Open Queue",
         keywords = "notification tap",
         icon = MikaIcons.NotificationCard,
         category = SettingsCategory.PLAYBACK,

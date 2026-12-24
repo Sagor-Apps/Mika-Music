@@ -39,6 +39,7 @@ import dev.sagor.mika.model.MiniPlayerConfig
 import dev.sagor.mika.model.NotificationActionButton
 import dev.sagor.mika.model.NotificationStyle
 import dev.sagor.mika.model.NotificationTapAction
+import dev.sagor.mika.model.PartyModeColorPreset
 import dev.sagor.mika.model.PipContentMode
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.clampAutoKillIdleMinutes
@@ -241,6 +242,8 @@ data class BackupSettingsDto(
     val customDarkAccentArgb: Long = 0L,
     val partyModeEnabled: Boolean = false,
     val partyModeEdgeColorsSwitching: Boolean = false,
+    val partyModePulseEnabled: Boolean = true,
+    val partyModeColorPreset: String = "THEME",
     val resumeUiEnabled: Boolean = false,
     val doubleTapToToggleLyrics: Boolean = true,
     val artworkTapAction: String = "ARTWORK_OPEN",
@@ -1082,6 +1085,8 @@ object BackupManager {
         customDarkAccentArgb = customDarkAccentArgb,
         partyModeEnabled = partyModeEnabled,
         partyModeEdgeColorsSwitching = partyModeEdgeColorsSwitching,
+        partyModePulseEnabled = partyModePulseEnabled,
+        partyModeColorPreset = partyModeColorPreset.name,
         resumeUiEnabled = resumeUiEnabled,
         doubleTapToToggleLyrics = doubleTapToToggleLyrics,
         artworkTapAction = artworkTapAction.name,
@@ -1320,6 +1325,8 @@ object BackupManager {
             customDarkAccentArgb = customDarkAccentArgb,
             partyModeEnabled = partyModeEnabled,
             partyModeEdgeColorsSwitching = partyModeEdgeColorsSwitching,
+            partyModePulseEnabled = partyModePulseEnabled,
+            partyModeColorPreset = runCatching { PartyModeColorPreset.valueOf(partyModeColorPreset) }.getOrDefault(PartyModeColorPreset.THEME),
             resumeUiEnabled = resumeUiEnabled,
             doubleTapToToggleLyrics = doubleTapToToggleLyrics,
             artworkTapAction = runCatching { ArtworkGestureAction.valueOf(artworkTapAction) }.getOrDefault(ArtworkGestureAction.ARTWORK_OPEN),
