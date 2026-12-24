@@ -80,7 +80,6 @@ fun MikaNavigationDrawerContent(
     onCloseDrawer: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenVideos: () -> Unit = {},
-    onOpenYouTube: () -> Unit = {},
     onOpenGenres: () -> Unit,
     onOpenCollection: (CollectionType) -> Unit,
     onOpenStatistics: () -> Unit,
@@ -221,17 +220,6 @@ fun MikaNavigationDrawerContent(
                         onOpenVideos()
                     },
                     testTag = "drawer_videos_item"
-                )
-                DrawerMenuRow(
-                    label = "YouTube",
-                    icon = MikaIcons.Youtube,
-                    selected = false,
-                    badgeText = null,
-                    onClick = {
-                        onCloseDrawer()
-                        onOpenYouTube()
-                    },
-                    testTag = "drawer_youtube_item"
                 )
                 Spacer(Modifier.height(6.dp))
                 DrawerSectionLabel("LIBRARY")

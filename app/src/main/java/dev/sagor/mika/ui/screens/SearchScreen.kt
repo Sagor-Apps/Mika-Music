@@ -85,13 +85,6 @@ import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.SearchResultsState
 import dev.sagor.mika.util.Formatters
-import dev.sagor.mika.youtube.ui.screens.YouTubeSearchTabContent
-import dev.sagor.mika.youtube.viewmodel.YouTubeSearchViewModel
-
-private enum class SearchSourceTab(val label: String) {
-    LOCAL("Local"),
-    YOUTUBE("YouTube")
-}
 
 private enum class SearchScopeFilter(val label: String) {
     ALL("All"),
@@ -155,11 +148,6 @@ fun SearchScreen(
     onBulkMoveToTrash: () -> Unit = {},
     onShuffleSongs: ((List<Song>) -> Unit)? = null,
     onAddAllToQueue: ((List<Song>) -> Unit)? = null,
-    initialSearchTab: String? = null,
-    youTubeViewModel: YouTubeSearchViewModel? = null,
-    onOpenYouTubeWatch: (String) -> Unit = {},
-    onOpenYouTubeChannel: (String) -> Unit = {},
-    onOpenYouTubePlaylist: (String) -> Unit = {},
     onBrowseSongs: () -> Unit = {},
     onBrowseAlbums: () -> Unit = {},
     onBrowseArtists: () -> Unit = {},
@@ -169,19 +157,7 @@ fun SearchScreen(
     onBrowseComposers: () -> Unit = {},
     onBrowseYears: () -> Unit = {}
 ) {
-    var selectedSourceTab by rememberSaveable(initialSearchTab) {
-        mutableStateOf(
-            if (initialSearchTab.equals("YOUTUBE", ignoreCase = true)) {
-                SearchSourceTab.YOUTUBE
-            } else {
-                SearchSourceTab.LOCAL
-            }
-        )
-    }
-    val ytQueryState = youTubeViewModel?.query?.collectAsStateWithLifecycle()
-    val ytQuery = ytQueryState?.value.orEmpty()
-
-    val isSelectionMode = selectedSongIds.isNotEmpty() && selectedSourceTab == SearchSourceTab.LOCAL
+    val isSelectionMode = selectedSongIds.isNotEmpty()
     BackHandler(enabled = isSelectionMode) { onClearSelection() }
 
     var confirmClearHistory by remember { mutableStateOf(false) }
@@ -273,19 +249,12 @@ fun SearchScreen(
                             runCatching { searchFocusRequester.requestFocus() }
                             keyboardController?.show()
                         }
-                        val activeQueryText = if (selectedSourceTab == SearchSourceTab.YOUTUBE) ytQuery else query
                         OutlinedTextField(
-                            value = activeQueryText,
-                            onValueChange = { text ->
-                                if (selectedSourceTab == SearchSourceTab.YOUTUBE) {
-                                    youTubeViewModel?.onQueryChanged(text)
-                                } else {
-                                    onQueryChange(text)
-                                }
-                            },
+                            value = query,
+                            onValueChange = onQueryChange,
                             placeholder = {
                                 Text(
-                                    text = if (selectedSourceTab == SearchSourceTab.YOUTUBE) "Search YouTube" else "Search Anything",
+                                    text = "Search Anything",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -293,16 +262,10 @@ fun SearchScreen(
                             singleLine = true,
                             leadingIcon = { Icon(MikaIcons.Search, contentDescription = null, modifier = Modifier.size(22.dp)) },
                             trailingIcon = {
-                                if (activeQueryText.isNotEmpty()) {
+                                if (query.isNotEmpty()) {
                                     MikaTooltipIconButton(
                                         description = "Clear search",
-                                        onClick = {
-                                            if (selectedSourceTab == SearchSourceTab.YOUTUBE) {
-                                                youTubeViewModel?.onQueryChanged("")
-                                            } else {
-                                                onQueryChange("")
-                                            }
-                                        }
+                                        onClick = { onQueryChange("") }
                                     ) {
                                         Icon(MikaIcons.Close, contentDescription = "Clear search", modifier = Modifier.size(20.dp))
                                     }
@@ -310,13 +273,7 @@ fun SearchScreen(
                             },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    if (selectedSourceTab == SearchSourceTab.YOUTUBE) {
-                                        youTubeViewModel?.submitQuery()
-                                    } else {
-                                        onCommitQuery(query)
-                                    }
-                                }
+                                onSearch = { onCommitQuery(query) }
                             ),
                             shape = RoundedCornerShape(50),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -333,21 +290,7 @@ fun SearchScreen(
                         )
                     }
 
-                    SecondaryTabRow(
-                        selectedTabIndex = selectedSourceTab.ordinal,
-                        containerColor = Color.Transparent
-                    ) {
-                        SearchSourceTab.entries.forEach { tab ->
-                            Tab(
-                                selected = selectedSourceTab == tab,
-                                onClick = { selectedSourceTab = tab },
-                                text = { Text(tab.label, fontWeight = FontWeight.Bold) },
-                                modifier = Modifier.testTag("search_source_tab_${tab.name.lowercase()}")
-                            )
-                        }
-                    }
-
-                if (selectedSourceTab == SearchSourceTab.LOCAL && query.isNotBlank() && !results.isEmpty) {
+                if (query.isNotBlank() && !results.isEmpty) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -547,32 +490,7 @@ fun SearchScreen(
         }
     }
     ) { padding ->
-        if (selectedSourceTab == SearchSourceTab.YOUTUBE) {
-            if (youTubeViewModel != null) {
-                YouTubeSearchTabContent(
-                    viewModel = youTubeViewModel,
-                    onOpenWatch = onOpenYouTubeWatch,
-                    onOpenChannel = onOpenYouTubeChannel,
-                    onOpenPlaylist = onOpenYouTubePlaylist,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "YouTube search is unavailable.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        } else if (query.isBlank()) {
+        if (query.isBlank()) {
             val miniInset = LocalMikaMiniPlayerBottomInset.current
             Column(
                 modifier = Modifier
@@ -621,7 +539,7 @@ fun SearchScreen(
                     }
                 }
 
-                // Local-only Browse category grid (hidden on YouTube tab & during active search)
+                // Local-only Browse category grid (hidden during active search)
                 SearchLocalBrowseGrid(
                     onBrowseSongs = onBrowseSongs,
                     onBrowseAlbums = onBrowseAlbums,

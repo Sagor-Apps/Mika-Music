@@ -57,6 +57,7 @@ import dev.sagor.mika.model.AppIconPreset
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.ArtworkGestureAction
 import dev.sagor.mika.model.HomeSectionId
+import dev.sagor.mika.model.LibraryFabAction
 import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MikaFontOption
 import dev.sagor.mika.model.PlaybackIconStyle
@@ -75,6 +76,8 @@ import dev.sagor.mika.ui.screens.settings.SettingsCollapsibleGroupCard
 import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
 import dev.sagor.mika.ui.screens.settings.SettingsSectionCard
 import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.theme.resolveMikaFontFamily
 import kotlin.math.abs
@@ -139,7 +142,8 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
     ) -> Unit = { _, _, _, _ -> },
     onSetPartyModeEnabled: (Boolean) -> Unit = {},
     onSetPartyModeEdgeColorsSwitching: (Boolean) -> Unit = {},
-    onSetResumeUiEnabled: (Boolean) -> Unit = {}
+    onSetResumeUiEnabled: (Boolean) -> Unit = {},
+    onSetLibraryFabAction: (LibraryFabAction) -> Unit = {}
 ) {
     item {
         SettingsSectionCard(
@@ -839,6 +843,36 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                         modifier = Modifier.testTag("setting_resume_ui_switch")
                     )
                 }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            SettingsHighlightableRow(
+                highlighted = activeHighlightKey == "library_fab_action" || activeHighlightKey == "floating_action_button"
+            ) {
+                SettingsDropdownRow(
+                    title = "Floating Action Button",
+                    leadingIcon = MikaIcons.AddCircle,
+                    selectedValue = settings.libraryFabAction,
+                    options = LibraryFabAction.entries.map { action ->
+                        val icon = when (action) {
+                            LibraryFabAction.NONE -> MikaIcons.Remove
+                            LibraryFabAction.PLAY -> MikaIcons.PlayLinear
+                            LibraryFabAction.SHUFFLE -> MikaIcons.Shuffle
+                            LibraryFabAction.PLAY_NEXT -> MikaIcons.PlayNext
+                            LibraryFabAction.PLAY_LAST -> MikaIcons.PlayLast
+                            LibraryFabAction.SEARCH -> MikaIcons.Search
+                        }
+                        SettingsDropdownOption(
+                            value = action,
+                            label = action.label,
+                            icon = icon,
+                            testTag = "library_fab_option_${action.name.lowercase()}"
+                        )
+                    },
+                    onSelect = onSetLibraryFabAction,
+                    rowTestTag = "library_fab_action_dropdown",
+                    popupTestTag = "library_fab_action_popup"
+                )
             }
         }
     }

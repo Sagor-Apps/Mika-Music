@@ -23,6 +23,7 @@ import dev.sagor.mika.model.BackgroundEffect
 import dev.sagor.mika.model.BottomNavDest
 import dev.sagor.mika.model.BottomNavMode
 import dev.sagor.mika.model.BottomNavStyle
+import dev.sagor.mika.model.NavBarPosition
 import dev.sagor.mika.model.CrossfadeStyle
 import dev.sagor.mika.model.DEFAULT_AUTO_KILL_IDLE_MINUTES
 import dev.sagor.mika.model.EqPreset
@@ -360,6 +361,7 @@ class SettingsDataStore(private val context: Context) {
         val BOTTOM_NAV_MODE = stringPreferencesKey("bottom_nav_mode")
         val HIDE_TOP_LIBRARY_TABS = booleanPreferencesKey("hide_top_library_tabs")
         val BOTTOM_NAV_STYLE = stringPreferencesKey("bottom_nav_style")
+        val NAV_BAR_POSITION = stringPreferencesKey("nav_bar_position")
         val BOTTOM_NAV_ORDER = stringPreferencesKey("bottom_nav_order")
         val HIDDEN_BOTTOM_NAV_ITEMS = stringPreferencesKey("hidden_bottom_nav_items")
         val LIBRARY_FAB_ACTION = stringPreferencesKey("library_fab_action")
@@ -726,6 +728,8 @@ class SettingsDataStore(private val context: Context) {
             hideTopLibraryTabs = prefs[Keys.HIDE_TOP_LIBRARY_TABS] ?: true,
             bottomNavStyle = prefs[Keys.BOTTOM_NAV_STYLE]?.let { runCatching { BottomNavStyle.valueOf(it) }.getOrNull() }
                 ?: BottomNavStyle.CLASSIC_BAR,
+            navBarPosition = prefs[Keys.NAV_BAR_POSITION]?.let { runCatching { NavBarPosition.valueOf(it) }.getOrNull() }
+                ?: NavBarPosition.BOTTOM,
             bottomNavOrder = bottomNavOrder,
             hiddenBottomNavItems = hiddenBottomNavItems,
             libraryFabAction = prefs[Keys.LIBRARY_FAB_ACTION]?.let {
@@ -1581,6 +1585,12 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateNavBarPosition(position: NavBarPosition) {
+        context.mikaDataStore.edit {
+            it[Keys.NAV_BAR_POSITION] = position.name
+        }
+    }
+
     suspend fun updateBottomNavOrder(order: List<BottomNavDest>) {
         val clean = (order.distinct() + BottomNavDest.entries.filter { it !in order })
         context.mikaDataStore.edit {
@@ -2003,6 +2013,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.BOTTOM_NAV_MODE] = restored.bottomNavMode.name
             it[Keys.HIDE_TOP_LIBRARY_TABS] = restored.hideTopLibraryTabs
             it[Keys.BOTTOM_NAV_STYLE] = restored.bottomNavStyle.name
+            it[Keys.NAV_BAR_POSITION] = restored.navBarPosition.name
             it[Keys.BOTTOM_NAV_ORDER] = navOrder.joinToString(",") { d -> d.name }
             it[Keys.HIDDEN_BOTTOM_NAV_ITEMS] = safeHiddenNav.joinToString(",") { d -> d.name }
             it[Keys.LIBRARY_FAB_ACTION] = restored.libraryFabAction.name

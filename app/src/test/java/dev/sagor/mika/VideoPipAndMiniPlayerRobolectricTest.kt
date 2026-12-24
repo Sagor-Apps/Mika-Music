@@ -43,12 +43,6 @@ import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.FullVideoPlayerScreen
 import dev.sagor.mika.ui.screens.PlaylistsScreen
 import dev.sagor.mika.ui.theme.MikaTheme
-import dev.sagor.mika.youtube.data.ActiveYouTubeSession
-import dev.sagor.mika.youtube.data.FakeYouTubeRepository
-import dev.sagor.mika.youtube.data.YouTubeSessionController
-import dev.sagor.mika.youtube.data.storage.YouTubeSettingsStore
-import dev.sagor.mika.youtube.data.storage.YouTubeStoragePaths
-import dev.sagor.mika.youtube.model.Video as YouTubeVideo
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,9 +92,7 @@ class VideoPipAndMiniPlayerRobolectricTest {
                 hasAudioOrShared = false,
                 isAudioPlaying = false,
                 hasLocalVideo = false,
-                isLocalVideoPlaying = false,
-                hasYouTube = false,
-                isYouTubePlaying = false
+                isLocalVideoPlaying = false
             )
         )
         assertEquals(
@@ -110,21 +102,7 @@ class VideoPipAndMiniPlayerRobolectricTest {
                 hasAudioOrShared = true,
                 isAudioPlaying = false,
                 hasLocalVideo = true,
-                isLocalVideoPlaying = true,
-                hasYouTube = false,
-                isYouTubePlaying = false
-            )
-        )
-        assertEquals(
-            ActiveMiniMediaSource.YOUTUBE,
-            resolveUnifiedMiniSource(
-                preferredSource = ActiveMiniMediaSource.LOCAL_VIDEO,
-                hasAudioOrShared = true,
-                isAudioPlaying = false,
-                hasLocalVideo = false,
-                isLocalVideoPlaying = false,
-                hasYouTube = true,
-                isYouTubePlaying = true
+                isLocalVideoPlaying = true
             )
         )
 
@@ -146,54 +124,22 @@ class VideoPipAndMiniPlayerRobolectricTest {
         assertEquals("Clips", mappedLocal.artist)
         assertEquals("video/mp4", mappedLocal.mimeType)
         assertTrue(mappedLocal.isFavorite)
-
-        val ytVideo = YouTubeVideo(
-            id = "yt_abc",
-            title = "Synthwave Live Set",
-            channelId = "ch_1",
-            channelName = "Neon Radio",
-            channelAvatarUrl = "",
-            thumbnailUrl = "https://example.com/thumb.jpg",
-            durationText = "03:45",
-            durationSec = 225,
-            viewCountText = "12K",
-            timeAgoText = "1d",
-            description = ""
-        )
-        val mappedYt = ActiveYouTubeSession(
-            video = ytVideo,
-            isPlaying = true,
-            positionMs = 15_000L,
-            durationMs = 225_000L,
-            isLiked = true
-        ).toUnifiedMiniSong()
-        assertEquals("Synthwave Live Set", mappedYt.title)
-        assertEquals("Neon Radio", mappedYt.artist)
-        assertEquals(225_000L, mappedYt.durationMs)
-        assertTrue(mappedYt.isFavorite)
     }
 
     @Test
-    fun unifiedMiniPlayerRendersLocalVideoAndYouTubeAndHandlesActions() {
-        val ytVideo = YouTubeVideo(
-            id = "yt_mini_1",
-            title = "YouTube Track Title",
-            channelId = "ch_yt",
-            channelName = "YT Creator",
-            channelAvatarUrl = "",
-            thumbnailUrl = "https://example.com/yt.jpg",
-            durationText = "04:10",
-            durationSec = 250,
-            viewCountText = "100K",
-            timeAgoText = "2d",
-            description = ""
-        )
-        val ytSession = ActiveYouTubeSession(
-            video = ytVideo,
-            isPlaying = true,
-            positionMs = 30_000L,
+    fun unifiedMiniPlayerRendersLocalVideoAndHandlesActions() {
+        val localVideo = VideoItem(
+            id = "v_mini_1",
+            contentUri = "content://media/external/video/media/99",
+            title = "Local Video Track Title",
             durationMs = 250_000L,
-            isLiked = false
+            width = 1920,
+            height = 1080,
+            sizeBytes = 12_000_000L,
+            mimeType = "video/mp4",
+            folderName = "Clips",
+            dateAddedSec = 100L,
+            isFavorite = false
         )
 
         var toggledPlayPause = false
@@ -206,8 +152,8 @@ class VideoPipAndMiniPlayerRobolectricTest {
                 Box(modifier = Modifier.size(400.dp, 220.dp)) {
                     MiniPlayer(
                         playbackState = PlaybackUiState(
-                            currentSong = ytSession.toUnifiedMiniSong(),
-                            queue = listOf(ytSession.toUnifiedMiniSong()),
+                            currentSong = localVideo.toUnifiedMiniSong(),
+                            queue = listOf(localVideo.toUnifiedMiniSong()),
                             currentIndex = 0,
                             isPlaying = true
                         ),
@@ -215,7 +161,6 @@ class VideoPipAndMiniPlayerRobolectricTest {
                             PlaybackProgressState(positionMs = 30_000L, durationMs = 250_000L)
                         ),
                         artworkAccentPair = null,
-                        customThumbnailUrl = ytVideo.thumbnailUrl,
                         isFavoriteOverride = false,
                         onOpenFullPlayer = { openedPlayer = true },
                         onDragExpansionDelta = {},
@@ -237,52 +182,12 @@ class VideoPipAndMiniPlayerRobolectricTest {
         composeTestRule.onNodeWithTag("mini_player_play_pause").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("mini_player_next").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("mini_player_favorite").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithText("YouTube Track Title").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Local Video Track Title").assertIsDisplayed()
 
         assertTrue(openedPlayer)
         assertTrue(toggledPlayPause)
         assertTrue(skippedNext)
         assertTrue(toggledFavorite)
-    }
-
-    @Test
-    fun youTubeSessionControllerManagesQueuePlaybackAndDismiss() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val repo = FakeYouTubeRepository(YouTubeSettingsStore(YouTubeStoragePaths(context)))
-        val controller = YouTubeSessionController(repo)
-
-        val v1 = YouTubeVideo("id1", "First Mix", "c1", "Channel A", "", "", "02:30", 150, "1K", "Today", "")
-        val v2 = YouTubeVideo("id2", "Second Mix", "c2", "Channel B", "", "", "03:00", 180, "2K", "Today", "")
-
-        controller.activateVideo(
-            video = v1,
-            relatedVideos = listOf(v2),
-            resumePositionMs = 5_000L,
-            isLiked = false,
-            autoPlay = false
-        )
-        assertNotNull(controller.session.value)
-        assertEquals("id1", controller.session.value?.video?.id)
-        assertEquals(5_000L, controller.session.value?.positionMs)
-        assertFalse(controller.session.value?.isPlaying == true)
-
-        controller.togglePlayPause()
-        assertTrue(controller.session.value?.isPlaying == true)
-
-        controller.seekTo(20_000L)
-        assertEquals(20_000L, controller.session.value?.positionMs)
-
-        controller.skipNext()
-        assertEquals("id2", controller.session.value?.video?.id)
-
-        controller.skipPrevious()
-        assertEquals("id1", controller.session.value?.video?.id)
-
-        controller.updateLike("id1", true)
-        assertTrue(controller.session.value?.isLiked == true)
-
-        controller.dismiss()
-        assertNull(controller.session.value)
     }
 
     @Test

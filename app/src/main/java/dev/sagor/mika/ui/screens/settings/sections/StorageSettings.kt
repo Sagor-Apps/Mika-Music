@@ -74,7 +74,6 @@ internal fun LazyListScope.settingsStorageCategoryItems(
     onClearVideoThumbCache: () -> Unit,
     onClearWaveformCache: () -> Unit,
     onClearLyricsCache: () -> Unit,
-    onClearYouTubeCache: () -> Unit,
     onClearMetadataCache: () -> Unit,
     onClearCoilDiskCache: () -> Unit,
     onRequestClearAction: (ConfirmClearAction) -> Unit,
@@ -144,16 +143,6 @@ internal fun LazyListScope.settingsStorageCategoryItems(
                 rowTestTag = "cache_row_lyrics",
                 clearTestTag = "clear_cache_row_lyrics",
                 onClear = onClearLyricsCache
-            ),
-            StorageCacheCategoryRow(
-                title = "YouTube Cache",
-                subtitle = "Thumbnails, channel avatars & saved metadata",
-                bytes = cacheBreakdown.youtubeBytes,
-                icon = MikaIcons.Youtube,
-                dotColor = scheme.error,
-                rowTestTag = "cache_row_youtube",
-                clearTestTag = "clear_cache_row_youtube",
-                onClear = onClearYouTubeCache
             ),
             StorageCacheCategoryRow(
                 title = "Metadata Cache",

@@ -154,21 +154,19 @@ class MikaSection678RobolectricTest {
     }
 
     @Test
-    fun storageSettingsShowsAllSevenCachesPerRowClearAndClearAllAndRefreshes() {
+    fun storageSettingsShowsAllSixCachesAndClearAllAndRefreshes() {
         var breakdown by mutableStateOf(
             CacheBreakdown(
                 artworkBytes = 1_048_576L,
                 videoThumbBytes = 2_097_152L,
                 waveformBytes = 524_288L,
                 lyricsBytes = 262_144L,
-                youtubeImagesBytes = 1_500_000L,
                 metadataBytes = 786_432L,
                 coilDiskBytes = 1_572_864L
             )
         )
         var refreshCalls = 0
         var clearCalls = 0
-        var youtubeRowClears = 0
 
         composeTestRule.setContent {
             MikaTheme(settings = AppSettings()) {
@@ -206,10 +204,6 @@ class MikaSection678RobolectricTest {
                     onSetRememberLastPosition = {},
                     onSetAllowSimultaneousPlayback = {},
                     onClearArtworkCache = {},
-                    onClearYouTubeCache = {
-                        youtubeRowClears++
-                        breakdown = breakdown.copy(youtubeImagesBytes = 0L, youtubeMetadataBytes = 0L)
-                    },
                     onClearAllAppCaches = {
                         clearCalls++
                         breakdown = CacheBreakdown()
@@ -231,17 +225,11 @@ class MikaSection678RobolectricTest {
             "cache_row_video_thumbs",
             "cache_row_waveforms",
             "cache_row_lyrics",
-            "cache_row_youtube",
             "cache_row_metadata",
             "cache_row_coil_disk"
         ).forEach { tag ->
             composeTestRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
         }
-
-        // Per-row Clear for YouTube works immediately without clearing other caches
-        composeTestRule.onNodeWithTag("clear_cache_row_youtube").performScrollTo().assertIsDisplayed().performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(1, youtubeRowClears)
 
         val initialRefreshes = refreshCalls
         composeTestRule.onNodeWithTag("cache_viewer_clear_button").performScrollTo().assertIsDisplayed().performClick()

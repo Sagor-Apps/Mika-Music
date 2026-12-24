@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -169,6 +170,7 @@ fun HomeScreen(
     onBulkMoveToTrash: () -> Unit = {},
     settings: AppSettings = AppSettings(),
     scrollToTopTrigger: Int = 0,
+    onOpenQueue: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val mikaColors = LocalMikaColors.current
@@ -373,6 +375,23 @@ fun HomeScreen(
                     applyStatusBarsPadding = false
                 )
             } else {
+                val isAtTop by remember {
+                    derivedStateOf {
+                        listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 24
+                    }
+                }
+                val greetingHour = remember(nowMs) {
+                    Calendar.getInstance().apply { timeInMillis = nowMs }.get(Calendar.HOUR_OF_DAY)
+                }
+                val greetingTitle = remember(greetingHour) {
+                    when (greetingHour) {
+                        in 5..11 -> "Good Morning"
+                        in 12..16 -> "Good Afternoon"
+                        in 17..20 -> "Good Evening"
+                        else -> "Good Night"
+                    }
+                }
+                val headerTitle = if (isAtTop && settings.showHomeGreeting) greetingTitle else "Mika Player"
                 MikaAutoHideHeaderContainer(state = headerState) {
                     MikaGlobalHeader(
                         onOpenDrawer = onOpenDrawer,
@@ -381,7 +400,8 @@ fun HomeScreen(
                         drawerButtonTestTag = "home_drawer_button",
                         searchButtonTestTag = "home_search_button",
                         settingsButtonTestTag = "home_settings_button",
-                        searchDescription = "Search media"
+                        searchDescription = "Search media",
+                        titleText = headerTitle
                     )
                 }
             }
@@ -520,76 +540,6 @@ fun HomeScreen(
                     }
                 }
 
-                // Time-Based Greeting Header
-                if (settings.showHomeGreeting) {
-                    item(key = "home_greeting_banner") {
-                        val hour = remember(nowMs) {
-                            Calendar.getInstance().apply { timeInMillis = nowMs }.get(Calendar.HOUR_OF_DAY)
-                        }
-                        val (greetingTitle, greetingIcon, greetingTint) = when (hour) {
-                            in 5..11 -> Triple("Good Morning", MikaIcons.Sun, Color(0xFFF59E0B))
-                            in 12..16 -> Triple("Good Afternoon", MikaIcons.Sun, accent)
-                            in 17..20 -> Triple("Good Evening", MikaIcons.Moon, secondary)
-                            else -> Triple("Good Night", MikaIcons.Moon, Color(0xFF6366F1))
-                        }
-                        MikaGlassSurface(
-                            shape = RoundedCornerShape(24.dp),
-                            tintColor = greetingTint,
-                            tintStrength = 0.10f,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .testTag("home_greeting_banner")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .mikaGlass(
-                                            shape = RoundedCornerShape(14.dp),
-                                            tintColor = greetingTint,
-                                            tintStrength = 0.24f,
-                                            borderWidth = 0.8.dp
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = greetingIcon,
-                                        contentDescription = null,
-                                        tint = greetingTint,
-                                        modifier = Modifier.size(mikaScaledIcon(19.dp))
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = greetingTitle,
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontFamily = LocalMikaHeadingFontFamily.current,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (allSongs.isNotEmpty()) "${allSongs.size} tracks ready to play" else "Ready for your music",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 // Library Stats asymmetric 3-card summary section
                 item(key = "home_library_stats_cards") {
                     val totalDurationMs = remember(allSongs) {
@@ -620,63 +570,49 @@ fun HomeScreen(
                     when (sectionId) {
                         HomeSectionId.QUICK_ACCESS -> {
                             item(key = "home_quick_access_grid") {
-                                Column(
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp)
                                         .testTag("home_quick_grid"),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        HomeQuickActionCard(
-                                            title = "Playlists",
-                                            subtitle = "$playlistsCount lists",
-                                            icon = MikaIcons.Playlist,
-                                            tint = accent,
-                                            onClick = onNavigateToLibraryPlaylists,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("home_quick_playlists")
-                                        )
-                                        HomeQuickActionCard(
-                                            title = "Favorites",
-                                            subtitle = "${favorites.size} liked",
-                                            icon = MikaIcons.HeartBold,
-                                            tint = Color(0xFFF43F5E),
-                                            onClick = { onOpenCollection(CollectionType.FAVORITES) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("home_quick_favorites")
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        HomeQuickActionCard(
-                                            title = "Statistics",
-                                            subtitle = "${allSongs.size} tracks",
-                                            icon = MikaIcons.Chart,
-                                            tint = secondary,
-                                            onClick = onOpenStatistics,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("home_quick_statistics")
-                                        )
-                                        HomeQuickActionCard(
-                                            title = "Folders",
-                                            subtitle = "Browse storage",
-                                            icon = MikaIcons.FolderBold,
-                                            tint = Color(0xFF10B981),
-                                            onClick = onNavigateToLibraryFolders,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("home_quick_folders")
-                                        )
-                                    }
+                                    HomeCompactQuickButton(
+                                        title = "Queue",
+                                        icon = MikaIcons.Queue,
+                                        tint = accent,
+                                        onClick = onOpenQueue,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("home_quick_queue")
+                                    )
+                                    HomeCompactQuickButton(
+                                        title = "History",
+                                        icon = MikaIcons.Clock,
+                                        tint = secondary,
+                                        onClick = { onOpenCollection(CollectionType.RECENTLY_PLAYED) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("home_quick_history")
+                                    )
+                                    HomeCompactQuickButton(
+                                        title = "Favorites",
+                                        icon = MikaIcons.HeartBold,
+                                        tint = Color(0xFFF43F5E),
+                                        onClick = { onOpenCollection(CollectionType.FAVORITES) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("home_quick_favorites")
+                                    )
+                                    HomeCompactQuickButton(
+                                        title = "Playlists",
+                                        icon = MikaIcons.Playlist,
+                                        tint = Color(0xFF10B981),
+                                        onClick = onNavigateToLibraryPlaylists,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("home_quick_playlists")
+                                    )
                                 }
                             }
                         }
@@ -1262,9 +1198,8 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeQuickActionCard(
+private fun HomeCompactQuickButton(
     title: String,
-    subtitle: String,
     icon: ImageVector,
     tint: Color,
     onClick: () -> Unit,
@@ -1272,55 +1207,34 @@ private fun HomeQuickActionCard(
 ) {
     val isDark = LocalMikaColors.current.isDark
     MikaGlassSurface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(16.dp),
         tintColor = tint,
-        tintStrength = 0.12f,
+        tintStrength = if (isDark) 0.14f else 0.10f,
         modifier = modifier
-            .heightIn(min = 60.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .mikaGlass(
-                        shape = RoundedCornerShape(13.dp),
-                        tintColor = tint,
-                        tintStrength = if (isDark) 0.28f else 0.20f,
-                        borderWidth = 0.8.dp
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = tint,
-                    modifier = Modifier.size(mikaScaledIcon(19.dp))
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = tint,
+                modifier = Modifier.size(mikaScaledIcon(20.dp))
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

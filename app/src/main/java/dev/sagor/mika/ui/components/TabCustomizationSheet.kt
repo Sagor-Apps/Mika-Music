@@ -389,11 +389,7 @@ fun BottomNavCustomizationSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (settings.bottomNavMode == BottomNavMode.LIBRARY_TABS) {
-                            "Showing your Library tabs in the bottom bar"
-                        } else {
-                            "Drag handles to reorder destinations"
-                        },
+                        text = "Drag handles to reorder destinations",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -433,90 +429,17 @@ fun BottomNavCustomizationSheet(
                 }
             }
 
-            MikaGlassSurface(
-                shape = RoundedCornerShape(12.dp),
-                tintStrength = 0.08f
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Show Bottom Navigation Bar",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = settings.bottomNavMode.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    MikaSwitch(
-                        checked = settings.showBottomNavBar,
-                        onCheckedChange = onToggleShowBar,
-                        modifier = Modifier.testTag("bottom_nav_show_bar_switch")
-                    )
-                }
-            }
-
-            MikaGlassSurface(
-                shape = RoundedCornerShape(12.dp),
-                tintStrength = 0.06f
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Navigation Tabs Mode",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Choose either App Destinations or Library Tabs — only one can be active at a time.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        BottomNavMode.entries.forEach { mode ->
-                            val selected = settings.bottomNavMode == mode
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSetBottomNavMode(mode) },
-                                label = { Text(mode.label, fontWeight = FontWeight.Bold) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("sheet_bottom_nav_mode_${mode.name.lowercase()}")
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (settings.bottomNavMode == BottomNavMode.DESTINATIONS) {
-                Text(
-                    text = if (visibleCount >= dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS) {
-                        "Maximum ${dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS} tabs selected. Uncheck one to add another."
-                    } else {
-                        "Choose up to ${dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS} tabs to show in the bottom bar."
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (visibleCount >= dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-                LazyColumn(
+            Text(
+                text = if (visibleCount >= dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS) {
+                    "Maximum ${dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS} tabs selected. Uncheck one to add another."
+                } else {
+                    "Choose up to ${dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS} tabs to show in the navigation bar."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (visibleCount >= dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            LazyColumn(
                     state = destListState,
                     userScrollEnabled = reorderState.draggingKey == null,
                     modifier = Modifier
@@ -537,7 +460,6 @@ fun BottomNavCustomizationSheet(
                             BottomNavDest.LIBRARY -> MikaIcons.MusicNote
                             BottomNavDest.PLAYLISTS -> MikaIcons.Playlist
                             BottomNavDest.VIDEOS -> MikaIcons.VideoLinear
-                            BottomNavDest.YOUTUBE -> MikaIcons.Youtube
                             BottomNavDest.ALBUMS -> MikaIcons.Disc
                             BottomNavDest.ARTISTS -> MikaIcons.User
                             BottomNavDest.GENRES -> MikaIcons.Category
@@ -626,7 +548,6 @@ fun BottomNavCustomizationSheet(
                                             BottomNavDest.LIBRARY -> "All tracks in your library"
                                             BottomNavDest.PLAYLISTS -> "Your playlists & smart lists"
                                             BottomNavDest.VIDEOS -> "Offline video player hub"
-                                            BottomNavDest.YOUTUBE -> "YouTube videos, channels & playlists"
                                             BottomNavDest.ALBUMS -> "Browse music by album"
                                             BottomNavDest.ARTISTS -> "Browse music by artist"
                                             BottomNavDest.GENRES -> "Browse music by genre"
@@ -656,7 +577,6 @@ fun BottomNavCustomizationSheet(
                         }
                     }
                 }
-            }
         }
     }
 }

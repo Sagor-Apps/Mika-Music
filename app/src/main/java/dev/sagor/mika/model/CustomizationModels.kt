@@ -70,7 +70,6 @@ enum class BottomNavDest(val label: String) {
     LIBRARY("Tracks"),
     PLAYLISTS("Playlists"),
     VIDEOS("Videos"),
-    YOUTUBE("YouTube"),
     ALBUMS("Albums"),
     ARTISTS("Artists"),
     GENRES("Genres"),
@@ -85,7 +84,6 @@ enum class BottomNavDest(val label: String) {
 }
 
 val defaultHiddenBottomNavItems: Set<BottomNavDest> = setOf(
-    BottomNavDest.YOUTUBE,
     BottomNavDest.ALBUMS,
     BottomNavDest.ARTISTS,
     BottomNavDest.GENRES,
@@ -116,7 +114,7 @@ fun normalizeHiddenBottomNavItems(
 }
 
 enum class BottomNavMode(val label: String, val description: String) {
-    DESTINATIONS("App Destinations", "Home, Folders, Tracks, Playlists, Videos & YouTube bar"),
+    DESTINATIONS("App Destinations", "Home, Folders, Tracks, Playlists & Videos bar"),
     LIBRARY_TABS("Library Tabs", "Use your Library tabs in the bottom bar")
 }
 
@@ -125,6 +123,11 @@ enum class BottomNavStyle(val label: String, val description: String) {
     FLOATING_PILL("Floating Pill", "Compact centered floating bar with accent dot"),
     CLASSIC_BAR("Classic Bar", "Edge-to-edge bottom navigation bar"),
     MINIMAL_LINE("Minimal Line", "Clean icon bar with crisp active underline")
+}
+
+enum class NavBarPosition(val label: String) {
+    BOTTOM("Bottom"),
+    TOP("Top")
 }
 
 enum class SoundEffectType(val label: String) {
@@ -447,16 +450,11 @@ data class CacheBreakdown(
     val videoThumbBytes: Long = 0L,
     val waveformBytes: Long = 0L,
     val lyricsBytes: Long = 0L,
-    val youtubeImagesBytes: Long = 0L,
-    val youtubeMetadataBytes: Long = 0L,
     val metadataBytes: Long = 0L,
     val coilDiskBytes: Long = 0L
 ) {
-    val youtubeBytes: Long
-        get() = youtubeImagesBytes + youtubeMetadataBytes
-
     val totalBytes: Long
-        get() = artworkBytes + videoThumbBytes + waveformBytes + lyricsBytes + youtubeBytes + metadataBytes + coilDiskBytes
+        get() = artworkBytes + videoThumbBytes + waveformBytes + lyricsBytes + metadataBytes + coilDiskBytes
 }
 
 enum class NotificationActionButton(val label: String) {

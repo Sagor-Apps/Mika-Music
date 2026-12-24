@@ -123,11 +123,10 @@ dependencies {
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.coil.compose)
   implementation(libs.androidx.media3.exoplayer)
-  implementation(libs.androidx.media3.exoplayer.dash)
+  // implementation(libs.androidx.media3.exoplayer.dash) // Unused after YouTube removal
   implementation(libs.androidx.media3.session)
   implementation(libs.androidx.media3.common)
-  implementation(libs.okhttp)
-  implementation(libs.newpipe.extractor)
+  // implementation(libs.okhttp) // Unused after YouTube removal
   coreLibraryDesugaring(libs.desugar.jdk.libs)
   implementation(libs.androidx.palette.ktx)
   implementation(libs.kotlinx.serialization.json)

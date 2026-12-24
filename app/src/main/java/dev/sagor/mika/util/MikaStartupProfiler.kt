@@ -12,8 +12,7 @@ data class StartupProfileSnapshot(
     val firstComposeMs: Long,
     val firstFrameDrawnMs: Long,
     val deferredWorkReleasedMs: Long,
-    val coldStartToFirstFrameMs: Long,
-    val youTubeEagerlyInitializedAtStartup: Boolean
+    val coldStartToFirstFrameMs: Long
 )
 
 /**
@@ -29,9 +28,6 @@ object MikaStartupProfiler {
     private val firstComposeMs = AtomicLong(0L)
     private val firstFrameDrawnMs = AtomicLong(0L)
     private val deferredWorkReleasedMs = AtomicLong(0L)
-
-    @Volatile
-    private var youTubeInitializedBeforeFirstFrame: Boolean = false
 
     fun markAppOnCreateStart() {
         val now = SystemClock.elapsedRealtime()
@@ -72,12 +68,6 @@ object MikaStartupProfiler {
         deferredWorkReleasedMs.compareAndSet(0L, now)
     }
 
-    fun markYouTubeModuleInitialized() {
-        if (firstFrameDrawnMs.get() == 0L) {
-            youTubeInitializedBeforeFirstFrame = true
-        }
-    }
-
     fun snapshot(): StartupProfileSnapshot {
         val procStart = processStartMs.get()
         val appStart = appOnCreateStartMs.get().takeIf { it > 0L } ?: procStart
@@ -92,8 +82,7 @@ object MikaStartupProfiler {
             firstComposeMs = firstComposeMs.get(),
             firstFrameDrawnMs = frameMs,
             deferredWorkReleasedMs = deferredWorkReleasedMs.get(),
-            coldStartToFirstFrameMs = coldStart,
-            youTubeEagerlyInitializedAtStartup = youTubeInitializedBeforeFirstFrame
+            coldStartToFirstFrameMs = coldStart
         )
     }
 
@@ -106,6 +95,5 @@ object MikaStartupProfiler {
         firstComposeMs.set(0L)
         firstFrameDrawnMs.set(0L)
         deferredWorkReleasedMs.set(0L)
-        youTubeInitializedBeforeFirstFrame = false
     }
 }

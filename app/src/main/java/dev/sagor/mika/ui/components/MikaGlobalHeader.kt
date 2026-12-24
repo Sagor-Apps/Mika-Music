@@ -129,9 +129,9 @@ fun MikaAutoHideHeaderContainer(
 
 /**
  * Shared global header used across all bottom-navigation main pages (Home, Folders,
- * Tracks, Playlists, Videos). Excludes Settings, Search, and YouTube.
+ * Tracks, Playlists, Videos). Excludes Settings and Search.
  *
- * Content: Active app icon on the left (opens navigation drawer), fixed app name "Mika Player",
+ * Content: Active app icon on the left (opens navigation drawer), title text (defaults to "Mika Player"),
  * and Search + Settings icons on the right.
  */
 @Composable
@@ -148,7 +148,8 @@ fun MikaGlobalHeader(
     settingsButtonTestTag: String = "global_settings_button",
     searchActive: Boolean = false,
     searchDescription: String = "Search",
-    searchIconOverride: Boolean = false
+    searchIconOverride: Boolean = false,
+    titleText: String = "Mika Player"
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val iconRes = when (appIconPreset) {
@@ -203,7 +204,7 @@ fun MikaGlobalHeader(
                 .testTag(titleTestTag)
         ) {
             Text(
-                text = "Mika Player",
+                text = titleText,
                 style = MaterialTheme.typography.headlineMedium.copy(
                     fontFamily = LocalMikaHeadingFontFamily.current,
                     fontWeight = FontWeight.Bold,

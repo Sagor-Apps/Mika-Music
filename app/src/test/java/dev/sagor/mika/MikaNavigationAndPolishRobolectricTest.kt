@@ -44,7 +44,7 @@ class MikaNavigationAndPolishRobolectricTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun bottomNavDest_labelsMatchSpec_andDefaultsHideYouTube() {
+    fun bottomNavDest_labelsMatchSpec() {
         val defaults = AppSettings()
         val defaultVisible = (defaults.bottomNavOrder + BottomNavDest.entries)
             .distinct()
@@ -53,7 +53,6 @@ class MikaNavigationAndPolishRobolectricTest {
             listOf("Home", "Folders", "Tracks", "Playlists", "Videos"),
             defaultVisible.map { it.label }
         )
-        assertTrue(BottomNavDest.YOUTUBE in defaults.hiddenBottomNavItems)
     }
 
     @Test
@@ -164,13 +163,7 @@ class MikaNavigationAndPolishRobolectricTest {
         assertTrue(browsedComposer)
         assertTrue(browsedYear)
 
-        // Switching to YouTube tab hides the Browse grid
-        composeRule.onNodeWithTag("search_source_tab_youtube").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("search_browse_grid").assertDoesNotExist()
-
-        // Returning to Local tab with non-blank query also hides the Browse grid
-        composeRule.onNodeWithTag("search_source_tab_local").performClick()
+        // Non-blank query hides the Browse grid
         query = "beatles"
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("search_browse_grid").assertDoesNotExist()
@@ -268,7 +261,6 @@ class MikaNavigationAndPolishRobolectricTest {
             "drawer_tab_songs",
             "drawer_tab_playlists",
             "drawer_videos_item",
-            "drawer_youtube_item",
             "drawer_tab_albums",
             "drawer_tab_artists",
             "drawer_genres_item",

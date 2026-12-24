@@ -27,8 +27,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.DpOffset
 import dev.sagor.mika.model.AppSettings
+import dev.sagor.mika.model.PipContentMode
 import dev.sagor.mika.model.VideoOrientationMode
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
 import dev.sagor.mika.ui.screens.settings.SettingsHighlightableRow
@@ -61,6 +70,7 @@ internal fun LazyListScope.settingsVideoCategoryItems(
     onSetVideoRightSwipeVolume: (Boolean) -> Unit = {},
     onSetVideoLeftSwipeBrightness: (Boolean) -> Unit = {},
     onSetEnablePipOnMinimize: (Boolean) -> Unit = {},
+    onTogglePipContentMode: (PipContentMode) -> Unit = {},
     onSetVideoOrientationMode: (VideoOrientationMode) -> Unit = {}
 ) {
     item {
@@ -258,6 +268,99 @@ internal fun LazyListScope.settingsVideoCategoryItems(
                     onCheckedChange = onSetEnablePipOnMinimize,
                     testTag = "video_pip_on_minimize_switch"
                 )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            var pipExpanded by remember { mutableStateOf(false) }
+            SettingsHighlightableRow(
+                highlighted = activeHighlightKey == "enable_pip_modes" || activeHighlightKey == "pip_modes"
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { pipExpanded = !pipExpanded }
+                            .padding(horizontal = 2.dp, vertical = 8.dp)
+                            .testTag("pip_modes_dropdown"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.PictureInPicture,
+                            contentDescription = null,
+                            tint = if (settings.enabledPipModes.isNotEmpty()) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(mikaScaledIcon(21.dp))
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Enable Picture-in-Picture",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (settings.enabledPipModes.isNotEmpty()) {
+                                Text(
+                                    text = settings.enabledPipModes.joinToString(", ") { it.label },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${settings.enabledPipModes.size}/${PipContentMode.entries.size}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (settings.enabledPipModes.isNotEmpty()) accent else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    MikaDropdownMenu(
+                        expanded = pipExpanded,
+                        onDismissRequest = { pipExpanded = false },
+                        offset = DpOffset(0.dp, 4.dp),
+                        minWidth = 176.dp,
+                        maxWidth = 260.dp,
+                        contentPadding = PaddingValues(8.dp),
+                        modifier = Modifier.testTag("pip_modes_popup")
+                    ) {
+                        PipContentMode.entries.forEach { mode ->
+                            val isEnabled = mode in settings.enabledPipModes
+                            val modeIcon = when (mode) {
+                                PipContentMode.VIDEO -> MikaIcons.VideoLinear
+                                PipContentMode.LYRICS -> MikaIcons.Lyrics
+                                PipContentMode.ARTWORK -> MikaIcons.ArtworkImage
+                            }
+                            MikaDropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = modeIcon,
+                                        contentDescription = null,
+                                        tint = if (isEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(mikaScaledIcon(19.dp))
+                                    )
+                                },
+                                text = { Text(mode.label, maxLines = 1) },
+                                trailingIcon = if (isEnabled) {
+                                    {
+                                        Icon(
+                                            imageVector = MikaIcons.Check,
+                                            contentDescription = "Enabled",
+                                            tint = accent,
+                                            modifier = Modifier.size(mikaScaledIcon(17.dp))
+                                        )
+                                    }
+                                } else null,
+                                selected = isEnabled,
+                                onClick = { onTogglePipContentMode(mode) },
+                                modifier = Modifier.testTag("pip_mode_option_${mode.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             SettingsHighlightableRow(highlighted = activeHighlightKey == "video_force_orientation") {

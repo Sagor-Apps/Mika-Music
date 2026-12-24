@@ -50,7 +50,7 @@ internal fun SettingsConfirmActionDialog(
         )
         ConfirmClearAction.ALL_APP_CACHE -> Triple(
             "Clear All Cache?",
-            "Removes cached artwork, video thumbnails, waveforms, lyrics, YouTube cache, metadata, and Coil disk cache (${Formatters.formatFileSize(totalCacheBytes)}). Your songs and videos are never deleted.",
+            "Removes cached artwork, video thumbnails, waveforms, lyrics, metadata, and Coil disk cache (${Formatters.formatFileSize(totalCacheBytes)}). Your songs and videos are never deleted.",
             "Clear Cache"
         )
         ConfirmClearAction.PLAYBACK_HISTORY -> Triple(

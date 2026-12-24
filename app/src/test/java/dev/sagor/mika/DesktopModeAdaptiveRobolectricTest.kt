@@ -104,14 +104,13 @@ class DesktopModeAdaptiveRobolectricTest {
         var customizerOpened = false
         val settings = AppSettings(
             bottomNavOrder = listOf(
-                BottomNavDest.YOUTUBE,
                 BottomNavDest.HOME,
                 BottomNavDest.FOLDERS,
                 BottomNavDest.LIBRARY,
                 BottomNavDest.PLAYLISTS,
                 BottomNavDest.VIDEOS
             ),
-            hiddenBottomNavItems = setOf(BottomNavDest.YOUTUBE)
+            hiddenBottomNavItems = emptySet()
         )
 
         composeTestRule.setContent {
@@ -126,7 +125,6 @@ class DesktopModeAdaptiveRobolectricTest {
                         isOnLibraryRoute = selectedDest == BottomNavDest.LIBRARY,
                         isOnPlaylistsRoute = selectedDest == BottomNavDest.PLAYLISTS,
                         isOnVideosRoute = selectedDest == BottomNavDest.VIDEOS,
-                        isOnYouTubeRoute = selectedDest == BottomNavDest.YOUTUBE,
                         onSelectDest = { selectedDest = it },
                         onSelectLibraryTab = {},
                         onOpenCustomizer = { customizerOpened = true }
@@ -137,7 +135,6 @@ class DesktopModeAdaptiveRobolectricTest {
 
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("desktop_navigation_rail").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("desktop_rail_youtube").assertDoesNotExist()
         composeTestRule.onNodeWithTag("desktop_rail_home").assertIsDisplayed()
         composeTestRule.onNodeWithTag("desktop_rail_folders").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
@@ -150,42 +147,6 @@ class DesktopModeAdaptiveRobolectricTest {
         composeTestRule.onNodeWithTag("desktop_rail_library").performTouchInput { longClick() }
         composeTestRule.waitForIdle()
         assertTrue(customizerOpened)
-    }
-
-    @Test
-    fun desktopNavigationRailSupportsLibraryTabsMode() {
-        var activeTab by mutableStateOf(MainTab.SONGS)
-        val settings = AppSettings(
-            bottomNavMode = BottomNavMode.LIBRARY_TABS,
-            enabledTabs = listOf(MainTab.SONGS, MainTab.ALBUMS, MainTab.ARTISTS)
-        )
-
-        composeTestRule.setContent {
-            MikaTheme(settings = settings) {
-                Box(modifier = Modifier.size(width = 900.dp, height = 600.dp)) {
-                    MikaDesktopNavigationRail(
-                        settings = settings,
-                        widthSizeClass = WindowWidthSizeClass.Expanded,
-                        selectedTab = activeTab,
-                        isOnHomeRoute = false,
-                        isOnFoldersRoute = false,
-                        isOnLibraryRoute = true,
-                        isOnPlaylistsRoute = false,
-                        isOnVideosRoute = false,
-                        isOnYouTubeRoute = false,
-                        onSelectDest = {},
-                        onSelectLibraryTab = { activeTab = it },
-                        onOpenCustomizer = {}
-                    )
-                }
-            }
-        }
-
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("desktop_rail_tab_songs").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("desktop_rail_tab_albums").assertIsDisplayed().performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(MainTab.ALBUMS, activeTab)
     }
 
     @Test
@@ -488,7 +449,6 @@ class DesktopModeAdaptiveRobolectricTest {
                                 isOnLibraryRoute = selectedDest == BottomNavDest.LIBRARY,
                                 isOnPlaylistsRoute = selectedDest == BottomNavDest.PLAYLISTS,
                                 isOnVideosRoute = selectedDest == BottomNavDest.VIDEOS,
-                                isOnYouTubeRoute = selectedDest == BottomNavDest.YOUTUBE,
                                 onSelectDest = { selectedDest = it },
                                 onSelectLibraryTab = {},
                                 onOpenCustomizer = {}

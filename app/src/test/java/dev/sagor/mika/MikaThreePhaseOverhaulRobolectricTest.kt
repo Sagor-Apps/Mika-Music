@@ -21,8 +21,7 @@ import dev.sagor.mika.media.EmbeddedMediaArtworkExtractor
 import dev.sagor.mika.media.FlacTagWriter
 import dev.sagor.mika.media.Mp4TagWriter
 import dev.sagor.mika.model.AppSettings
-import dev.sagor.mika.youtube.data.storage.YouTubeFileStore
-import dev.sagor.mika.youtube.data.storage.YouTubeStoragePaths
+
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -350,27 +349,8 @@ class MikaThreePhaseOverhaulRobolectricTest {
     }
 
     // -------------------------------------------------------------------------
-    // Phase 3: YouTube Coil dir separation & legacy trash migration
+    // Phase 3: Legacy trash migration
     // -------------------------------------------------------------------------
-
-    @Test
-    fun youtubeImagesCoilDirIsSeparateAndIncludedInBreakdownAndClear() = runBlocking {
-        val paths = YouTubeStoragePaths(context)
-        val store = YouTubeFileStore(paths)
-        store.clearEverything()
-
-        assertTrue(paths.imagesCoilDir().absolutePath != paths.imagesDir().absolutePath)
-        val manualImg = File(paths.imagesDir(), "thumb1.png").apply { writeBytes(ByteArray(120)) }
-        val coilImg = File(paths.imagesCoilDir(), "coil_entry.0").apply { writeBytes(ByteArray(340)) }
-
-        val breakdown = store.computeStorageBreakdown()
-        assertEquals(460L, breakdown.imagesBytes)
-
-        store.clearImages()
-        assertFalse(manualImg.exists())
-        assertFalse(coilImg.exists())
-        assertEquals(0L, store.computeStorageBreakdown().imagesBytes)
-    }
 
     @Test
     fun migrateLegacyTrashDirResolvesCollisionsAndRewritesManifest() {

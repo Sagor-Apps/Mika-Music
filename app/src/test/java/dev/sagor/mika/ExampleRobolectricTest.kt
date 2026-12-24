@@ -893,9 +893,9 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `bottom navigation destinations cover Home Folders Library Playlists Videos and YouTube`() {
+    fun `bottom navigation destinations cover Home Folders Library Playlists and Videos`() {
         assertEquals(
-            listOf("HOME", "FOLDERS", "LIBRARY", "PLAYLISTS", "VIDEOS", "YOUTUBE"),
+            listOf("HOME", "FOLDERS", "LIBRARY", "PLAYLISTS", "VIDEOS"),
             dev.sagor.mika.model.BottomNavDest.entries.map { it.name }
         )
         assertTrue(AppSettings().showBottomNavBar)
@@ -2260,7 +2260,7 @@ class ExampleRobolectricTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_greeting_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_greeting_banner").assertDoesNotExist()
         composeTestRule.onNodeWithTag("home_quick_grid").assertDoesNotExist()
         composeTestRule.onNodeWithTag("home_videos_carousel").assertDoesNotExist()
         composeTestRule.onNodeWithTag("home_screen").performScrollToNode(hasTestTag("home_mixes_row"))
@@ -3881,7 +3881,7 @@ class ExampleRobolectricTest {
                   "accentColorId": "rose_coral",
                   "enabledTabs": [],
                   "defaultTab": "GENRES",
-                  "hiddenBottomNavItems": ["HOME", "FOLDERS", "LIBRARY", "PLAYLISTS", "VIDEOS", "YOUTUBE"],
+                  "hiddenBottomNavItems": ["HOME", "FOLDERS", "LIBRARY", "PLAYLISTS", "VIDEOS"],
                   "homeSectionOrder": [],
                   "hiddenHomeSections": ["QUICK_ACCESS", "MIXES", "RECENT_LISTENS", "RECENTLY_ADDED", "RANDOM_SONGS", "UNPLAYED_SONGS", "MOST_PLAYED", "TOP_ARTISTS", "TOP_ALBUMS", "MOOD_MIXES", "RATED_TRACKS", "PLAYLISTS", "FAVORITES", "VIDEOS"],
                   "fontScale": 99.0,
@@ -4827,7 +4827,6 @@ class ExampleRobolectricTest {
             "settings_cat_gestures" to "Gestures",
             "settings_cat_playback" to "Audio",
             "settings_cat_video" to "Video",
-            "settings_hub_youtube" to "YouTube",
             "settings_cat_library" to "Library",
             "settings_hub_widget" to "Widget",
             "settings_cat_storage" to "Storage",
@@ -4836,7 +4835,7 @@ class ExampleRobolectricTest {
             "settings_cat_advanced" to "Advanced",
             "settings_hub_about" to "About"
         )
-        assertEquals(17, expectedTags.size)
+        assertEquals(16, expectedTags.size)
 
         val registry = dev.sagor.mika.ui.screens.settings.buildSettingsHubRegistry(
             settings = AppSettings(),

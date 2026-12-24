@@ -85,7 +85,6 @@ import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.theme.rememberIsAppForeground
 import dev.sagor.mika.util.Formatters
-import dev.sagor.mika.youtube.ui.components.YouTubeImage
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.abs
 
@@ -454,25 +453,14 @@ fun MiniPlayer(
                     .background(backgroundBrush)
             ) {
                 if (miniPlayerConfig.style == MiniPlayerStyle.ARTWORK_BANNER) {
-                    if (!customThumbnailUrl.isNullOrBlank()) {
-                        YouTubeImage(
-                            url = customThumbnailUrl,
-                            contentDescription = null,
-                            fallbackTitle = song.title,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.28f)
-                        )
-                    } else {
-                        TrackArtwork(
-                            song = song,
-                            cornerRadius = 0.dp,
-                            bitmapSizePx = 256,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .alpha(0.28f)
-                        )
-                    }
+                    TrackArtwork(
+                        song = song,
+                        cornerRadius = 0.dp,
+                        bitmapSizePx = 256,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .alpha(0.28f)
+                    )
                     Box(
                         modifier = Modifier
                             .matchParentSize()
@@ -524,21 +512,12 @@ fun MiniPlayer(
                                         }
                                     )
                             ) {
-                                if (!customThumbnailUrl.isNullOrBlank()) {
-                                    YouTubeImage(
-                                        url = customThumbnailUrl,
-                                        contentDescription = activeSong.title,
-                                        fallbackTitle = activeSong.title,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    TrackArtwork(
-                                        song = activeSong,
-                                        cornerRadius = artworkRadius,
-                                        bitmapSizePx = 192,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
+                                TrackArtwork(
+                                    song = activeSong,
+                                    cornerRadius = artworkRadius,
+                                    bitmapSizePx = 192,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                                 if (isVinylStyle) {
                                     Box(
                                         modifier = Modifier

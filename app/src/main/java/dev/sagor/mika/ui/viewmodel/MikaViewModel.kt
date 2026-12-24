@@ -35,6 +35,7 @@ import dev.sagor.mika.model.BackgroundEffect
 import dev.sagor.mika.model.BottomNavDest
 import dev.sagor.mika.model.BottomNavMode
 import dev.sagor.mika.model.BottomNavStyle
+import dev.sagor.mika.model.NavBarPosition
 import dev.sagor.mika.model.CacheBreakdown
 import dev.sagor.mika.model.CrossfadeStyle
 import dev.sagor.mika.model.DailyListeningStat
@@ -2702,6 +2703,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.settingsDataStore.updateBottomNavStyle(style) }
     }
 
+    fun setNavBarPosition(position: NavBarPosition) {
+        viewModelScope.launch { repository.settingsDataStore.updateNavBarPosition(position) }
+    }
+
     fun moveBottomNavDest(dest: BottomNavDest, delta: Int) {
         val current = settings.value.bottomNavOrder.toMutableList()
         val idx = current.indexOf(dest)
@@ -3995,14 +4000,6 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             val freed = repository.clearLyricsCache()
             refreshCacheMetrics()
             _statusMessage.value = "Cleared lyrics cache (${dev.sagor.mika.util.Formatters.formatFileSize(freed)})"
-        }
-    }
-
-    fun clearYouTubeCache() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val freed = repository.clearYouTubeCache()
-            refreshCacheMetrics()
-            _statusMessage.value = "Cleared YouTube cache (${dev.sagor.mika.util.Formatters.formatFileSize(freed)})"
         }
     }
 

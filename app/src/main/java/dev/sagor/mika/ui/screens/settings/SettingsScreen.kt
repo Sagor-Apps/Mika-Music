@@ -172,11 +172,11 @@ fun SettingsScreen(
     onSetBottomNavMode: (BottomNavMode) -> Unit = {},
     onSetHideTopLibraryTabs: (Boolean) -> Unit = {},
     onSetBottomNavStyle: (BottomNavStyle) -> Unit = {},
+    onSetNavBarPosition: (dev.sagor.mika.model.NavBarPosition) -> Unit = {},
     onClearArtworkCache: () -> Unit,
     onClearVideoThumbCache: () -> Unit = {},
     onClearWaveformCache: () -> Unit = {},
     onClearLyricsCache: () -> Unit = {},
-    onClearYouTubeCache: () -> Unit = {},
     onClearMetadataCache: () -> Unit = {},
     onClearCoilDiskCache: () -> Unit = {},
     onClearAllAppCaches: () -> Unit = {},
@@ -287,7 +287,6 @@ fun SettingsScreen(
     onSetNotificationCustomButtons: (List<NotificationActionButton>) -> Unit = {},
     onSetLibraryFabAction: (LibraryFabAction) -> Unit = {},
     onTogglePipContentMode: (PipContentMode) -> Unit = {},
-    onOpenYouTubeSettings: () -> Unit = {},
     isDrawerOpen: Boolean = false,
     initialCategoryName: String? = null,
     initialHighlightKey: String? = null,
@@ -442,12 +441,8 @@ fun SettingsScreen(
             }
             SettingsCategory.APPEARANCE -> onResetAppearanceSettings()
             SettingsCategory.NAVIGATION -> {
-                onSetShowBottomNavBar(true)
-                onSetBottomNavMode(BottomNavMode.DESTINATIONS)
                 onSetBottomNavStyle(BottomNavStyle.CLASSIC_BAR)
-                onSetHideTopLibraryTabs(false)
-                onSetDefaultTab(MainTab.SONGS)
-                onSetTabActions(TabTapAction.OPEN_TAB, TabLongPressAction.CUSTOMIZE_TABS)
+                onSetNavBarPosition(dev.sagor.mika.model.NavBarPosition.BOTTOM)
             }
             SettingsCategory.NOTIFICATION -> {
                 onSetNotificationStyle(NotificationStyle.MEDIA_DEFAULT)
@@ -649,7 +644,6 @@ fun SettingsScreen(
                         entry.category != null -> openCategory(entry.category, null, null)
                         entry.actionKey == "full_player" -> onOpenPlayerSettings()
                         entry.actionKey == "mini_player" -> onOpenMiniPlayerSettings()
-                        entry.actionKey == "youtube" -> onOpenYouTubeSettings()
                         entry.actionKey == "widget" -> onOpenWidgetSettings()
                         entry.actionKey == "backup" -> onOpenBackup()
                         entry.actionKey == "stats" -> onOpenStatistics()
@@ -734,7 +728,6 @@ fun SettingsScreen(
                                                             entry.actionKey == "backup" -> onOpenBackup()
                                                             entry.actionKey == "stats" -> onOpenStatistics()
                                                             entry.actionKey == "about" -> onOpenAbout()
-                                                            entry.actionKey == "youtube" -> onOpenYouTubeSettings()
                                                         }
                                                     },
                                                     testTag = entry.testTag
@@ -870,13 +863,10 @@ fun SettingsScreen(
                             "party_mode_and_resume_ui" to 10
                         )
                         SettingsCategory.NAVIGATION -> mapOf(
-                            "bottom_nav" to 0,
-                            "pip_modes" to 0,
-                            "floating_action_button" to 0,
                             "bottom_destinations" to 0,
-                            "visible_tabs" to 1,
-                            "visible_tabs_list" to 1,
-                            "tab_actions" to 2
+                            "nav_tabs" to 0,
+                            "bottom_nav_style" to 0,
+                            "nav_bar_position" to 0
                         )
                         SettingsCategory.NOTIFICATION -> mapOf(
                             "notification_style" to 0,
@@ -1019,7 +1009,8 @@ fun SettingsScreen(
                                     onSetListArtworkGestures = onSetListArtworkGestures,
                                     onSetPartyModeEnabled = onSetPartyModeEnabled,
                                     onSetPartyModeEdgeColorsSwitching = onSetPartyModeEdgeColorsSwitching,
-                                    onSetResumeUiEnabled = onSetResumeUiEnabled
+                                    onSetResumeUiEnabled = onSetResumeUiEnabled,
+                                    onSetLibraryFabAction = onSetLibraryFabAction
                                 )
                                 SettingsCategory.NAVIGATION -> settingsNavigationCategoryItems(
                                     settings = settings,
@@ -1027,20 +1018,10 @@ fun SettingsScreen(
                                     activeHighlightKey = activeHighlightKey,
                                     pendingExpandGroupKey = pendingExpandGroupKey,
                                     onConsumedExpandKey = { pendingExpandGroupKey = null },
-                                    onSetShowBottomNavBar = onSetShowBottomNavBar,
-                                    onSetBottomNavMode = onSetBottomNavMode,
                                     onSetBottomNavStyle = onSetBottomNavStyle,
+                                    onSetNavBarPosition = onSetNavBarPosition,
                                     onToggleBottomNavDestHidden = onToggleBottomNavDestHidden,
-                                    onMoveBottomNavDest = onMoveBottomNavDest,
-                                    onReorderBottomNavDest = onReorderBottomNavDest,
-                                    onSetHideTopLibraryTabs = onSetHideTopLibraryTabs,
-                                    onToggleTabEnabled = onToggleTabEnabled,
-                                    onMoveTab = onMoveTab,
-                                    onReorderEnabledTabs = onReorderEnabledTabs,
-                                    onSetDefaultTab = onSetDefaultTab,
-                                    onSetTabActions = onSetTabActions,
-                                    onSetLibraryFabAction = onSetLibraryFabAction,
-                                    onTogglePipContentMode = onTogglePipContentMode
+                                    onReorderBottomNavDest = onReorderBottomNavDest
                                 )
                                 SettingsCategory.NOTIFICATION -> settingsNotificationCategoryItems(
                                     settings = settings,
@@ -1139,6 +1120,7 @@ fun SettingsScreen(
                                     onSetVideoRightSwipeVolume = onSetVideoRightSwipeVolume,
                                     onSetVideoLeftSwipeBrightness = onSetVideoLeftSwipeBrightness,
                                     onSetEnablePipOnMinimize = onSetEnablePipOnMinimize,
+                                    onTogglePipContentMode = onTogglePipContentMode,
                                     onSetVideoOrientationMode = onSetVideoOrientationMode
                                 )
                                 SettingsCategory.STORAGE -> settingsStorageCategoryItems(
@@ -1152,7 +1134,6 @@ fun SettingsScreen(
                                     onClearVideoThumbCache = onClearVideoThumbCache,
                                     onClearWaveformCache = onClearWaveformCache,
                                     onClearLyricsCache = onClearLyricsCache,
-                                    onClearYouTubeCache = onClearYouTubeCache,
                                     onClearMetadataCache = onClearMetadataCache,
                                     onClearCoilDiskCache = onClearCoilDiskCache,
                                     onRequestClearAction = { pendingClearAction = it },

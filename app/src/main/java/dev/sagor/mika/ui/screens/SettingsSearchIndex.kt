@@ -1139,7 +1139,7 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "cache_breakdown",
         title = "Cache Breakdown",
-        subtitle = "Artwork, video thumbnail, waveform, lyrics, YouTube, metadata & disk caches",
+        subtitle = "Artwork, video thumbnail, waveform, lyrics, metadata & disk caches",
         keywords = "cache viewer breakdown",
         icon = MikaIcons.Database,
         category = SettingsCategory.STORAGE,
@@ -1276,14 +1276,6 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         keywords = "about developer sagor support email github share logs app info",
         icon = MikaIcons.InfoCircle,
         actionKey = "about"
-    ),
-    SettingsSearchItem(
-        id = "youtube_settings",
-        title = "YouTube",
-        subtitle = "Quality, privacy & cache",
-        keywords = "youtube video quality autoplay pip privacy watch history cache storage offline",
-        icon = MikaIcons.Youtube,
-        actionKey = "youtube"
     )
 )
 

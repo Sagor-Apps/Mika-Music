@@ -21,6 +21,7 @@ import dev.sagor.mika.model.BackgroundEffect
 import dev.sagor.mika.model.BottomNavDest
 import dev.sagor.mika.model.BottomNavMode
 import dev.sagor.mika.model.BottomNavStyle
+import dev.sagor.mika.model.NavBarPosition
 import dev.sagor.mika.model.CrossfadeStyle
 import dev.sagor.mika.model.DEFAULT_AUTO_KILL_IDLE_MINUTES
 import dev.sagor.mika.model.EqPreset
@@ -162,6 +163,7 @@ data class BackupSettingsDto(
     val bottomNavMode: String = BottomNavMode.DESTINATIONS.name,
     val hideTopLibraryTabs: Boolean = true,
     val bottomNavStyle: String = BottomNavStyle.CAPSULE_DOCK.name,
+    val navBarPosition: String = NavBarPosition.BOTTOM.name,
     val bottomNavOrder: List<String> = BottomNavDest.entries.map { it.name },
     val hiddenBottomNavItems: List<String> = emptyList(),
     val libraryFabAction: String = LibraryFabAction.NONE.name,
@@ -1002,6 +1004,7 @@ object BackupManager {
         bottomNavMode = bottomNavMode.name,
         hideTopLibraryTabs = hideTopLibraryTabs,
         bottomNavStyle = bottomNavStyle.name,
+        navBarPosition = navBarPosition.name,
         bottomNavOrder = bottomNavOrder.map { it.name },
         hiddenBottomNavItems = hiddenBottomNavItems.map { it.name },
         libraryFabAction = libraryFabAction.name,
@@ -1221,6 +1224,7 @@ object BackupManager {
             bottomNavMode = runCatching { BottomNavMode.valueOf(bottomNavMode) }.getOrDefault(BottomNavMode.DESTINATIONS),
             hideTopLibraryTabs = hideTopLibraryTabs,
             bottomNavStyle = runCatching { BottomNavStyle.valueOf(bottomNavStyle) }.getOrDefault(BottomNavStyle.CAPSULE_DOCK),
+            navBarPosition = runCatching { NavBarPosition.valueOf(navBarPosition) }.getOrDefault(NavBarPosition.BOTTOM),
             bottomNavOrder = parsedNavOrder,
             hiddenBottomNavItems = parsedHiddenNav,
             libraryFabAction = runCatching { LibraryFabAction.valueOf(libraryFabAction) }

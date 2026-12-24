@@ -99,7 +99,6 @@ fun MikaDesktopNavigationRail(
     isOnLibraryRoute: Boolean,
     isOnPlaylistsRoute: Boolean,
     isOnVideosRoute: Boolean,
-    isOnYouTubeRoute: Boolean,
     onSelectDest: (BottomNavDest) -> Unit,
     onSelectLibraryTab: (MainTab) -> Unit,
     onOpenCustomizer: () -> Unit,
@@ -111,9 +110,6 @@ fun MikaDesktopNavigationRail(
             .filter { it !in settings.hiddenBottomNavItems }
             .take(dev.sagor.mika.model.MAX_BOTTOM_NAV_TABS)
             .ifEmpty { listOf(BottomNavDest.HOME) }
-    }
-    val visibleLibraryTabs = remember(settings.enabledTabs) {
-        settings.enabledTabs.ifEmpty { listOf(MainTab.SONGS) }
     }
 
     val navStyle = settings.bottomNavStyle
@@ -149,77 +145,53 @@ fun MikaDesktopNavigationRail(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
             ) {
-                if (settings.bottomNavMode == BottomNavMode.LIBRARY_TABS) {
-                    visibleLibraryTabs.forEach { tab ->
-                        val isSelected = isOnLibraryRoute && selectedTab == tab
-                        val iconVector = when (tab) {
-                            MainTab.SONGS -> if (isSelected) MikaIcons.MusicNoteBold else MikaIcons.MusicNote
-                            MainTab.ALBUMS -> MikaIcons.Disc
-                            MainTab.ARTISTS -> MikaIcons.User
-                            MainTab.GENRES -> MikaIcons.Category
-                        }
-                        DesktopRailItem(
-                            label = tab.label,
-                            icon = iconVector,
-                            isSelected = isSelected,
-                            navStyle = navStyle,
-                            accentColor = accentColor,
-                            onClick = { onSelectLibraryTab(tab) },
-                            onLongClick = onOpenCustomizer,
-                            testTag = "desktop_rail_tab_${tab.name.lowercase()}"
-                        )
+                visibleBottomDests.forEach { dest ->
+                    val isSelected = when (dest) {
+                        BottomNavDest.HOME -> isOnHomeRoute
+                        BottomNavDest.FOLDERS -> isOnFoldersRoute
+                        BottomNavDest.LIBRARY -> isOnLibraryRoute && selectedTab == MainTab.SONGS
+                        BottomNavDest.PLAYLISTS -> isOnPlaylistsRoute
+                        BottomNavDest.VIDEOS -> isOnVideosRoute
+                        BottomNavDest.ALBUMS -> isOnLibraryRoute && selectedTab == MainTab.ALBUMS
+                        BottomNavDest.ARTISTS -> isOnLibraryRoute && selectedTab == MainTab.ARTISTS
+                        BottomNavDest.GENRES -> isOnLibraryRoute && selectedTab == MainTab.GENRES
+                        BottomNavDest.QUEUES,
+                        BottomNavDest.FAVOURITES,
+                        BottomNavDest.HISTORY,
+                        BottomNavDest.MOST_PLAYED,
+                        BottomNavDest.MOODS,
+                        BottomNavDest.TAGS,
+                        BottomNavDest.RATING,
+                        BottomNavDest.STATISTICS -> false
                     }
-                } else {
-                    visibleBottomDests.forEach { dest ->
-                        val isSelected = when (dest) {
-                            BottomNavDest.HOME -> isOnHomeRoute
-                            BottomNavDest.FOLDERS -> isOnFoldersRoute
-                            BottomNavDest.LIBRARY -> isOnLibraryRoute && selectedTab == MainTab.SONGS
-                            BottomNavDest.PLAYLISTS -> isOnPlaylistsRoute
-                            BottomNavDest.VIDEOS -> isOnVideosRoute
-                            BottomNavDest.YOUTUBE -> isOnYouTubeRoute
-                            BottomNavDest.ALBUMS -> isOnLibraryRoute && selectedTab == MainTab.ALBUMS
-                            BottomNavDest.ARTISTS -> isOnLibraryRoute && selectedTab == MainTab.ARTISTS
-                            BottomNavDest.GENRES -> isOnLibraryRoute && selectedTab == MainTab.GENRES
-                            BottomNavDest.QUEUES,
-                            BottomNavDest.FAVOURITES,
-                            BottomNavDest.HISTORY,
-                            BottomNavDest.MOST_PLAYED,
-                            BottomNavDest.MOODS,
-                            BottomNavDest.TAGS,
-                            BottomNavDest.RATING,
-                            BottomNavDest.STATISTICS -> false
-                        }
-                        val iconVector = when (dest) {
-                            BottomNavDest.HOME -> if (isSelected) MikaIcons.HomeBold else MikaIcons.HomeLinear
-                            BottomNavDest.FOLDERS -> if (isSelected) MikaIcons.FolderBold else MikaIcons.Folder
-                            BottomNavDest.LIBRARY -> if (isSelected) MikaIcons.MusicNoteBold else MikaIcons.MusicNote
-                            BottomNavDest.PLAYLISTS -> if (isSelected) MikaIcons.PlaylistBold else MikaIcons.Playlist
-                            BottomNavDest.VIDEOS -> if (isSelected) MikaIcons.VideoBold else MikaIcons.VideoLinear
-                            BottomNavDest.YOUTUBE -> if (isSelected) MikaIcons.YoutubeBold else MikaIcons.Youtube
-                            BottomNavDest.ALBUMS -> MikaIcons.Disc
-                            BottomNavDest.ARTISTS -> MikaIcons.User
-                            BottomNavDest.GENRES -> MikaIcons.Category
-                            BottomNavDest.QUEUES -> MikaIcons.Queue
-                            BottomNavDest.FAVOURITES -> if (isSelected) MikaIcons.HeartBold else MikaIcons.HeartLinear
-                            BottomNavDest.HISTORY -> MikaIcons.Clock
-                            BottomNavDest.MOST_PLAYED -> MikaIcons.TrendUp
-                            BottomNavDest.MOODS -> MikaIcons.Mood
-                            BottomNavDest.TAGS -> MikaIcons.TagEdit
-                            BottomNavDest.RATING -> if (isSelected) MikaIcons.StarFilled else MikaIcons.Star
-                            BottomNavDest.STATISTICS -> MikaIcons.Chart
-                        }
-                        DesktopRailItem(
-                            label = dest.label,
-                            icon = iconVector,
-                            isSelected = isSelected,
-                            navStyle = navStyle,
-                            accentColor = accentColor,
-                            onClick = { onSelectDest(dest) },
-                            onLongClick = onOpenCustomizer,
-                            testTag = "desktop_rail_${dest.name.lowercase()}"
-                        )
+                    val iconVector = when (dest) {
+                        BottomNavDest.HOME -> if (isSelected) MikaIcons.HomeBold else MikaIcons.HomeLinear
+                        BottomNavDest.FOLDERS -> if (isSelected) MikaIcons.FolderBold else MikaIcons.Folder
+                        BottomNavDest.LIBRARY -> if (isSelected) MikaIcons.MusicNoteBold else MikaIcons.MusicNote
+                        BottomNavDest.PLAYLISTS -> if (isSelected) MikaIcons.PlaylistBold else MikaIcons.Playlist
+                        BottomNavDest.VIDEOS -> if (isSelected) MikaIcons.VideoBold else MikaIcons.VideoLinear
+                        BottomNavDest.ALBUMS -> MikaIcons.Disc
+                        BottomNavDest.ARTISTS -> MikaIcons.User
+                        BottomNavDest.GENRES -> MikaIcons.Category
+                        BottomNavDest.QUEUES -> MikaIcons.Queue
+                        BottomNavDest.FAVOURITES -> if (isSelected) MikaIcons.HeartBold else MikaIcons.HeartLinear
+                        BottomNavDest.HISTORY -> MikaIcons.Clock
+                        BottomNavDest.MOST_PLAYED -> MikaIcons.TrendUp
+                        BottomNavDest.MOODS -> MikaIcons.Mood
+                        BottomNavDest.TAGS -> MikaIcons.TagEdit
+                        BottomNavDest.RATING -> if (isSelected) MikaIcons.StarFilled else MikaIcons.Star
+                        BottomNavDest.STATISTICS -> MikaIcons.Chart
                     }
+                    DesktopRailItem(
+                        label = dest.label,
+                        icon = iconVector,
+                        isSelected = isSelected,
+                        navStyle = navStyle,
+                        accentColor = accentColor,
+                        onClick = { onSelectDest(dest) },
+                        onLongClick = onOpenCustomizer,
+                        testTag = "desktop_rail_${dest.name.lowercase()}"
+                    )
                 }
             }
         }

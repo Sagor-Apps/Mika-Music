@@ -235,6 +235,7 @@ data class AppSettings(
     val bottomNavMode: BottomNavMode = BottomNavMode.DESTINATIONS,
     val hideTopLibraryTabs: Boolean = true,
     val bottomNavStyle: BottomNavStyle = BottomNavStyle.CLASSIC_BAR,
+    val navBarPosition: NavBarPosition = NavBarPosition.BOTTOM,
     val bottomNavOrder: List<BottomNavDest> = BottomNavDest.entries,
     val hiddenBottomNavItems: Set<BottomNavDest> = defaultHiddenBottomNavItems,
     val libraryFabAction: LibraryFabAction = LibraryFabAction.NONE,

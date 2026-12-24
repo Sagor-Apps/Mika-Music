@@ -80,7 +80,6 @@ import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.theme.rememberIsAppForeground
 import dev.sagor.mika.util.Formatters
-import dev.sagor.mika.youtube.ui.components.YouTubeImage
 import kotlin.math.abs
 import kotlinx.coroutines.flow.StateFlow
 
@@ -393,21 +392,12 @@ fun MicroMiniPlayer(
                             color = mikaColors.surfaceElevated,
                             modifier = Modifier.size(51.dp)
                         ) {
-                            if (!customThumbnailUrl.isNullOrBlank()) {
-                                YouTubeImage(
-                                    url = customThumbnailUrl,
-                                    contentDescription = activeSong.title,
-                                    fallbackTitle = activeSong.title,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                TrackArtwork(
-                                    song = activeSong,
-                                    cornerRadius = 25.5.dp,
-                                    bitmapSizePx = 160,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
+                            TrackArtwork(
+                                song = activeSong,
+                                cornerRadius = 25.5.dp,
+                                bitmapSizePx = 160,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
                     Surface(
@@ -512,21 +502,12 @@ fun MicroMiniPlayer(
                                             }
                                         )
                                 ) {
-                                    if (!customThumbnailUrl.isNullOrBlank()) {
-                                        YouTubeImage(
-                                            url = customThumbnailUrl,
-                                            contentDescription = activeSong.title,
-                                            fallbackTitle = activeSong.title,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        TrackArtwork(
-                                            song = activeSong,
-                                            cornerRadius = artRadius,
-                                            bitmapSizePx = 144,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
+                                    TrackArtwork(
+                                        song = activeSong,
+                                        cornerRadius = artRadius,
+                                        bitmapSizePx = 144,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                     if (isVinyl) {
                                         Box(
                                             modifier = Modifier

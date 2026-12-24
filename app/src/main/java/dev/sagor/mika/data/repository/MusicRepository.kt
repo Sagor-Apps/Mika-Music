@@ -18,8 +18,6 @@ import dev.sagor.mika.cache.CacheStorage
 import dev.sagor.mika.cache.MikaPersistentCache
 import dev.sagor.mika.cache.PerTrackArtworkCache
 import dev.sagor.mika.cache.TrackCacheExtractionManager
-import dev.sagor.mika.youtube.data.storage.YouTubeFileStore
-import dev.sagor.mika.youtube.data.storage.YouTubeStoragePaths
 import dev.sagor.mika.data.db.MikaDao
 import dev.sagor.mika.data.db.PlayHistoryEntity
 import dev.sagor.mika.data.db.PlaylistEntity
@@ -77,9 +75,6 @@ class MusicRepository(
     private val dao: MikaDao,
     val settingsDataStore: SettingsDataStore
 ) {
-
-    private val youTubeStoragePaths by lazy { YouTubeStoragePaths(context) }
-    private val youTubeFileStore by lazy { YouTubeFileStore(youTubeStoragePaths) }
 
     private val overridesByIdFlow: Flow<Map<Long, TrackTagOverrideEntity>> =
         dao.observeAllTagOverrides().map { list -> list.associateBy { it.songId } }
@@ -2331,19 +2326,6 @@ class MusicRepository(
         freed
     }
 
-    suspend fun clearYouTubeCache(): Long = withContext(Dispatchers.IO) {
-        val ytRoot = File(CacheStorage.baseDir(context), "youtube")
-        if (!ytRoot.exists()) return@withContext 0L
-        val before = youTubeFileStore.computeStorageBreakdown()
-        youTubeFileStore.clearImages()
-        youTubeFileStore.clearMetadataCache()
-        val idxFile = youTubeStoragePaths.cacheIndexFile()
-        if (idxFile.exists()) {
-            runCatching { idxFile.delete() }
-        }
-        before.imagesBytes + before.metadataBytes
-    }
-
     @OptIn(coil.annotation.ExperimentalCoilApi::class)
     suspend fun clearAllAppCaches(): Long {
         var freed = ArtworkManager.clearCache(context)
@@ -2352,7 +2334,6 @@ class MusicRepository(
         freed += VideoScanner.clearCache(context)
         freed += MikaPersistentCache.clearAll(context)
         freed += clearCoilDiskCache()
-        freed += clearYouTubeCache()
         listOf("coil_image_cache", "track_artwork_cache", "waveform_cache", "video_thumbs").forEach { name ->
             val legacyDir = File(context.cacheDir, name)
             if (legacyDir.exists()) {
@@ -2382,8 +2363,6 @@ class MusicRepository(
             context,
             MikaPersistentCache.CacheCategory.LYRICS
         )
-        val ytRoot = File(CacheStorage.baseDir(context), "youtube")
-        val ytBreakdown = if (ytRoot.exists()) youTubeFileStore.computeStorageBreakdown() else null
         val metadataBytes = MikaPersistentCache.calculateCategorySizeBytes(
             context,
             MikaPersistentCache.CacheCategory.METADATA
@@ -2397,8 +2376,6 @@ class MusicRepository(
             videoThumbBytes = videoThumbBytes,
             waveformBytes = waveformBytes,
             lyricsBytes = lyricsBytes,
-            youtubeImagesBytes = ytBreakdown?.imagesBytes ?: 0L,
-            youtubeMetadataBytes = ytBreakdown?.metadataBytes ?: 0L,
             metadataBytes = metadataBytes,
             coilDiskBytes = coilDiskBytes
         )

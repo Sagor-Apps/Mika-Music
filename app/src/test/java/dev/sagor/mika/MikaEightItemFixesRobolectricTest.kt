@@ -33,8 +33,6 @@ import dev.sagor.mika.ui.screens.QueueSheet
 import dev.sagor.mika.ui.theme.MikaTheme
 import dev.sagor.mika.ui.viewmodel.FolderBrowserState
 import dev.sagor.mika.ui.viewmodel.formatPartialMoveDeleteMessage
-import dev.sagor.mika.youtube.data.newpipe.BotGuardChallengeParser
-import dev.sagor.mika.youtube.data.newpipe.BotGuardPoTokenProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -87,43 +85,6 @@ class MikaEightItemFixesRobolectricTest {
         lastPlayedAt = lastPlayedAt,
         playCount = playCount
     )
-
-    @Test
-    fun botGuardParser_extractsHomepageChallengeAndEventId_andInjectsBeforeVmStart() {
-        val html = """
-            <html><head><script>
-            ytcfg.set({"VISITOR_DATA":"Cgt1234567890","EVENT_ID":"AbCdEfGh_1234","bgChallenge":{"interpreterUrl":{"privateDoNotAccessOrElseTrustedResourceUrlWrappedValue":"\/\/www.google.com\/js\/th\/abc.js"},"program":"PROG_BLOB","globalName":"_yt_bg"}});
-            </script></head></html>
-        """.trimIndent()
-
-        val challenge = BotGuardChallengeParser.parseHomepageHtml(html)
-        assertNotNull(challenge)
-        requireNotNull(challenge)
-        assertEquals("AbCdEfGh_1234", challenge.eventId)
-        assertEquals("Cgt1234567890", challenge.visitorData)
-        assertEquals("https://www.google.com/js/th/abc.js", challenge.interpreterUrl)
-        assertEquals("PROG_BLOB", challenge.program)
-        assertEquals("_yt_bg", challenge.globalName)
-
-        val runtimeHtml = BotGuardPoTokenProvider.buildBotGuardRuntimeHtml(challenge)
-        val eventAssignIdx = runtimeHtml.indexOf("window.yt.config_.EVENT_ID = \"AbCdEfGh_1234\";")
-        val vmStartIdx = runtimeHtml.indexOf("vm.a(")
-        assertTrue("EVENT_ID must be assigned", eventAssignIdx >= 0)
-        assertTrue("vm.a must exist", vmStartIdx > eventAssignIdx)
-    }
-
-    @Test
-    fun botGuardParser_failsClosedWhenEventIdOrChallengeMissing() {
-        val missingEventId = """
-            <script>ytcfg.set({"VISITOR_DATA":"Cgt123","bgChallenge":{"interpreterUrl":"https://www.google.com/js/th/a.js","program":"P","globalName":"_bg"}});</script>
-        """.trimIndent()
-        assertNull(BotGuardChallengeParser.parseHomepageHtml(missingEventId))
-
-        val missingChallenge = """
-            <script>ytcfg.set({"VISITOR_DATA":"Cgt123","EVENT_ID":"Evt_9999"});</script>
-        """.trimIndent()
-        assertNull(BotGuardChallengeParser.parseHomepageHtml(missingChallenge))
-    }
 
     @Test
     fun partialMoveDeleteMessage_formatsAllPartialAndDeniedCases() {

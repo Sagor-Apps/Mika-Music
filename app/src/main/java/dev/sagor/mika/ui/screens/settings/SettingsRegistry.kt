@@ -114,15 +114,6 @@ internal fun buildSettingsHubRegistry(
             testTag = "settings_cat_video"
         ),
         SettingsHubEntry(
-            id = "youtube",
-            group = SettingsHubGroup.MAIN,
-            icon = MikaIcons.Youtube,
-            title = "YouTube",
-            subtitle = "Quality, privacy & cache",
-            actionKey = "youtube",
-            testTag = "settings_hub_youtube"
-        ),
-        SettingsHubEntry(
             id = "library",
             group = SettingsHubGroup.MAIN,
             icon = MikaIcons.Folder,

@@ -39,9 +39,7 @@ import dev.sagor.mika.ui.theme.MikaTheme
 import dev.sagor.mika.ui.viewmodel.MikaViewModel
 import dev.sagor.mika.util.MikaLogManager
 import dev.sagor.mika.util.MikaStartupProfiler
-import dev.sagor.mika.youtube.data.cache.ConnectivityObserver
-import dev.sagor.mika.youtube.data.storage.YouTubeSettingsStore
-import dev.sagor.mika.youtube.data.storage.YouTubeStoragePaths
+
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -234,25 +232,12 @@ class StabilizationPerformanceAndStorageRobolectricTest {
     }
 
     @Test
-    fun connectivityObserverUnregistersSafelyWithoutLeak() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val paths = YouTubeStoragePaths(context)
-        val settingsStore = YouTubeSettingsStore(paths)
-        val observer = ConnectivityObserver(context, settingsStore)
-        observer.unregister()
-        observer.unregister() // idempotent second call must not throw
-    }
-
-    @Test
-    fun coldStartKeepsYouTubeLazyDefersHeavyWorkUntilFirstFrameAndRendersTrackArtworkWithoutMainThreadDiskIo() {
+    fun coldStartDefersHeavyWorkUntilFirstFrameAndRendersTrackArtworkWithoutMainThreadDiskIo() {
         MikaStartupProfiler.resetForTests()
         val app = ApplicationProvider.getApplicationContext<MikaApplication>()
         org.robolectric.Shadows.shadowOf(app).declareComponentUnbindable(
             android.content.ComponentName(app, dev.sagor.mika.playback.MikaPlaybackService::class.java)
         )
-
-        // YouTubeModule must stay uninitialized right after Application startup
-        assertFalse(app.isYouTubeInitialized.value)
 
         // MikaViewModel defers heavy migrations/cache sync until onFirstFrameRendered()
         val vm = MikaViewModel(app)
@@ -267,11 +252,9 @@ class StabilizationPerformanceAndStorageRobolectricTest {
         val snapshot = MikaStartupProfiler.snapshot()
         assertTrue(snapshot.activityOnCreateDurationMs >= 0L)
         assertTrue(snapshot.firstFrameDrawnMs > 0L)
-        assertFalse(snapshot.youTubeEagerlyInitializedAtStartup)
         println(
             "MIKA_STARTUP_PROFILE: activityOnCreateMs=${snapshot.activityOnCreateDurationMs}, " +
-                "coldStartToFirstFrameMs=${snapshot.coldStartToFirstFrameMs}, " +
-                "youTubeEagerInit=${snapshot.youTubeEagerlyInitializedAtStartup}"
+                "coldStartToFirstFrameMs=${snapshot.coldStartToFirstFrameMs}"
         )
 
         val sampleSong = Song(

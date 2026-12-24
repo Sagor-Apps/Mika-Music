@@ -1,11 +1,13 @@
 package dev.sagor.mika.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +22,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sagor.mika.playback.AudioSpectrumAnalyzer
 import dev.sagor.mika.ui.theme.LocalMikaColors
 
 private val PartyPalette = listOf(
@@ -32,8 +36,9 @@ private val PartyPalette = listOf(
 )
 
 /**
- * Non-blocking ambient edge breathing glow overlay shown around all four screen edges
- * while Party Mode is enabled and playback is active.
+ * Non-blocking, thin ambient edge glow overlay shown around all four screen edges
+ * while Party Mode is enabled and playback is active. Thickness and intensity
+ * pulse dynamically with real-time beat energy from [AudioSpectrumAnalyzer].
  */
 @Composable
 fun PartyModeEdgeOverlay(
@@ -46,17 +51,17 @@ fun PartyModeEdgeOverlay(
 
     val primary = MaterialTheme.colorScheme.primary
     val secondary = LocalMikaColors.current.accentSecondary
+    val rawBeat by AudioSpectrumAnalyzer.beatEnergyFlow.collectAsStateWithLifecycle()
+    val beatEnergy by animateFloatAsState(
+        targetValue = rawBeat.coerceIn(0f, 1f),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "party_beat_energy"
+    )
 
     val infinite = rememberInfiniteTransition(label = "party_mode_edge")
-    val breath by infinite.animateFloat(
-        initialValue = 0.24f,
-        targetValue = 0.62f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1550, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "party_breath"
-    )
     val phase by infinite.animateFloat(
         initialValue = 0f,
         targetValue = PartyPalette.size.toFloat(),
@@ -90,9 +95,9 @@ fun PartyModeEdgeOverlay(
             .fillMaxSize()
             .testTag("party_mode_edge_overlay")
     ) {
-        val edgeThickness = (22.dp.toPx() + breath * 26.dp.toPx())
-            .coerceAtMost(minOf(size.width, size.height) * 0.26f)
-        val alpha = breath.coerceIn(0.18f, 0.72f)
+        val edgeThickness = (4.dp.toPx() + beatEnergy * 12.dp.toPx())
+            .coerceAtMost(minOf(size.width, size.height) * 0.08f)
+        val alpha = (0.16f + beatEnergy * 0.62f).coerceIn(0.14f, 0.78f)
 
         // Top edge
         drawRect(

@@ -24,8 +24,7 @@ import kotlinx.coroutines.launch
 enum class ActiveMiniMediaSource {
     NONE,
     AUDIO_OR_SHARED,
-    LOCAL_VIDEO,
-    YOUTUBE
+    LOCAL_VIDEO
 }
 
 enum class NotificationSheetCommand {
@@ -77,23 +76,6 @@ class MikaApplication : Application(), ImageLoaderFactory {
     lateinit var videoPlaybackController: VideoPlaybackController
         private set
 
-    private val _isYouTubeInitialized = MutableStateFlow(false)
-    val isYouTubeInitialized = _isYouTubeInitialized.asStateFlow()
-
-    val youTubeModule: dev.sagor.mika.youtube.data.YouTubeModule by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        dev.sagor.mika.util.MikaStartupProfiler.markYouTubeModuleInitialized()
-        dev.sagor.mika.youtube.data.YouTubeModule(this).also { yt ->
-            yt.sessionController.onBeforeYouTubePlay = {
-                _activeMiniMediaSource.value = ActiveMiniMediaSource.YOUTUBE
-                if (!allowSimultaneousPlayback) {
-                    playbackController.pausePlayback()
-                    videoPlaybackController.pause()
-                }
-            }
-            _isYouTubeInitialized.value = true
-        }
-    }
-
     override fun onCreate() {
         dev.sagor.mika.util.MikaStartupProfiler.markAppOnCreateStart()
         super.onCreate()
@@ -120,18 +102,12 @@ class MikaApplication : Application(), ImageLoaderFactory {
             _activeMiniMediaSource.value = ActiveMiniMediaSource.AUDIO_OR_SHARED
             if (!allowSimultaneousPlayback) {
                 videoPlaybackController.pause()
-                if (_isYouTubeInitialized.value) {
-                    youTubeModule.sessionController.pause()
-                }
             }
         }
         videoPlaybackController.onBeforeVideoPlay = {
             _activeMiniMediaSource.value = ActiveMiniMediaSource.LOCAL_VIDEO
             if (!allowSimultaneousPlayback) {
                 playbackController.pausePlayback()
-                if (_isYouTubeInitialized.value) {
-                    youTubeModule.sessionController.pause()
-                }
             }
         }
         dev.sagor.mika.util.MikaStartupProfiler.markAppOnCreateEnd()
