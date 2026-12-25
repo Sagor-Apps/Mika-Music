@@ -23,6 +23,7 @@
     <!-- Package visibility for Android Auto connection provider queried by Media3 -->
     <queries>
         <provider android:authorities="androidx.car.app.connection" />
+        <package android:name="com.google.android.projection.gearhead" />
     </queries>
 
     <application
