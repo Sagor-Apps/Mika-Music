@@ -410,11 +410,14 @@ fun MainLibraryScreen(
         }
     }
 
+    val hasAppWallpaper = settings.appBackgroundWallpaper != dev.sagor.mika.model.AppBackgroundWallpaper.NONE
+    val screenBgColor = if (hasAppWallpaper) Color.Transparent else MaterialTheme.colorScheme.background
+    val headerBgColor = if (hasAppWallpaper) MaterialTheme.colorScheme.background.copy(alpha = 0.72f) else MaterialTheme.colorScheme.background
     val fabBottomInset = LocalMikaMiniPlayerBottomInset.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(screenBgColor)
     ) {
         Column(
             modifier = Modifier
@@ -425,14 +428,14 @@ fun MainLibraryScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(headerBgColor)
                     .zIndex(2f)
             ) {
                 Spacer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsTopHeight(WindowInsets.statusBars)
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(headerBgColor)
                 )
 
                 // Collapsible Top Header (collapses cleanly into solid status bar shield; expands on downward scroll)

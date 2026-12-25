@@ -957,7 +957,7 @@ class PlaybackController(
                 val b = list[it]
                 a.id == b.id && a.contentUri == b.contentUri && a.radioStationUuid == b.radioStationUuid
             }
-        if (sameQueue && startIndex in queueSongs.indices) {
+        if (sameQueue && startIndex in queueSongs.indices && !song.isLiveStream) {
             val startSong = queueSongs[startIndex]
             val cachedResumePos = if (startSong.isVideoTrack() || startSong.meetsPositionMemoryThreshold(cachedSettings)) {
                 trackPositionCache[startSong.id] ?: 0L
@@ -1127,7 +1127,14 @@ class PlaybackController(
         )
         isApplyingQueue = true
         try {
-            player.setMediaItems(mediaItems, startIndex, startPositionMs)
+            if (startSong?.isLiveStream == true) {
+                _liveStreamMetadata.value = null
+                player.stop()
+                player.clearMediaItems()
+                player.setMediaItems(mediaItems, startIndex, androidx.media3.common.C.TIME_UNSET)
+            } else {
+                player.setMediaItems(mediaItems, startIndex, startPositionMs)
+            }
             player.volume = targetPlayerVolume()
             player.prepare()
             if (playWhenReady) {
@@ -1474,14 +1481,25 @@ class PlaybackController(
                 positionMs = startPos,
                 durationMs = targetSong.durationMs
             )
-            player.seekTo(index, startPos)
-            if (autoPlay) {
-                if (!player.isPlaying) {
+            if (targetSong.isLiveStream) {
+                _liveStreamMetadata.value = null
+                player.stop()
+                player.seekTo(index, androidx.media3.common.C.TIME_UNSET)
+                player.prepare()
+                if (autoPlay) {
                     onBeforeAudioPlay?.invoke()
                     player.play()
                 }
-            } else if (player.isPlaying) {
-                player.pause()
+            } else {
+                player.seekTo(index, startPos)
+                if (autoPlay) {
+                    if (!player.isPlaying) {
+                        onBeforeAudioPlay?.invoke()
+                        player.play()
+                    }
+                } else if (player.isPlaying) {
+                    player.pause()
+                }
             }
             persistCurrentSnapshot(startPos)
         }
@@ -2576,6 +2594,7 @@ class PlaybackController(
             return MediaItem.Builder()
                 .setMediaId(id.toString())
                 .setUri(Uri.parse(contentUri))
+                .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().build())
                 .setMediaMetadata(metadataBuilder.build())
                 .build()
         }

@@ -394,7 +394,7 @@ private fun RadioStationListContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(items = stations, key = { it.stationUuid }) { station ->
+                items(items = stations, key = { "${it.stationUuid}_${it.streamUrl}" }) { station ->
                     val isCurrent = station.stationUuid == currentStationUuid
                     RadioStationRow(
                         station = station,

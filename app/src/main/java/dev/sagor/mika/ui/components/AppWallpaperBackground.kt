@@ -1,0 +1,339 @@
+package dev.sagor.mika.ui.components
+
+import android.os.Build
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import dev.sagor.mika.model.AppBackgroundWallpaper
+import dev.sagor.mika.ui.theme.LocalMikaColors
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Pure code-generated procedural background wallpaper rendered via Compose Canvas.
+ * Uses zero bundled image assets and applies capped GPU blur on API 31+ (with soft alpha
+ * fallback on older devices) so low-end hardware stays responsive.
+ */
+@Composable
+fun AppWallpaperBackground(
+    wallpaper: AppBackgroundWallpaper,
+    blurEnabled: Boolean,
+    blurIntensity: Float,
+    modifier: Modifier = Modifier,
+    isPreview: Boolean = false
+) {
+    if (wallpaper == AppBackgroundWallpaper.NONE) return
+
+    val colors = MaterialTheme.colorScheme
+    val mikaColors = LocalMikaColors.current
+    val baseColor = if (mikaColors.isDark && mikaColors.usePitchBlack) {
+        Color.Black
+    } else {
+        colors.background
+    }
+    val primary = colors.primary
+    val secondary = colors.secondary
+    val tertiary = colors.tertiary
+
+    val clampedIntensity = blurIntensity.coerceIn(0f, 1f)
+    val canHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurEnabled && clampedIntensity > 0.02f
+    // Cap blur radius (max 28.dp full screen, 12.dp preview) to keep rendering smooth on low-end GPUs.
+    val blurRadiusDp = if (canHardwareBlur) {
+        val maxDp = if (isPreview) 12f else 28f
+        (clampedIntensity * maxDp).dp
+    } else {
+        0.dp
+    }
+    // On API < 31 where Modifier.blur is a no-op, soften shapes gently as intensity increases.
+    val legacySoftFactor = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && blurEnabled) {
+        1f - (clampedIntensity * 0.42f)
+    } else {
+        1f
+    }
+    val isDark = mikaColors.isDark
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (canHardwareBlur) Modifier.blur(blurRadiusDp) else Modifier)
+        ) {
+            drawRect(color = baseColor)
+            val alphaScale = (if (isDark) 1f else 0.72f) * legacySoftFactor
+            when (wallpaper) {
+                AppBackgroundWallpaper.NONE -> Unit
+                AppBackgroundWallpaper.AURORA_WAVES ->
+                    drawAuroraWaves(primary, secondary, tertiary, alphaScale)
+                AppBackgroundWallpaper.SOFT_ORBS ->
+                    drawSoftOrbs(primary, secondary, tertiary, alphaScale)
+                AppBackgroundWallpaper.GEOMETRIC_MESH ->
+                    drawGeometricMesh(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.TOPOGRAPHIC ->
+                    drawTopographicContours(primary, secondary, tertiary, alphaScale)
+                AppBackgroundWallpaper.PRISM_RIBBONS ->
+                    drawPrismRibbons(primary, secondary, tertiary, alphaScale)
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawAuroraWaves(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float
+) {
+    val w = size.width
+    val h = size.height
+
+    val upperWave = Path().apply {
+        moveTo(0f, h * 0.34f)
+        cubicTo(w * 0.25f, h * 0.14f, w * 0.58f, h * 0.46f, w, h * 0.22f)
+        lineTo(w, 0f)
+        lineTo(0f, 0f)
+        close()
+    }
+    drawPath(
+        path = upperWave,
+        brush = Brush.linearGradient(
+            colors = listOf(
+                primary.copy(alpha = 0.30f * alphaScale),
+                tertiary.copy(alpha = 0.20f * alphaScale),
+                Color.Transparent
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(w, h * 0.46f)
+        )
+    )
+
+    val midWave = Path().apply {
+        moveTo(0f, h * 0.62f)
+        cubicTo(w * 0.32f, h * 0.42f, w * 0.68f, h * 0.76f, w, h * 0.52f)
+        lineTo(w, h)
+        lineTo(0f, h)
+        close()
+    }
+    drawPath(
+        path = midWave,
+        brush = Brush.linearGradient(
+            colors = listOf(
+                secondary.copy(alpha = 0.26f * alphaScale),
+                primary.copy(alpha = 0.18f * alphaScale),
+                Color.Transparent
+            ),
+            start = Offset(w * 0.1f, h * 0.45f),
+            end = Offset(w * 0.9f, h)
+        )
+    )
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(tertiary.copy(alpha = 0.24f * alphaScale), Color.Transparent),
+            center = Offset(w * 0.82f, h * 0.18f),
+            radius = maxOf(w, h) * 0.42f
+        ),
+        radius = maxOf(w, h) * 0.42f,
+        center = Offset(w * 0.82f, h * 0.18f)
+    )
+}
+
+private fun DrawScope.drawSoftOrbs(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float
+) {
+    val w = size.width
+    val h = size.height
+    val maxDim = maxOf(w, h)
+
+    val orbs = listOf(
+        Triple(Offset(w * 0.18f, h * 0.20f), maxDim * 0.42f, primary.copy(alpha = 0.34f * alphaScale)),
+        Triple(Offset(w * 0.85f, h * 0.34f), maxDim * 0.38f, tertiary.copy(alpha = 0.28f * alphaScale)),
+        Triple(Offset(w * 0.30f, h * 0.76f), maxDim * 0.44f, secondary.copy(alpha = 0.30f * alphaScale)),
+        Triple(Offset(w * 0.78f, h * 0.88f), maxDim * 0.34f, primary.copy(alpha = 0.22f * alphaScale))
+    )
+    orbs.forEach { (center, radius, color) ->
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(color, color.copy(alpha = color.alpha * 0.35f), Color.Transparent),
+                center = center,
+                radius = radius
+            ),
+            radius = radius,
+            center = center
+        )
+    }
+}
+
+private fun DrawScope.drawGeometricMesh(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float,
+    isPreview: Boolean
+) {
+    val w = size.width
+    val h = size.height
+
+    drawRect(
+        brush = Brush.linearGradient(
+            colors = listOf(
+                primary.copy(alpha = 0.16f * alphaScale),
+                Color.Transparent,
+                secondary.copy(alpha = 0.16f * alphaScale)
+            ),
+            start = Offset.Zero,
+            end = Offset(w, h)
+        )
+    )
+
+    val cols = if (isPreview) 4 else 6
+    val rows = if (isPreview) 4 else 10
+    val stepX = w / cols
+    val stepY = h / rows
+    val lineColor = primary.copy(alpha = 0.14f * alphaScale)
+    val accentNode = tertiary.copy(alpha = 0.24f * alphaScale)
+    val strokeW = if (isPreview) 1.dp.toPx() else 1.2.dp.toPx()
+
+    fun nodeAt(c: Int, r: Int): Offset {
+        val jitterX = if (c == 0 || c == cols) 0f else sin((c * 2.1f + r * 1.4f)) * stepX * 0.18f
+        val jitterY = if (r == 0 || r == rows) 0f else cos((c * 1.7f + r * 2.3f)) * stepY * 0.18f
+        return Offset(c * stepX + jitterX, r * stepY + jitterY)
+    }
+
+    for (r in 0 until rows) {
+        for (c in 0 until cols) {
+            val a = nodeAt(c, r)
+            val b = nodeAt(c + 1, r)
+            val d = nodeAt(c, r + 1)
+            val e = nodeAt(c + 1, r + 1)
+            drawLine(lineColor, a, b, strokeWidth = strokeW)
+            drawLine(lineColor, a, d, strokeWidth = strokeW)
+            drawLine(secondary.copy(alpha = 0.10f * alphaScale), a, e, strokeWidth = strokeW)
+            if ((c + r) % 3 == 0) {
+                val fill = if ((c * r) % 2 == 0) primary else tertiary
+                val tri = Path().apply {
+                    moveTo(a.x, a.y)
+                    lineTo(b.x, b.y)
+                    lineTo(e.x, e.y)
+                    close()
+                }
+                drawPath(tri, color = fill.copy(alpha = 0.08f * alphaScale))
+            }
+            if (c in 1 until cols && r in 1 until rows && (c + r) % 2 == 0) {
+                drawCircle(accentNode, radius = if (isPreview) 1.8.dp.toPx() else 2.8.dp.toPx(), center = a)
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawTopographicContours(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float
+) {
+    val w = size.width
+    val h = size.height
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(primary.copy(alpha = 0.22f * alphaScale), Color.Transparent),
+            center = Offset(w * 0.28f, h * 0.28f),
+            radius = maxOf(w, h) * 0.55f
+        ),
+        radius = maxOf(w, h) * 0.55f,
+        center = Offset(w * 0.28f, h * 0.28f)
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(secondary.copy(alpha = 0.20f * alphaScale), Color.Transparent),
+            center = Offset(w * 0.78f, h * 0.76f),
+            radius = maxOf(w, h) * 0.5f
+        ),
+        radius = maxOf(w, h) * 0.5f,
+        center = Offset(w * 0.78f, h * 0.76f)
+    )
+
+    val centers = listOf(
+        Triple(Offset(w * 0.24f, h * 0.24f), primary, 6),
+        Triple(Offset(w * 0.80f, h * 0.72f), secondary, 6),
+        Triple(Offset(w * 0.52f, h * 0.52f), tertiary, 4)
+    )
+    val baseUnit = minOf(w, h)
+    val stroke = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
+
+    centers.forEach { (center, hue, rings) ->
+        for (i in 1..rings) {
+            val r = baseUnit * (0.10f + i * 0.085f)
+            val path = Path()
+            val steps = 40
+            for (s in 0..steps) {
+                val theta = (s.toFloat() / steps) * (2f * PI.toFloat())
+                val wobble = 1f + 0.14f * sin(theta * 3f + i * 0.7f) + 0.08f * cos(theta * 2f - i * 0.5f)
+                val x = center.x + cos(theta) * r * wobble
+                val y = center.y + sin(theta) * r * wobble * 0.86f
+                if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            drawPath(
+                path = path,
+                color = hue.copy(alpha = (0.26f - i * 0.03f).coerceAtLeast(0.06f) * alphaScale),
+                style = stroke
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawPrismRibbons(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float
+) {
+    val w = size.width
+    val h = size.height
+
+    val ribbons = listOf(
+        Triple(0.08f, 0.28f, primary.copy(alpha = 0.26f * alphaScale)),
+        Triple(0.28f, 0.48f, tertiary.copy(alpha = 0.20f * alphaScale)),
+        Triple(0.50f, 0.70f, secondary.copy(alpha = 0.24f * alphaScale)),
+        Triple(0.72f, 0.92f, primary.copy(alpha = 0.18f * alphaScale))
+    )
+    ribbons.forEachIndexed { idx, (startFrac, endFrac, color) ->
+        val path = Path().apply {
+            if (idx % 2 == 0) {
+                moveTo(-w * 0.1f, h * startFrac)
+                lineTo(w * 1.1f, h * (startFrac - 0.14f))
+                lineTo(w * 1.1f, h * (endFrac - 0.10f))
+                lineTo(-w * 0.1f, h * endFrac)
+            } else {
+                moveTo(-w * 0.1f, h * (startFrac - 0.06f))
+                lineTo(w * 1.1f, h * (startFrac + 0.12f))
+                lineTo(w * 1.1f, h * (endFrac + 0.08f))
+                lineTo(-w * 0.1f, h * (endFrac - 0.04f))
+            }
+            close()
+        }
+        drawPath(
+            path = path,
+            brush = Brush.horizontalGradient(
+                colors = listOf(color.copy(alpha = color.alpha * 0.25f), color, color.copy(alpha = color.alpha * 0.15f))
+            )
+        )
+    }
+}

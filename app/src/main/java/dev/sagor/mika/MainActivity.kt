@@ -204,6 +204,8 @@ import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.VideoPlaybackUiState
 import dev.sagor.mika.model.isVideoTrack
 import dev.sagor.mika.ui.components.TrackArtwork
+import dev.sagor.mika.model.AppBackgroundWallpaper
+import dev.sagor.mika.ui.components.AppWallpaperBackground
 import dev.sagor.mika.ui.components.AddToPlaylistSheet
 import dev.sagor.mika.ui.components.AdvancedDialog
 import dev.sagor.mika.ui.components.BottomNavCustomizationSheet
@@ -2201,6 +2203,15 @@ fun MikaAppRoot(
                     )
                     val leftPaneWeight = (1f - rightPaneFraction).coerceAtLeast(0.55f)
 
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (settings.appBackgroundWallpaper != AppBackgroundWallpaper.NONE) {
+                            AppWallpaperBackground(
+                                wallpaper = settings.appBackgroundWallpaper,
+                                blurEnabled = settings.appBackgroundBlurEnabled,
+                                blurIntensity = settings.appBackgroundBlurIntensity,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     Row(modifier = Modifier.fillMaxSize()) {
                         AnimatedVisibility(
                             visible = showDesktopRail,
@@ -2990,7 +3001,11 @@ fun MikaAppRoot(
                                 onSetTrackThumbnailSizeDp = viewModel::setTrackThumbnailSizeDp,
                                 onSetTrackTileHeightDp = viewModel::setTrackTileHeightDp,
                                 onSetEnableArtworkCache = viewModel::setEnableArtworkCache,
-                                onSetUniqueArtworkHash = viewModel::setUniqueArtworkHash
+                                onSetUniqueArtworkHash = viewModel::setUniqueArtworkHash,
+                                onSetLyricsConfig = viewModel::setLyricsCustomizationConfig,
+                                onSetAppBackgroundWallpaper = viewModel::setAppBackgroundWallpaper,
+                                onSetAppBackgroundBlurEnabled = viewModel::setAppBackgroundBlurEnabled,
+                                onSetAppBackgroundBlurIntensity = viewModel::setAppBackgroundBlurIntensity
                             )
                         }
 
@@ -3342,7 +3357,8 @@ fun MikaAppRoot(
                                 onOpenPlayer = {
                                     navController.popBackStack()
                                     openFullPlayer()
-                                }
+                                },
+                                lyricsViewConfig = settings.lyricsConfig.expandedView
                             )
                         }
 
@@ -4560,6 +4576,7 @@ fun MikaAppRoot(
                             )
                         }
                     } // End adaptive Row
+                    } // End wallpaper Box
                 }
             }
 

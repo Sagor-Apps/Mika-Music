@@ -25,14 +25,24 @@ class RadioBrowserApi(
         private const val READ_TIMEOUT_MS = 10_000
         private const val DEFAULT_LIMIT = 40
 
-        fun parseStationsJson(json: String): List<RadioStation> {
+        fun parseStationsJson(
+            json: String,
+            expectedCountryCode: String? = null
+        ): List<RadioStation> {
             val trimmed = json.trim()
             if (trimmed.isEmpty() || !trimmed.startsWith("[")) return emptyList()
             val array = runCatching { JSONArray(trimmed) }.getOrNull() ?: return emptyList()
+            val normalizedExpected = expectedCountryCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
             val result = ArrayList<RadioStation>(array.length())
             val seenUrls = HashSet<String>(array.length())
             for (i in 0 until array.length()) {
                 val obj = array.optJSONObject(i) ?: continue
+                if (obj.has("lastcheckok") && obj.optInt("lastcheckok", 1) == 0) continue
+                val stationCountryCode = obj.optString("countrycode").trim()
+                if (normalizedExpected != null &&
+                    stationCountryCode.isNotEmpty() &&
+                    !stationCountryCode.equals(normalizedExpected, ignoreCase = true)
+                ) continue
                 val uuid = obj.optString("stationuuid").trim()
                 val name = obj.optString("name").trim()
                 val resolvedUrl = obj.optString("url_resolved").trim()
@@ -49,7 +59,7 @@ class RadioBrowserApi(
                         name = name,
                         streamUrl = streamUrl,
                         country = obj.optString("country").trim(),
-                        countryCode = obj.optString("countrycode").trim(),
+                        countryCode = stationCountryCode,
                         tags = obj.optString("tags").trim(),
                         faviconUrl = obj.optString("favicon").trim(),
                         bitrate = obj.optInt("bitrate", 0).coerceAtLeast(0),
@@ -66,8 +76,21 @@ class RadioBrowserApi(
     suspend fun fetchTopStations(limit: Int = DEFAULT_LIMIT): Result<List<RadioStation>> =
         fetchPath("/json/stations/topclick?limit=$limit&hidebroken=true&order=clickcount&reverse=true")
 
+    suspend fun fetchByCountryCode(
+        countryCode: String,
+        limit: Int = DEFAULT_LIMIT
+    ): Result<List<RadioStation>> {
+        val code = countryCode.trim().uppercase()
+        return fetchPath(
+            path = "/json/stations/bycountrycodeexact/${encodeSegment(code)}?limit=$limit&hidebroken=true&order=clickcount&reverse=true",
+            expectedCountryCode = code
+        )
+    }
+
     suspend fun fetchByCountry(country: String, limit: Int = DEFAULT_LIMIT): Result<List<RadioStation>> {
         val encoded = encodeSegment(country.trim())
+        val exact = fetchPath("/json/stations/bycountryexact/$encoded?limit=$limit&hidebroken=true&order=clickcount&reverse=true")
+        if (exact.isSuccess && exact.getOrNull().orEmpty().isNotEmpty()) return exact
         return fetchPath("/json/stations/bycountry/$encoded?limit=$limit&hidebroken=true&order=clickcount&reverse=true")
     }
 
@@ -88,13 +111,16 @@ class RadioBrowserApi(
             RadioSearchMode.NAME ->
                 "/json/stations/search?name=$encoded&limit=$limit&hidebroken=true&order=clickcount&reverse=true"
             RadioSearchMode.COUNTRY ->
-                "/json/stations/bycountry/${encodeSegment(clean)}?limit=$limit&hidebroken=true&order=clickcount&reverse=true"
+                "/json/stations/bycountryexact/${encodeSegment(clean)}?limit=$limit&hidebroken=true&order=clickcount&reverse=true"
             RadioSearchMode.TAG ->
                 "/json/stations/bytag/${encodeSegment(clean.lowercase())}?limit=$limit&hidebroken=true&order=clickcount&reverse=true"
             RadioSearchMode.ALL ->
                 "/json/stations/search?name=$encoded&limit=$limit&hidebroken=true&order=clickcount&reverse=true"
         }
         val primary = fetchPath(path)
+        if (mode == RadioSearchMode.COUNTRY && primary.isSuccess && primary.getOrNull().orEmpty().isEmpty()) {
+            return fetchPath("/json/stations/bycountry/${encodeSegment(clean)}?limit=$limit&hidebroken=true&order=clickcount&reverse=true")
+        }
         if (mode != RadioSearchMode.ALL) return primary
         val primaryList = primary.getOrNull().orEmpty()
         if (primaryList.size >= 8) return primary
@@ -109,7 +135,10 @@ class RadioBrowserApi(
         return if (merged.isEmpty() && primary.isFailure) primary else Result.success(merged.values.toList())
     }
 
-    private suspend fun fetchPath(path: String): Result<List<RadioStation>> = withContext(Dispatchers.IO) {
+    private suspend fun fetchPath(
+        path: String,
+        expectedCountryCode: String? = null
+    ): Result<List<RadioStation>> = withContext(Dispatchers.IO) {
         var lastError: Throwable? = null
         for (host in hosts) {
             val result = runCatching {
@@ -127,7 +156,7 @@ class RadioBrowserApi(
                         error("Radio API HTTP $code")
                     }
                     BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
-                        parseStationsJson(reader.readText())
+                        parseStationsJson(reader.readText(), expectedCountryCode = expectedCountryCode)
                     }
                 } finally {
                     conn.disconnect()

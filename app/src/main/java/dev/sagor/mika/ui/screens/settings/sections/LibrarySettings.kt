@@ -206,179 +206,180 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             var blacklistInput by remember { mutableStateOf("") }
+            var blacklistEnabled by remember { mutableStateOf(settings.extensionBlacklist.isNotEmpty()) }
+            val isBlacklistExpanded = blacklistEnabled || settings.extensionBlacklist.isNotEmpty() || activeHighlightKey == "extension_blacklist"
             val suggestedExts = remember { listOf("amr", "3gp", "mid", "wma", "ogg") }
             SettingsHighlightableRow(highlighted = activeHighlightKey == "extension_blacklist") {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Extension Blacklist",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = accent.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = if (settings.extensionBlacklist.isEmpty()) "None" else "${settings.extensionBlacklist.size} blocked",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = accent,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    SettingsSwitchRowWithSubtitle(
+                        title = "Extension Blacklist",
+                        subtitle = if (settings.extensionBlacklist.isEmpty()) {
+                            "Off · Exclude specific audio extensions"
+                        } else {
+                            "${settings.extensionBlacklist.size} blocked"
+                        },
+                        checked = isBlacklistExpanded,
+                        onCheckedChange = { enabled ->
+                            blacklistEnabled = enabled
+                            if (!enabled) {
+                                blacklistInput = ""
+                                if (settings.extensionBlacklist.isNotEmpty()) {
+                                    onUpdateExtensionBlacklist(emptySet())
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("extension_blacklist_toggle")
+                    )
+                    AnimatedVisibility(visible = isBlacklistExpanded) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Box(
+                            Column(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 10.dp),
-                                contentAlignment = Alignment.CenterStart
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (blacklistInput.isEmpty()) {
-                                    Text(
-                                        text = "Add ext (e.g. amr, 3gp, mid)",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                BasicTextField(
-                                    value = blacklistInput,
-                                    onValueChange = { blacklistInput = it },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    ),
-                                    cursorBrush = SolidColor(accent),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("extension_blacklist_input")
-                                )
-                            }
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                val clean = blacklistInput.trim().lowercase().removePrefix(".")
-                                if (clean.isNotEmpty()) {
-                                    onUpdateExtensionBlacklist(settings.extensionBlacklist + clean)
-                                    blacklistInput = ""
-                                }
-                            },
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                            modifier = Modifier.height(40.dp)
-                        ) {
-                            Text("Add", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        (settings.extensionBlacklist + suggestedExts).distinct().forEach { ext ->
-                            val isBlocked = ext in settings.extensionBlacklist
-                            Surface(
-                                onClick = {
-                                    val updated = if (isBlocked) {
-                                        settings.extensionBlacklist - ext
-                                    } else {
-                                        settings.extensionBlacklist + ext
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(40.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 10.dp),
+                                            contentAlignment = Alignment.CenterStart
+                                        ) {
+                                            if (blacklistInput.isEmpty()) {
+                                                Text(
+                                                    text = "Add ext (e.g. amr, 3gp, mid)",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            BasicTextField(
+                                                value = blacklistInput,
+                                                onValueChange = { blacklistInput = it },
+                                                singleLine = true,
+                                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                ),
+                                                cursorBrush = SolidColor(accent),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("extension_blacklist_input")
+                                            )
+                                        }
                                     }
-                                    onUpdateExtensionBlacklist(updated)
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isBlocked) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    color = if (isBlocked) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                )
-                            ) {
-                                Text(
-                                    text = if (isBlocked) ".$ext ×" else "+ .$ext",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isBlocked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                                    FilledTonalButton(
+                                        onClick = {
+                                            val clean = blacklistInput.trim().lowercase().removePrefix(".")
+                                            if (clean.isNotEmpty()) {
+                                                onUpdateExtensionBlacklist(settings.extensionBlacklist + clean)
+                                                blacklistInput = ""
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Text("Add", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    (settings.extensionBlacklist + suggestedExts).distinct().forEach { ext ->
+                                        val isBlocked = ext in settings.extensionBlacklist
+                                        Surface(
+                                            onClick = {
+                                                val updated = if (isBlocked) {
+                                                    settings.extensionBlacklist - ext
+                                                } else {
+                                                    settings.extensionBlacklist + ext
+                                                }
+                                                onUpdateExtensionBlacklist(updated)
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (isBlocked) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(
+                                                width = 1.dp,
+                                                color = if (isBlocked) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                            )
+                                        ) {
+                                            Text(
+                                                text = if (isBlocked) ".$ext ×" else "+ .$ext",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isBlocked) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-            }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
+            val isMinDurationExpanded = settings.minDurationSec > 0 || activeHighlightKey == "min_track_duration"
             SettingsHighlightableRow(highlighted = activeHighlightKey == "min_track_duration") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(MikaIcons.Clock, null, tint = accent, modifier = Modifier.size(22.dp))
-                            Text("Minimum Track Duration", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            text = if (settings.minDurationSec == 0) "Off" else "${settings.minDurationSec}s",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = accent
-                        )
-                    }
-                    CompactSlimSlider(
-                        value = settings.minDurationSec.toFloat(),
-                        onValueChange = { onSetMinDurationSec(it.toInt()) },
-                        valueRange = 0f..180f,
-                        accentColor = accent,
-                        modifier = Modifier.testTag("min_duration_slider")
+                    SettingsSwitchRowWithSubtitle(
+                        title = "Minimum Track Duration",
+                        subtitle = if (settings.minDurationSec == 0) "Off · Skip short clips and alerts" else "Skip tracks shorter than ${settings.minDurationSec}s",
+                        checked = settings.minDurationSec > 0,
+                        onCheckedChange = { enabled ->
+                            onSetMinDurationSec(if (enabled) 30 else 0)
+                        },
+                        modifier = Modifier.testTag("min_duration_toggle")
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(listOf(0, 10, 30, 60, 120, 180)) { sec ->
-                            FilterChip(
-                                selected = settings.minDurationSec == sec,
-                                onClick = { onSetMinDurationSec(sec) },
-                                label = {
-                                    Text(
-                                        text = when (sec) {
-                                            0 -> "Off"
-                                            120 -> "2m"
-                                            180 -> "3m"
-                                            else -> "${sec}s"
-                                        },
-                                        fontWeight = FontWeight.Bold
+                    AnimatedVisibility(visible = isMinDurationExpanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CompactSlimSlider(
+                                value = settings.minDurationSec.toFloat(),
+                                onValueChange = { onSetMinDurationSec(it.toInt()) },
+                                valueRange = 0f..180f,
+                                accentColor = accent,
+                                modifier = Modifier.testTag("min_duration_slider")
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(listOf(10, 30, 60, 120, 180)) { sec ->
+                                    FilterChip(
+                                        selected = settings.minDurationSec == sec,
+                                        onClick = { onSetMinDurationSec(sec) },
+                                        label = {
+                                            Text(
+                                                text = when (sec) {
+                                                    120 -> "2m"
+                                                    180 -> "3m"
+                                                    else -> "${sec}s"
+                                                },
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
                                     )
                                 }
-                            )
+                            }
                         }
                     }
                 }
@@ -386,40 +387,36 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
+            val isMinFileSizeExpanded = settings.minFileSizeKb > 0 || activeHighlightKey == "min_file_size"
             SettingsHighlightableRow(highlighted = activeHighlightKey == "min_file_size") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(MikaIcons.AudioFile, null, tint = accent, modifier = Modifier.size(22.dp))
-                            Text("Minimum File Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            text = formatSizeFilterLabel(settings.minFileSizeKb),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = accent
-                        )
-                    }
-                    CompactSlimSlider(
-                        value = settings.minFileSizeKb.toFloat(),
-                        onValueChange = { onSetMinFileSizeKb((it / 50f).toInt() * 50) },
-                        valueRange = 0f..5120f,
-                        accentColor = accent,
-                        modifier = Modifier.testTag("min_filesize_slider")
+                    SettingsSwitchRowWithSubtitle(
+                        title = "Minimum File Size",
+                        subtitle = if (settings.minFileSizeKb == 0) "Off · Skip tiny audio files" else "Skip files smaller than ${formatSizeFilterLabel(settings.minFileSizeKb)}",
+                        checked = settings.minFileSizeKb > 0,
+                        onCheckedChange = { enabled ->
+                            onSetMinFileSizeKb(if (enabled) 500 else 0)
+                        },
+                        modifier = Modifier.testTag("min_filesize_toggle")
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(listOf(0, 100, 500, 1024, 2048, 5120)) { kb ->
-                            FilterChip(
-                                selected = settings.minFileSizeKb == kb,
-                                onClick = { onSetMinFileSizeKb(kb) },
-                                label = { Text(formatSizeFilterLabel(kb), fontWeight = FontWeight.Bold) }
+                    AnimatedVisibility(visible = isMinFileSizeExpanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CompactSlimSlider(
+                                value = settings.minFileSizeKb.toFloat(),
+                                onValueChange = { onSetMinFileSizeKb((it / 50f).toInt() * 50) },
+                                valueRange = 0f..5120f,
+                                accentColor = accent,
+                                modifier = Modifier.testTag("min_filesize_slider")
                             )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(listOf(100, 500, 1024, 2048, 5120)) { kb ->
+                                    FilterChip(
+                                        selected = settings.minFileSizeKb == kb,
+                                        onClick = { onSetMinFileSizeKb(kb) },
+                                        label = { Text(formatSizeFilterLabel(kb), fontWeight = FontWeight.Bold) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }

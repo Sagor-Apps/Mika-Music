@@ -33,6 +33,9 @@ class RadioRepository(
     suspend fun fetchTopStations(): Result<List<RadioStation>> =
         api.fetchTopStations()
 
+    suspend fun fetchByCountryCode(countryCode: String): Result<List<RadioStation>> =
+        api.fetchByCountryCode(countryCode)
+
     suspend fun fetchByCountry(country: String): Result<List<RadioStation>> =
         api.fetchByCountry(country)
 

@@ -138,6 +138,7 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import coil.size.Size as CoilSize
 import dev.sagor.mika.cache.PerTrackArtworkCache
+import dev.sagor.mika.ui.components.lyricsSoftEdge
 import dev.sagor.mika.media.ArtworkDetails
 import dev.sagor.mika.media.ArtworkManager
 import dev.sagor.mika.media.toArtworkRequest
@@ -926,6 +927,7 @@ fun FullPlayerScreen(
                         onImportLyrics = onImportLyrics,
                         onOpenFullLyrics = onOpenFullLyrics,
                         onCloseLyrics = { showLyricsMode = false },
+                        lyricsViewConfig = settings.lyricsConfig.normalView,
                         modifier = Modifier
                             .size(maxSquareSize)
                             .aspectRatio(1f)
@@ -2404,6 +2406,7 @@ fun FullPlayerScreen(
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         showVisualizerMenu = true
                                     },
+                                    simpleLineConfig = settings.lyricsConfig.simpleLine,
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
@@ -2777,6 +2780,10 @@ private fun FullPlayerVisualizerPill(
     pillHeight: Dp = 44.dp,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    simpleLineConfig: dev.sagor.mika.model.LyricsViewStyleConfig = dev.sagor.mika.model.LyricsViewStyleConfig(
+        baseStyle = dev.sagor.mika.model.LyricsBaseStyle.DEFAULT,
+        enabledEffects = dev.sagor.mika.model.defaultLyricsEffectsFor(dev.sagor.mika.model.LyricsBaseStyle.DEFAULT, isSimpleLine = true)
+    ),
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalMikaColors.current.isDark
@@ -2814,7 +2821,8 @@ private fun FullPlayerVisualizerPill(
                     lyrics = lyrics,
                     progressFlow = progressFlow,
                     fgPrimary = fgPrimary,
-                    accentColor = accentColor
+                    accentColor = accentColor,
+                    styleConfig = simpleLineConfig
                 )
             } else {
                 FullPlayerVisualizerCanvas(
@@ -2836,9 +2844,24 @@ private fun FullPlayerSimpleLyricLine(
     lyrics: LyricsData?,
     progressFlow: StateFlow<PlaybackProgressState>,
     fgPrimary: Color,
-    accentColor: Color = fgPrimary
+    accentColor: Color = fgPrimary,
+    styleConfig: dev.sagor.mika.model.LyricsViewStyleConfig = dev.sagor.mika.model.LyricsViewStyleConfig(
+        baseStyle = dev.sagor.mika.model.LyricsBaseStyle.DEFAULT,
+        enabledEffects = dev.sagor.mika.model.defaultLyricsEffectsFor(dev.sagor.mika.model.LyricsBaseStyle.DEFAULT, isSimpleLine = true)
+    )
 ) {
     val progressState by progressFlow.collectAsStateWithLifecycle()
+    val isStatic = styleConfig.baseStyle == dev.sagor.mika.model.LyricsBaseStyle.OFF
+    val intensity = styleConfig.intensityFactor()
+    val useReveal = styleConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.LINE_REVEAL)
+    val useAccentTint = styleConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.ACCENT_TINT)
+    val useGlow = styleConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.GLOW)
+    val useWordBump = styleConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.WORD_BUMP)
+    val useShimmer = styleConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.SHIMMER)
+    val useSoftEdge = styleConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.SOFT_EDGE)
+    val useFullLineSweep = styleConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.FULL_LINE_SWEEP)
+    val activeColor = if (useAccentTint) accentColor else fgPrimary
+
     val activeIdx = remember(lyrics, progressState.positionMs) {
         if (lyrics == null || lyrics.lines.isEmpty() || !lyrics.isSynced) -1
         else lyrics.lines.indexOfLast { it.timestampMs <= progressState.positionMs }.coerceAtLeast(0)
@@ -2850,9 +2873,20 @@ private fun FullPlayerSimpleLyricLine(
     }
     AnimatedContent(
         targetState = activeLineKey,
-        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(180)) },
+        transitionSpec = {
+            if (isStatic || !useReveal) {
+                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            } else {
+                fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+            }
+        },
         label = "simple_line_lyric"
     ) { key ->
+        val edgeMod = if (useSoftEdge) {
+            Modifier.fillMaxWidth().lyricsSoftEdge(true)
+        } else {
+            Modifier.fillMaxWidth()
+        }
         when {
             key == "empty" || lyrics == null || lyrics.lines.isEmpty() -> {
                 Text(
@@ -2862,7 +2896,7 @@ private fun FullPlayerSimpleLyricLine(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = edgeMod
                 )
             }
             key == "plain" -> {
@@ -2873,26 +2907,42 @@ private fun FullPlayerSimpleLyricLine(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = edgeMod
                 )
             }
             else -> {
                 val idx = key.removePrefix("synced_").toIntOrNull()?.coerceIn(0, lyrics.lines.lastIndex) ?: 0
                 val line = lyrics.lines[idx]
                 val nextTs = lyrics.lines.getOrNull(idx + 1)?.timestampMs
-                dev.sagor.mika.ui.components.KaraokeLyricsText(
-                    line = line,
-                    nextLineTimestampMs = nextTs,
-                    positionMs = progressState.positionMs,
-                    activeColor = accentColor,
-                    upcomingColor = fgPrimary.copy(alpha = 0.56f),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    enableGlow = false,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (isStatic) {
+                    Text(
+                        text = line.text,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = activeColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = edgeMod
+                    )
+                } else {
+                    dev.sagor.mika.ui.components.KaraokeLyricsText(
+                        line = line,
+                        nextLineTimestampMs = nextTs,
+                        positionMs = progressState.positionMs,
+                        activeColor = activeColor,
+                        upcomingColor = fgPrimary.copy(alpha = 0.56f),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        enableGlow = useGlow,
+                        enableWordBump = useWordBump,
+                        enableShimmer = useShimmer,
+                        enableFullLineSweep = useFullLineSweep,
+                        intensity = intensity,
+                        modifier = edgeMod
+                    )
+                }
             }
         }
     }
@@ -3112,6 +3162,7 @@ private fun LyricsPanelContainer(
     onImportLyrics: () -> Unit,
     onOpenFullLyrics: () -> Unit,
     onCloseLyrics: () -> Unit,
+    lyricsViewConfig: dev.sagor.mika.model.LyricsViewStyleConfig = dev.sagor.mika.model.LyricsViewStyleConfig(),
     modifier: Modifier = Modifier
 ) {
     val progressState by progressFlow.collectAsStateWithLifecycle()
@@ -3125,6 +3176,7 @@ private fun LyricsPanelContainer(
         onImportLyrics = onImportLyrics,
         onOpenFullLyrics = onOpenFullLyrics,
         onCloseLyrics = onCloseLyrics,
+        lyricsViewConfig = lyricsViewConfig,
         modifier = modifier
     )
 }
@@ -3141,6 +3193,7 @@ private fun LyricsPanel(
     onImportLyrics: () -> Unit,
     onOpenFullLyrics: () -> Unit,
     onCloseLyrics: () -> Unit,
+    lyricsViewConfig: dev.sagor.mika.model.LyricsViewStyleConfig = dev.sagor.mika.model.LyricsViewStyleConfig(),
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -3152,10 +3205,16 @@ private fun LyricsPanel(
         if (lyrics == null || !lyrics.isSynced) -1
         else lyrics.lines.indexOfLast { it.timestampMs <= currentPositionMs }
     }
+    val useSeekGlide = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.SEEK_GLIDE)
 
-    LaunchedEffect(activeIndex, autoScrollEnabled) {
+    LaunchedEffect(activeIndex, autoScrollEnabled, useSeekGlide) {
         if (autoScrollEnabled && activeIndex >= 0) {
-            listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
+            val targetIdx = (activeIndex - 2).coerceAtLeast(0)
+            if (useSeekGlide) {
+                listState.animateScrollToItem(targetIdx)
+            } else {
+                listState.scrollToItem(targetIdx)
+            }
         }
     }
 
@@ -3233,6 +3292,25 @@ private fun LyricsPanel(
             }
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
+                val intensity = lyricsViewConfig.intensityFactor()
+                val isStatic = lyricsViewConfig.baseStyle == dev.sagor.mika.model.LyricsBaseStyle.OFF
+                val useLineReveal = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.LINE_REVEAL)
+                val useAccentTint = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.ACCENT_TINT)
+                val useGlow = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.GLOW)
+                val useWordBump = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.WORD_BUMP)
+                val useShimmer = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.SHIMMER)
+                val useSoftEdge = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.SOFT_EDGE)
+                val useFullLineSweep = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.FULL_LINE_SWEEP)
+                val useFocalScale = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.FOCAL_SCALE)
+                val useDepthBlur = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.DEPTH_BLUR)
+                val useSpringPop = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.SPRING_POP)
+                val useInterludeDots = lyricsViewConfig.isEffectActive(dev.sagor.mika.model.LyricsAnimationEffect.INTERLUDE_DOTS)
+                val activeColor = if (useAccentTint) {
+                    if (isDark) lerp(accentColor, Color.White, 0.24f) else accentColor
+                } else {
+                    panelPrimary
+                }
+
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
@@ -3241,42 +3319,102 @@ private fun LyricsPanel(
                 ) {
                     itemsIndexed(lyrics.lines, key = { idx, line -> "${idx}_${line.timestampMs}" }) { idx, line ->
                         val isActive = lyrics.isSynced && idx == activeIndex
-                        val lineBg = if (isActive) {
+                        val distance = if (lyrics.isSynced && activeIndex >= 0) abs(idx - activeIndex) else 0
+                        val targetScale = when {
+                            !lyrics.isSynced || !useFocalScale -> 1f
+                            isActive -> 1f + 0.05f * intensity
+                            else -> (1f - distance.coerceAtMost(3) * 0.025f).coerceAtLeast(0.90f)
+                        }
+                        val animatedScale by animateFloatAsState(
+                            targetValue = targetScale,
+                            animationSpec = if (useSpringPop && !isStatic) {
+                                spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
+                            } else {
+                                tween(if (isStatic) 0 else 180)
+                            },
+                            label = "normal_lyrics_scale"
+                        )
+                        val blurDp = if (useDepthBlur && lyrics.isSynced && !isActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            (distance.coerceAtMost(4) * 0.8f * intensity).dp
+                        } else 0.dp
+                        val lineBg = if (isActive && useAccentTint) {
                             accentColor.copy(alpha = if (isDark) 0.18f else 0.13f)
                         } else {
                             Color.Transparent
                         }
-                        Text(
-                            text = line.text,
-                            style = if (isActive) {
-                                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                            } else {
-                                MaterialTheme.typography.bodyMedium
-                            },
-                            color = when {
-                                isActive -> if (isDark) lerp(accentColor, Color.White, 0.24f) else accentColor
-                                !lyrics.isSynced -> panelPrimary.copy(alpha = 0.92f)
-                                else -> panelSecondary
-                            },
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(lineBg)
-                                .combinedClickable(
-                                    onClick = {
-                                        if (lyrics.isSynced) {
-                                            autoScrollEnabled = true
-                                            onSeekTo(line.timestampMs)
-                                        }
-                                    },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onOpenFullLyrics()
+                        val itemModifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                scaleX = animatedScale
+                                scaleY = animatedScale
+                                alpha = if (useLineReveal && !isActive && lyrics.isSynced) {
+                                    (0.92f - distance.coerceAtMost(4) * 0.08f).coerceAtLeast(0.45f)
+                                } else 1f
+                            }
+                            .then(if (blurDp > 0.dp) Modifier.blur(blurDp) else Modifier)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(lineBg)
+                            .combinedClickable(
+                                onClick = {
+                                    if (lyrics.isSynced) {
+                                        autoScrollEnabled = true
+                                        onSeekTo(line.timestampMs)
                                     }
-                                )
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onOpenFullLyrics()
+                                }
+                            )
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .then(if (isActive && useSoftEdge) Modifier.lyricsSoftEdge(true) else Modifier)
+
+                        if (isActive && line.text.trim().isEmpty() && useInterludeDots) {
+                            Box(modifier = itemModifier, contentAlignment = Alignment.Center) {
+                                dev.sagor.mika.ui.components.LyricsInterludeDots(color = activeColor)
+                            }
+                        } else if (isActive && !isStatic) {
+                            val nextTs = lyrics.lines.getOrNull(idx + 1)?.timestampMs
+                            dev.sagor.mika.ui.components.KaraokeLyricsText(
+                                line = line,
+                                nextLineTimestampMs = nextTs,
+                                positionMs = currentPositionMs,
+                                activeColor = activeColor,
+                                upcomingColor = panelSecondary,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                textAlign = TextAlign.Center,
+                                enableGlow = useGlow,
+                                enableWordBump = useWordBump,
+                                enableShimmer = useShimmer,
+                                enableFullLineSweep = useFullLineSweep,
+                                intensity = intensity,
+                                modifier = itemModifier
+                            )
+                        } else {
+                            Text(
+                                text = line.text,
+                                style = if (isActive) {
+                                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                } else {
+                                    MaterialTheme.typography.bodyMedium
+                                },
+                                color = when {
+                                    isActive -> activeColor
+                                    !lyrics.isSynced -> panelPrimary.copy(alpha = 0.92f)
+                                    else -> panelSecondary
+                                },
+                                textAlign = TextAlign.Center,
+                                modifier = itemModifier
+                            )
+                        }
+                        if (isActive && useInterludeDots && lyrics.isSynced) {
+                            val nextTs = lyrics.lines.getOrNull(idx + 1)?.timestampMs
+                            if (nextTs != null && nextTs - currentPositionMs > 4_000L && currentPositionMs - line.timestampMs > 2_500L) {
+                                Box(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+                                    dev.sagor.mika.ui.components.LyricsInterludeDots(color = activeColor)
+                                }
+                            }
+                        }
                     }
                 }
             }

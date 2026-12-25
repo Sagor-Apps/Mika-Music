@@ -1,6 +1,9 @@
 package dev.sagor.mika.ui.screens
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -54,9 +57,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -71,14 +76,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sagor.mika.media.LyricsParser
+import dev.sagor.mika.model.LyricsAnimationEffect
+import dev.sagor.mika.model.LyricsBaseStyle
 import dev.sagor.mika.model.LyricsData
+import dev.sagor.mika.model.LyricsViewStyleConfig
 import dev.sagor.mika.model.PlaybackProgressState
 import dev.sagor.mika.model.PlaybackUiState
 import dev.sagor.mika.ui.components.KaraokeLyricsText
+import dev.sagor.mika.ui.components.LyricsInterludeDots
 import dev.sagor.mika.ui.components.MikaIconTooltip
 import dev.sagor.mika.ui.components.MikaSleekSlider
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.TrackArtwork
+import dev.sagor.mika.ui.components.lyricsSoftEdge
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.util.Formatters
@@ -99,7 +109,8 @@ fun LyricsScreen(
     onImportLyrics: () -> Unit,
     onSaveCustomLyrics: (String) -> Unit,
     onClearCustomLyrics: () -> Unit,
-    onOpenPlayer: () -> Unit
+    onOpenPlayer: () -> Unit,
+    lyricsViewConfig: LyricsViewStyleConfig = LyricsViewStyleConfig()
 ) {
     val song = playbackState.currentSong
     val progress by progressFlow.collectAsStateWithLifecycle()
@@ -124,9 +135,15 @@ fun LyricsScreen(
         }
     }
 
-    LaunchedEffect(currentLineIndex, autoScrollEnabled) {
+    val useSeekGlide = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.SEEK_GLIDE)
+    LaunchedEffect(currentLineIndex, autoScrollEnabled, useSeekGlide) {
         if (autoScrollEnabled && currentLineIndex >= 0) {
-            listState.animateScrollToItem((currentLineIndex - 2).coerceAtLeast(0))
+            val targetIdx = (currentLineIndex - 2).coerceAtLeast(0)
+            if (useSeekGlide) {
+                listState.animateScrollToItem(targetIdx)
+            } else {
+                listState.scrollToItem(targetIdx)
+            }
         }
     }
 
@@ -483,6 +500,21 @@ fun LyricsScreen(
                     }
 
                     else -> {
+                        val intensity = lyricsViewConfig.intensityFactor()
+                        val useLineReveal = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.LINE_REVEAL)
+                        val useAccentTint = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.ACCENT_TINT)
+                        val useGlow = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.GLOW)
+                        val useWordBump = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.WORD_BUMP)
+                        val useShimmer = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.SHIMMER)
+                        val useSoftEdge = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.SOFT_EDGE)
+                        val useFullLineSweep = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.FULL_LINE_SWEEP)
+                        val useFocalScale = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.FOCAL_SCALE)
+                        val useDepthBlur = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.DEPTH_BLUR)
+                        val useSpringPop = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.SPRING_POP)
+                        val useInterludeDots = lyricsViewConfig.isEffectActive(LyricsAnimationEffect.INTERLUDE_DOTS)
+                        val isStatic = lyricsViewConfig.baseStyle == LyricsBaseStyle.OFF
+                        val activeTextColor = if (useAccentTint) accent else MaterialTheme.colorScheme.onBackground
+
                         LazyColumn(
                             state = listState,
                             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 28.dp),
@@ -491,21 +523,53 @@ fun LyricsScreen(
                         ) {
                             itemsIndexed(lyrics.lines, key = { idx, line -> "${idx}_${line.timestampMs}" }) { index, line ->
                                 val isActive = lyrics.isSynced && index == currentLineIndex
+                                val distance = if (lyrics.isSynced && currentLineIndex >= 0) {
+                                    kotlin.math.abs(index - currentLineIndex)
+                                } else 0
                                 val targetColor by animateColorAsState(
                                     targetValue = when {
-                                        isActive -> MaterialTheme.colorScheme.onBackground
-                                        lyrics.isSynced -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.45f)
+                                        isActive -> activeTextColor
+                                        lyrics.isSynced -> MaterialTheme.colorScheme.onBackground.copy(
+                                            alpha = (0.52f - distance.coerceAtMost(4) * 0.06f).coerceAtLeast(0.24f)
+                                        )
                                         else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.90f)
                                     },
-                                    animationSpec = tween(220),
+                                    animationSpec = tween(if (isStatic) 0 else if (useLineReveal) 240 else 100),
                                     label = "lyrics_line_color"
                                 )
+                                val targetScale = when {
+                                    !lyrics.isSynced || !useFocalScale -> 1f
+                                    isActive -> 1f + 0.055f * intensity
+                                    else -> (1f - (distance.coerceAtMost(3) * 0.025f)).coerceAtLeast(0.90f)
+                                }
+                                val animatedScale by animateFloatAsState(
+                                    targetValue = targetScale,
+                                    animationSpec = if (useSpringPop && !isStatic) {
+                                        spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
+                                    } else {
+                                        tween(if (isStatic) 0 else 180)
+                                    },
+                                    label = "lyrics_line_scale"
+                                )
+                                val blurDp = if (useDepthBlur && lyrics.isSynced && !isActive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                    ((distance.coerceAtMost(4) * 0.9f) * intensity).dp
+                                } else 0.dp
+                                val isInstrumentalGap = isActive && line.text.trim().isEmpty()
+
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .graphicsLayer {
+                                            scaleX = animatedScale
+                                            scaleY = animatedScale
+                                            alpha = if (useLineReveal && !isActive && lyrics.isSynced) {
+                                                (0.92f - distance.coerceAtMost(4) * 0.08f).coerceAtLeast(0.45f)
+                                            } else 1f
+                                        }
+                                        .then(if (blurDp > 0.dp) Modifier.blur(blurDp) else Modifier)
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(
-                                            if (isActive) accent.copy(alpha = 0.14f) else Color.Transparent
+                                            if (isActive && useAccentTint) accent.copy(alpha = 0.14f) else Color.Transparent
                                         )
                                         .combinedClickable(
                                             onClick = {
@@ -520,6 +584,7 @@ fun LyricsScreen(
                                             }
                                         )
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
+                                        .then(if (isActive && useSoftEdge) Modifier.lyricsSoftEdge(true) else Modifier)
                                 ) {
                                     val lineStyle = MaterialTheme.typography.titleLarge.copy(
                                         fontSize = if (isActive) (fontSizeSp + 2f).sp else fontSizeSp.sp,
@@ -527,17 +592,28 @@ fun LyricsScreen(
                                         fontWeight = if (isActive || !lyrics.isSynced) FontWeight.Bold else FontWeight.Medium
                                     )
                                     val align = if (centeredAlign) TextAlign.Center else TextAlign.Start
-                                    if (isActive && karaokeEnabled) {
+                                    if (isInstrumentalGap && useInterludeDots) {
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                            contentAlignment = if (centeredAlign) Alignment.Center else Alignment.CenterStart
+                                        ) {
+                                            LyricsInterludeDots(color = activeTextColor)
+                                        }
+                                    } else if (isActive && karaokeEnabled && !isStatic) {
                                         val nextTs = lyrics.lines.getOrNull(index + 1)?.timestampMs
                                         KaraokeLyricsText(
                                             line = line,
                                             nextLineTimestampMs = nextTs,
                                             positionMs = progress.positionMs,
-                                            activeColor = accent,
+                                            activeColor = activeTextColor,
                                             upcomingColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.50f),
                                             style = lineStyle,
                                             textAlign = align,
-                                            enableGlow = true,
+                                            enableGlow = useGlow,
+                                            enableWordBump = useWordBump,
+                                            enableShimmer = useShimmer,
+                                            enableFullLineSweep = useFullLineSweep,
+                                            intensity = intensity,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("lyrics_active_karaoke_line")
@@ -550,6 +626,18 @@ fun LyricsScreen(
                                             textAlign = align,
                                             modifier = Modifier.fillMaxWidth()
                                         )
+                                    }
+                                }
+                                // Show interlude dots between active line and a long gap to the next line.
+                                if (isActive && useInterludeDots && lyrics.isSynced) {
+                                    val nextTs = lyrics.lines.getOrNull(index + 1)?.timestampMs
+                                    if (nextTs != null && nextTs - progress.positionMs > 4_000L && progress.positionMs - line.timestampMs > 2_500L) {
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                            contentAlignment = if (centeredAlign) Alignment.Center else Alignment.CenterStart
+                                        ) {
+                                            LyricsInterludeDots(color = activeTextColor)
+                                        }
                                     }
                                 }
                             }

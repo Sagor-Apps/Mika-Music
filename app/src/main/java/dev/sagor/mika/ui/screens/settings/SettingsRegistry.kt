@@ -78,6 +78,15 @@ internal fun buildSettingsHubRegistry(
             testTag = "settings_hub_mini_player"
         ),
         SettingsHubEntry(
+            id = "lyrics",
+            group = SettingsHubGroup.MAIN,
+            icon = MikaIcons.Lyrics,
+            title = "Lyrics",
+            subtitle = "Simple line, normal & expanded styles",
+            category = SettingsCategory.LYRICS,
+            testTag = "settings_cat_lyrics"
+        ),
+        SettingsHubEntry(
             id = "notification",
             group = SettingsHubGroup.MAIN,
             icon = MikaIcons.NotificationBell,

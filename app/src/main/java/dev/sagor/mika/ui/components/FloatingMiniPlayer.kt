@@ -9,17 +9,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -34,16 +36,19 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -54,6 +59,8 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private const val FLOATING_MINI_AUTO_DOCK_MS = 3_000L
+private val FLOATING_SQUARE_SIZE_DP = 152.dp
+private val FLOATING_PEEK_SIZE_DP = 56.dp
 
 @Composable
 fun FloatingMiniPlayer(
@@ -75,11 +82,10 @@ fun FloatingMiniPlayer(
     var isDragging by remember { mutableStateOf(false) }
     var activityToken by remember { mutableIntStateOf(0) }
 
-    var pillOffsetX by remember { mutableFloatStateOf(0f) }
-    var pillOffsetY by remember { mutableFloatStateOf(0f) }
+    var tileOffsetX by remember { mutableFloatStateOf(0f) }
+    var tileOffsetY by remember { mutableFloatStateOf(0f) }
     var hasInitialPosition by remember { mutableStateOf(false) }
-    var pillWidthPx by remember { mutableFloatStateOf(0f) }
-    var pillHeightPx by remember { mutableFloatStateOf(0f) }
+    var tileSizePx by remember { mutableFloatStateOf(with(density) { FLOATING_SQUARE_SIZE_DP.toPx() }) }
 
     LaunchedEffect(activityToken, isDocked, isDragging) {
         if (!isDocked && !isDragging) {
@@ -96,26 +102,30 @@ fun FloatingMiniPlayer(
         val parentW = with(density) { maxWidth.toPx() }
         val parentH = with(density) { maxHeight.toPx() }
         val marginPx = with(density) { 14.dp.toPx() }
-        val peekVisiblePx = with(density) { 36.dp.toPx() }
-        val peekSizeDp = 56.dp
-        val peekSizePx = with(density) { peekSizeDp.toPx() }
+        val peekVisiblePx = with(density) { 34.dp.toPx() }
+        val peekSizePx = with(density) { FLOATING_PEEK_SIZE_DP.toPx() }
+        val squareDefaultPx = with(density) { FLOATING_SQUARE_SIZE_DP.toPx() }
         val minYPx = with(density) { 96.dp.toPx() }
-        val maxYPx = (parentH - with(density) { 140.dp.toPx() } - peekSizePx).coerceAtLeast(minYPx)
+        val maxYPx = (parentH - with(density) { 128.dp.toPx() } - squareDefaultPx).coerceAtLeast(minYPx)
+        val dockSnapThresholdPx = with(density) { 26.dp.toPx() }
+        val maxOverDragPx = with(density) { 72.dp.toPx() }
 
         if (!hasInitialPosition && parentW > 0f && parentH > 0f) {
-            pillOffsetX = (parentW - with(density) { 290.dp.toPx() }).coerceAtLeast(marginPx) / 2f
-            pillOffsetY = (parentH - with(density) { 180.dp.toPx() }).coerceIn(minYPx, maxYPx)
+            tileOffsetX = (parentW - squareDefaultPx - marginPx).coerceAtLeast(marginPx)
+            tileOffsetY = (parentH - squareDefaultPx - with(density) { 148.dp.toPx() }).coerceIn(minYPx, maxYPx)
             hasInitialPosition = true
         }
 
-        val effectiveW = if (isDocked) peekSizePx else pillWidthPx.coerceAtLeast(with(density) { 240.dp.toPx() })
-        val clampedX = pillOffsetX.coerceIn(marginPx, (parentW - effectiveW - marginPx).coerceAtLeast(marginPx))
-        val clampedY = pillOffsetY.coerceIn(minYPx, maxYPx)
+        val currentSquarePx = tileSizePx.coerceAtLeast(squareDefaultPx)
+        val maxNormalX = (parentW - currentSquarePx - marginPx).coerceAtLeast(marginPx)
+        val clampedY = tileOffsetY.coerceIn(minYPx, maxYPx)
+        val dragMinX = marginPx - maxOverDragPx
+        val dragMaxX = maxNormalX + maxOverDragPx
 
-        val targetX = if (isDocked) {
-            if (dockToRight) parentW - peekVisiblePx else -(peekSizePx - peekVisiblePx)
-        } else {
-            clampedX
+        val targetX = when {
+            isDocked -> if (dockToRight) parentW - peekVisiblePx else -(peekSizePx - peekVisiblePx)
+            isDragging -> tileOffsetX.coerceIn(dragMinX, dragMaxX)
+            else -> tileOffsetX.coerceIn(marginPx, maxNormalX)
         }
 
         val animX by animateFloatAsState(
@@ -131,12 +141,12 @@ fun FloatingMiniPlayer(
 
         val cornerShape = if (isDocked) {
             if (dockToRight) {
-                RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 10.dp, bottomEnd = 10.dp)
+                RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp)
             } else {
-                RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 28.dp, bottomEnd = 28.dp)
+                RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 18.dp, bottomEnd = 18.dp)
             }
         } else {
-            RoundedCornerShape(50)
+            RoundedCornerShape(16.dp)
         }
 
         val elev by animateDpAsState(
@@ -144,50 +154,115 @@ fun FloatingMiniPlayer(
             label = "floatingMiniElev"
         )
 
+        val latestParentW by rememberUpdatedState(parentW)
+        val latestMinYPx by rememberUpdatedState(minYPx)
+        val latestMaxYPx by rememberUpdatedState(maxYPx)
+        val latestMarginPx by rememberUpdatedState(marginPx)
+        val latestMaxNormalX by rememberUpdatedState(maxNormalX)
+        val latestDragMinX by rememberUpdatedState(dragMinX)
+        val latestDragMaxX by rememberUpdatedState(dragMaxX)
+        val latestSquarePx by rememberUpdatedState(currentSquarePx)
+        val latestPeekSizePx by rememberUpdatedState(peekSizePx)
+        val latestSnapThresholdPx by rememberUpdatedState(dockSnapThresholdPx)
+        val latestIsDocked by rememberUpdatedState(isDocked)
+        val latestDockToRight by rememberUpdatedState(dockToRight)
+
         Surface(
             shape = cornerShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-            border = BorderStroke(1.2.dp, accent.copy(alpha = if (isDocked) 0.55f else 0.35f)),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            border = BorderStroke(1.2.dp, accent.copy(alpha = if (isDocked) 0.55f else 0.38f)),
             modifier = Modifier
                 .offset { IntOffset(animX.roundToInt(), animY.roundToInt()) }
                 .shadow(elevation = elev, shape = cornerShape)
                 .onSizeChanged {
-                    if (!isDocked) {
-                        pillWidthPx = it.width.toFloat()
-                        pillHeightPx = it.height.toFloat()
+                    if (!isDocked && it.width > 0) {
+                        tileSizePx = it.width.toFloat()
                     }
                 }
-                .pointerInput(isDocked, parentW, parentH) {
+                // Keep pointerInput keyed to Unit so undocking mid-drag never cancels onDragEnd/onDragCancel
+                // and leaves isDragging permanently stuck at true.
+                .pointerInput(Unit) {
+                    var startedDocked = false
+                    var accumulatedX = 0f
                     detectDragGestures(
                         onDragStart = {
                             isDragging = true
+                            startedDocked = latestIsDocked
+                            accumulatedX = 0f
                             activityToken++
                         },
                         onDragEnd = {
+                            val pw = latestParentW
+                            val curX = tileOffsetX
+                            val squareW = latestSquarePx
+                            val maxX = latestMaxNormalX
+                            val margin = latestMarginPx
+                            val threshold = latestSnapThresholdPx
+
+                            if (startedDocked) {
+                                // Pulling inward past a small distance keeps it expanded; otherwise stay docked.
+                                val pulledInward = if (latestDockToRight) {
+                                    accumulatedX < -threshold
+                                } else {
+                                    accumulatedX > threshold
+                                }
+                                if (pulledInward) {
+                                    isDocked = false
+                                    tileOffsetX = if (latestDockToRight) maxX else margin
+                                } else {
+                                    isDocked = true
+                                }
+                            } else {
+                                val pushedLeftEdge = curX < margin - threshold || curX <= margin + 2f && accumulatedX < -threshold
+                                val pushedRightEdge = curX > maxX + threshold || curX >= maxX - 2f && accumulatedX > threshold
+                                when {
+                                    pushedLeftEdge -> {
+                                        dockToRight = false
+                                        isDocked = true
+                                    }
+                                    pushedRightEdge -> {
+                                        dockToRight = true
+                                        isDocked = true
+                                    }
+                                    else -> {
+                                        val center = curX + (if (latestIsDocked) latestPeekSizePx else squareW) / 2f
+                                        dockToRight = center >= pw / 2f
+                                        tileOffsetX = curX.coerceIn(margin, maxX)
+                                        isDocked = false
+                                    }
+                                }
+                            }
                             isDragging = false
-                            val center = pillOffsetX + (if (isDocked) peekSizePx else pillWidthPx) / 2f
-                            dockToRight = center >= parentW / 2f
                             activityToken++
                         },
                         onDragCancel = {
+                            tileOffsetX = tileOffsetX.coerceIn(latestMarginPx, latestMaxNormalX)
                             isDragging = false
                             activityToken++
                         },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            if (isDocked) {
-                                // Pulling the peek sliver inward restores the full floating pill
-                                isDocked = false
-                                pillOffsetX = if (dockToRight) {
-                                    (parentW - with(density) { 290.dp.toPx() } - marginPx).coerceAtLeast(marginPx)
+                            accumulatedX += dragAmount.x
+                            if (startedDocked) {
+                                val pulledInward = if (latestDockToRight) {
+                                    accumulatedX < -latestSnapThresholdPx
                                 } else {
-                                    marginPx
+                                    accumulatedX > latestSnapThresholdPx
+                                }
+                                if (pulledInward && isDocked) {
+                                    isDocked = false
+                                    tileOffsetX = if (latestDockToRight) {
+                                        latestMaxNormalX
+                                    } else {
+                                        latestMarginPx
+                                    }
+                                } else if (!isDocked) {
+                                    tileOffsetX = (tileOffsetX + dragAmount.x).coerceIn(latestDragMinX, latestDragMaxX)
                                 }
                             } else {
-                                val maxX = (parentW - pillWidthPx - marginPx).coerceAtLeast(marginPx)
-                                pillOffsetX = (pillOffsetX + dragAmount.x).coerceIn(marginPx, maxX)
+                                tileOffsetX = (tileOffsetX + dragAmount.x).coerceIn(latestDragMinX, latestDragMaxX)
                             }
-                            pillOffsetY = (pillOffsetY + dragAmount.y).coerceIn(minYPx, maxYPx)
+                            tileOffsetY = (tileOffsetY + dragAmount.y).coerceIn(latestMinYPx, latestMaxYPx)
                         }
                     )
                 }
@@ -199,14 +274,14 @@ fun FloatingMiniPlayer(
                 label = "floatingMiniContent"
             ) { docked ->
                 if (docked) {
-                    // Teardrop / rounded edge peek showing portion of current track artwork
+                    // Square-rounded edge peek showing current track artwork
                     Box(
                         modifier = Modifier
-                            .size(peekSizeDp)
+                            .size(FLOATING_PEEK_SIZE_DP)
                             .clickable {
                                 isDocked = false
-                                pillOffsetX = if (dockToRight) {
-                                    (parentW - with(density) { 300.dp.toPx() } - marginPx).coerceAtLeast(marginPx)
+                                tileOffsetX = if (dockToRight) {
+                                    maxNormalX
                                 } else {
                                     marginPx
                                 }
@@ -217,7 +292,7 @@ fun FloatingMiniPlayer(
                     ) {
                         TrackArtwork(
                             song = song,
-                            cornerRadius = 24.dp,
+                            cornerRadius = 12.dp,
                             isCurrentTrack = true,
                             isPlaying = playbackState.isPlaying,
                             bitmapSizePx = 128,
@@ -225,82 +300,112 @@ fun FloatingMiniPlayer(
                         )
                     }
                 } else {
-                    // Expanded compact pill: artwork + title + prev / play-pause / next
-                    Row(
+                    // 1:1 square floating mini player with full-bleed artwork and frosted bottom overlay
+                    Box(
                         modifier = Modifier
-                            .widthIn(min = 240.dp, max = 330.dp)
+                            .size(FLOATING_SQUARE_SIZE_DP)
                             .clickable {
                                 activityToken++
                                 onOpenFullPlayer()
                             }
-                            .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         TrackArtwork(
                             song = song,
-                            cornerRadius = 22.dp,
+                            cornerRadius = 16.dp,
                             isCurrentTrack = true,
                             isPlaying = playbackState.isPlaying,
-                            bitmapSizePx = 128,
-                            modifier = Modifier.size(42.dp)
+                            bitmapSizePx = 384,
+                            modifier = Modifier.fillMaxSize()
                         )
-                        Text(
-                            text = song.title,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = {
-                                activityToken++
-                                onSkipPrevious()
-                            },
-                            modifier = Modifier.testTag("floating_mini_prev")
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.PrevLinear,
-                                contentDescription = "Previous",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Surface(
-                            onClick = {
-                                activityToken++
-                                onTogglePlayPause()
-                            },
-                            shape = CircleShape,
-                            color = accent,
+                        Box(
                             modifier = Modifier
-                                .size(48.dp)
-                                .padding(4.dp)
-                                .testTag("floating_mini_play_pause")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (playbackState.isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
-                                    contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(18.dp)
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            Color.Black.copy(alpha = 0.25f),
+                                            Color.Black.copy(alpha = 0.78f)
+                                        )
+                                    )
                                 )
-                            }
-                        }
-                        IconButton(
-                            onClick = {
-                                activityToken++
-                                onSkipNext()
-                            },
-                            modifier = Modifier.testTag("floating_mini_next")
+                        )
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.56f)
+                                )
+                                .padding(top = 4.dp, bottom = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(
-                                imageVector = MikaIcons.NextLinear,
-                                contentDescription = "Next",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
+                            Text(
+                                text = song.title,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp)
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        activityToken++
+                                        onSkipPrevious()
+                                    },
+                                    modifier = Modifier.testTag("floating_mini_prev")
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.PrevLinear,
+                                        contentDescription = "Previous",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Surface(
+                                    onClick = {
+                                        activityToken++
+                                        onTogglePlayPause()
+                                    },
+                                    shape = CircleShape,
+                                    color = accent,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .padding(6.dp)
+                                        .testTag("floating_mini_play_pause")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (playbackState.isPlaying) MikaIcons.PauseBold else MikaIcons.PlayBold,
+                                            contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        activityToken++
+                                        onSkipNext()
+                                    },
+                                    modifier = Modifier.testTag("floating_mini_next")
+                                ) {
+                                    Icon(
+                                        imageVector = MikaIcons.NextLinear,
+                                        contentDescription = "Next",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -40,7 +40,7 @@ data class RadioStation(
 
     fun toLiveSong(): Song {
         var hash = -3750763034362895579L // FNV-1a 64-bit offset basis
-        val key = if (stationUuid.isNotBlank()) stationUuid else streamUrl
+        val key = if (stationUuid.isNotBlank()) "$stationUuid|$streamUrl" else streamUrl
         for (ch in key) {
             hash = hash xor ch.code.toLong()
             hash *= 1099511628211L

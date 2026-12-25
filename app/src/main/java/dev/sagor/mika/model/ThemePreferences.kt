@@ -371,6 +371,12 @@ data class AppSettings(
     // Mini Player & Full Screen Player Customization
     val miniPlayerConfig: MiniPlayerConfig = MiniPlayerConfig(),
     val fullPlayerConfig: FullPlayerConfig = FullPlayerConfig(),
+    // Lyrics View Customization
+    val lyricsConfig: LyricsCustomizationConfig = LyricsCustomizationConfig(),
+    // Code-generated App Background Wallpaper
+    val appBackgroundWallpaper: AppBackgroundWallpaper = AppBackgroundWallpaper.NONE,
+    val appBackgroundBlurEnabled: Boolean = true,
+    val appBackgroundBlurIntensity: Float = 0.5f,
     // Trash maintenance
     val autoPurgeTrash30Days: Boolean = false
 )

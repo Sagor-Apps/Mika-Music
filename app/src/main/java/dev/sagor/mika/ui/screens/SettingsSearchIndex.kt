@@ -24,6 +24,11 @@ enum class SettingsCategory(
         subtitle = "Bottom bar, visible tabs & tap actions",
         badgeLabel = "Navigation"
     ),
+    LYRICS(
+        title = "Lyrics",
+        subtitle = "Simple line, normal & expanded styles",
+        badgeLabel = "Lyrics"
+    ),
     NOTIFICATION(
         title = "Notification",
         subtitle = "Style & controls",
@@ -85,6 +90,48 @@ data class SettingsSearchItem(
 )
 
 fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
+    // Lyrics
+    SettingsSearchItem(
+        id = "lyrics_simple_line",
+        title = "Simple line lyrics",
+        subtitle = "Base style and animation toggles for player lyric line",
+        keywords = "lyrics simple line animation glow shimmer sweep reveal bump tint soft edge",
+        icon = MikaIcons.Lyrics,
+        category = SettingsCategory.LYRICS,
+        sectionKey = "lyrics_simple_line",
+        testTag = "settings_search_lyrics_simple_line"
+    ),
+    SettingsSearchItem(
+        id = "lyrics_normal_view",
+        title = "Normal view lyrics",
+        subtitle = "Base style and animation toggles for player lyrics panel",
+        keywords = "lyrics normal view panel focal scale depth blur spring pop interlude dots seek glide",
+        icon = MikaIcons.Lyrics,
+        category = SettingsCategory.LYRICS,
+        sectionKey = "lyrics_normal_view",
+        testTag = "settings_search_lyrics_normal_view"
+    ),
+    SettingsSearchItem(
+        id = "lyrics_expanded_view",
+        title = "Expanded view lyrics",
+        subtitle = "Base style and animation toggles for fullscreen lyrics",
+        keywords = "lyrics expanded fullscreen view animation focal scale depth blur spring pop",
+        icon = MikaIcons.Lyrics,
+        category = SettingsCategory.LYRICS,
+        sectionKey = "lyrics_expanded_view",
+        testTag = "settings_search_lyrics_expanded_view"
+    ),
+    // App Wallpaper
+    SettingsSearchItem(
+        id = "app_background_wallpaper",
+        title = "App Background & Wallpaper",
+        subtitle = "Code-generated patterns with blur toggle and intensity",
+        keywords = "wallpaper background aurora orbs geometric mesh topographic prism blur intensity",
+        icon = MikaIcons.Brush,
+        category = SettingsCategory.THEME,
+        sectionKey = "app_wallpaper",
+        testTag = "settings_search_app_wallpaper"
+    ),
     // Theme
     SettingsSearchItem(
         id = "theme_mode",

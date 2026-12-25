@@ -500,7 +500,7 @@ fun AboutScreen(
                     }
 
                     Text(
-                        text = "Crafting fast, offline-first Hi-Res audio & media experiences for Android with clean Material 3 design.",
+                        text = "Independent Android developer from Bangladesh passionate about Kotlin, clean interfaces, and building thoughtful everyday software.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center

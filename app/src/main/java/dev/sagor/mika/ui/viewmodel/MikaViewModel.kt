@@ -25,8 +25,10 @@ import dev.sagor.mika.media.WaveformExtractor
 import dev.sagor.mika.model.Album
 import dev.sagor.mika.model.AlbumSortField
 import dev.sagor.mika.model.AnalyticsLeaderRow
+import dev.sagor.mika.model.AppBackgroundWallpaper
 import dev.sagor.mika.model.AppIconPreset
 import dev.sagor.mika.model.AppSettings
+import dev.sagor.mika.model.LyricsCustomizationConfig
 import dev.sagor.mika.model.Artist
 import dev.sagor.mika.model.ArtistSortField
 import dev.sagor.mika.model.ArtistStat
@@ -2704,6 +2706,30 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun setGradientTargets(miniPlayer: Boolean, fullPlayer: Boolean, surfaces: Boolean) {
         viewModelScope.launch {
             repository.settingsDataStore.updateGradientTargets(miniPlayer, fullPlayer, surfaces)
+        }
+    }
+
+    fun setLyricsCustomizationConfig(config: LyricsCustomizationConfig) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateLyricsConfig(config)
+        }
+    }
+
+    fun setAppBackgroundWallpaper(wallpaper: AppBackgroundWallpaper) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateAppBackgroundWallpaper(wallpaper)
+        }
+    }
+
+    fun setAppBackgroundBlurEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateAppBackgroundBlurEnabled(enabled)
+        }
+    }
+
+    fun setAppBackgroundBlurIntensity(intensity: Float) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateAppBackgroundBlurIntensity(intensity)
         }
     }
 

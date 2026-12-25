@@ -25,15 +25,16 @@ data class RadioFilterChip(
     val id: String,
     val label: String,
     val country: String? = null,
+    val countryCode: String? = null,
     val tag: String? = null
 )
 
 val DEFAULT_RADIO_FILTERS = listOf(
     RadioFilterChip(id = "top", label = "Top"),
-    RadioFilterChip(id = "c_bd", label = "Bangladesh", country = "Bangladesh"),
-    RadioFilterChip(id = "c_in", label = "India", country = "India"),
-    RadioFilterChip(id = "c_us", label = "USA", country = "United States"),
-    RadioFilterChip(id = "c_uk", label = "UK", country = "United Kingdom"),
+    RadioFilterChip(id = "c_bd", label = "Bangladesh", country = "Bangladesh", countryCode = "BD"),
+    RadioFilterChip(id = "c_in", label = "India", country = "India", countryCode = "IN"),
+    RadioFilterChip(id = "c_us", label = "USA", country = "United States", countryCode = "US"),
+    RadioFilterChip(id = "c_uk", label = "UK", country = "United Kingdom", countryCode = "GB"),
     RadioFilterChip(id = "t_pop", label = "Pop", tag = "pop"),
     RadioFilterChip(id = "t_rock", label = "Rock", tag = "rock"),
     RadioFilterChip(id = "t_jazz", label = "Jazz", tag = "jazz"),
@@ -108,6 +109,7 @@ class RadioViewModel(application: Application) : AndroidViewModel(application) {
             _isBrowseLoading.value = true
             _browseError.value = null
             val result = when {
+                filter.countryCode != null -> radioRepository.fetchByCountryCode(filter.countryCode)
                 filter.country != null -> radioRepository.fetchByCountry(filter.country)
                 filter.tag != null -> radioRepository.fetchByTag(filter.tag)
                 else -> radioRepository.fetchTopStations()
@@ -174,7 +176,8 @@ class RadioViewModel(application: Application) : AndroidViewModel(application) {
         if (current != null &&
             current.isLiveStream &&
             current.radioStationUuid.isNotBlank() &&
-            current.radioStationUuid == station.stationUuid
+            current.radioStationUuid == station.stationUuid &&
+            current.contentUri == station.streamUrl
         ) {
             app.playbackController.togglePlayPause()
             return

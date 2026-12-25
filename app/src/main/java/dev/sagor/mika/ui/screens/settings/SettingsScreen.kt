@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -59,8 +60,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sagor.mika.data.repository.MusicRepository
 import dev.sagor.mika.media.MediaScanner
+import dev.sagor.mika.model.AppBackgroundWallpaper
 import dev.sagor.mika.model.AppIconPreset
 import dev.sagor.mika.model.AppSettings
+import dev.sagor.mika.model.LyricsCustomizationConfig
 import dev.sagor.mika.model.ArtworkGestureAction
 import dev.sagor.mika.model.BackgroundEffect
 import dev.sagor.mika.model.BottomNavDest
@@ -108,6 +111,7 @@ import dev.sagor.mika.ui.screens.settings.sections.settingsAppearanceCategoryIte
 import dev.sagor.mika.ui.screens.settings.sections.settingsAudioCategoryItems
 import dev.sagor.mika.ui.screens.settings.sections.settingsGesturesCategoryItems
 import dev.sagor.mika.ui.screens.settings.sections.settingsLibraryCategoryItems
+import dev.sagor.mika.ui.screens.settings.sections.settingsLyricsCategoryItems
 import dev.sagor.mika.ui.screens.settings.sections.settingsNavigationCategoryItems
 import dev.sagor.mika.ui.screens.settings.sections.settingsNotificationCategoryItems
 import dev.sagor.mika.ui.screens.settings.sections.settingsStorageCategoryItems
@@ -305,7 +309,11 @@ fun SettingsScreen(
     onSetTrackThumbnailSizeDp: (Int) -> Unit = {},
     onSetTrackTileHeightDp: (Int) -> Unit = {},
     onSetEnableArtworkCache: (Boolean) -> Unit = {},
-    onSetUniqueArtworkHash: (Boolean) -> Unit = {}
+    onSetUniqueArtworkHash: (Boolean) -> Unit = {},
+    onSetLyricsConfig: (LyricsCustomizationConfig) -> Unit = {},
+    onSetAppBackgroundWallpaper: (AppBackgroundWallpaper) -> Unit = {},
+    onSetAppBackgroundBlurEnabled: (Boolean) -> Unit = {},
+    onSetAppBackgroundBlurIntensity: (Float) -> Unit = {}
 ) {
     val routeCategory = remember(initialCategoryName) {
         resolveSettingsCategory(initialCategoryName)
@@ -444,12 +452,16 @@ fun SettingsScreen(
                 onSetUsePitchBlack(false)
                 onSetGradientStyle(GradientStyle.SUBTLE_LINEAR)
                 onSetGradientTargets(true, true, true)
+                onSetAppBackgroundWallpaper(AppBackgroundWallpaper.NONE)
+                onSetAppBackgroundBlurEnabled(true)
+                onSetAppBackgroundBlurIntensity(0.5f)
             }
             SettingsCategory.APPEARANCE -> onResetAppearanceSettings()
             SettingsCategory.NAVIGATION -> {
                 onSetBottomNavStyle(BottomNavStyle.CLASSIC_BAR)
                 onSetNavBarPosition(dev.sagor.mika.model.NavBarPosition.BOTTOM)
             }
+            SettingsCategory.LYRICS -> onSetLyricsConfig(LyricsCustomizationConfig())
             SettingsCategory.NOTIFICATION -> {
                 onSetNotificationStyle(NotificationStyle.MEDIA_DEFAULT)
                 onSetNotificationLockScreenControls(true)
@@ -548,7 +560,11 @@ fun SettingsScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (settings.appBackgroundWallpaper != AppBackgroundWallpaper.NONE) {
+            Color.Transparent
+        } else {
+            MaterialTheme.colorScheme.background
+        },
         topBar = {
             val activeCat = selectedCategory
             if (activeCat != null) {
@@ -851,7 +867,8 @@ fun SettingsScreen(
                         SettingsCategory.THEME -> mapOf(
                             "theme_colors" to 0,
                             "gradients" to 1,
-                            "color_extras" to 2
+                            "color_extras" to 2,
+                            "app_wallpaper" to 3
                         )
                         SettingsCategory.APPEARANCE -> mapOf(
                             "launcher_icon" to 0,
@@ -873,6 +890,11 @@ fun SettingsScreen(
                             "nav_tabs" to 0,
                             "bottom_nav_style" to 0,
                             "nav_bar_position" to 0
+                        )
+                        SettingsCategory.LYRICS -> mapOf(
+                            "lyrics_simple_line" to 0,
+                            "lyrics_normal_view" to 1,
+                            "lyrics_expanded_view" to 2
                         )
                         SettingsCategory.NOTIFICATION -> mapOf(
                             "notification_style" to 0,
@@ -976,7 +998,10 @@ fun SettingsScreen(
                                     onOpenLightColorPicker = { activeDefaultColorTarget = 1 },
                                     onOpenDarkColorPicker = { activeDefaultColorTarget = 2 },
                                     onSetApplyColorOnApp = onSetApplyColorOnApp,
-                                    onSetApplyColorOnPlayer = onSetApplyColorOnPlayer
+                                    onSetApplyColorOnPlayer = onSetApplyColorOnPlayer,
+                                    onSetAppBackgroundWallpaper = onSetAppBackgroundWallpaper,
+                                    onSetAppBackgroundBlurEnabled = onSetAppBackgroundBlurEnabled,
+                                    onSetAppBackgroundBlurIntensity = onSetAppBackgroundBlurIntensity
                                 )
                                 SettingsCategory.APPEARANCE -> settingsAppearanceCategoryItems(
                                     settings = settings,
@@ -1034,6 +1059,12 @@ fun SettingsScreen(
                                     onSetNavBarPosition = onSetNavBarPosition,
                                     onToggleBottomNavDestHidden = onToggleBottomNavDestHidden,
                                     onReorderBottomNavDest = onReorderBottomNavDest
+                                )
+                                SettingsCategory.LYRICS -> settingsLyricsCategoryItems(
+                                    settings = settings,
+                                    accent = accent,
+                                    activeHighlightKey = activeHighlightKey,
+                                    onSetLyricsConfig = onSetLyricsConfig
                                 )
                                 SettingsCategory.NOTIFICATION -> settingsNotificationCategoryItems(
                                     settings = settings,

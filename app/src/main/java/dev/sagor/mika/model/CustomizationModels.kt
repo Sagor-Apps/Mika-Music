@@ -502,3 +502,14 @@ data class AudioBookmark(
     val positionMs: Long,
     val createdAtMs: Long
 )
+
+@Serializable
+enum class AppBackgroundWallpaper(val label: String, val description: String) {
+    NONE("None", "Clean solid Material background"),
+    AURORA_WAVES("Aurora Waves", "Flowing translucent ribbon waves in your accent hues"),
+    SOFT_ORBS("Soft Orbs", "Luminous layered radial spheres drifting across the screen"),
+    GEOMETRIC_MESH("Geo Mesh", "Crisp code-drawn wireframe triangles and glowing nodes"),
+    TOPOGRAPHIC("Contours", "Minimal topographic contour rings tuned to theme colors"),
+    PRISM_RIBBONS("Prism", "Diagonal layered glass ribbons with subtle sheen")
+}
+

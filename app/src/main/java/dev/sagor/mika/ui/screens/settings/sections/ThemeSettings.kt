@@ -1,5 +1,6 @@
 package dev.sagor.mika.ui.screens.settings.sections
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,10 +41,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sagor.mika.model.AccentPalette
+import dev.sagor.mika.model.AppBackgroundWallpaper
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.GradientStyle
 import dev.sagor.mika.model.ThemeMode
+import dev.sagor.mika.ui.components.AppWallpaperBackground
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.screens.CompactSlimSlider
 import dev.sagor.mika.ui.screens.settings.AccentColorPickerCard
 import dev.sagor.mika.ui.screens.settings.ColorSwatchSettingRow
 import dev.sagor.mika.ui.screens.settings.ExtrasSwitchRow
@@ -75,7 +79,10 @@ internal fun LazyListScope.settingsThemeCategoryItems(
     onOpenLightColorPicker: () -> Unit,
     onOpenDarkColorPicker: () -> Unit,
     onSetApplyColorOnApp: (Boolean) -> Unit,
-    onSetApplyColorOnPlayer: (Boolean) -> Unit
+    onSetApplyColorOnPlayer: (Boolean) -> Unit,
+    onSetAppBackgroundWallpaper: (AppBackgroundWallpaper) -> Unit,
+    onSetAppBackgroundBlurEnabled: (Boolean) -> Unit,
+    onSetAppBackgroundBlurIntensity: (Float) -> Unit
 ) {
     item {
         SettingsSectionCard(
@@ -401,6 +408,115 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                 onToggleApplyColorOnApp = onSetApplyColorOnApp,
                 onToggleApplyColorOnPlayer = onSetApplyColorOnPlayer
             )
+        }
+    }
+
+    item {
+        SettingsSectionCard(
+            title = "App Background & Wallpaper",
+            highlighted = activeHighlightKey == "app_wallpaper"
+        ) {
+            Text(
+                text = "Lightweight code-drawn artwork rendered on the fly in your theme colors.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("app_wallpaper_row")
+            ) {
+                items(AppBackgroundWallpaper.entries, key = { it.name }) { option ->
+                    val selected = settings.appBackgroundWallpaper == option
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .width(84.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSetAppBackgroundWallpaper(option) }
+                            .padding(2.dp)
+                            .testTag("app_wallpaper_${option.name.lowercase()}")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 76.dp, height = 104.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.background)
+                                .border(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (option == AppBackgroundWallpaper.NONE) {
+                                Text(
+                                    text = "Off",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                AppWallpaperBackground(
+                                    wallpaper = option,
+                                    blurEnabled = settings.appBackgroundBlurEnabled,
+                                    blurIntensity = settings.appBackgroundBlurIntensity,
+                                    isPreview = true,
+                                    modifier = Modifier.fillMaxWidth().height(104.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            if (settings.appBackgroundWallpaper != AppBackgroundWallpaper.NONE) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsSwitchRow(
+                    title = "Blur background",
+                    checked = settings.appBackgroundBlurEnabled,
+                    onCheckedChange = onSetAppBackgroundBlurEnabled
+                )
+                AnimatedVisibility(visible = settings.appBackgroundBlurEnabled) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Blur intensity",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "${(settings.appBackgroundBlurIntensity * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = accent,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        CompactSlimSlider(
+                            value = settings.appBackgroundBlurIntensity,
+                            onValueChange = onSetAppBackgroundBlurIntensity,
+                            valueRange = 0f..1f,
+                            accentColor = accent,
+                            modifier = Modifier.testTag("app_wallpaper_blur_slider")
+                        )
+                    }
+                }
+            }
         }
     }
 }
