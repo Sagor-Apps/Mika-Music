@@ -171,12 +171,23 @@ class RadioViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playStation(station: RadioStation, contextList: List<RadioStation>) {
         val current = app.playbackController.playbackState.value.currentSong
-        if (current != null && current.isLiveStream && current.radioStationUuid == station.stationUuid) {
+        if (current != null &&
+            current.isLiveStream &&
+            current.radioStationUuid.isNotBlank() &&
+            current.radioStationUuid == station.stationUuid
+        ) {
             app.playbackController.togglePlayPause()
             return
         }
-        val queue = contextList.ifEmpty { listOf(station) }.map { it.toLiveSong() }
-        val target = station.toLiveSong()
+        val sourceList = if (contextList.any { it.stationUuid == station.stationUuid && it.streamUrl == station.streamUrl }) {
+            contextList
+        } else {
+            listOf(station) + contextList.filterNot { it.stationUuid == station.stationUuid }
+        }
+        val queue = sourceList.map { it.toLiveSong() }
+        val target = queue.firstOrNull {
+            it.radioStationUuid == station.stationUuid && it.contentUri == station.streamUrl
+        } ?: station.toLiveSong()
         app.playbackController.playSong(target, queue)
     }
 }

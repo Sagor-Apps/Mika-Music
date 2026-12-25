@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.minimumInteractiveComponentSize
 import dev.sagor.mika.ui.components.MikaSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -693,17 +695,24 @@ private fun SpeedAndPitchTab(
                         }
                     }
                 }
+                var localSpeed by remember(roundedSpeed) { mutableStateOf(roundedSpeed) }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     NudgeCircleButton(icon = MikaIcons.ArrowLeft, label = "Decrease speed") {
-                        val next = round2((currentSpeed - 0.05f).coerceIn(0.25f, 2.5f))
+                        val next = round2((localSpeed - 0.05f).coerceIn(0.25f, 2.5f))
+                        localSpeed = next
                         onUpdateSoundControl(soundControl, next)
                     }
                     MikaSleekSlider(
-                        value = currentSpeed,
-                        onValueChange = { onUpdateSoundControl(soundControl, round2(it.coerceIn(0.25f, 2.5f))) },
+                        value = localSpeed,
+                        onValueChange = {
+                            val next = round2(it.coerceIn(0.25f, 2.5f))
+                            localSpeed = next
+                            onUpdateSoundControl(soundControl, next)
+                        },
                         valueRange = 0.25f..2.5f,
                         accentColor = accent,
                         secondaryColor = secondary,
@@ -712,17 +721,51 @@ private fun SpeedAndPitchTab(
                         modifier = Modifier.weight(1f)
                     )
                     NudgeCircleButton(icon = MikaIcons.ArrowRight, label = "Increase speed") {
-                        val next = round2((currentSpeed + 0.05f).coerceIn(0.25f, 2.5f))
+                        val next = round2((localSpeed + 0.05f).coerceIn(0.25f, 2.5f))
+                        localSpeed = next
                         onUpdateSoundControl(soundControl, next)
                     }
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 44.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sound_control_speed_shortcuts_row"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("0.25x", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
-                    Text("1.00x", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
-                    Text("2.50x", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
+                    quickSpeedShortcuts.forEach { spd ->
+                        val isChipActive = abs(localSpeed - spd) < 0.015f
+                        Surface(
+                            onClick = {
+                                localSpeed = spd
+                                onUpdateSoundControl(soundControl, spd)
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isChipActive) accent.copy(alpha = 0.16f) else Color.Transparent,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isChipActive) accent else chipBorderColor
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 32.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("speed_shortcut_${String.format(Locale.US, "%.1f", spd)}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = String.format(Locale.US, "%.1fx", spd),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isChipActive) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isChipActive) accent else onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -795,19 +838,24 @@ private fun SpeedAndPitchTab(
                         }
                     }
                 }
+                var localPitch by remember(soundControl.pitchSemitones) { mutableStateOf(soundControl.pitchSemitones) }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     NudgeCircleButton(icon = MikaIcons.ArrowLeft, label = "Lower pitch") {
-                        val next = (soundControl.pitchSemitones - 0.5f).coerceIn(-12f, 12f)
+                        val next = (localPitch - 0.5f).coerceIn(-12f, 12f)
+                        localPitch = next
                         onUpdateSoundControl(soundControl.copy(pitchSemitones = next, linkPitchToSpeed = false), null)
                     }
                     MikaSleekSlider(
-                        value = soundControl.pitchSemitones,
+                        value = localPitch,
                         onValueChange = {
+                            val next = round2(it.coerceIn(-12f, 12f))
+                            localPitch = next
                             onUpdateSoundControl(
-                                soundControl.copy(pitchSemitones = round2(it), linkPitchToSpeed = false),
+                                soundControl.copy(pitchSemitones = next, linkPitchToSpeed = false),
                                 null
                             )
                         },
@@ -819,51 +867,59 @@ private fun SpeedAndPitchTab(
                         modifier = Modifier.weight(1f)
                     )
                     NudgeCircleButton(icon = MikaIcons.ArrowRight, label = "Raise pitch") {
-                        val next = (soundControl.pitchSemitones + 0.5f).coerceIn(-12f, 12f)
+                        val next = (localPitch + 0.5f).coerceIn(-12f, 12f)
+                        localPitch = next
                         onUpdateSoundControl(soundControl.copy(pitchSemitones = next, linkPitchToSpeed = false), null)
                     }
                 }
+                val pitchPresets = remember { listOf(-6f, -3f, 0f, 3f, 6f) }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 44.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("-12 st", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
-                    Text("0 st", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
-                    Text("+12 st", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
-                }
-            }
-        }
-
-        // 5 Equal-Width Quick Speed Shortcut Chips (1.0x, 1.3x, 1.5x, 1.7x, 2.0x)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("sound_control_speed_shortcuts_row"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            quickSpeedShortcuts.forEach { spd ->
-                val isChipActive = abs(roundedSpeed - spd) < 0.005f
-                Surface(
-                    onClick = { onUpdateSoundControl(soundControl, spd) },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isChipActive) accent else Color.Transparent,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (isChipActive) accent else chipBorderColor
-                    ),
                     modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("speed_shortcut_${String.format(Locale.US, "%.1f", spd)}")
+                        .fillMaxWidth()
+                        .testTag("sound_control_pitch_shortcuts_row"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = String.format(Locale.US, "%.1fx", spd),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isChipActive) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isChipActive) Color.White else onSurfaceVariant,
-                            maxLines = 1
-                        )
+                    pitchPresets.forEach { st ->
+                        val isChipActive = abs(localPitch - st) < 0.08f
+                        val label = when {
+                            st > 0f -> "+${st.toInt()}st"
+                            st < 0f -> "${st.toInt()}st"
+                            else -> "0st"
+                        }
+                        Surface(
+                            onClick = {
+                                localPitch = st
+                                onUpdateSoundControl(
+                                    soundControl.copy(pitchSemitones = st, linkPitchToSpeed = false),
+                                    null
+                                )
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isChipActive) accent.copy(alpha = 0.16f) else Color.Transparent,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isChipActive) accent else chipBorderColor
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 32.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("pitch_shortcut_${st.toInt()}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isChipActive) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isChipActive) accent else onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }

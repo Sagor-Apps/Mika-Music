@@ -429,8 +429,8 @@ data class FullPlayerConfig(
     val showShuffleRepeat: Boolean = true
 ) {
     fun sanitized(): FullPlayerConfig = copy(
-        artworkCornerDp = artworkCornerDp.coerceIn(0, 40),
-        artworkBorderDp = artworkBorderDp.coerceIn(0, 8),
+        artworkCornerDp = artworkCornerDp.coerceIn(0, 48),
+        artworkBorderDp = artworkBorderDp.coerceIn(0, 14),
         artworkScale = (if (artworkScale.isFinite()) artworkScale else 1.10f).coerceIn(0.6f, 1.5f),
         waveformBarCount = waveformBarCount.coerceIn(40, 120),
         controlsScale = (if (controlsScale.isFinite()) controlsScale else 1.0f).coerceIn(0.75f, 1.4f)

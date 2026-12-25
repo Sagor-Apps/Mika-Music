@@ -376,6 +376,10 @@ class SettingsDataStore(private val context: Context) {
         val PARTY_MODE_EDGE_COLORS_SWITCHING = booleanPreferencesKey("party_mode_edge_colors_switching")
         val PARTY_MODE_PULSE_ENABLED = booleanPreferencesKey("party_mode_pulse_enabled")
         val PARTY_MODE_COLOR_PRESET = stringPreferencesKey("party_mode_color_preset")
+        val PARTY_MODE_THICKNESS_DP = floatPreferencesKey("party_mode_thickness_dp")
+        val PARTY_MODE_ROTATION_ENABLED = booleanPreferencesKey("party_mode_rotation_enabled")
+        val PARTY_MODE_ROTATION_SPEED = floatPreferencesKey("party_mode_rotation_speed")
+        val FLOATING_MINI_PLAYER_ENABLED = booleanPreferencesKey("floating_mini_player_enabled")
         val RESUME_UI_ENABLED = booleanPreferencesKey("resume_ui_enabled")
         val LAST_PLAYED_ALBUM_ID = longPreferencesKey("last_played_album_id")
         val LAST_PLAYED_ARTIST_ID = longPreferencesKey("last_played_artist_id")
@@ -527,6 +531,10 @@ class SettingsDataStore(private val context: Context) {
             partyModeColorPreset = prefs[Keys.PARTY_MODE_COLOR_PRESET]
                 ?.let { raw -> runCatching { PartyModeColorPreset.valueOf(raw) }.getOrNull() }
                 ?: PartyModeColorPreset.THEME,
+            partyModeThicknessDp = (prefs[Keys.PARTY_MODE_THICKNESS_DP] ?: 3.5f).coerceIn(1.5f, 10f),
+            partyModeRotationEnabled = prefs[Keys.PARTY_MODE_ROTATION_ENABLED] ?: true,
+            partyModeRotationSpeed = (prefs[Keys.PARTY_MODE_ROTATION_SPEED] ?: 1.0f).coerceIn(0.25f, 3.0f),
+            floatingMiniPlayerEnabled = prefs[Keys.FLOATING_MINI_PLAYER_ENABLED] ?: false,
             resumeUiEnabled = prefs[Keys.RESUME_UI_ENABLED] ?: false,
             gradientStyle = prefs[Keys.GRADIENT_STYLE]?.let { runCatching { GradientStyle.valueOf(it) }.getOrNull() }
                 ?: GradientStyle.AURORA_DUAL,
@@ -909,6 +917,22 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun updatePartyModeColorPreset(preset: PartyModeColorPreset) {
         context.mikaDataStore.edit { it[Keys.PARTY_MODE_COLOR_PRESET] = preset.name }
+    }
+
+    suspend fun updatePartyModeThicknessDp(thicknessDp: Float) {
+        context.mikaDataStore.edit { it[Keys.PARTY_MODE_THICKNESS_DP] = thicknessDp.coerceIn(1.5f, 10f) }
+    }
+
+    suspend fun updatePartyModeRotationEnabled(enabled: Boolean) {
+        context.mikaDataStore.edit { it[Keys.PARTY_MODE_ROTATION_ENABLED] = enabled }
+    }
+
+    suspend fun updatePartyModeRotationSpeed(speed: Float) {
+        context.mikaDataStore.edit { it[Keys.PARTY_MODE_ROTATION_SPEED] = speed.coerceIn(0.25f, 3.0f) }
+    }
+
+    suspend fun updateFloatingMiniPlayerEnabled(enabled: Boolean) {
+        context.mikaDataStore.edit { it[Keys.FLOATING_MINI_PLAYER_ENABLED] = enabled }
     }
 
     suspend fun updateResumeUiEnabled(enabled: Boolean) {
@@ -2073,6 +2097,10 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.PARTY_MODE_EDGE_COLORS_SWITCHING] = restored.partyModeEdgeColorsSwitching
             it[Keys.PARTY_MODE_PULSE_ENABLED] = restored.partyModePulseEnabled
             it[Keys.PARTY_MODE_COLOR_PRESET] = restored.partyModeColorPreset.name
+            it[Keys.PARTY_MODE_THICKNESS_DP] = restored.partyModeThicknessDp.coerceIn(1.5f, 10f)
+            it[Keys.PARTY_MODE_ROTATION_ENABLED] = restored.partyModeRotationEnabled
+            it[Keys.PARTY_MODE_ROTATION_SPEED] = restored.partyModeRotationSpeed.coerceIn(0.25f, 3.0f)
+            it[Keys.FLOATING_MINI_PLAYER_ENABLED] = restored.floatingMiniPlayerEnabled
             it[Keys.RESUME_UI_ENABLED] = restored.resumeUiEnabled
         }
     }

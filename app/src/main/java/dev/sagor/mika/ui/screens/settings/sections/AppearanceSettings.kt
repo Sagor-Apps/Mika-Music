@@ -145,6 +145,10 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
     onSetPartyModeEdgeColorsSwitching: (Boolean) -> Unit = {},
     onSetPartyModePulseEnabled: (Boolean) -> Unit = {},
     onSetPartyModeColorPreset: (dev.sagor.mika.model.PartyModeColorPreset) -> Unit = {},
+    onSetPartyModeThicknessDp: (Float) -> Unit = {},
+    onSetPartyModeRotationEnabled: (Boolean) -> Unit = {},
+    onSetPartyModeRotationSpeed: (Float) -> Unit = {},
+    onSetFloatingMiniPlayerEnabled: (Boolean) -> Unit = {},
     onSetResumeUiEnabled: (Boolean) -> Unit = {},
     onSetLibraryFabAction: (LibraryFabAction) -> Unit = {}
 ) {
@@ -762,118 +766,320 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                 }
             }
 
-            // Nested child row connected by vertical line on the left
+            // Nested child rows properly stacked inside a Column (fixes Box overlap bug)
             val edgeSwitchingEnabled = settings.partyModeEnabled
             SettingsHighlightableRow(highlighted = activeHighlightKey == "party_mode_edge_colors") {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 13.dp)
-                        .heightIn(min = 52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = edgeSwitchingEnabled) {
-                            onSetPartyModeEdgeColorsSwitching(!settings.partyModeEdgeColorsSwitching)
-                        }
-                        .alpha(if (edgeSwitchingEnabled) 1f else 0.45f)
-                        .padding(vertical = 4.dp)
-                        .testTag("setting_party_edge_colors_row"),
-                    verticalAlignment = Alignment.CenterVertically
+                        .alpha(if (edgeSwitchingEnabled) 1f else 0.45f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .width(2.dp)
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(1.dp))
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
-                    )
-                    Box(modifier = Modifier.width(18.dp))
-                    EdgeColorTriadIcon(
-                        tint = if (edgeSwitchingEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Box(modifier = Modifier.width(14.dp))
-                    Text(
-                        text = "Edge Colors Switching",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    MikaSwitch(
-                        checked = settings.partyModeEdgeColorsSwitching,
-                        onCheckedChange = onSetPartyModeEdgeColorsSwitching,
-                        enabled = edgeSwitchingEnabled,
-                        modifier = Modifier.testTag("setting_party_edge_colors_switch")
-                    )
-                }
-
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = edgeSwitchingEnabled) {
-                            onSetPartyModePulseEnabled(!settings.partyModePulseEnabled)
-                        }
-                        .padding(vertical = 4.dp)
-                        .testTag("setting_party_pulse_row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Beat Pulsing",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    MikaSwitch(
-                        checked = settings.partyModePulseEnabled,
-                        onCheckedChange = onSetPartyModePulseEnabled,
-                        enabled = edgeSwitchingEnabled,
-                        modifier = Modifier.testTag("setting_party_pulse_switch")
-                    )
-                }
-
-                Spacer(Modifier.height(6.dp))
-                var partyColorMenuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = edgeSwitchingEnabled) { partyColorMenuOpen = true }
-                        .padding(vertical = 4.dp)
-                        .testTag("setting_party_color_row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Party Edge Color",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    androidx.compose.foundation.layout.Box {
-                        Text(
-                            text = settings.partyModeColorPreset.label,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = accent
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = edgeSwitchingEnabled) {
+                                onSetPartyModeEdgeColorsSwitching(!settings.partyModeEdgeColorsSwitching)
+                            }
+                            .padding(vertical = 4.dp)
+                            .testTag("setting_party_edge_colors_row"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(2.dp)
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
                         )
-                        androidx.compose.material3.DropdownMenu(
-                            expanded = partyColorMenuOpen,
-                            onDismissRequest = { partyColorMenuOpen = false }
-                        ) {
-                            dev.sagor.mika.model.PartyModeColorPreset.entries.forEach { preset ->
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text(preset.label) },
-                                    onClick = {
-                                        onSetPartyModeColorPreset(preset)
-                                        partyColorMenuOpen = false
-                                    }
+                        Box(modifier = Modifier.width(18.dp))
+                        EdgeColorTriadIcon(
+                            tint = if (edgeSwitchingEnabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Box(modifier = Modifier.width(14.dp))
+                        Text(
+                            text = "Edge Colors Switching",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MikaSwitch(
+                            checked = settings.partyModeEdgeColorsSwitching,
+                            onCheckedChange = onSetPartyModeEdgeColorsSwitching,
+                            enabled = edgeSwitchingEnabled,
+                            modifier = Modifier.testTag("setting_party_edge_colors_switch")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = edgeSwitchingEnabled) {
+                                onSetPartyModePulseEnabled(!settings.partyModePulseEnabled)
+                            }
+                            .padding(start = 18.dp, top = 4.dp, bottom = 4.dp)
+                            .testTag("setting_party_pulse_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Beat Pulsing",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Pulse edge glow in sync with the track's beat",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        MikaSwitch(
+                            checked = settings.partyModePulseEnabled,
+                            onCheckedChange = onSetPartyModePulseEnabled,
+                            enabled = edgeSwitchingEnabled,
+                            modifier = Modifier.testTag("setting_party_pulse_switch")
+                        )
+                    }
+
+                    var partyColorMenuOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = edgeSwitchingEnabled) { partyColorMenuOpen = true }
+                            .padding(start = 18.dp, top = 4.dp, bottom = 4.dp)
+                            .testTag("setting_party_color_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Party Edge Color",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        androidx.compose.foundation.layout.Box {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val swatchColors = dev.sagor.mika.ui.components.resolvePartyPresetColors(
+                                    preset = settings.partyModeColorPreset,
+                                    primary = accent,
+                                    secondary = MaterialTheme.colorScheme.secondary
                                 )
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(swatchColors.first())
+                                )
+                                Text(
+                                    text = settings.partyModeColorPreset.label,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = accent
+                                )
+                            }
+                            androidx.compose.material3.DropdownMenu(
+                                expanded = partyColorMenuOpen,
+                                onDismissRequest = { partyColorMenuOpen = false }
+                            ) {
+                                dev.sagor.mika.model.PartyModeColorPreset.entries.forEach { preset ->
+                                    val presetSwatch = dev.sagor.mika.ui.components.resolvePartyPresetColors(
+                                        preset = preset,
+                                        primary = accent,
+                                        secondary = MaterialTheme.colorScheme.secondary
+                                    ).first()
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        leadingIcon = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                                    .background(presetSwatch)
+                                            )
+                                        },
+                                        text = { Text(preset.label) },
+                                        onClick = {
+                                            onSetPartyModeColorPreset(preset)
+                                            partyColorMenuOpen = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
+
+                    // Color Thickness slider
+                    var localThickness by androidx.compose.runtime.remember(settings.partyModeThicknessDp) {
+                        androidx.compose.runtime.mutableFloatStateOf(settings.partyModeThicknessDp)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 18.dp, top = 2.dp, bottom = 2.dp)
+                            .testTag("setting_party_thickness_row"),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Edge Glow Thickness",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = String.format(java.util.Locale.US, "%.1f dp", localThickness),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = accent
+                            )
+                        }
+                        CompactSlimSlider(
+                            value = localThickness,
+                            valueRange = 1.5f..10.0f,
+                            accentColor = accent,
+                            onValueChange = { next ->
+                                if (edgeSwitchingEnabled) {
+                                    localThickness = next
+                                    onSetPartyModeThicknessDp(next)
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("setting_party_thickness_slider")
+                        )
+                    }
+
+                    // Rotation On/Off toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = edgeSwitchingEnabled) {
+                                onSetPartyModeRotationEnabled(!settings.partyModeRotationEnabled)
+                            }
+                            .padding(start = 18.dp, top = 4.dp, bottom = 4.dp)
+                            .testTag("setting_party_rotation_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Rotate Glow Color",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Smoothly sweep edge colors around screen corners",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        MikaSwitch(
+                            checked = settings.partyModeRotationEnabled,
+                            onCheckedChange = onSetPartyModeRotationEnabled,
+                            enabled = edgeSwitchingEnabled,
+                            modifier = Modifier.testTag("setting_party_rotation_switch")
+                        )
+                    }
+
+                    // Rotation Speed slider (always adjustable independent of toggle)
+                    var localRotSpeed by androidx.compose.runtime.remember(settings.partyModeRotationSpeed) {
+                        androidx.compose.runtime.mutableFloatStateOf(settings.partyModeRotationSpeed)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 18.dp, top = 2.dp, bottom = 4.dp)
+                            .testTag("setting_party_rotation_speed_row"),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Rotation Speed",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = String.format(java.util.Locale.US, "%.2fx", localRotSpeed),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = accent
+                            )
+                        }
+                        CompactSlimSlider(
+                            value = localRotSpeed,
+                            valueRange = 0.25f..3.0f,
+                            accentColor = accent,
+                            onValueChange = { next ->
+                                if (edgeSwitchingEnabled) {
+                                    localRotSpeed = next
+                                    onSetPartyModeRotationSpeed(next)
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("setting_party_rotation_speed_slider")
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            SettingsHighlightableRow(highlighted = activeHighlightKey == "floating_mini_player") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSetFloatingMiniPlayerEnabled(!settings.floatingMiniPlayerEnabled) }
+                        .padding(vertical = 4.dp)
+                        .testTag("setting_floating_mini_player_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.MusicPlay,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Floating Mini Player",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Draggable chat-head pill that auto-docks to screen edge after 3s",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    MikaSwitch(
+                        checked = settings.floatingMiniPlayerEnabled,
+                        onCheckedChange = onSetFloatingMiniPlayerEnabled,
+                        modifier = Modifier.testTag("setting_floating_mini_player_switch")
+                    )
                 }
             }
 

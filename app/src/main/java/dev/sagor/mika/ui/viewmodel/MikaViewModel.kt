@@ -2677,6 +2677,22 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.settingsDataStore.updatePartyModeColorPreset(preset) }
     }
 
+    fun setPartyModeThicknessDp(thicknessDp: Float) {
+        viewModelScope.launch { repository.settingsDataStore.updatePartyModeThicknessDp(thicknessDp) }
+    }
+
+    fun setPartyModeRotationEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updatePartyModeRotationEnabled(enabled) }
+    }
+
+    fun setPartyModeRotationSpeed(speed: Float) {
+        viewModelScope.launch { repository.settingsDataStore.updatePartyModeRotationSpeed(speed) }
+    }
+
+    fun setFloatingMiniPlayerEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.settingsDataStore.updateFloatingMiniPlayerEnabled(enabled) }
+    }
+
     fun setResumeUiEnabled(enabled: Boolean) {
         viewModelScope.launch { repository.settingsDataStore.updateResumeUiEnabled(enabled) }
     }

@@ -210,6 +210,7 @@ import dev.sagor.mika.ui.components.BottomNavCustomizationSheet
 import dev.sagor.mika.ui.components.ClearSongDataDialog
 import dev.sagor.mika.ui.components.DESKTOP_RIGHT_PANE_WEIGHT
 import dev.sagor.mika.ui.components.DesktopNowPlayingPane
+import dev.sagor.mika.ui.components.FloatingMiniPlayer
 import dev.sagor.mika.ui.components.FloatingNotificationMiniPlayerOverlay
 import dev.sagor.mika.ui.components.FolderTransferDialog
 import dev.sagor.mika.ui.components.FullscreenArtworkViewer
@@ -242,6 +243,7 @@ import dev.sagor.mika.ui.screens.AlbumDetailScreen
 import dev.sagor.mika.ui.screens.ArtistDetailScreen
 import dev.sagor.mika.ui.screens.BackupScreen
 import dev.sagor.mika.ui.screens.CollectionScreen
+import dev.sagor.mika.ui.screens.DesktopExpandedPlayerScreen
 import dev.sagor.mika.ui.screens.LibraryCategoryMode
 import dev.sagor.mika.ui.screens.LibraryCategoryScreen
 import dev.sagor.mika.ui.screens.FoldersScreen
@@ -265,6 +267,7 @@ import dev.sagor.mika.ui.screens.SleepTimerSheet
 import dev.sagor.mika.ui.screens.SmartPlaylistBuilderDialog
 import dev.sagor.mika.ui.screens.SmartPlaylistDetailScreen
 import dev.sagor.mika.ui.screens.SoundControlScreen
+import dev.sagor.mika.ui.screens.SpectrumAnalyserScreen
 import dev.sagor.mika.ui.screens.SpeedAndPitchSheet
 import dev.sagor.mika.ui.screens.StatisticsScreen
 import dev.sagor.mika.ui.screens.TrashScreen
@@ -1670,6 +1673,7 @@ fun MikaAppRoot(
     val isOnVideosRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Videos>() == true
     val isOnLyricsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Lyrics>() == true
     val isOnSoundControlRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.SoundControl>() == true
+    val isOnSpectrumRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.SpectrumAnalyser>() == true
     val isOnWidgetSettingsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.WidgetSettings>() == true
     val isOnPlayerStyleRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.MiniPlayerSettings>() == true ||
         navBackStackEntry?.destination?.hasRoute<MikaRoute.PlayerSettings>() == true
@@ -1798,7 +1802,8 @@ fun MikaAppRoot(
             val showBottomNavBarDock = showCompactBottomNav && settings.navBarPosition == NavBarPosition.BOTTOM
             val showDesktopRail = isDesktopMode &&
                 !isOnLyricsRoute &&
-                !isOnSoundControlRoute
+                !isOnSoundControlRoute &&
+                !isOnSpectrumRoute
 
             LaunchedEffect(isDesktopMode) {
                 if (isDesktopMode) {
@@ -1829,12 +1834,26 @@ fun MikaAppRoot(
             }
 
             val showUnifiedMini = !isDesktopMode &&
+                !settings.floatingMiniPlayerEnabled &&
                 !isInPipMode &&
                 selectedSongIds.isEmpty() &&
                 !isVideoSelectionActive &&
                 !isOnLyricsRoute &&
+                !isOnSpectrumRoute &&
                 showMiniPlayer &&
                 resolvedMiniSource != ActiveMiniMediaSource.NONE
+
+            val showFloatingPillMini = !isDesktopMode &&
+                settings.floatingMiniPlayerEnabled &&
+                !isInPipMode &&
+                selectedSongIds.isEmpty() &&
+                !isVideoSelectionActive &&
+                !isOnLyricsRoute &&
+                !isOnSpectrumRoute &&
+                showMiniPlayer &&
+                resolvedMiniSource != ActiveMiniMediaSource.NONE &&
+                !showFullPlayer &&
+                !isFullVideoActive
 
             var measuredBottomDockHeightPx by remember { mutableIntStateOf(0) }
             var measuredTopNavHeightPx by remember { mutableIntStateOf(0) }
@@ -2926,6 +2945,10 @@ fun MikaAppRoot(
                                 onSetPartyModeEdgeColorsSwitching = viewModel::setPartyModeEdgeColorsSwitching,
                                 onSetPartyModePulseEnabled = viewModel::setPartyModePulseEnabled,
                                 onSetPartyModeColorPreset = viewModel::setPartyModeColorPreset,
+                                onSetPartyModeThicknessDp = viewModel::setPartyModeThicknessDp,
+                                onSetPartyModeRotationEnabled = viewModel::setPartyModeRotationEnabled,
+                                onSetPartyModeRotationSpeed = viewModel::setPartyModeRotationSpeed,
+                                onSetFloatingMiniPlayerEnabled = viewModel::setFloatingMiniPlayerEnabled,
                                 onSetResumeUiEnabled = viewModel::setResumeUiEnabled,
                                 onSetIncludeVideosInLibrary = viewModel::setIncludeVideosInLibrary,
                                 onSetQueueSwipeEnabled = viewModel::setQueueSwipeEnabled,
@@ -3723,6 +3746,14 @@ fun MikaAppRoot(
                             )
                         }
 
+                        composable<MikaRoute.SpectrumAnalyser> {
+                            SpectrumAnalyserScreen(
+                                playbackState = playbackState,
+                                onTogglePlayPause = viewModel.playbackController::togglePlayPause,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
                     }
                             }
 
@@ -4484,6 +4515,11 @@ fun MikaAppRoot(
                                 onOpenPlayerEditing = {
                                     navController.navigate(MikaRoute.PlayerSettings) { launchSingleTop = true }
                                 },
+                                onOpenSpectrumAnalyser = {
+                                    if (!isOnSpectrumRoute) {
+                                        navController.navigate(MikaRoute.SpectrumAnalyser) { launchSingleTop = true }
+                                    }
+                                },
                                 onResetEqualizer = viewModel::resetEqualizer,
                                 onOpenQueue = { showQueueSheet = true },
                                 onOpenSleepTimer = { showSleepTimerSheet = true },
@@ -4525,6 +4561,53 @@ fun MikaAppRoot(
                         }
                     } // End adaptive Row
                 }
+            }
+
+            // Optional Floating Mini Player (pill with 3s auto-dock artwork peek)
+            if (showFloatingPillMini) {
+                val floatingPlaybackState = when (resolvedMiniSource) {
+                    ActiveMiniMediaSource.LOCAL_VIDEO -> videoState.currentVideo?.let { vid ->
+                        PlaybackUiState(
+                            currentSong = vid.toUnifiedMiniSong(),
+                            queue = videoState.queue.map { it.toUnifiedMiniSong() },
+                            currentIndex = videoState.currentIndex.coerceAtLeast(0),
+                            isPlaying = videoState.isPlaying
+                        )
+                    } ?: playbackState
+                    else -> playbackState
+                }
+                FloatingMiniPlayer(
+                    playbackState = floatingPlaybackState,
+                    artworkAccentPair = artworkColors,
+                    onOpenFullPlayer = {
+                        if (resolvedMiniSource == ActiveMiniMediaSource.LOCAL_VIDEO) {
+                            viewModel.videoPlaybackController.setFullScreen(true)
+                        } else {
+                            openFullPlayer()
+                        }
+                    },
+                    onTogglePlayPause = {
+                        if (resolvedMiniSource == ActiveMiniMediaSource.LOCAL_VIDEO) {
+                            viewModel.videoPlaybackController.togglePlayPause()
+                        } else {
+                            viewModel.playbackController.togglePlayPause()
+                        }
+                    },
+                    onSkipNext = {
+                        if (resolvedMiniSource == ActiveMiniMediaSource.LOCAL_VIDEO) {
+                            viewModel.skipSharedQueueFromFullVideo(1)
+                        } else {
+                            viewModel.playbackController.skipNext()
+                        }
+                    },
+                    onSkipPrevious = {
+                        if (resolvedMiniSource == ActiveMiniMediaSource.LOCAL_VIDEO) {
+                            viewModel.skipSharedQueueFromFullVideo(-1)
+                        } else {
+                            viewModel.playbackController.skipPrevious()
+                        }
+                    }
+                )
             }
 
             // Full-Screen Player Overlay with continuous 1:1 finger-drag expansion/minimize morph
@@ -4570,89 +4653,130 @@ fun MikaAppRoot(
                     ) {
                         minimizeFullPlayer()
                     }
-                    FullPlayerScreen(
-                        playbackState = playbackState,
-                        isFavorite = currentFavorite,
-                        isEqualizerEnabled = equalizerState.enabled,
-                        progressFlow = viewModel.playbackProgress,
-                        lyrics = currentLyrics,
-                        artworkAccentPair = artworkColors,
-                        sleepTimerState = sleepTimerState,
-                        skipIntervalSec = settings.skipIntervalSec,
-                        trackWaveform = fullPlayerTrackWaveform,
-                        liveWaveformHistoryFlow = viewModel.liveWaveformHistory,
-                        onMinimize = { minimizeFullPlayer() },
-                        onDragExpansionDelta = onDragExpansionDelta,
-                        onDragExpansionEnd = onDragExpansionEnd,
-                        onTogglePlayPause = viewModel.playbackController::togglePlayPause,
-                        onSkipNext = viewModel.playbackController::skipNext,
-                        onSkipPrevious = viewModel.playbackController::skipPrevious,
-                        onSeekTo = viewModel.playbackController::seekTo,
-                        onSeekRelative = viewModel.playbackController::seekRelative,
-                        onSeekRelativeHoldTick = { delta ->
-                            viewModel.playbackController.seekRelative(delta, persistToDisk = false)
-                        },
-                        onFlushSeekPosition = viewModel.playbackController::flushSeekPosition,
-                        onCyclePlayMode = viewModel.playbackController::cyclePlayMode,
-                        onSetRepeatStopOnLastTrack = viewModel.playbackController::setRepeatStopOnLastTrack,
-                        onSetRepeatCurrentTrack = viewModel.playbackController::setRepeatCurrentTrack,
-                        onSetRepeatForMoreTimes = viewModel.playbackController::setRepeatForMoreTimes,
-                        onSetRepeatAllQueue = viewModel.playbackController::setRepeatAllQueue,
-                        onBeginHoldFastForward = viewModel.playbackController::beginHoldFastForward,
-                        onEndHoldFastForward = viewModel.playbackController::endHoldFastForward,
-                        onBeginHoldRewind = viewModel.playbackController::beginHoldRewind,
-                        onStepHoldRewind = viewModel.playbackController::stepHoldRewind,
-                        onEndHoldRewind = viewModel.playbackController::endHoldRewind,
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onRateAndMood = { rateMoodSong = it },
-                        onSaveArtwork = viewModel::saveArtworkToMikaFolder,
-                        onInspectArtworkDetails = viewModel::inspectArtworkDetails,
-                        onOpenSpeedPitch = { showSpeedPitchSheet = true },
-                        onResetSpeedPitch = {
-                            viewModel.setSoundControl(
-                                settings.soundControl.copy(pitchSemitones = 0f, linkPitchToSpeed = false),
-                                speedOverride = 1.0f
-                            )
-                        },
-                        onOpenEqualizer = { showSoundControlFromPlayer = true },
-                        onOpenPlayerEditing = {
-                            minimizeFullPlayer()
-                            navController.navigate(MikaRoute.PlayerSettings) { launchSingleTop = true }
-                        },
-                        onResetEqualizer = viewModel::resetEqualizer,
-                        onOpenQueue = { showQueueSheet = true },
-                        onOpenSleepTimer = { showSleepTimerSheet = true },
-                        onCancelSleepTimer = viewModel.playbackController::cancelSleepTimer,
-                        onOpenFullLyrics = {
-                            minimizeFullPlayer()
-                            navController.navigate(MikaRoute.Lyrics)
-                        },
-                        onImportLyrics = { importLyricsLauncher.launch(arrayOf("*/*")) },
-                        onEditTags = { tagEditorSongs = listOf(it) },
-                        onShowSongInfo = { infoSong = it },
-                        onMoreClick = { openSongActionWindow(it) },
-                        settings = settings,
-                        onOpenPlayerBackground = { showPlayerBackgroundDialog = true },
-                        onShareSong = { viewModel.shareSong(context, it) },
-                        onOpenSoundControl = {
-                            showSoundControlFromPlayer = true
-                        },
-                        onResetSoundControl = viewModel::resetSoundControl,
-                        onUpdateFullPlayerConfig = viewModel::saveFullPlayerConfig,
-                        playbackVideoAspectRatio = playbackVideoAspectRatio,
-                        onAttachVideoSurface = viewModel.playbackController::attachVideoSurfaceView,
-                        onDetachVideoSurface = viewModel.playbackController::detachVideoSurfaceView,
-                        onExpandVideoPlayer = { s ->
-                            returnToFullPlayerAfterVideoExit = true
-                            viewModel.expandLibraryVideoToFullVideo(s)
-                        },
-                        onCopyOrMoveTrack = { s ->
-                            viewModel.refreshDeviceFolders()
-                            folderTransferInitialMove = false
-                            folderTransferSongs = listOf(s)
-                        },
-                        liveStreamMetadata = liveStreamMetadata
-                    )
+                    if (isDesktopMode) {
+                        DesktopExpandedPlayerScreen(
+                            playbackState = playbackState,
+                            isFavorite = currentFavorite,
+                            isEqualizerEnabled = equalizerState.enabled,
+                            progressFlow = viewModel.playbackProgress,
+                            lyrics = currentLyrics,
+                            artworkAccentPair = artworkColors,
+                            sleepTimerState = sleepTimerState,
+                            trackWaveform = fullPlayerTrackWaveform,
+                            settings = settings,
+                            onMinimize = { minimizeFullPlayer() },
+                            onTogglePlayPause = viewModel.playbackController::togglePlayPause,
+                            onSkipNext = viewModel.playbackController::skipNext,
+                            onSkipPrevious = viewModel.playbackController::skipPrevious,
+                            onSeekTo = viewModel.playbackController::seekTo,
+                            onCyclePlayMode = { viewModel.playbackController.cyclePlayMode() },
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onOpenSoundControl = { showSoundControlFromPlayer = true },
+                            onOpenSleepTimer = { showSleepTimerSheet = true },
+                            onOpenSpectrumAnalyser = {
+                                minimizeFullPlayer()
+                                navController.navigate(MikaRoute.SpectrumAnalyser) { launchSingleTop = true }
+                            },
+                            onOpenPlayerSettings = {
+                                minimizeFullPlayer()
+                                navController.navigate(MikaRoute.PlayerSettings) { launchSingleTop = true }
+                            },
+                            onOpenPlayerBackground = { showPlayerBackgroundDialog = true },
+                            onImportLyrics = { importLyricsLauncher.launch(arrayOf("*/*")) },
+                            onSkipToQueueIndex = { idx -> viewModel.playbackController.skipToQueueIndex(idx) },
+                            onMoveQueueItem = viewModel.playbackController::moveQueueItem,
+                            onRemoveFromQueue = viewModel.playbackController::removeFromQueue,
+                            onMoreClick = { openSongActionWindow(it) }
+                        )
+                    } else {
+                        FullPlayerScreen(
+                            playbackState = playbackState,
+                            isFavorite = currentFavorite,
+                            isEqualizerEnabled = equalizerState.enabled,
+                            progressFlow = viewModel.playbackProgress,
+                            lyrics = currentLyrics,
+                            artworkAccentPair = artworkColors,
+                            sleepTimerState = sleepTimerState,
+                            skipIntervalSec = settings.skipIntervalSec,
+                            trackWaveform = fullPlayerTrackWaveform,
+                            liveWaveformHistoryFlow = viewModel.liveWaveformHistory,
+                            onMinimize = { minimizeFullPlayer() },
+                            onDragExpansionDelta = onDragExpansionDelta,
+                            onDragExpansionEnd = onDragExpansionEnd,
+                            onTogglePlayPause = viewModel.playbackController::togglePlayPause,
+                            onSkipNext = viewModel.playbackController::skipNext,
+                            onSkipPrevious = viewModel.playbackController::skipPrevious,
+                            onSeekTo = viewModel.playbackController::seekTo,
+                            onSeekRelative = viewModel.playbackController::seekRelative,
+                            onSeekRelativeHoldTick = { delta ->
+                                viewModel.playbackController.seekRelative(delta, persistToDisk = false)
+                            },
+                            onFlushSeekPosition = viewModel.playbackController::flushSeekPosition,
+                            onCyclePlayMode = viewModel.playbackController::cyclePlayMode,
+                            onSetRepeatStopOnLastTrack = viewModel.playbackController::setRepeatStopOnLastTrack,
+                            onSetRepeatCurrentTrack = viewModel.playbackController::setRepeatCurrentTrack,
+                            onSetRepeatForMoreTimes = viewModel.playbackController::setRepeatForMoreTimes,
+                            onSetRepeatAllQueue = viewModel.playbackController::setRepeatAllQueue,
+                            onBeginHoldFastForward = viewModel.playbackController::beginHoldFastForward,
+                            onEndHoldFastForward = viewModel.playbackController::endHoldFastForward,
+                            onBeginHoldRewind = viewModel.playbackController::beginHoldRewind,
+                            onStepHoldRewind = viewModel.playbackController::stepHoldRewind,
+                            onEndHoldRewind = viewModel.playbackController::endHoldRewind,
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onRateAndMood = { rateMoodSong = it },
+                            onSaveArtwork = viewModel::saveArtworkToMikaFolder,
+                            onInspectArtworkDetails = viewModel::inspectArtworkDetails,
+                            onOpenSpeedPitch = { showSpeedPitchSheet = true },
+                            onResetSpeedPitch = {
+                                viewModel.setSoundControl(
+                                    settings.soundControl.copy(pitchSemitones = 0f, linkPitchToSpeed = false),
+                                    speedOverride = 1.0f
+                                )
+                            },
+                            onOpenEqualizer = { showSoundControlFromPlayer = true },
+                            onOpenPlayerEditing = {
+                                minimizeFullPlayer()
+                                navController.navigate(MikaRoute.PlayerSettings) { launchSingleTop = true }
+                            },
+                            onOpenSpectrumAnalyser = {
+                                minimizeFullPlayer()
+                                navController.navigate(MikaRoute.SpectrumAnalyser) { launchSingleTop = true }
+                            },
+                            onResetEqualizer = viewModel::resetEqualizer,
+                            onOpenQueue = { showQueueSheet = true },
+                            onOpenSleepTimer = { showSleepTimerSheet = true },
+                            onCancelSleepTimer = viewModel.playbackController::cancelSleepTimer,
+                            onOpenFullLyrics = {
+                                minimizeFullPlayer()
+                                navController.navigate(MikaRoute.Lyrics)
+                            },
+                            onImportLyrics = { importLyricsLauncher.launch(arrayOf("*/*")) },
+                            onEditTags = { tagEditorSongs = listOf(it) },
+                            onShowSongInfo = { infoSong = it },
+                            onMoreClick = { openSongActionWindow(it) },
+                            settings = settings,
+                            onOpenPlayerBackground = { showPlayerBackgroundDialog = true },
+                            onShareSong = { viewModel.shareSong(context, it) },
+                            onOpenSoundControl = {
+                                showSoundControlFromPlayer = true
+                            },
+                            onResetSoundControl = viewModel::resetSoundControl,
+                            onUpdateFullPlayerConfig = viewModel::saveFullPlayerConfig,
+                            playbackVideoAspectRatio = playbackVideoAspectRatio,
+                            onAttachVideoSurface = viewModel.playbackController::attachVideoSurfaceView,
+                            onDetachVideoSurface = viewModel.playbackController::detachVideoSurfaceView,
+                            onExpandVideoPlayer = { s ->
+                                returnToFullPlayerAfterVideoExit = true
+                                viewModel.expandLibraryVideoToFullVideo(s)
+                            },
+                            onCopyOrMoveTrack = { s ->
+                                viewModel.refreshDeviceFolders()
+                                folderTransferInitialMove = false
+                                folderTransferSongs = listOf(s)
+                            },
+                            liveStreamMetadata = liveStreamMetadata
+                        )
+                    }
 
                     AnimatedVisibility(
                         visible = showSoundControlFromPlayer,

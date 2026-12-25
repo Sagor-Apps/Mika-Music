@@ -39,7 +39,13 @@ data class RadioStation(
         }.joinToString(" · ").ifBlank { "Live Radio" }
 
     fun toLiveSong(): Song {
-        val stableId = -((stationUuid.hashCode().toLong() and 0x7FFFFFFFL) + 100_000L)
+        var hash = -3750763034362895579L // FNV-1a 64-bit offset basis
+        val key = if (stationUuid.isNotBlank()) stationUuid else streamUrl
+        for (ch in key) {
+            hash = hash xor ch.code.toLong()
+            hash *= 1099511628211L
+        }
+        val stableId = -((hash and 0x3FFFFFFFFFFFFFFFL) + 100_000L)
         return Song(
             id = stableId,
             title = name.ifBlank { "Live Radio" },

@@ -460,6 +460,7 @@ fun FullVideoPlayerScreen(
     var showAudioSheet by remember { mutableStateOf(false) }
     var showSubtitleSheet by remember { mutableStateOf(false) }
     var isGestureActive by remember { mutableStateOf(false) }
+    var isSeekbarDragging by remember { mutableStateOf(false) }
     val rememberedLastTapTimeMs = remember { mutableLongStateOf(0L) }
     val rememberedLastTapX = remember { mutableFloatStateOf(0f) }
     val rememberedLastTapY = remember { mutableFloatStateOf(0f) }
@@ -852,6 +853,7 @@ fun FullVideoPlayerScreen(
         !showSubtitleSheet &&
         !is2xFastForwardActive &&
         !isGestureActive &&
+        !isSeekbarDragging &&
         playbackError == null
 
     LaunchedEffect(shouldAutoHideControls) {
@@ -2426,10 +2428,12 @@ fun FullVideoPlayerScreen(
                     }
 
                     VideoFullBottomSeekbar(
+                        videoKey = video.contentUri,
                         positionStateFlow = positionStateFlow,
                         fallbackDurationMs = video.durationMs,
                         accent = accent,
                         onInteraction = { bumpInteraction() },
+                        onDraggingChange = { isSeekbarDragging = it },
                         onSeekTo = onSeekTo
                     )
                 }
@@ -3151,20 +3155,32 @@ private fun VideoZoomMiniMapHud(
 
 @Composable
 private fun VideoFullBottomSeekbar(
+    videoKey: String,
     positionStateFlow: StateFlow<VideoPositionState>,
     fallbackDurationMs: Long,
     accent: Color,
     onInteraction: () -> Unit,
+    onDraggingChange: (Boolean) -> Unit,
     onSeekTo: (Long) -> Unit
 ) {
     val posState by positionStateFlow.collectAsStateWithLifecycle()
     val total = posState.durationMs.coerceAtLeast(fallbackDurationMs).coerceAtLeast(1L)
-    var isDragging by remember { mutableStateOf(false) }
-    var isSettlingSeek by remember { mutableStateOf(false) }
-    var settleTargetMs by remember { mutableLongStateOf(-1L) }
-    var settleToken by remember { mutableIntStateOf(0) }
-    var draftFraction by remember { mutableFloatStateOf(0f) }
+    var isDragging by remember(videoKey) { mutableStateOf(false) }
+    var isSettlingSeek by remember(videoKey) { mutableStateOf(false) }
+    var settleTargetMs by remember(videoKey) { mutableLongStateOf(-1L) }
+    var settleToken by remember(videoKey) { mutableIntStateOf(0) }
+    var draftFraction by remember(videoKey) { mutableFloatStateOf(0f) }
     var showRemainingTime by remember { mutableStateOf(false) }
+
+    val latestOnDraggingChange by rememberUpdatedState(onDraggingChange)
+    DisposableEffect(videoKey) {
+        onDispose {
+            isDragging = false
+            isSettlingSeek = false
+            settleTargetMs = -1L
+            latestOnDraggingChange(false)
+        }
+    }
 
     LaunchedEffect(isSettlingSeek, settleToken, posState.positionMs) {
         if (isSettlingSeek && settleTargetMs >= 0L && abs(posState.positionMs - settleTargetMs) <= 1_200L) {
@@ -3227,17 +3243,21 @@ private fun VideoFullBottomSeekbar(
             value = sliderVal,
             onValueChange = {
                 onInteraction()
-                isDragging = true
+                if (!isDragging) {
+                    isDragging = true
+                    latestOnDraggingChange(true)
+                }
                 isSettlingSeek = false
-                draftFraction = it
+                draftFraction = it.coerceIn(0f, 1f)
             },
             onValueChangeFinished = {
                 onInteraction()
-                val targetMs = (draftFraction * total).toLong().coerceIn(0L, total)
+                val targetMs = (draftFraction.coerceIn(0f, 1f) * total).toLong().coerceIn(0L, total)
                 settleTargetMs = targetMs
                 isSettlingSeek = true
                 settleToken++
                 isDragging = false
+                latestOnDraggingChange(false)
                 onSeekTo(targetMs)
             },
             accentColor = accent,

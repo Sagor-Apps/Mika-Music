@@ -452,6 +452,12 @@ fun MikaSeekBar(
     val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
     val density = LocalDensity.current
 
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            isPressed = false
+        }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -485,21 +491,33 @@ fun MikaSeekBar(
                         val usable = (size.width.toFloat() - horizontalPadPx * 2f).coerceAtLeast(1f)
                         return ((x - horizontalPadPx) / usable).coerceIn(0f, 1f)
                     }
+                    var activeDrag = false
                     detectHorizontalDragGestures(
                         onDragStart = { startOffset ->
+                            activeDrag = true
                             isPressed = true
                             val f = fractionFromX(startOffset.x)
                             latestOnValueChange(valueRange.start + f * span)
                         },
                         onDragEnd = {
-                            isPressed = false
-                            latestOnFinished?.invoke()
+                            if (activeDrag) {
+                                activeDrag = false
+                                isPressed = false
+                                latestOnFinished?.invoke()
+                            }
                         },
                         onDragCancel = {
-                            isPressed = false
-                            latestOnFinished?.invoke()
+                            if (activeDrag) {
+                                activeDrag = false
+                                isPressed = false
+                                latestOnFinished?.invoke()
+                            }
                         },
                         onHorizontalDrag = { change, _ ->
+                            if (!activeDrag) {
+                                activeDrag = true
+                                isPressed = true
+                            }
                             change.consume()
                             val f = fractionFromX(change.position.x)
                             latestOnValueChange(valueRange.start + f * span)

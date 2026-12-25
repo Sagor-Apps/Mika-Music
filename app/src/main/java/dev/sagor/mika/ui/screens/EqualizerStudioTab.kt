@@ -354,7 +354,7 @@ fun EqualizerStudioTab(
                         bandFrequenciesHz = equalizerState.bandFrequenciesHz,
                         minMb = equalizerState.minBandLevelMb,
                         maxMb = equalizerState.maxBandLevelMb,
-                        curveMode = eqCurveMode,
+                        curveMode = true,
                         enabled = equalizerState.enabled,
                         activeBandIndex = activeBandIndex,
                         accent = accent,
@@ -375,50 +375,14 @@ fun EqualizerStudioTab(
                     )
                 }
 
-                // Integrated Graph Footer: Curve/Bars Toggle + Band Count
+                // Integrated Graph Footer: Band Count (Curve view only)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                            alpha = if (mikaColors.isDark) 0.9f else 0.95f
-                        ),
-                        border = BorderStroke(1.dp, mikaColors.glassBorder.copy(alpha = 0.65f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            listOf("Curve" to true, "Bars" to false).forEach { (label, isCurve) ->
-                                val selected = eqCurveMode == isCurve
-                                Surface(
-                                    onClick = { if (eqCurveMode != isCurve) onToggleCurveMode() },
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = if (selected) accent else Color.Transparent,
-                                    modifier = Modifier.minimumInteractiveComponentSize()
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     Text(
                         text = "${equalizerState.bandLevelsMb.size}-band · $minDb to +$maxDb dB",
                         style = MaterialTheme.typography.labelSmall,

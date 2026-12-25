@@ -346,6 +346,10 @@ data class AppSettings(
     val partyModeEdgeColorsSwitching: Boolean = false,
     val partyModePulseEnabled: Boolean = true,
     val partyModeColorPreset: PartyModeColorPreset = PartyModeColorPreset.THEME,
+    val partyModeThicknessDp: Float = 3.5f,
+    val partyModeRotationEnabled: Boolean = true,
+    val partyModeRotationSpeed: Float = 1.0f,
+    val floatingMiniPlayerEnabled: Boolean = false,
     val resumeUiEnabled: Boolean = false,
     // Artwork Gestures (legacy fields kept synced + separate Player vs Song List contexts)
     val doubleTapToToggleLyrics: Boolean = true,

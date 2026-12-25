@@ -884,11 +884,16 @@ class VideoPlaybackController(
 
     fun seekTo(positionMs: Long) {
         val player = exoPlayer ?: return
-        val dur = _positionState.value.durationMs
+        val rawDur = player.duration.coerceAtLeast(0L)
+        val dur = if (rawDur > 0L) rawDur else _positionState.value.durationMs
         val clamped = if (dur > 0L) positionMs.coerceIn(0L, dur) else positionMs.coerceAtLeast(0L)
         player.seekTo(clamped)
         activeTrackedPosMs = clamped
-        _positionState.value = _positionState.value.copy(positionMs = clamped)
+        if (dur > 0L) activeTrackedDurationMs = dur
+        _positionState.value = VideoPositionState(positionMs = clamped, durationMs = dur)
+        if (player.isPlaying) {
+            startTicker()
+        }
         flushActiveVideoProgress(forceDb = true, overridePosMs = clamped)
     }
 

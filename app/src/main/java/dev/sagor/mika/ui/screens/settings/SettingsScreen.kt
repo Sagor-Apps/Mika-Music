@@ -253,6 +253,10 @@ fun SettingsScreen(
     onSetPartyModeEdgeColorsSwitching: (Boolean) -> Unit = {},
     onSetPartyModePulseEnabled: (Boolean) -> Unit = {},
     onSetPartyModeColorPreset: (dev.sagor.mika.model.PartyModeColorPreset) -> Unit = {},
+    onSetPartyModeThicknessDp: (Float) -> Unit = {},
+    onSetPartyModeRotationEnabled: (Boolean) -> Unit = {},
+    onSetPartyModeRotationSpeed: (Float) -> Unit = {},
+    onSetFloatingMiniPlayerEnabled: (Boolean) -> Unit = {},
     onSetResumeUiEnabled: (Boolean) -> Unit = {},
     onSetIncludeVideosInLibrary: (Boolean) -> Unit = {},
     onSetQueueSwipeEnabled: (Boolean) -> Unit = {},
@@ -1013,6 +1017,10 @@ fun SettingsScreen(
                                     onSetPartyModeEdgeColorsSwitching = onSetPartyModeEdgeColorsSwitching,
                                     onSetPartyModePulseEnabled = onSetPartyModePulseEnabled,
                                     onSetPartyModeColorPreset = onSetPartyModeColorPreset,
+                                    onSetPartyModeThicknessDp = onSetPartyModeThicknessDp,
+                                    onSetPartyModeRotationEnabled = onSetPartyModeRotationEnabled,
+                                    onSetPartyModeRotationSpeed = onSetPartyModeRotationSpeed,
+                                    onSetFloatingMiniPlayerEnabled = onSetFloatingMiniPlayerEnabled,
                                     onSetResumeUiEnabled = onSetResumeUiEnabled,
                                     onSetLibraryFabAction = onSetLibraryFabAction
                                 )

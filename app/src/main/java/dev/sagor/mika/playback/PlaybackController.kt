@@ -352,8 +352,11 @@ class PlaybackController(
         )
     }
 
+    @Volatile
+    internal var sleepFadeMultiplier: Float = 1f
+
     private fun targetPlayerVolume(): Float =
-        computeScaledVolume(cachedSettings.soundControl.playerVolumePct, 1f)
+        computeScaledVolume(cachedSettings.soundControl.playerVolumePct, sleepFadeMultiplier)
 
     companion object {
         const val HOLD_FAST_FORWARD_SPEED = 2.0f
@@ -928,7 +931,15 @@ class PlaybackController(
 
     fun playSong(song: Song, contextList: List<Song> = listOf(song), playlistId: Long? = null) {
         val list = if (contextList.isEmpty()) listOf(song) else contextList
-        val startIndex = list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        val startIndex = if (song.isLiveStream) {
+            list.indexOfFirst {
+                it.isLiveStream &&
+                    ((song.radioStationUuid.isNotBlank() && it.radioStationUuid == song.radioStationUuid) ||
+                        it.contentUri == song.contentUri)
+            }.takeIf { it >= 0 } ?: list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        } else {
+            list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        }
         isIsolatedQueueMode = false
         val player = activeController()
         if (player == null) {
@@ -941,7 +952,11 @@ class PlaybackController(
         // Fast path: reuse persistent ExoPlayer playlist & skip rebuilding MediaItems / bitmap decoding
         val sameQueue = player.mediaItemCount == list.size &&
             queueSongs.size == list.size &&
-            queueSongs.indices.all { queueSongs[it].id == list[it].id }
+            queueSongs.indices.all {
+                val a = queueSongs[it]
+                val b = list[it]
+                a.id == b.id && a.contentUri == b.contentUri && a.radioStationUuid == b.radioStationUuid
+            }
         if (sameQueue && startIndex in queueSongs.indices) {
             val startSong = queueSongs[startIndex]
             val cachedResumePos = if (startSong.isVideoTrack() || startSong.meetsPositionMemoryThreshold(cachedSettings)) {
@@ -970,19 +985,19 @@ class PlaybackController(
             onBeforeAudioPlay?.invoke()
             player.play()
             prefetchAdjacentArtwork()
+            persistCurrentSnapshot(cachedResumePos)
             scope.launch(Dispatchers.IO) {
                 if (cachedResumePos == 0L && (startSong.isVideoTrack() || startSong.meetsPositionMemoryThreshold(cachedSettings))) {
                     val dbPos = resolveSavedTrackPosition(startSong, cachedSettings)
                     if (dbPos > 0L && _playbackState.value.currentSong?.id == startSong.id) {
                         withContext(Dispatchers.Main) {
-                            player.seekTo(startIndex, dbPos)
+                            activeController()?.seekTo(startIndex, dbPos)
                         }
                     }
                 }
                 if (playlistId != null) {
                     repository.markPlaylistPlayed(playlistId)
                 }
-                persistCurrentSnapshot(cachedResumePos)
             }
             return
         }
@@ -1128,11 +1143,12 @@ class PlaybackController(
             pendingTargetDeadlineElapsedMs = 0L
         }
         prefetchAdjacentArtwork()
-        // Persist queue and restore metadata/artwork asynchronously after playback starts
+        // Persist queue and snapshot cleanly: read MediaController on Main thread first
         if (!isolated) {
+            persistCurrentSnapshot(startPositionMs)
+            val songIds = songs.map { it.id }
             scope.launch(Dispatchers.IO) {
-                persistCurrentSnapshot(startPositionMs)
-                repository.savePlaybackQueue(songs.map { it.id })
+                repository.savePlaybackQueue(songIds)
             }
         }
     }
@@ -2009,7 +2025,7 @@ class PlaybackController(
             2f.pow(soundControl.pitchSemitones / 12f).coerceIn(0.5f, 2.0f)
         }
         val nextParams = PlaybackParameters(currentSpeed, pitchFactor)
-        val nextVolume = (soundControl.playerVolumePct / 100f).coerceIn(0f, 1f)
+        val nextVolume = computeScaledVolume(soundControl.playerVolumePct, sleepFadeMultiplier)
         mediaController?.let { controller ->
             if (controller.playbackParameters != nextParams) {
                 controller.playbackParameters = nextParams
@@ -2295,6 +2311,7 @@ class PlaybackController(
         if (!cur.isActive || cur.stopAtEndOfTrack) return
         val newRemaining = (cur.remainingMs + extraMinutes * 60_000L).coerceAtLeast(60_000L)
         val newTotal = maxOf(cur.totalConfiguredMs + extraMinutes * 60_000L, newRemaining)
+        sleepFadeMultiplier = 1f
         mediaController?.volume = targetPlayerVolume()
         startSleepTimerMs(newRemaining, newTotal, cur.fadeOutEnabled)
     }
@@ -2302,12 +2319,14 @@ class PlaybackController(
     fun setSleepTimerFadeOut(enabled: Boolean) {
         _sleepTimerState.value = _sleepTimerState.value.copy(fadeOutEnabled = enabled)
         if (!enabled) {
+            sleepFadeMultiplier = 1f
             mediaController?.volume = targetPlayerVolume()
         }
     }
 
     private fun startSleepTimerMs(remainingStartMs: Long, totalMs: Long, fadeOutEnabled: Boolean) {
         sleepTimerJob?.cancel()
+        sleepFadeMultiplier = 1f
         mediaController?.volume = targetPlayerVolume()
         _sleepTimerState.value = SleepTimerState(
             isActive = true,
@@ -2316,30 +2335,48 @@ class PlaybackController(
             totalConfiguredMs = totalMs,
             fadeOutEnabled = fadeOutEnabled
         )
+        val deadlineElapsedMs = android.os.SystemClock.elapsedRealtime() + remainingStartMs
         sleepTimerJob = scope.launch {
-            var remaining = remainingStartMs
-            while (remaining > 0 && isActive) {
-                delay(1000L)
-                remaining -= 1000L
-                val safeRemaining = remaining.coerceAtLeast(0L)
-                _sleepTimerState.value = _sleepTimerState.value.copy(remainingMs = safeRemaining)
-                if (_sleepTimerState.value.fadeOutEnabled && safeRemaining in 1L..10_000L) {
-                    mediaController?.volume = computeScaledVolume(
-                        cachedSettings.soundControl.playerVolumePct,
-                        (safeRemaining.toFloat() / 10_000f).coerceIn(0.05f, 1f)
-                    )
+            val fadeWindowMs = 10_000L
+            var lastEmittedSec = (remainingStartMs + 999L) / 1000L
+            while (isActive) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val safeRemaining = (deadlineElapsedMs - now).coerceAtLeast(0L)
+                val sec = (safeRemaining + 999L) / 1000L
+                if (sec != lastEmittedSec) {
+                    lastEmittedSec = sec
+                    _sleepTimerState.value = _sleepTimerState.value.copy(remainingMs = safeRemaining)
                 }
+                if (_sleepTimerState.value.fadeOutEnabled && safeRemaining <= fadeWindowMs) {
+                    val linear = (safeRemaining.toFloat() / fadeWindowMs.toFloat()).coerceIn(0f, 1f)
+                    val smoothFactor = linear * linear
+                    sleepFadeMultiplier = smoothFactor
+                    mediaController?.volume = targetPlayerVolume()
+                } else if (sleepFadeMultiplier != 1f) {
+                    sleepFadeMultiplier = 1f
+                    mediaController?.volume = targetPlayerVolume()
+                }
+                if (safeRemaining <= 0L) break
+                delay(if (safeRemaining <= fadeWindowMs + 1500L) 100L else 250L)
             }
-            if (isActive && remaining <= 0L) {
-                mediaController?.pause()
-                mediaController?.volume = targetPlayerVolume()
-                cancelSleepTimer()
+            if (isActive) {
+                val controller = mediaController
+                if (_sleepTimerState.value.fadeOutEnabled) {
+                    sleepFadeMultiplier = 0f
+                    controller?.volume = 0f
+                }
+                controller?.pause()
+                delay(120L)
+                sleepFadeMultiplier = 1f
+                controller?.volume = targetPlayerVolume()
+                _sleepTimerState.value = SleepTimerState(fadeOutEnabled = _sleepTimerState.value.fadeOutEnabled)
             }
         }
     }
 
     fun setSleepAtEndOfTrack() {
         sleepTimerJob?.cancel()
+        sleepFadeMultiplier = 1f
         mediaController?.volume = targetPlayerVolume()
         _sleepTimerState.value = SleepTimerState(
             isActive = true,
@@ -2352,6 +2389,7 @@ class PlaybackController(
 
     fun cancelSleepTimer() {
         sleepTimerJob?.cancel()
+        sleepFadeMultiplier = 1f
         mediaController?.volume = targetPlayerVolume()
         _sleepTimerState.value = SleepTimerState(fadeOutEnabled = _sleepTimerState.value.fadeOutEnabled)
     }

@@ -15,11 +15,14 @@ import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaNotification
@@ -450,7 +453,16 @@ class MikaPlaybackService : MediaSessionService() {
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
+        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+            .setUserAgent("MikaPlayer/1.0 (Android)")
+            .setConnectTimeoutMs(12_000)
+            .setReadTimeoutMs(15_000)
+            .setAllowCrossProtocolRedirects(true)
+        val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+
         player = ExoPlayer.Builder(this, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
@@ -528,7 +540,7 @@ class MikaPlaybackService : MediaSessionService() {
                     performFadeIn(crossfadeDurationMs, crossfadeStyle)
                 } else {
                     crossfadeJob?.cancel()
-                    player.volume = basePlayerVolume
+                    player.volume = basePlayerVolume * app.playbackController.sleepFadeMultiplier
                 }
             }
 
@@ -633,8 +645,9 @@ class MikaPlaybackService : MediaSessionService() {
                     lastSoundControl = settings.soundControl
                     dspProcessor.updateSettings(settings.soundControl)
                     app.audioEffectsController.updateSoundControl(settings.soundControl)
-                    if (crossfadeJob?.isActive != true && player.volume != nextVolume) {
-                        player.volume = nextVolume
+                    val targetVol = (nextVolume * app.playbackController.sleepFadeMultiplier).coerceIn(0f, 1f)
+                    if (crossfadeJob?.isActive != true && player.volume != targetVol) {
+                        player.volume = targetVol
                     }
                 }
                 if (lastSkipSilence != settings.skipSilence) {
@@ -1071,10 +1084,13 @@ class MikaPlaybackService : MediaSessionService() {
     }
 
     private fun ensureTailWatcherRunning() {
+        val app = application as? MikaApplication
         if (!crossfadeEnabled) {
             tailWatcherJob?.cancel()
             tailWatcherJob = null
-            if (crossfadeJob?.isActive != true) player.volume = basePlayerVolume
+            if (crossfadeJob?.isActive != true) {
+                player.volume = basePlayerVolume * (app?.playbackController?.sleepFadeMultiplier ?: 1f)
+            }
             return
         }
         if (tailWatcherJob?.isActive == true) return
@@ -1087,7 +1103,8 @@ class MikaPlaybackService : MediaSessionService() {
                 val hasNext = player.hasNextMediaItem()
                 if (dur > triggerWindowMs + 1000L && remaining in 1L..triggerWindowMs && hasNext && crossfadeJob?.isActive != true) {
                     val fractionOut = (remaining.toFloat() / triggerWindowMs.toFloat()).coerceIn(0f, 1f)
-                    player.volume = (curveValue(fractionOut, crossfadeStyle).coerceIn(0.08f, 1f) * basePlayerVolume)
+                    val sleepMul = app?.playbackController?.sleepFadeMultiplier ?: 1f
+                    player.volume = (curveValue(fractionOut, crossfadeStyle).coerceIn(0.08f, 1f) * basePlayerVolume * sleepMul)
                 }
                 delay(120L)
             }
@@ -1105,16 +1122,19 @@ class MikaPlaybackService : MediaSessionService() {
     }
 
     private fun performFadeIn(durationMs: Int, style: CrossfadeStyle) {
+        val app = application as? MikaApplication
         crossfadeJob?.cancel()
         crossfadeJob = serviceScope.launch {
             val steps = 20
             val stepDelay = (durationMs.toLong() / steps).coerceAtLeast(15L)
             for (i in 1..steps) {
                 val t = i.toFloat() / steps
-                player.volume = (curveValue(t, style).coerceIn(0.05f, 1f) * basePlayerVolume)
+                val sleepMul = app?.playbackController?.sleepFadeMultiplier ?: 1f
+                player.volume = (curveValue(t, style).coerceIn(0.05f, 1f) * basePlayerVolume * sleepMul)
                 delay(stepDelay)
             }
-            player.volume = basePlayerVolume
+            val sleepMul = app?.playbackController?.sleepFadeMultiplier ?: 1f
+            player.volume = basePlayerVolume * sleepMul
         }
     }
 

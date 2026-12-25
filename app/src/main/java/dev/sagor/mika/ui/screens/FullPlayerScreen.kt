@@ -250,6 +250,7 @@ fun FullPlayerScreen(
     settings: AppSettings = AppSettings(),
     onOpenPlayerBackground: () -> Unit = {},
     onOpenPlayerEditing: () -> Unit = {},
+    onOpenSpectrumAnalyser: () -> Unit = {},
     onShareSong: (Song) -> Unit = {},
     onOpenSoundControl: () -> Unit = onOpenSpeedPitch,
     onResetSoundControl: (() -> Unit)? = null,
@@ -732,7 +733,7 @@ fun FullPlayerScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                             },
-                            text = { Text("Player Editing", fontWeight = FontWeight.Bold) },
+                            text = { Text("Player Settings", fontWeight = FontWeight.Bold) },
                             onClick = {
                                 showOverflowMenu = false
                                 onOpenPlayerEditing()
@@ -778,30 +779,20 @@ fun FullPlayerScreen(
                         )
 
                         MikaDropdownMenuItem(
-                            selected = isCustomSpeedOrPitch,
                             leadingIcon = {
                                 Icon(
-                                    MikaIcons.Speedometer,
+                                    MikaIcons.Chart,
                                     contentDescription = null,
-                                    tint = if (isCustomSpeedOrPitch) accent else MaterialTheme.colorScheme.onSurface,
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(20.dp)
                                 )
                             },
-                            text = {
-                                Column {
-                                    Text("Speed & Pitch", fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = String.format(Locale.US, "%.2fx · Pitch %.2fx", playbackState.playbackSpeed, playbackState.playbackPitch),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            },
+                            text = { Text("Spectrum Analyser", fontWeight = FontWeight.Bold) },
                             onClick = {
                                 showOverflowMenu = false
-                                onOpenSpeedPitch()
+                                onOpenSpectrumAnalyser()
                             },
-                            modifier = Modifier.testTag("menu_speed_pitch")
+                            modifier = Modifier.testTag("menu_spectrum_analyser")
                         )
 
                         MikaDropdownMenuItem(
@@ -887,11 +878,11 @@ fun FullPlayerScreen(
                     .padding(horizontal = horizontalPad),
                 contentAlignment = Alignment.Center
             ) {
-                val artworkScale = fpConfig.artworkScale.coerceIn(0.60f, 1.15f)
-                val maxSquareSize = minOf(maxWidth, maxHeight) * 0.90f * artworkScale
-                val artworkBorderWidth = if (fpConfig.artworkBorderDp <= 0) 0.dp else 1.dp
-                val artCorner = (settings.cornerRadiusDp.coerceIn(6, 28) * if (isDesktopPane) paneScale else 1f)
-                    .coerceAtLeast(4f).dp
+                val artworkScale = fpConfig.artworkScale.coerceIn(0.60f, 1.25f)
+                val maxSquareSize = minOf(maxWidth, maxHeight) * 0.86f * artworkScale
+                val artworkBorderWidth = fpConfig.artworkBorderDp.coerceIn(0, 14).dp
+                val artCorner = (fpConfig.artworkCornerDp.coerceIn(0, 48) * if (isDesktopPane) paneScale else 1f)
+                    .coerceAtLeast(0f).dp
                 val glowElevation = if (isDesktopPane) (28.dp * paneScale).coerceIn(10.dp, 28.dp) else 28.dp
                 val fallbackShadow = if (isDesktopPane) (8.dp * paneScale).coerceIn(4.dp, 8.dp) else 8.dp
                 val parallaxOffsetState = rememberParallaxOffset(settings.enableParallaxEffect)
@@ -1324,8 +1315,8 @@ fun FullPlayerScreen(
                                     } else {
                                         (availH * ratio).coerceAtLeast(1.dp) to availH.coerceAtLeast(1.dp)
                                     }
-                                    val maxAllowedCorner = (minOf(fitW, fitH) * 0.45f).coerceAtLeast(4.dp)
-                                    val adaptiveCorner = (minOf(fitW, fitH) * 0.10f).coerceIn(4.dp, maxAllowedCorner)
+                                    val maxAllowedCorner = (minOf(fitW, fitH) * 0.45f).coerceAtLeast(0.dp)
+                                    val adaptiveCorner = fpConfig.artworkCornerDp.coerceIn(0, 48).dp.coerceAtMost(maxAllowedCorner)
                                     val fittedShape = RoundedCornerShape(adaptiveCorner)
                                     LaunchedEffect(activeSong.id, song.id, fitW, fitH, adaptiveCorner) {
                                         if (activeSong.id == song.id) {
@@ -2170,31 +2161,31 @@ fun FullPlayerScreen(
             Spacer(Modifier.height(if (compactVertical) 2.dp else if (isDesktopPane) (20.dp * heightScale).coerceIn(4.dp, 18.dp) else 24.dp))
 
             // Primary Playback Controls Row (Duration Backward, Previous, Play/Pause, Next, Duration Forward)
-            val ctrlScale = fpConfig.controlsScale.coerceIn(0.82f, 1.18f) * (if (isDesktopPane) paneScale else 1f)
+            val ctrlScale = fpConfig.controlsScale.coerceIn(0.80f, 1.25f) * (if (isDesktopPane) paneScale else 1f)
             val showDurationChips = fpConfig.showSkipChips
             val prevNextSize = if (isDesktopPane) {
-                (if (showDurationChips) 48f else 56f).let { (it * ctrlScale).coerceIn(36f, 52f).dp }
+                (if (showDurationChips) 48f else 56f).let { (it * ctrlScale).coerceIn(36f, 64f).dp }
             } else if (showDurationChips) {
-                (48f * ctrlScale).coerceIn(48f, 54f).dp
+                (48f * ctrlScale).coerceIn(40f, 62f).dp
             } else {
-                (56f * ctrlScale).coerceAtLeast(48f).dp
+                (56f * ctrlScale).coerceIn(46f, 70f).dp
             }
             val prevNextIconSize = if (showDurationChips) {
-                mikaScaledIcon((30f * ctrlScale).coerceIn(if (isDesktopPane) 20f else 26f, 36f).dp)
+                mikaScaledIcon((30f * ctrlScale).coerceIn(if (isDesktopPane) 20f else 22f, 40f).dp)
             } else {
-                mikaScaledIcon((36f * ctrlScale).coerceAtLeast(if (isDesktopPane) 22f else 30f).dp)
+                mikaScaledIcon((36f * ctrlScale).coerceIn(if (isDesktopPane) 22f else 26f, 46f).dp)
             }
             val playButtonSize = if (isDesktopPane) {
-                (if (showDurationChips) 64f else 72f).let { (it * ctrlScale).coerceIn(44f, 72f).dp }
+                (if (showDurationChips) 64f else 72f).let { (it * ctrlScale).coerceIn(44f, 84f).dp }
             } else if (showDurationChips) {
-                (64f * ctrlScale).coerceIn(56f, 74f).dp
+                (64f * ctrlScale).coerceIn(50f, 84f).dp
             } else {
-                (72f * ctrlScale).coerceIn(58f, 84f).dp
+                (72f * ctrlScale).coerceIn(56f, 94f).dp
             }
             val playIconSize = if (showDurationChips) {
-                mikaScaledIcon((34f * ctrlScale).coerceIn(if (isDesktopPane) 22f else 30f, 40f).dp)
+                mikaScaledIcon((34f * ctrlScale).coerceIn(if (isDesktopPane) 22f else 26f, 46f).dp)
             } else {
-                mikaScaledIcon((38f * ctrlScale).coerceAtLeast(if (isDesktopPane) 24f else 32f).dp)
+                mikaScaledIcon((38f * ctrlScale).coerceIn(if (isDesktopPane) 24f else 28f, 50f).dp)
             }
 
             Row(
@@ -2513,6 +2504,9 @@ fun FullPlayerScreen(
                 isPlaying = playbackState.isPlaying,
                 colorPreset = settings.partyModeColorPreset,
                 pulseEnabled = settings.partyModePulseEnabled,
+                thicknessDp = settings.partyModeThicknessDp,
+                rotationEnabled = settings.partyModeRotationEnabled,
+                rotationSpeed = settings.partyModeRotationSpeed,
                 modifier = Modifier.fillMaxSize()
             )
         }
