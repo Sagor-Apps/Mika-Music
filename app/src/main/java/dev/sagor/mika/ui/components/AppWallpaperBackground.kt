@@ -85,6 +85,18 @@ fun AppWallpaperBackground(
                     drawTopographicContours(primary, secondary, tertiary, alphaScale)
                 AppBackgroundWallpaper.PRISM_RIBBONS ->
                     drawPrismRibbons(primary, secondary, tertiary, alphaScale)
+                AppBackgroundWallpaper.STARFIELD_NEBULA ->
+                    drawStarfieldNebula(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.SILK_DUNES ->
+                    drawSilkDunes(primary, secondary, tertiary, alphaScale)
+                AppBackgroundWallpaper.RADIAL_ECHO ->
+                    drawRadialEcho(primary, secondary, tertiary, alphaScale)
+                AppBackgroundWallpaper.AURORA_CURTAIN ->
+                    drawAuroraCurtain(primary, secondary, tertiary, alphaScale)
+                AppBackgroundWallpaper.BOKEH_MIST ->
+                    drawBokehMist(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.HEX_HIVE ->
+                    drawHexHive(primary, secondary, tertiary, alphaScale, isPreview)
             }
         }
     }
@@ -337,3 +349,362 @@ private fun DrawScope.drawPrismRibbons(
         )
     }
 }
+
+private fun DrawScope.drawStarfieldNebula(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float,
+    isPreview: Boolean
+) {
+    val w = size.width
+    val h = size.height
+    val maxDim = maxOf(w, h)
+
+    // Layered cosmic dust clouds
+    val clouds = listOf(
+        Triple(Offset(w * 0.22f, h * 0.24f), maxDim * 0.46f, primary.copy(alpha = 0.28f * alphaScale)),
+        Triple(Offset(w * 0.78f, h * 0.42f), maxDim * 0.42f, tertiary.copy(alpha = 0.24f * alphaScale)),
+        Triple(Offset(w * 0.35f, h * 0.78f), maxDim * 0.48f, secondary.copy(alpha = 0.26f * alphaScale))
+    )
+    clouds.forEach { (center, radius, color) ->
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(color, color.copy(alpha = color.alpha * 0.3f), Color.Transparent),
+                center = center,
+                radius = radius
+            ),
+            radius = radius,
+            center = center
+        )
+    }
+
+    // Deterministic delicate starfield & soft twinkling dots
+    val starCount = if (isPreview) 24 else 72
+    var seed = 1337L
+    fun nextFloat(): Float {
+        seed = (seed * 6364136223846793005L + 1442695040888963407L)
+        return ((seed ushr 40) and 0xFFFFFF).toFloat() / 0x1000000.toFloat()
+    }
+
+    val starPoints = ArrayList<Offset>(starCount)
+    for (i in 0 until starCount) {
+        val sx = nextFloat() * w
+        val sy = nextFloat() * h
+        val brightness = 0.25f + nextFloat() * 0.60f
+        val rDp = (if (isPreview) 0.7f else 0.9f) + nextFloat() * (if (isPreview) 0.9f else 1.5f)
+        val starColor = when (i % 4) {
+            0 -> Color.White.copy(alpha = brightness * 0.75f * alphaScale)
+            1 -> primary.copy(alpha = brightness * 0.85f * alphaScale)
+            2 -> secondary.copy(alpha = brightness * 0.8f * alphaScale)
+            else -> tertiary.copy(alpha = brightness * 0.75f * alphaScale)
+        }
+        val pt = Offset(sx, sy)
+        if (i < 12) starPoints.add(pt)
+        drawCircle(color = starColor, radius = rDp.dp.toPx(), center = pt)
+        if (i % 9 == 0) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(starColor.copy(alpha = starColor.alpha * 0.45f), Color.Transparent),
+                    center = pt,
+                    radius = (rDp * 4.2f).dp.toPx()
+                ),
+                radius = (rDp * 4.2f).dp.toPx(),
+                center = pt
+            )
+        }
+    }
+
+    // Subtle constellation lines connecting nearest hero stars
+    val lineStroke = (if (isPreview) 0.6.dp else 0.8.dp).toPx()
+    for (i in 0 until starPoints.lastIndex step 2) {
+        drawLine(
+            color = primary.copy(alpha = 0.14f * alphaScale),
+            start = starPoints[i],
+            end = starPoints[i + 1],
+            strokeWidth = lineStroke
+        )
+    }
+}
+
+private fun DrawScope.drawSilkDunes(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float
+) {
+    val w = size.width
+    val h = size.height
+
+    // Soft top horizon glow
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(tertiary.copy(alpha = 0.24f * alphaScale), Color.Transparent),
+            center = Offset(w * 0.72f, h * 0.16f),
+            radius = maxOf(w, h) * 0.48f
+        ),
+        radius = maxOf(w, h) * 0.48f,
+        center = Offset(w * 0.72f, h * 0.16f)
+    )
+
+    val layers = listOf(
+        Triple(0.38f, 0.26f, primary.copy(alpha = 0.22f * alphaScale)),
+        Triple(0.56f, 0.44f, tertiary.copy(alpha = 0.20f * alphaScale)),
+        Triple(0.72f, 0.60f, secondary.copy(alpha = 0.24f * alphaScale)),
+        Triple(0.86f, 0.78f, primary.copy(alpha = 0.26f * alphaScale))
+    )
+    layers.forEachIndexed { idx, (leftY, rightY, color) ->
+        val path = Path().apply {
+            moveTo(0f, h * leftY)
+            if (idx % 2 == 0) {
+                cubicTo(w * 0.34f, h * (leftY - 0.12f), w * 0.66f, h * (rightY + 0.12f), w, h * rightY)
+            } else {
+                cubicTo(w * 0.30f, h * (leftY + 0.10f), w * 0.70f, h * (rightY - 0.14f), w, h * rightY)
+            }
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        drawPath(
+            path = path,
+            brush = Brush.verticalGradient(
+                colors = listOf(color, color.copy(alpha = color.alpha * 0.20f), Color.Transparent),
+                startY = h * minOf(leftY, rightY) * 0.85f,
+                endY = h
+            )
+        )
+    }
+}
+
+private fun DrawScope.drawRadialEcho(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float
+) {
+    val w = size.width
+    val h = size.height
+    val maxDim = maxOf(w, h)
+    val origin = Offset(w * 0.82f, h * 0.22f)
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(primary.copy(alpha = 0.28f * alphaScale), Color.Transparent),
+            center = origin,
+            radius = maxDim * 0.56f
+        ),
+        radius = maxDim * 0.56f,
+        center = origin
+    )
+
+    val ringCount = 9
+    val strokeW = 1.6.dp.toPx()
+    for (i in 1..ringCount) {
+        val radius = maxDim * (0.07f + i * 0.088f)
+        val fade = (1f - i.toFloat() / (ringCount + 2)).coerceIn(0.18f, 1f)
+        val ringColor = when (i % 3) {
+            0 -> primary
+            1 -> secondary
+            else -> tertiary
+        }.copy(alpha = 0.28f * fade * alphaScale)
+        drawCircle(
+            color = ringColor,
+            radius = radius,
+            center = origin,
+            style = Stroke(width = strokeW)
+        )
+    }
+
+    val counterOrigin = Offset(w * 0.16f, h * 0.84f)
+    for (i in 1..5) {
+        val radius = maxDim * (0.06f + i * 0.09f)
+        drawCircle(
+            color = secondary.copy(alpha = (0.20f - i * 0.03f).coerceAtLeast(0.05f) * alphaScale),
+            radius = radius,
+            center = counterOrigin,
+            style = Stroke(width = strokeW * 0.85f)
+        )
+    }
+}
+
+private fun DrawScope.drawAuroraCurtain(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float
+) {
+    val w = size.width
+    val h = size.height
+    val beamCount = 7
+    val beamWidth = w / beamCount.toFloat()
+
+    for (i in 0 until beamCount) {
+        val xStart = i * beamWidth - beamWidth * 0.15f
+        val actualW = beamWidth * (1.15f + 0.35f * sin(i * 1.4f))
+        val beamHeight = h * (0.48f + 0.28f * (0.5f + 0.5f * cos(i * 1.1f)))
+        val hue = when (i % 3) {
+            0 -> primary
+            1 -> secondary
+            else -> tertiary
+        }
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    hue.copy(alpha = 0.28f * alphaScale),
+                    hue.copy(alpha = 0.14f * alphaScale),
+                    Color.Transparent
+                ),
+                startY = 0f,
+                endY = beamHeight
+            ),
+            topLeft = Offset(xStart, 0f),
+            size = SizeCompat(actualW, beamHeight)
+        )
+    }
+
+    // Soft bottom anchor glow
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(Color.Transparent, secondary.copy(alpha = 0.14f * alphaScale)),
+            startY = h * 0.62f,
+            endY = h
+        )
+    )
+}
+
+private fun SizeCompat(width: Float, height: Float) =
+    androidx.compose.ui.geometry.Size(width, height)
+
+private fun DrawScope.drawBokehMist(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float,
+    isPreview: Boolean
+) {
+    val w = size.width
+    val h = size.height
+    val minDim = minOf(w, h)
+
+    drawRect(
+        brush = Brush.linearGradient(
+            colors = listOf(
+                primary.copy(alpha = 0.14f * alphaScale),
+                Color.Transparent,
+                secondary.copy(alpha = 0.14f * alphaScale)
+            ),
+            start = Offset.Zero,
+            end = Offset(w, h)
+        )
+    )
+
+    val specs = if (isPreview) {
+        listOf(
+            Triple(Offset(0.22f, 0.24f), 0.26f, primary),
+            Triple(Offset(0.76f, 0.30f), 0.22f, tertiary),
+            Triple(Offset(0.45f, 0.68f), 0.28f, secondary),
+            Triple(Offset(0.80f, 0.80f), 0.18f, primary)
+        )
+    } else {
+        listOf(
+            Triple(Offset(0.16f, 0.14f), 0.24f, primary),
+            Triple(Offset(0.78f, 0.20f), 0.18f, tertiary),
+            Triple(Offset(0.50f, 0.34f), 0.28f, secondary),
+            Triple(Offset(0.24f, 0.56f), 0.20f, tertiary),
+            Triple(Offset(0.82f, 0.58f), 0.26f, primary),
+            Triple(Offset(0.38f, 0.82f), 0.24f, secondary),
+            Triple(Offset(0.76f, 0.86f), 0.16f, tertiary),
+            Triple(Offset(0.12f, 0.88f), 0.14f, primary)
+        )
+    }
+
+    val rimStroke = Stroke(width = (if (isPreview) 1.dp else 1.4.dp).toPx())
+    specs.forEach { (norm, rFrac, hue) ->
+        val center = Offset(w * norm.x, h * norm.y)
+        val radius = minDim * rFrac
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    hue.copy(alpha = 0.16f * alphaScale),
+                    hue.copy(alpha = 0.08f * alphaScale),
+                    Color.Transparent
+                ),
+                center = center,
+                radius = radius
+            ),
+            radius = radius,
+            center = center
+        )
+        drawCircle(
+            color = hue.copy(alpha = 0.22f * alphaScale),
+            radius = radius * 0.96f,
+            center = center,
+            style = rimStroke
+        )
+    }
+}
+
+private fun DrawScope.drawHexHive(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float,
+    isPreview: Boolean
+) {
+    val w = size.width
+    val h = size.height
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                primary.copy(alpha = 0.22f * alphaScale),
+                secondary.copy(alpha = 0.10f * alphaScale),
+                Color.Transparent
+            ),
+            center = Offset(w * 0.5f, h * 0.36f),
+            radius = maxOf(w, h) * 0.62f
+        ),
+        radius = maxOf(w, h) * 0.62f,
+        center = Offset(w * 0.5f, h * 0.36f)
+    )
+
+    val hexRadius = if (isPreview) 12.dp.toPx() else 28.dp.toPx()
+    val hexW = hexRadius * 1.7320508f
+    val rowStep = hexRadius * 1.5f
+    val cols = (w / hexW).toInt() + 2
+    val rows = (h / rowStep).toInt() + 2
+    val stroke = Stroke(width = (if (isPreview) 0.75.dp else 1.1.dp).toPx())
+
+    for (r in 0..rows) {
+        val cy = r * rowStep
+        val xOffset = if (r % 2 == 1) hexW * 0.5f else 0f
+        for (c in -1..cols) {
+            val cx = c * hexW + xOffset
+            val path = Path()
+            for (k in 0..5) {
+                val angle = (k * 60f - 30f) * (PI.toFloat() / 180f)
+                val px = cx + cos(angle) * hexRadius * 0.92f
+                val py = cy + sin(angle) * hexRadius * 0.92f
+                if (k == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            path.close()
+            val normDist = kotlin.math.sqrt(
+                ((cx - w * 0.5f) / w) * ((cx - w * 0.5f) / w) +
+                    ((cy - h * 0.42f) / h) * ((cy - h * 0.42f) / h)
+            )
+            val cellFade = (1f - normDist * 1.15f).coerceIn(0.18f, 1f)
+            if ((r + c) % 5 == 0) {
+                drawPath(
+                    path = path,
+                    color = tertiary.copy(alpha = 0.08f * cellFade * alphaScale)
+                )
+            }
+            drawPath(
+                path = path,
+                color = primary.copy(alpha = 0.19f * cellFade * alphaScale),
+                style = stroke
+            )
+        }
+    }
+}
+

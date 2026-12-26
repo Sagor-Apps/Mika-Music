@@ -510,6 +510,12 @@ enum class AppBackgroundWallpaper(val label: String, val description: String) {
     SOFT_ORBS("Soft Orbs", "Luminous layered radial spheres drifting across the screen"),
     GEOMETRIC_MESH("Geo Mesh", "Crisp code-drawn wireframe triangles and glowing nodes"),
     TOPOGRAPHIC("Contours", "Minimal topographic contour rings tuned to theme colors"),
-    PRISM_RIBBONS("Prism", "Diagonal layered glass ribbons with subtle sheen")
+    PRISM_RIBBONS("Prism", "Diagonal layered glass ribbons with subtle sheen"),
+    STARFIELD_NEBULA("Nebula", "Layered cosmic clouds with delicate constellation stars"),
+    SILK_DUNES("Silk Dunes", "Smooth layered horizon curves with velvety gradient light"),
+    RADIAL_ECHO("Echo Rings", "Concentric acoustic pulse rings radiating softly outward"),
+    AURORA_CURTAIN("Curtain", "Vertical shimmering northern-lights beams fading downward"),
+    BOKEH_MIST("Bokeh", "Translucent depth-of-field discs with crisp glowing rims"),
+    HEX_HIVE("Hex Grid", "Subtle geometric honeycomb lattice with radial glow")
 }
 

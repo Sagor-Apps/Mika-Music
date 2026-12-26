@@ -838,7 +838,7 @@ fun HomeScreen(
                                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                             color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
-                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
+                                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp)
                                         )
                                     }
                                 }
@@ -953,7 +953,7 @@ fun HomeScreen(
                                 items(topAlbums, key = { "alb_${it.id}_${it.name}" }, contentType = { "home_album_card" }) { album ->
                                     Column(
                                         modifier = Modifier
-                                            .width(88.dp)
+                                            .width(98.dp)
                                             .clip(RoundedCornerShape(12.dp))
                                             .clickable { onOpenAlbum(album.id) }
                                             .padding(bottom = 4.dp)
@@ -961,7 +961,7 @@ fun HomeScreen(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(88.dp)
+                                                .size(98.dp)
                                                 .clip(RoundedCornerShape(12.dp))
                                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                                             contentAlignment = Alignment.Center
@@ -1155,7 +1155,7 @@ fun HomeScreen(
                                 items(recentPlaylists, key = { "pl_${it.id}" }, contentType = { "home_playlist_card" }) { playlist ->
                                     Column(
                                         modifier = Modifier
-                                            .width(90.dp)
+                                            .width(98.dp)
                                             .clip(RoundedCornerShape(12.dp))
                                             .clickable { onOpenPlaylist(playlist.id) }
                                             .padding(bottom = 4.dp)
@@ -1163,7 +1163,7 @@ fun HomeScreen(
                                         PlaylistCollageArtwork(
                                             songs = playlist.songs,
                                             cornerRadius = 12.dp,
-                                            modifier = Modifier.size(90.dp)
+                                            modifier = Modifier.size(98.dp)
                                         )
                                         Spacer(Modifier.height(5.dp))
                                         Text(
@@ -1211,26 +1211,26 @@ private fun HomeCompactQuickButton(
         tintColor = tint,
         tintStrength = if (isDark) 0.14f else 0.10f,
         modifier = modifier
-            .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .heightIn(min = 66.dp)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+                .padding(horizontal = 6.dp, vertical = 11.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = title,
                 tint = tint,
-                modifier = Modifier.size(mikaScaledIcon(20.dp))
+                modifier = Modifier.size(mikaScaledIcon(23.dp))
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1258,14 +1258,14 @@ private fun HomeIconSectionHeader(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.weight(1f)
         ) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(36.dp)
                     .mikaGlass(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         tintColor = primary,
                         tintStrength = if (isDark) 0.26f else 0.18f,
                         borderWidth = 0.75.dp
@@ -1276,14 +1276,14 @@ private fun HomeIconSectionHeader(
                     imageVector = icon,
                     contentDescription = null,
                     tint = primary,
-                    modifier = Modifier.size(mikaScaledIcon(16.dp))
+                    modifier = Modifier.size(mikaScaledIcon(19.dp))
                 )
             }
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp
+                    fontSize = 18.5.sp
                 ),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
@@ -1299,7 +1299,7 @@ private fun HomeIconSectionHeader(
                     imageVector = actionIcon,
                     contentDescription = actionDescription,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(mikaScaledIcon(18.dp))
+                    modifier = Modifier.size(mikaScaledIcon(22.dp))
                 )
             }
         }
@@ -1323,7 +1323,7 @@ private fun HomeArtworkTileCard(
     val isDark = LocalMikaColors.current.isDark
     Column(
         modifier = Modifier
-            .width(90.dp)
+            .width(102.dp)
             .clip(RoundedCornerShape(18.dp))
             .combinedClickable(
                 onClick = onClick,
@@ -1334,7 +1334,7 @@ private fun HomeArtworkTileCard(
         val tileShape = RoundedCornerShape(18.dp)
         Box(
             modifier = Modifier
-                .size(90.dp)
+                .size(102.dp)
                 .clip(tileShape)
                 .border(
                     width = if (isSelected) 2.dp else 0.9.dp,

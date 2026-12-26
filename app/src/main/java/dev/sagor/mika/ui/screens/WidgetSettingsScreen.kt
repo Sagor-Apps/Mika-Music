@@ -67,6 +67,8 @@ import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaSlimSlider
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.icons.MikaIcons
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownOption
+import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import kotlin.math.roundToInt
 
@@ -992,33 +994,27 @@ private fun <T> WidgetEnumSelectorCard(
     labelOf: (T) -> String,
     onSelect: (T) -> Unit
 ) {
+    val dropdownOptions = remember(options) {
+        options.map { item ->
+            SettingsDropdownOption(
+                value = item,
+                label = labelOf(item)
+            )
+        }
+    }
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(labelOf(selected), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(options) { item ->
-                    FilterChip(
-                        selected = item == selected,
-                        onClick = { onSelect(item) },
-                        label = { Text(labelOf(item), fontWeight = FontWeight.SemiBold) }
-                    )
-                }
-            }
-        }
+        SettingsDropdownRow(
+            title = title,
+            selectedValue = selected,
+            options = dropdownOptions,
+            onSelect = onSelect,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            rowTestTag = "widget_dropdown_${title.lowercase().replace(' ', '_')}",
+            popupTestTag = "widget_dropdown_popup_${title.lowercase().replace(' ', '_')}"
+        )
     }
 }

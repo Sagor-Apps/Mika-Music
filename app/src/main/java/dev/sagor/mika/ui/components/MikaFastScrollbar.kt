@@ -55,48 +55,120 @@ fun MikaVerticalFastScroller(
     sectionLabelProvider: ((Int) -> String?)? = null,
     content: @Composable () -> Unit
 ) {
+    // Remember measured item heights so variable-height cards (Settings, Search, Home)
+    // never cause the scrollbar thumb to jump between top and bottom while scrolling.
+    val observedSizes = remember(listState) { HashMap<Int, Int>() }
+
     val canScroll by remember(listState) {
         derivedStateOf { listState.canScrollForward || listState.canScrollBackward }
     }
     val isScrollInProgress by remember(listState) {
         derivedStateOf { listState.isScrollInProgress }
     }
+    val actualTotalItems by remember(listState, totalItems) {
+        derivedStateOf {
+            val layoutCount = listState.layoutInfo.totalItemsCount
+            if (layoutCount > 0) layoutCount else totalItems
+        }
+    }
     val maxFirstIndex by remember(listState, totalItems) {
         derivedStateOf {
-            val layoutInfo = listState.layoutInfo
-            val count = layoutInfo.totalItemsCount.coerceAtLeast(totalItems)
-            val visibleCount = layoutInfo.visibleItemsInfo.size
+            val count = listState.layoutInfo.totalItemsCount.takeIf { it > 0 } ?: totalItems
+            val visibleCount = listState.layoutInfo.visibleItemsInfo.size
             (count - visibleCount).coerceAtLeast(1)
         }
     }
-    val fraction by remember(listState, totalItems) {
+    val fraction by remember(listState) {
         derivedStateOf {
+            if (!listState.canScrollBackward && listState.canScrollForward) return@derivedStateOf 0f
+            if (!listState.canScrollForward && listState.canScrollBackward) return@derivedStateOf 1f
+
             val layoutInfo = listState.layoutInfo
-            val count = layoutInfo.totalItemsCount.coerceAtLeast(totalItems)
-            val visibleCount = layoutInfo.visibleItemsInfo.size
-            val maxFirst = (count - visibleCount).coerceAtLeast(1)
-            if (count <= visibleCount || count <= 1) 0f
-            else {
-                val subItemOffset = layoutInfo.visibleItemsInfo.firstOrNull()?.let { first ->
-                    val h = first.size.coerceAtLeast(1)
-                    (-first.offset).toFloat() / h.toFloat()
-                } ?: 0f
-                ((listState.firstVisibleItemIndex + subItemOffset) / maxFirst.toFloat()).coerceIn(0f, 1f)
+            val count = layoutInfo.totalItemsCount
+            val visible = layoutInfo.visibleItemsInfo
+            if (count <= 0 || visible.isEmpty()) return@derivedStateOf 0f
+
+            for (info in visible) {
+                observedSizes[info.index] = info.size.coerceAtLeast(1)
             }
+            val spacing = layoutInfo.mainAxisItemSpacing.coerceAtLeast(0)
+            val avgMeasuredSize = if (observedSizes.isNotEmpty()) {
+                observedSizes.values.average().toFloat().coerceAtLeast(1f)
+            } else {
+                visible.map { it.size }.average().toFloat().coerceAtLeast(1f)
+            }
+
+            // Sum exact heights for observed items, fall back to average for unseen items
+            var totalContentPx = 0f
+            for (i in 0 until count) {
+                totalContentPx += (observedSizes[i]?.toFloat() ?: avgMeasuredSize)
+            }
+            totalContentPx += (count - 1).coerceAtLeast(0) * spacing +
+                layoutInfo.beforeContentPadding + layoutInfo.afterContentPadding
+
+            val viewportPx = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset)
+                .toFloat()
+                .coerceAtLeast(1f)
+            val maxScrollPx = (totalContentPx - viewportPx).coerceAtLeast(1f)
+
+            val first = visible.first()
+            var scrolledPx = layoutInfo.beforeContentPadding.toFloat()
+            for (i in 0 until first.index) {
+                scrolledPx += (observedSizes[i]?.toFloat() ?: avgMeasuredSize) + spacing
+            }
+            scrolledPx += (-first.offset + layoutInfo.viewportStartOffset).coerceAtLeast(0)
+            (scrolledPx / maxScrollPx).coerceIn(0f, 1f)
         }
     }
     val scope = rememberCoroutineScope()
 
     FastScrollerContainer(
-        canScroll = canScroll && totalItems > 2,
+        canScroll = canScroll && actualTotalItems > 0,
         isScrollInProgress = isScrollInProgress,
         scrollFractionProvider = { fraction },
-        totalItems = totalItems,
+        totalItems = actualTotalItems,
         sectionLabelProvider = sectionLabelProvider,
         onScrubFraction = { scrubFraction ->
-            val targetIdx = (scrubFraction * maxFirstIndex).roundToInt()
-                .coerceIn(0, maxFirstIndex)
-            scope.launch { listState.scrollToItem(targetIdx) }
+            val layoutInfo = listState.layoutInfo
+            val count = layoutInfo.totalItemsCount.takeIf { it > 0 } ?: actualTotalItems
+            if (count <= 0) return@FastScrollerContainer
+            val spacing = layoutInfo.mainAxisItemSpacing.coerceAtLeast(0)
+            val avgSize = if (observedSizes.isNotEmpty()) {
+                observedSizes.values.average().toFloat().coerceAtLeast(1f)
+            } else {
+                layoutInfo.visibleItemsInfo.map { it.size }.average().toFloat().takeIf { !it.isNaN() } ?: 100f
+            }
+            var totalContentPx = 0f
+            for (i in 0 until count) {
+                totalContentPx += (observedSizes[i]?.toFloat() ?: avgSize)
+            }
+            totalContentPx += (count - 1).coerceAtLeast(0) * spacing
+            val viewportPx = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset)
+                .toFloat()
+                .coerceAtLeast(1f)
+            val maxScrollPx = (totalContentPx - viewportPx).coerceAtLeast(0f)
+            val targetPx = scrubFraction.coerceIn(0f, 1f) * maxScrollPx
+
+            var acc = 0f
+            var targetIdx = 0
+            var targetOffset = 0
+            for (i in 0 until count) {
+                val itemH = (observedSizes[i]?.toFloat() ?: avgSize) + spacing
+                if (acc + itemH > targetPx || i == count - 1) {
+                    targetIdx = i
+                    targetOffset = (targetPx - acc).roundToInt().coerceAtLeast(0)
+                    break
+                }
+                acc += itemH
+            }
+            val safeIdx = targetIdx.coerceIn(0, (count - 1).coerceAtLeast(0))
+            scope.launch {
+                if (count <= 4) {
+                    listState.scrollToItem(safeIdx, targetOffset)
+                } else {
+                    listState.scrollToItem(safeIdx.coerceIn(0, maxFirstIndex.coerceAtLeast(safeIdx)), targetOffset)
+                }
+            }
         },
         modifier = modifier,
         content = content
@@ -113,16 +185,24 @@ fun MikaVerticalGridFastScroller(
     content: @Composable () -> Unit
 ) {
     val safeColumns = columns.coerceAtLeast(1)
+    val observedRowHeights = remember(gridState) { HashMap<Int, Int>() }
+
     val canScroll by remember(gridState) {
         derivedStateOf { gridState.canScrollForward || gridState.canScrollBackward }
     }
     val isScrollInProgress by remember(gridState) {
         derivedStateOf { gridState.isScrollInProgress }
     }
+    val actualTotalItems by remember(gridState, totalItems) {
+        derivedStateOf {
+            val layoutCount = gridState.layoutInfo.totalItemsCount
+            if (layoutCount > 0) layoutCount else totalItems
+        }
+    }
     val maxFirstIndex by remember(gridState, totalItems, safeColumns) {
         derivedStateOf {
             val layoutInfo = gridState.layoutInfo
-            val count = layoutInfo.totalItemsCount.coerceAtLeast(totalItems)
+            val count = layoutInfo.totalItemsCount.takeIf { it > 0 } ?: totalItems
             val visibleCount = layoutInfo.visibleItemsInfo.size
             val totalRows = ceil(count.toFloat() / safeColumns).toInt().coerceAtLeast(1)
             val visibleRows = ceil(visibleCount.toFloat() / safeColumns).toInt().coerceAtLeast(1)
@@ -130,36 +210,61 @@ fun MikaVerticalGridFastScroller(
             (maxFirstRow * safeColumns).coerceIn(0, (count - 1).coerceAtLeast(0))
         }
     }
-    val fraction by remember(gridState, totalItems, safeColumns) {
+    val fraction by remember(gridState, safeColumns) {
         derivedStateOf {
+            if (!gridState.canScrollBackward && gridState.canScrollForward) return@derivedStateOf 0f
+            if (!gridState.canScrollForward && gridState.canScrollBackward) return@derivedStateOf 1f
+
             val layoutInfo = gridState.layoutInfo
-            val count = layoutInfo.totalItemsCount.coerceAtLeast(totalItems)
-            val visibleCount = layoutInfo.visibleItemsInfo.size
-            val totalRows = ceil(count.toFloat() / safeColumns).toInt().coerceAtLeast(1)
-            val visibleRows = ceil(visibleCount.toFloat() / safeColumns).toInt().coerceAtLeast(1)
-            val maxFirstRow = (totalRows - visibleRows).coerceAtLeast(1)
-            if (count <= visibleCount || count <= safeColumns) 0f
-            else {
-                val firstRow = gridState.firstVisibleItemIndex / safeColumns
-                val subRowOffset = layoutInfo.visibleItemsInfo.firstOrNull()?.let { first ->
-                    val h = first.size.height.coerceAtLeast(1)
-                    (-first.offset.y).toFloat() / h.toFloat()
-                } ?: 0f
-                ((firstRow + subRowOffset) / maxFirstRow.toFloat()).coerceIn(0f, 1f)
+            val count = layoutInfo.totalItemsCount
+            val visible = layoutInfo.visibleItemsInfo
+            if (count <= 0 || visible.isEmpty()) return@derivedStateOf 0f
+
+            for (info in visible) {
+                val r = info.index / safeColumns
+                val h = info.size.height.coerceAtLeast(1)
+                val cur = observedRowHeights[r]
+                if (cur == null || h > cur) observedRowHeights[r] = h
             }
+            val totalRows = ceil(count.toFloat() / safeColumns).toInt().coerceAtLeast(1)
+            val avgRowH = if (observedRowHeights.isNotEmpty()) {
+                observedRowHeights.values.average().toFloat().coerceAtLeast(1f)
+            } else {
+                visible.map { it.size.height }.average().toFloat().coerceAtLeast(1f)
+            }
+            val spacing = layoutInfo.mainAxisItemSpacing.coerceAtLeast(0)
+            var totalContentPx = 0f
+            for (r in 0 until totalRows) {
+                totalContentPx += (observedRowHeights[r]?.toFloat() ?: avgRowH)
+            }
+            totalContentPx += (totalRows - 1).coerceAtLeast(0) * spacing +
+                layoutInfo.beforeContentPadding + layoutInfo.afterContentPadding
+            val viewportPx = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset)
+                .toFloat()
+                .coerceAtLeast(1f)
+            val maxScrollPx = (totalContentPx - viewportPx).coerceAtLeast(1f)
+
+            val first = visible.first()
+            val firstRow = first.index / safeColumns
+            var scrolledPx = layoutInfo.beforeContentPadding.toFloat()
+            for (r in 0 until firstRow) {
+                scrolledPx += (observedRowHeights[r]?.toFloat() ?: avgRowH) + spacing
+            }
+            scrolledPx += (-first.offset.y + layoutInfo.viewportStartOffset).coerceAtLeast(0)
+            (scrolledPx / maxScrollPx).coerceIn(0f, 1f)
         }
     }
     val scope = rememberCoroutineScope()
 
     FastScrollerContainer(
-        canScroll = canScroll && totalItems > safeColumns,
+        canScroll = canScroll && actualTotalItems > 0,
         isScrollInProgress = isScrollInProgress,
         scrollFractionProvider = { fraction },
-        totalItems = totalItems,
+        totalItems = actualTotalItems,
         sectionLabelProvider = sectionLabelProvider,
         onScrubFraction = { scrubFraction ->
             val targetIdx = (scrubFraction * maxFirstIndex).roundToInt()
-                .coerceIn(0, (totalItems - 1).coerceAtLeast(0))
+                .coerceIn(0, (actualTotalItems - 1).coerceAtLeast(0))
             scope.launch { gridState.scrollToItem(targetIdx) }
         },
         modifier = modifier,
@@ -214,6 +319,12 @@ private fun FastScrollerContainer(
         animationSpec = tween(durationMillis = 120),
         label = "fast_scrollbar_scale_y"
     )
+    // Tuck roughly one-third of the thumb off the right screen edge when not actively scrubbing
+    val edgeTuckFraction by animateFloatAsState(
+        targetValue = if (isDragging) 0f else 0.34f,
+        animationSpec = tween(durationMillis = 140),
+        label = "fast_scrollbar_edge_tuck"
+    )
 
     val activePopupLabel = if (isDragging) {
         sectionLabelProvider?.invoke(hoveredIndex)?.takeIf { it.isNotBlank() }
@@ -227,15 +338,16 @@ private fun FastScrollerContainer(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .padding(top = 8.dp, bottom = 8.dp, end = 2.dp)
+                    .padding(top = 6.dp, bottom = 6.dp)
             ) {
                 val density = LocalDensity.current
                 val thumbHeightDp = 44.dp
                 val thumbWidthDp = 6.dp
-                val thumbTouchWidthDp = 30.dp
+                val thumbTouchWidthDp = 28.dp
                 val thumbTouchPaddingDp = 10.dp
                 val maxHeightPx = with(density) { maxHeight.toPx() }
                 val thumbHeightPx = with(density) { thumbHeightDp.toPx() }
+                val thumbWidthPx = with(density) { thumbWidthDp.toPx() }
                 val trackRangePx = (maxHeightPx - thumbHeightPx).coerceAtLeast(1f)
                 val badgeXOffsetPx = -with(density) { 46.dp.roundToPx() }
                 val computeThumbY: () -> Int = {
@@ -271,7 +383,7 @@ private fun FastScrollerContainer(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
-                        .width(12.dp)
+                        .width(10.dp)
                         .graphicsLayer { alpha = if (isDragging) 1f else barAlpha }
                         .testTag("fast_scrollbar_track")
                 ) {
@@ -279,7 +391,6 @@ private fun FastScrollerContainer(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
-                                .padding(end = 3.dp)
                                 .fillMaxHeight()
                                 .width(3.dp)
                                 .clip(RoundedCornerShape(50))
@@ -364,10 +475,10 @@ private fun FastScrollerContainer(
                     ) {
                         Box(
                             modifier = Modifier
-                                .padding(end = 2.dp)
                                 .width(thumbWidthDp)
                                 .height(thumbHeightDp)
                                 .graphicsLayer {
+                                    translationX = thumbWidthPx * edgeTuckFraction
                                     scaleX = thumbScaleX
                                     scaleY = thumbScaleY
                                 }

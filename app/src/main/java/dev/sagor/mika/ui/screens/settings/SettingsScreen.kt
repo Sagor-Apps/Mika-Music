@@ -680,7 +680,7 @@ fun SettingsScreen(
                     }
                     MikaVerticalFastScroller(
                         listState = searchListState,
-                        totalItems = filteredSearch.size + 2,
+                        totalItems = 2,
                         modifier = Modifier.fillMaxSize()
                     ) {
                         Box(

@@ -745,8 +745,8 @@ fun MainLibraryScreen(
                                 val pageOffsetSigned = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                                     .coerceIn(-1f, 1f)
                                 val pageOffset = pageOffsetSigned.absoluteValue
-                                alpha = lerp(0.78f, 1f, 1f - pageOffset)
-                                translationX = pageOffsetSigned * size.width * 0.04f
+                                alpha = lerp(0.86f, 1f, 1f - pageOffset)
+                                translationX = pageOffsetSigned * size.width * 0.024f
                             }
                     ) {
                         when (tabForPage) {

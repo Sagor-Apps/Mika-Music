@@ -1,9 +1,8 @@
 package dev.sagor.mika.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -36,13 +34,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -50,13 +49,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.sagor.mika.model.PlaybackUiState
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private const val FLOATING_MINI_AUTO_DOCK_MS = 3_000L
 private val FLOATING_SQUARE_SIZE_DP = 152.dp
@@ -76,14 +74,19 @@ fun FloatingMiniPlayer(
     val mikaColors = LocalMikaColors.current
     val accent = artworkAccentPair?.first ?: mikaColors.playerAccent
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
 
     var isDocked by remember { mutableStateOf(false) }
     var dockToRight by remember { mutableStateOf(true) }
     var isDragging by remember { mutableStateOf(false) }
     var activityToken by remember { mutableIntStateOf(0) }
 
-    var tileOffsetX by remember { mutableFloatStateOf(0f) }
-    var tileOffsetY by remember { mutableFloatStateOf(0f) }
+    // Direct GPU translation state for zero-latency 1:1 finger tracking during drags
+    var dragRawX by remember { mutableFloatStateOf(0f) }
+    var dragRawY by remember { mutableFloatStateOf(0f) }
+    // Spring-animated settlement state used only when idle/docking/snapping
+    val settleX = remember { Animatable(0f) }
+    val settleY = remember { Animatable(0f) }
     var hasInitialPosition by remember { mutableStateOf(false) }
     var tileSizePx by remember { mutableFloatStateOf(with(density) { FLOATING_SQUARE_SIZE_DP.toPx() }) }
 
@@ -111,33 +114,46 @@ fun FloatingMiniPlayer(
         val maxOverDragPx = with(density) { 72.dp.toPx() }
 
         if (!hasInitialPosition && parentW > 0f && parentH > 0f) {
-            tileOffsetX = (parentW - squareDefaultPx - marginPx).coerceAtLeast(marginPx)
-            tileOffsetY = (parentH - squareDefaultPx - with(density) { 148.dp.toPx() }).coerceIn(minYPx, maxYPx)
+            val initX = (parentW - squareDefaultPx - marginPx).coerceAtLeast(marginPx)
+            val initY = (parentH - squareDefaultPx - with(density) { 148.dp.toPx() }).coerceIn(minYPx, maxYPx)
+            dragRawX = initX
+            dragRawY = initY
             hasInitialPosition = true
         }
 
         val currentSquarePx = tileSizePx.coerceAtLeast(squareDefaultPx)
         val maxNormalX = (parentW - currentSquarePx - marginPx).coerceAtLeast(marginPx)
-        val clampedY = tileOffsetY.coerceIn(minYPx, maxYPx)
         val dragMinX = marginPx - maxOverDragPx
         val dragMaxX = maxNormalX + maxOverDragPx
 
-        val targetX = when {
-            isDocked -> if (dockToRight) parentW - peekVisiblePx else -(peekSizePx - peekVisiblePx)
-            isDragging -> tileOffsetX.coerceIn(dragMinX, dragMaxX)
-            else -> tileOffsetX.coerceIn(marginPx, maxNormalX)
+        val targetX = if (isDocked) {
+            if (dockToRight) parentW - peekVisiblePx else -(peekSizePx - peekVisiblePx)
+        } else {
+            dragRawX.coerceIn(marginPx, maxNormalX)
         }
+        val targetY = dragRawY.coerceIn(minYPx, maxYPx)
 
-        val animX by animateFloatAsState(
-            targetValue = targetX,
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
-            label = "floatingMiniX"
-        )
-        val animY by animateFloatAsState(
-            targetValue = clampedY,
-            animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
-            label = "floatingMiniY"
-        )
+        // Snap immediately on first layout, spring gently only when not actively dragging
+        LaunchedEffect(hasInitialPosition, isDragging, targetX, targetY) {
+            if (!hasInitialPosition || isDragging) return@LaunchedEffect
+            if (settleX.value == 0f && settleY.value == 0f) {
+                settleX.snapTo(targetX)
+                settleY.snapTo(targetY)
+            } else {
+                launch {
+                    settleX.animateTo(
+                        targetValue = targetX,
+                        animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)
+                    )
+                }
+                launch {
+                    settleY.animateTo(
+                        targetValue = targetY,
+                        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+                    )
+                }
+            }
+        }
 
         val cornerShape = if (isDocked) {
             if (dockToRight) {
@@ -148,11 +164,6 @@ fun FloatingMiniPlayer(
         } else {
             RoundedCornerShape(16.dp)
         }
-
-        val elev by animateDpAsState(
-            targetValue = if (isDragging) 14.dp else 8.dp,
-            label = "floatingMiniElev"
-        )
 
         val latestParentW by rememberUpdatedState(parentW)
         val latestMinYPx by rememberUpdatedState(minYPx)
@@ -170,10 +181,17 @@ fun FloatingMiniPlayer(
         Surface(
             shape = cornerShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+            shadowElevation = if (isDragging) 14.dp else 8.dp,
             border = BorderStroke(1.2.dp, accent.copy(alpha = if (isDocked) 0.55f else 0.38f)),
             modifier = Modifier
-                .offset { IntOffset(animX.roundToInt(), animY.roundToInt()) }
-                .shadow(elevation = elev, shape = cornerShape)
+                // GPU-only translation read in the draw/layer phase avoids layout passes on every drag frame
+                .graphicsLayer {
+                    translationX = if (isDragging) dragRawX else settleX.value
+                    translationY = if (isDragging) dragRawY else settleY.value
+                    val s = if (isDragging) 1.03f else 1f
+                    scaleX = s
+                    scaleY = s
+                }
                 .onSizeChanged {
                     if (!isDocked && it.width > 0) {
                         tileSizePx = it.width.toFloat()
@@ -186,6 +204,13 @@ fun FloatingMiniPlayer(
                     var accumulatedX = 0f
                     detectDragGestures(
                         onDragStart = {
+                            // Capture current rendered coordinates so drag always starts smoothly under the finger
+                            dragRawX = settleX.value
+                            dragRawY = settleY.value
+                            scope.launch {
+                                settleX.stop()
+                                settleY.stop()
+                            }
                             isDragging = true
                             startedDocked = latestIsDocked
                             accumulatedX = 0f
@@ -193,14 +218,19 @@ fun FloatingMiniPlayer(
                         },
                         onDragEnd = {
                             val pw = latestParentW
-                            val curX = tileOffsetX
+                            val curX = dragRawX
                             val squareW = latestSquarePx
                             val maxX = latestMaxNormalX
                             val margin = latestMarginPx
                             val threshold = latestSnapThresholdPx
 
+                            // Keep Animatable starting from the exact release point for a seamless spring settle
+                            scope.launch {
+                                settleX.snapTo(dragRawX)
+                                settleY.snapTo(dragRawY)
+                            }
+
                             if (startedDocked) {
-                                // Pulling inward past a small distance keeps it expanded; otherwise stay docked.
                                 val pulledInward = if (latestDockToRight) {
                                     accumulatedX < -threshold
                                 } else {
@@ -208,13 +238,13 @@ fun FloatingMiniPlayer(
                                 }
                                 if (pulledInward) {
                                     isDocked = false
-                                    tileOffsetX = if (latestDockToRight) maxX else margin
+                                    dragRawX = if (latestDockToRight) maxX else margin
                                 } else {
                                     isDocked = true
                                 }
                             } else {
-                                val pushedLeftEdge = curX < margin - threshold || curX <= margin + 2f && accumulatedX < -threshold
-                                val pushedRightEdge = curX > maxX + threshold || curX >= maxX - 2f && accumulatedX > threshold
+                                val pushedLeftEdge = curX < margin - threshold || (curX <= margin + 2f && accumulatedX < -threshold)
+                                val pushedRightEdge = curX > maxX + threshold || (curX >= maxX - 2f && accumulatedX > threshold)
                                 when {
                                     pushedLeftEdge -> {
                                         dockToRight = false
@@ -227,16 +257,22 @@ fun FloatingMiniPlayer(
                                     else -> {
                                         val center = curX + (if (latestIsDocked) latestPeekSizePx else squareW) / 2f
                                         dockToRight = center >= pw / 2f
-                                        tileOffsetX = curX.coerceIn(margin, maxX)
+                                        dragRawX = curX.coerceIn(margin, maxX)
                                         isDocked = false
                                     }
                                 }
                             }
+                            dragRawY = dragRawY.coerceIn(latestMinYPx, latestMaxYPx)
                             isDragging = false
                             activityToken++
                         },
                         onDragCancel = {
-                            tileOffsetX = tileOffsetX.coerceIn(latestMarginPx, latestMaxNormalX)
+                            scope.launch {
+                                settleX.snapTo(dragRawX)
+                                settleY.snapTo(dragRawY)
+                            }
+                            dragRawX = dragRawX.coerceIn(latestMarginPx, latestMaxNormalX)
+                            dragRawY = dragRawY.coerceIn(latestMinYPx, latestMaxYPx)
                             isDragging = false
                             activityToken++
                         },
@@ -251,18 +287,14 @@ fun FloatingMiniPlayer(
                                 }
                                 if (pulledInward && isDocked) {
                                     isDocked = false
-                                    tileOffsetX = if (latestDockToRight) {
-                                        latestMaxNormalX
-                                    } else {
-                                        latestMarginPx
-                                    }
+                                    dragRawX = if (latestDockToRight) latestMaxNormalX else latestMarginPx
                                 } else if (!isDocked) {
-                                    tileOffsetX = (tileOffsetX + dragAmount.x).coerceIn(latestDragMinX, latestDragMaxX)
+                                    dragRawX = (dragRawX + dragAmount.x).coerceIn(latestDragMinX, latestDragMaxX)
                                 }
                             } else {
-                                tileOffsetX = (tileOffsetX + dragAmount.x).coerceIn(latestDragMinX, latestDragMaxX)
+                                dragRawX = (dragRawX + dragAmount.x).coerceIn(latestDragMinX, latestDragMaxX)
                             }
-                            tileOffsetY = (tileOffsetY + dragAmount.y).coerceIn(latestMinYPx, latestMaxYPx)
+                            dragRawY = (dragRawY + dragAmount.y).coerceIn(latestMinYPx, latestMaxYPx)
                         }
                     )
                 }
@@ -274,17 +306,12 @@ fun FloatingMiniPlayer(
                 label = "floatingMiniContent"
             ) { docked ->
                 if (docked) {
-                    // Square-rounded edge peek showing current track artwork
                     Box(
                         modifier = Modifier
                             .size(FLOATING_PEEK_SIZE_DP)
                             .clickable {
                                 isDocked = false
-                                tileOffsetX = if (dockToRight) {
-                                    maxNormalX
-                                } else {
-                                    marginPx
-                                }
+                                dragRawX = if (dockToRight) maxNormalX else marginPx
                                 activityToken++
                             }
                             .padding(4.dp),
@@ -300,7 +327,6 @@ fun FloatingMiniPlayer(
                         )
                     }
                 } else {
-                    // 1:1 square floating mini player with full-bleed artwork and frosted bottom overlay
                     Box(
                         modifier = Modifier
                             .size(FLOATING_SQUARE_SIZE_DP)

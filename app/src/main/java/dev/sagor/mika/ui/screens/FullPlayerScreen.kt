@@ -373,10 +373,10 @@ fun FullPlayerScreen(
         if (mikaColors.applyGradientToFullPlayer) {
             if (mikaColors.isDark) {
                 Brush.verticalGradient(
-                    0.00f to lerp(baseDark, dynamicStart, 0.78f),
-                    0.34f to lerp(baseDark, dynamicMid, 0.54f),
-                    0.68f to lerp(baseDark, dynamicEnd, 0.28f),
-                    1.00f to lerp(baseDark, dynamicEnd, 0.08f)
+                    0.00f to lerp(baseDark, dynamicStart, 0.52f),
+                    0.34f to lerp(baseDark, dynamicMid, 0.36f),
+                    0.68f to lerp(baseDark, dynamicEnd, 0.18f),
+                    1.00f to lerp(baseDark, dynamicEnd, 0.06f)
                 )
             } else {
                 Brush.verticalGradient(
