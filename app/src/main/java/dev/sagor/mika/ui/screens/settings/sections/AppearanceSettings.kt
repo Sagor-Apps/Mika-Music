@@ -723,7 +723,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
 
     item(key = "party_mode_and_resume_ui") {
         SettingsSectionCard(
-            title = "Party Mode & Resume UI",
+            title = "Party Mode & Resume button",
             highlighted = activeHighlightKey == "party_mode" ||
                 activeHighlightKey == "party_mode_edge_colors" ||
                 activeHighlightKey == "resume_ui"

@@ -37,10 +37,93 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sagor.mika.ui.icons.MikaIcons
 
+@Composable
+fun MikaSecondaryTabRow(
+    tabs: List<String>,
+    selectedTabIndex: Int,
+    tabScrollProgress: Float,
+    onSelectTab: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    tabTestTagProvider: (Int, String) -> String = { index, _ -> "videos_tab_$index" },
+    indicatorTestTag: String = "videos_tab_indicator"
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val safeTabCount = tabs.size.coerceAtLeast(1)
+    val clampedProgress = tabScrollProgress.coerceIn(0f, (safeTabCount - 1).toFloat())
+
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val tabWidth = maxWidth / safeTabCount
+        val indicatorWidth = (tabWidth * 0.56f).coerceAtLeast(32.dp)
+        val indicatorOffset = (tabWidth * clampedProgress) + ((tabWidth - indicatorWidth) / 2f)
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabs.forEachIndexed { index, title ->
+                    val selected = index == selectedTabIndex
+                    val textColor by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.onBackground
+                        } else {
+                            MaterialTheme.colorScheme.onBackground.copy(alpha = 0.52f)
+                        },
+                        animationSpec = tween(durationMillis = 160),
+                        label = "secondary_tab_text_color_$index"
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onSelectTab(index) }
+                            )
+                            .testTag(tabTestTagProvider(index, title))
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = textColor,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            Box(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    thickness = 0.75.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+                Box(
+                    modifier = Modifier
+                        .offset(x = indicatorOffset)
+                        .width(indicatorWidth)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                        .background(accent)
+                        .testTag(indicatorTestTag)
+                )
+            }
+        }
+    }
+}
+
 /**
  * Reusable header for the video library view:
  * - Equal-width tabs ("Video", "Folder", "Folder Tree") with a 3dp animated sliding indicator.
- * - Live item count row on the left + baseline-aligned >=48dp grid/list & sort icon actions on the right.
+ * - Live item count row on the left + baseline-aligned >=48dp view-mode & sort icon actions on the right.
  */
 @Composable
 fun VideoLibraryHeader(
@@ -53,81 +136,19 @@ fun VideoLibraryHeader(
     onToggleGridView: () -> Unit,
     onOpenSort: () -> Unit,
     modifier: Modifier = Modifier,
+    viewModeMenu: @Composable () -> Unit = {},
     sortMenu: @Composable () -> Unit = {},
     overflowAction: (@Composable () -> Unit)? = null
 ) {
-    val accent = MaterialTheme.colorScheme.primary
-    val safeTabCount = tabs.size.coerceAtLeast(1)
-    val clampedProgress = tabScrollProgress.coerceIn(0f, (safeTabCount - 1).toFloat())
-
     Column(modifier = modifier.fillMaxWidth()) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val tabWidth = maxWidth / safeTabCount
-            val indicatorWidth = (tabWidth * 0.56f).coerceAtLeast(32.dp)
-            val indicatorOffset = (tabWidth * clampedProgress) + ((tabWidth - indicatorWidth) / 2f)
-
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    tabs.forEachIndexed { index, title ->
-                        val selected = index == selectedTabIndex
-                        val textColor by animateColorAsState(
-                            targetValue = if (selected) {
-                                MaterialTheme.colorScheme.onBackground
-                            } else {
-                                MaterialTheme.colorScheme.onBackground.copy(alpha = 0.52f)
-                            },
-                            animationSpec = tween(durationMillis = 160),
-                            label = "video_tab_text_color_$index"
-                        )
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { onSelectTab(index) }
-                                )
-                                .testTag("videos_tab_$index")
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = textColor,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                        }
-                    }
-                }
-
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(
-                        thickness = 0.75.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .offset(x = indicatorOffset)
-                            .width(indicatorWidth)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                            .background(accent)
-                            .testTag("videos_tab_indicator")
-                    )
-                }
-            }
-        }
+        MikaSecondaryTabRow(
+            tabs = tabs,
+            selectedTabIndex = selectedTabIndex,
+            tabScrollProgress = tabScrollProgress,
+            onSelectTab = onSelectTab,
+            tabTestTagProvider = { index, _ -> "videos_tab_$index" },
+            indicatorTestTag = "videos_tab_indicator"
+        )
 
         Row(
             modifier = Modifier
@@ -154,18 +175,21 @@ fun VideoLibraryHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                IconButton(
-                    onClick = onToggleGridView,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("videos_view_mode_toggle")
-                ) {
-                    Icon(
-                        imageVector = if (isGridView) MikaIcons.ListView else MikaIcons.GridView,
-                        contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(21.dp)
-                    )
+                Box {
+                    IconButton(
+                        onClick = onToggleGridView,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("videos_view_mode_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (isGridView) MikaIcons.GridView else MikaIcons.ListView,
+                            contentDescription = "Change video layout",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    viewModeMenu()
                 }
                 Box {
                     IconButton(

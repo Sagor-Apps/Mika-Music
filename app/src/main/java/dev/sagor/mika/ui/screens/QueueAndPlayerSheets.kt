@@ -820,8 +820,8 @@ fun QueueSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth(),
-                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 20.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 itemsIndexed(
                                     items = visibleEntries,
@@ -881,6 +881,7 @@ fun QueueSheet(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .zIndex(if (isDragging) 100f else if (isCurrent) 1f else 0f)
                                             .then(
                                                 if (isDragging) {
                                                     Modifier
@@ -895,8 +896,17 @@ fun QueueSheet(
                                                     )
                                                 }
                                             )
-                                            .zIndex(if (isDragging) 10f else 0f)
-                                            .clip(rowShape)
+                                            .graphicsLayer {
+                                                if (isDragging) {
+                                                    translationY = reorderState.dragOffsetY
+                                                    scaleX = 1.03f
+                                                    scaleY = 1.03f
+                                                    shadowElevation = with(density) { 18.dp.toPx() }
+                                                    shape = rowShape
+                                                    clip = true
+                                                }
+                                            }
+                                            .then(if (!isDragging) Modifier.clip(rowShape) else Modifier)
                                     ) {
                                         val swipeFeatureEnabled = queueSwipeEnabled &&
                                             (queueSwipeLeftAction != TrackSwipeAction.NONE || queueSwipeRightAction != TrackSwipeAction.NONE)
@@ -960,12 +970,12 @@ fun QueueSheet(
                                             SongTileStyle.DIVIDER_FLAT -> 6.dp
                                             else -> 10.dp
                                         }
-                                        val qRowBg = if (!isCurrent) {
+                                        val qRowBg = if (!isCurrent && !isDragging) {
                                             when (qTileStyle) {
                                                 SongTileStyle.ELEVATED_CARD -> MaterialTheme.colorScheme.surfaceContainerLow
                                                 SongTileStyle.GLASS_TILE -> LocalMikaColors.current.glassSurface.copy(alpha = if (LocalMikaColors.current.isDark) 0.54f else 0.72f)
                                                 SongTileStyle.SHOWCASE_META -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.78f)
-                                                else -> Color.Transparent
+                                                else -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (LocalMikaColors.current.isDark) 0.45f else 0.65f)
                                             }
                                         } else {
                                             Color.Transparent
@@ -974,14 +984,6 @@ fun QueueSheet(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .offset { IntOffset(swipeOffsetX.value.roundToInt(), 0) }
-                                                .graphicsLayer {
-                                                    if (isDragging) {
-                                                        translationY = reorderState.dragOffsetY
-                                                        scaleX = 1.02f
-                                                        scaleY = 1.02f
-                                                        shadowElevation = 14f
-                                                    }
-                                                }
                                                 .onSizeChanged { size ->
                                                     if (size.height > 0) {
                                                         reorderState.itemHeights[itemKey] = size.height
@@ -1100,6 +1102,17 @@ fun QueueSheet(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (song.durationMs > 0L) {
+                                                Text(
+                                                    text = Formatters.formatDuration(song.durationMs),
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontWeight = FontWeight.Medium
+                                                    ),
+                                                    color = if (isCurrent) accent.copy(alpha = 0.9f)
+                                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                                    modifier = Modifier.padding(horizontal = 4.dp)
                                                 )
                                             }
                                             if (!isFiltered) {

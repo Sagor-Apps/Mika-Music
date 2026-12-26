@@ -72,7 +72,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import dev.sagor.mika.model.AppBackgroundWallpaper
 import dev.sagor.mika.model.AppSettings
+import dev.sagor.mika.model.BackgroundApplyTarget
 import dev.sagor.mika.model.BackgroundEffect
 import dev.sagor.mika.model.PlayerBackgroundMode
 import dev.sagor.mika.model.Song
@@ -170,9 +172,23 @@ fun PlayerBackgroundLayer(
     val dimAlpha = settings.playerBackgroundDimAlpha.coerceIn(0.15f, 0.75f)
     val intensity = settings.playerBackgroundIntensity.coerceIn(0.4f, 1.6f)
 
+    val useSharedWallpaper = settings.appBackgroundWallpaper != AppBackgroundWallpaper.NONE &&
+        settings.appBackgroundApplyTarget != BackgroundApplyTarget.APP_ONLY
     Box(modifier = modifier.fillMaxSize()) {
-        // 1. Base background mode
-        when (settings.playerBackgroundMode) {
+        // 1. Shared code-generated background (when applied to Player or Both) or base mode
+        if (useSharedWallpaper) {
+            AppWallpaperBackground(
+                wallpaper = settings.appBackgroundWallpaper,
+                blurEnabled = settings.appBackgroundBlurEnabled,
+                blurIntensity = settings.appBackgroundBlurIntensity,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = (dimAlpha * 0.45f).coerceIn(0.08f, 0.35f)))
+            )
+        } else when (settings.playerBackgroundMode) {
             PlayerBackgroundMode.NONE -> {
                 Box(
                     modifier = Modifier

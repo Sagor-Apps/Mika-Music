@@ -21,6 +21,7 @@ import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.LyricsCustomizationConfig
 import dev.sagor.mika.model.ArtistSortField
 import dev.sagor.mika.model.ArtworkGestureAction
+import dev.sagor.mika.model.BackgroundApplyTarget
 import dev.sagor.mika.model.BackgroundEffect
 import dev.sagor.mika.model.BottomNavDest
 import dev.sagor.mika.model.BottomNavMode
@@ -374,6 +375,7 @@ class SettingsDataStore(private val context: Context) {
         val FULL_PLAYER_CONFIG_JSON = stringPreferencesKey("full_player_config_json")
         val LYRICS_CONFIG_JSON = stringPreferencesKey("lyrics_config_json")
         val APP_BG_WALLPAPER = stringPreferencesKey("app_bg_wallpaper")
+        val APP_BG_APPLY_TARGET = stringPreferencesKey("app_bg_apply_target")
         val APP_BG_BLUR_ENABLED = booleanPreferencesKey("app_bg_blur_enabled")
         val APP_BG_BLUR_INTENSITY = floatPreferencesKey("app_bg_blur_intensity")
         val SOUND_CONTROL_JSON = stringPreferencesKey("sound_control_json")
@@ -521,6 +523,9 @@ class SettingsDataStore(private val context: Context) {
         val parsedAppWallpaper = prefs[Keys.APP_BG_WALLPAPER]?.let { raw ->
             runCatching { AppBackgroundWallpaper.valueOf(raw) }.getOrNull()
         } ?: AppBackgroundWallpaper.NONE
+        val parsedAppBgApplyTarget = prefs[Keys.APP_BG_APPLY_TARGET]?.let { raw ->
+            runCatching { BackgroundApplyTarget.valueOf(raw) }.getOrNull()
+        } ?: BackgroundApplyTarget.BOTH
         val parsedAppBgBlurEnabled = prefs[Keys.APP_BG_BLUR_ENABLED] ?: true
         val parsedAppBgBlurIntensity = (prefs[Keys.APP_BG_BLUR_INTENSITY] ?: 0.5f).coerceIn(0f, 1f)
         val parsedSoundControl = (prefs[Keys.SOUND_CONTROL_JSON]?.let { raw ->
@@ -802,6 +807,7 @@ class SettingsDataStore(private val context: Context) {
             fullPlayerConfig = parsedFullPlayerConfig,
             lyricsConfig = parsedLyricsConfig,
             appBackgroundWallpaper = parsedAppWallpaper,
+            appBackgroundApplyTarget = parsedAppBgApplyTarget,
             appBackgroundBlurEnabled = parsedAppBgBlurEnabled,
             appBackgroundBlurIntensity = parsedAppBgBlurIntensity,
             soundControl = parsedSoundControl,
@@ -1856,6 +1862,12 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateAppBackgroundApplyTarget(target: BackgroundApplyTarget) {
+        context.mikaDataStore.edit {
+            it[Keys.APP_BG_APPLY_TARGET] = target.name
+        }
+    }
+
     suspend fun updateAppBackgroundBlurEnabled(enabled: Boolean) {
         context.mikaDataStore.edit {
             it[Keys.APP_BG_BLUR_ENABLED] = enabled
@@ -1949,6 +1961,7 @@ class SettingsDataStore(private val context: Context) {
             prefs.remove(Keys.FULL_PLAYER_CONFIG_JSON)
             prefs.remove(Keys.LYRICS_CONFIG_JSON)
             prefs.remove(Keys.APP_BG_WALLPAPER)
+            prefs.remove(Keys.APP_BG_APPLY_TARGET)
             prefs.remove(Keys.APP_BG_BLUR_ENABLED)
             prefs.remove(Keys.APP_BG_BLUR_INTENSITY)
             prefs.remove(Keys.PARTY_MODE_ENABLED)
@@ -2139,6 +2152,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.FULL_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(restored.fullPlayerConfig.sanitized())
             it[Keys.LYRICS_CONFIG_JSON] = widgetJson.encodeToString(restored.lyricsConfig.sanitized())
             it[Keys.APP_BG_WALLPAPER] = restored.appBackgroundWallpaper.name
+            it[Keys.APP_BG_APPLY_TARGET] = restored.appBackgroundApplyTarget.name
             it[Keys.APP_BG_BLUR_ENABLED] = restored.appBackgroundBlurEnabled
             it[Keys.APP_BG_BLUR_INTENSITY] = restored.appBackgroundBlurIntensity.coerceIn(0f, 1f)
             it[Keys.SOUND_CONTROL_JSON] = widgetJson.encodeToString(restored.soundControl.sanitized())

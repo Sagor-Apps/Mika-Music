@@ -81,6 +81,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
     onSetApplyColorOnApp: (Boolean) -> Unit,
     onSetApplyColorOnPlayer: (Boolean) -> Unit,
     onSetAppBackgroundWallpaper: (AppBackgroundWallpaper) -> Unit,
+    onSetAppBackgroundApplyTarget: (dev.sagor.mika.model.BackgroundApplyTarget) -> Unit,
     onSetAppBackgroundBlurEnabled: (Boolean) -> Unit,
     onSetAppBackgroundBlurIntensity: (Float) -> Unit
 ) {
@@ -417,7 +418,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
             highlighted = activeHighlightKey == "app_wallpaper"
         ) {
             Text(
-                text = "Lightweight code-drawn artwork rendered on the fly in your theme colors.",
+                text = "One shared code-drawn background in your theme colors — apply it to the app, full player, or both.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -482,6 +483,46 @@ internal fun LazyListScope.settingsThemeCategoryItems(
             }
 
             if (settings.appBackgroundWallpaper != AppBackgroundWallpaper.NONE) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                Text(
+                    text = "Apply background to",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("app_wallpaper_target_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    dev.sagor.mika.model.BackgroundApplyTarget.entries.forEach { target ->
+                        val isSelected = settings.appBackgroundApplyTarget == target
+                        Surface(
+                            onClick = { onSetAppBackgroundApplyTarget(target) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("app_wallpaper_target_${target.name.lowercase()}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = target.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) accent else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                 SettingsSwitchRow(
                     title = "Blur background",

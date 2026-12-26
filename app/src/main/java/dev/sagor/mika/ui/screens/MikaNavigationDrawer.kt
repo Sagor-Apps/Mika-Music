@@ -240,7 +240,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Tracks",
                     icon = MikaIcons.MusicNote,
-                    selected = selectedTab == MainTab.SONGS,
+                    selected = !isPlaylistsSelected && selectedTab == MainTab.SONGS,
                     badgeText = allSongsCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onSelectTab(MainTab.SONGS)
@@ -251,7 +251,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Albums",
                     icon = MikaIcons.Disc,
-                    selected = selectedTab == MainTab.ALBUMS,
+                    selected = !isPlaylistsSelected && selectedTab == MainTab.ALBUMS,
                     badgeText = albumsCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onSelectTab(MainTab.ALBUMS)
@@ -262,7 +262,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Artists",
                     icon = MikaIcons.User,
-                    selected = selectedTab == MainTab.ARTISTS,
+                    selected = !isPlaylistsSelected && selectedTab == MainTab.ARTISTS,
                     badgeText = artistsCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onSelectTab(MainTab.ARTISTS)
@@ -273,7 +273,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Genres",
                     icon = MikaIcons.Category,
-                    selected = selectedTab == MainTab.GENRES && MainTab.GENRES in tabs,
+                    selected = !isPlaylistsSelected && selectedTab == MainTab.GENRES && MainTab.GENRES in tabs,
                     badgeText = genresCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()

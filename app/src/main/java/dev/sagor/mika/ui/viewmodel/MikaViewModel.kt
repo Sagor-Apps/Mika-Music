@@ -26,6 +26,7 @@ import dev.sagor.mika.model.Album
 import dev.sagor.mika.model.AlbumSortField
 import dev.sagor.mika.model.AnalyticsLeaderRow
 import dev.sagor.mika.model.AppBackgroundWallpaper
+import dev.sagor.mika.model.BackgroundApplyTarget
 import dev.sagor.mika.model.AppIconPreset
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.LyricsCustomizationConfig
@@ -2718,6 +2719,12 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun setAppBackgroundWallpaper(wallpaper: AppBackgroundWallpaper) {
         viewModelScope.launch {
             repository.settingsDataStore.updateAppBackgroundWallpaper(wallpaper)
+        }
+    }
+
+    fun setAppBackgroundApplyTarget(target: BackgroundApplyTarget) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateAppBackgroundApplyTarget(target)
         }
     }
 

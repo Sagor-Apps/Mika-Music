@@ -97,6 +97,16 @@ fun AppWallpaperBackground(
                     drawBokehMist(primary, secondary, tertiary, alphaScale, isPreview)
                 AppBackgroundWallpaper.HEX_HIVE ->
                     drawHexHive(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.HALFTONE_GRADIENT ->
+                    drawHalftoneGradient(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.DIAMOND_HALFTONE ->
+                    drawDiamondHalftone(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.MAZE_CIRCUIT ->
+                    drawMazeCircuit(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.ART_DECO ->
+                    drawArtDeco(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.DOT_GRID ->
+                    drawDotGrid(primary, secondary, tertiary, alphaScale, isPreview)
             }
         }
     }
@@ -707,4 +717,267 @@ private fun DrawScope.drawHexHive(
         }
     }
 }
+
+private fun DrawScope.drawHalftoneGradient(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float,
+    isPreview: Boolean
+) {
+    val w = size.width
+    val h = size.height
+    drawRect(
+        brush = Brush.linearGradient(
+            colors = listOf(
+                primary.copy(alpha = 0.18f * alphaScale),
+                secondary.copy(alpha = 0.08f * alphaScale),
+                tertiary.copy(alpha = 0.16f * alphaScale)
+            ),
+            start = Offset.Zero,
+            end = Offset(w, h)
+        )
+    )
+    val step = if (isPreview) 8.dp.toPx() else 18.dp.toPx()
+    val maxR = step * 0.40f
+    val rows = (h / step).toInt() + 1
+    val cols = (w / step).toInt() + 1
+    for (r in 0..rows) {
+        val y = r * step
+        val ny = (y / h).coerceIn(0f, 1f)
+        for (c in 0..cols) {
+            val x = c * step + if (r % 2 == 1) step * 0.5f else 0f
+            val nx = (x / w).coerceIn(0f, 1f)
+            val diag = ((nx * 0.55f + ny * 0.75f) % 1.25f).coerceIn(0f, 1f)
+            val radius = maxR * (0.18f + 0.82f * diag * diag)
+            val tint = when {
+                ny < 0.45f -> primary
+                ny < 0.75f -> secondary
+                else -> tertiary
+            }
+            drawCircle(
+                color = tint.copy(alpha = (0.10f + 0.24f * diag) * alphaScale),
+                radius = radius,
+                center = Offset(x, y)
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawDiamondHalftone(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float,
+    isPreview: Boolean
+) {
+    val w = size.width
+    val h = size.height
+    val cx = w * 0.5f
+    val cy = h * 0.46f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                secondary.copy(alpha = 0.20f * alphaScale),
+                Color.Transparent
+            ),
+            center = Offset(cx, cy),
+            radius = maxOf(w, h) * 0.6f
+        ),
+        radius = maxOf(w, h) * 0.6f,
+        center = Offset(cx, cy)
+    )
+    val step = if (isPreview) 10.dp.toPx() else 22.dp.toPx()
+    val maxHalf = step * 0.40f
+    val rows = (h / step).toInt() + 1
+    val cols = (w / step).toInt() + 1
+    val maxDist = kotlin.math.sqrt((w * w + h * h).toDouble()).toFloat() * 0.55f
+    for (r in 0..rows) {
+        val y = r * step
+        for (c in 0..cols) {
+            val x = c * step + if (r % 2 == 1) step * 0.5f else 0f
+            val dist = kotlin.math.sqrt(((x - cx) * (x - cx) + (y - cy) * (y - cy)).toDouble()).toFloat()
+            val norm = (dist / maxDist).coerceIn(0f, 1f)
+            val wave = kotlin.math.abs(sin(norm * PI.toFloat() * 1.4f))
+            val d = maxHalf * (0.18f + 0.78f * (1f - norm * 0.55f) * (0.4f + 0.6f * wave))
+            val path = Path().apply {
+                moveTo(x, y - d)
+                lineTo(x + d, y)
+                lineTo(x, y + d)
+                lineTo(x - d, y)
+                close()
+            }
+            val color = if ((r + c) % 3 == 0) tertiary else if (norm < 0.45f) primary else secondary
+            drawPath(
+                path = path,
+                color = color.copy(alpha = (0.12f + 0.22f * (1f - norm * 0.5f)) * alphaScale)
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawMazeCircuit(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float,
+    isPreview: Boolean
+) {
+    val w = size.width
+    val h = size.height
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                primary.copy(alpha = 0.14f * alphaScale),
+                Color.Transparent,
+                tertiary.copy(alpha = 0.14f * alphaScale)
+            )
+        )
+    )
+    val cell = if (isPreview) 11.dp.toPx() else 26.dp.toPx()
+    val cols = (w / cell).toInt() + 1
+    val rows = (h / cell).toInt() + 1
+    val strokePx = (if (isPreview) 0.9.dp else 1.5.dp).toPx()
+    val nodeR = (if (isPreview) 1.4.dp else 2.8.dp).toPx()
+    for (r in 0..rows) {
+        for (c in 0..cols) {
+            val hash = ((r * 73856093) xor (c * 19349663)) and 0x7FFFFFFF
+            val x0 = c * cell
+            val y0 = r * cell
+            val tint = when (hash % 5) {
+                0 -> tertiary
+                1, 2 -> secondary
+                else -> primary
+            }
+            val alpha = (if (hash % 3 == 0) 0.26f else 0.15f) * alphaScale
+            when (hash % 4) {
+                0 -> drawLine(tint.copy(alpha = alpha), Offset(x0, y0), Offset(x0 + cell, y0 + cell), strokePx, StrokeCap.Round)
+                1 -> drawLine(tint.copy(alpha = alpha), Offset(x0 + cell, y0), Offset(x0, y0 + cell), strokePx, StrokeCap.Round)
+                2 -> drawLine(tint.copy(alpha = alpha), Offset(x0, y0 + cell * 0.5f), Offset(x0 + cell, y0 + cell * 0.5f), strokePx, StrokeCap.Round)
+                else -> drawLine(tint.copy(alpha = alpha), Offset(x0 + cell * 0.5f, y0), Offset(x0 + cell * 0.5f, y0 + cell), strokePx, StrokeCap.Round)
+            }
+            if (hash % 7 == 0) {
+                drawCircle(
+                    color = tint.copy(alpha = alpha * 1.4f),
+                    radius = nodeR,
+                    center = Offset(x0 + cell * 0.5f, y0 + cell * 0.5f)
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawArtDeco(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float,
+    isPreview: Boolean
+) {
+    val w = size.width
+    val h = size.height
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                primary.copy(alpha = 0.16f * alphaScale),
+                secondary.copy(alpha = 0.08f * alphaScale),
+                tertiary.copy(alpha = 0.16f * alphaScale)
+            )
+        )
+    )
+    val fanW = if (isPreview) 26.dp.toPx() else 64.dp.toPx()
+    val fanH = fanW * 0.72f
+    val cols = (w / fanW).toInt() + 2
+    val rows = (h / fanH).toInt() + 2
+    val stroke = Stroke(width = (if (isPreview) 0.75.dp else 1.25.dp).toPx())
+    for (r in 0..rows) {
+        val cy = r * fanH
+        val offsetX = if (r % 2 == 1) fanW * 0.5f else 0f
+        for (c in -1..cols) {
+            val cx = c * fanW + offsetX
+            val baseColor = when ((r + c) % 3) {
+                0 -> primary
+                1 -> secondary
+                else -> tertiary
+            }
+            for (ring in 1..3) {
+                val rr = (fanW * 0.52f) * (ring / 3f)
+                drawArc(
+                    color = baseColor.copy(alpha = (0.14f + 0.06f * ring) * alphaScale),
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(cx - rr, cy - rr),
+                    size = androidx.compose.ui.geometry.Size(rr * 2f, rr * 2f),
+                    style = stroke
+                )
+            }
+            drawLine(
+                color = baseColor.copy(alpha = 0.16f * alphaScale),
+                start = Offset(cx, cy - fanW * 0.52f),
+                end = Offset(cx, cy),
+                strokeWidth = stroke.width
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawDotGrid(
+    primary: Color,
+    secondary: Color,
+    tertiary: Color,
+    alphaScale: Float,
+    isPreview: Boolean
+) {
+    val w = size.width
+    val h = size.height
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                primary.copy(alpha = 0.22f * alphaScale),
+                secondary.copy(alpha = 0.10f * alphaScale),
+                Color.Transparent
+            ),
+            center = Offset(w * 0.25f, h * 0.22f),
+            radius = maxOf(w, h) * 0.58f
+        ),
+        radius = maxOf(w, h) * 0.58f,
+        center = Offset(w * 0.25f, h * 0.22f)
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                tertiary.copy(alpha = 0.20f * alphaScale),
+                Color.Transparent
+            ),
+            center = Offset(w * 0.80f, h * 0.78f),
+            radius = maxOf(w, h) * 0.52f
+        ),
+        radius = maxOf(w, h) * 0.52f,
+        center = Offset(w * 0.80f, h * 0.78f)
+    )
+    val step = if (isPreview) 8.dp.toPx() else 20.dp.toPx()
+    val dotR = if (isPreview) 1.6.dp.toPx() else 3.4.dp.toPx()
+    val rows = (h / step).toInt() + 1
+    val cols = (w / step).toInt() + 1
+    for (r in 0..rows) {
+        val y = r * step + step * 0.5f
+        for (c in 0..cols) {
+            val x = c * step + step * 0.5f
+            val checker = (r + c) % 4
+            val color = when (checker) {
+                0 -> primary
+                2 -> tertiary
+                else -> secondary
+            }
+            val sizeMul = if ((r % 2 == 0) && (c % 2 == 0)) 1.15f else 0.78f
+            drawCircle(
+                color = color.copy(alpha = (if (checker == 0) 0.28f else 0.17f) * alphaScale),
+                radius = dotR * sizeMul,
+                center = Offset(x, y)
+            )
+        }
+    }
+}
+
 

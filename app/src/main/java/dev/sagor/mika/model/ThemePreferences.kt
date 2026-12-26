@@ -375,6 +375,7 @@ data class AppSettings(
     val lyricsConfig: LyricsCustomizationConfig = LyricsCustomizationConfig(),
     // Code-generated App Background Wallpaper
     val appBackgroundWallpaper: AppBackgroundWallpaper = AppBackgroundWallpaper.NONE,
+    val appBackgroundApplyTarget: BackgroundApplyTarget = BackgroundApplyTarget.BOTH,
     val appBackgroundBlurEnabled: Boolean = true,
     val appBackgroundBlurIntensity: Float = 0.5f,
     // Trash maintenance

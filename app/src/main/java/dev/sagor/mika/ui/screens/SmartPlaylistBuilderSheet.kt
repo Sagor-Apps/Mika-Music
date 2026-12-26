@@ -74,6 +74,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -556,40 +557,12 @@ fun SmartPlaylistBuilderContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Surface(
-                        onClick = { showPreviewSheet = true },
-                        shape = RoundedCornerShape(12.dp),
-                        color = accent.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.30f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.MusicNote,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (preview.totalDurationMs > 0L) {
-                                    "${stringResource(R.string.smart_playlist_tracks_count_fmt, liveCount)} · ${Formatters.formatDuration(preview.totalDurationMs)}"
-                                } else {
-                                    stringResource(R.string.smart_playlist_tracks_count_fmt, liveCount)
-                                },
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = accent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("smart_builder_live_count")
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Rules & Settings",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
 
                     // Sort By icon button using shared MikaDropdownMenu
                     Box {
@@ -719,11 +692,17 @@ fun SmartPlaylistBuilderContent(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Preview $liveCount tracks",
+                                text = if (preview.totalDurationMs > 0L) {
+                                    "Preview $liveCount tracks · ${Formatters.formatDuration(preview.totalDurationMs)}"
+                                } else {
+                                    "Preview $liveCount tracks"
+                                },
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("smart_builder_live_count")
                             )
                             Icon(
                                 imageVector = MikaIcons.ArrowRight,
@@ -769,44 +748,51 @@ fun SmartPlaylistBuilderContent(
                 exit = fadeOut() + shrinkVertically()
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Top-level All / Any segmented control
+                    // Compact Top-level All / Any segmented toggle
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        listOf(
-                            MatchType.ALL to stringResource(R.string.smart_playlist_match_all),
-                            MatchType.ANY to stringResource(R.string.smart_playlist_match_any)
-                        ).forEach { (type, label) ->
-                            val selected = draft.groupMatchType == type
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 42.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(
-                                        if (selected) accent.copy(alpha = 0.25f)
-                                        else Color.Transparent
+                        Text(
+                            text = "Match groups",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            listOf(
+                                MatchType.ALL to "All",
+                                MatchType.ANY to "Any"
+                            ).forEach { (type, label) ->
+                                val selected = draft.groupMatchType == type
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(if (selected) accent else Color.Transparent)
+                                        .clickable {
+                                            onUpdateDraft(draft.copy(groupMatchType = type))
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                                        .testTag(
+                                            if (type == MatchType.ALL) "smart_group_match_all"
+                                            else "smart_group_match_any"
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    .clickable {
-                                        onUpdateDraft(draft.copy(groupMatchType = type))
-                                    }
-                                    .testTag(
-                                        if (type == MatchType.ALL) "smart_group_match_all"
-                                        else "smart_group_match_any"
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = if (selected) MaterialTheme.colorScheme.onSurface
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                }
                             }
                         }
                     }
@@ -1518,18 +1504,18 @@ private fun RuleGroupCard(
 
     val depthColor = when {
         depth == 0 -> MaterialTheme.colorScheme.surfaceContainer
-        depth == 1 -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.88f)
+        depth == 1 -> accent.copy(alpha = 0.08f)
+        else -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f)
     }
     val depthAccentBar = when {
         depth == 0 -> Color.Transparent
-        depth == 1 -> accent.copy(alpha = 0.70f)
-        else -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f)
+        depth == 1 -> accent.copy(alpha = 0.85f)
+        else -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.85f)
     }
     val depthBorder = when {
         depth == 0 -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-        depth == 1 -> BorderStroke(1.1.dp, accent.copy(alpha = 0.36f))
-        else -> BorderStroke(1.1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.42f))
+        depth == 1 -> BorderStroke(1.dp, accent.copy(alpha = 0.42f))
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f))
     }
 
     Surface(
@@ -1575,65 +1561,93 @@ private fun RuleGroupCard(
                     )
                 }
 
-                Surface(
-                    onClick = { onToggleGroupMatch(group.id) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = accent.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                Row(
                     modifier = Modifier
-                        .heightIn(min = 36.dp)
-                        .testTag("group_match_toggle_$groupTagSuffix")
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .padding(2.dp)
+                        .testTag("group_match_toggle_$groupTagSuffix"),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = if (group.matchType == MatchType.ALL) "Match ALL" else "Match ANY",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = accent,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                    listOf(MatchType.ALL to "All", MatchType.ANY to "Any").forEach { (type, label) ->
+                        val active = group.matchType == type
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (active) accent else Color.Transparent)
+                                .clickable {
+                                    if (!active) onToggleGroupMatch(group.id)
+                                }
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (active) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
                 Spacer(Modifier.weight(1f))
 
                 if (depth == 0 && totalSiblings > 1) {
-                    if (displayIndex > 0) {
-                        IconButton(
-                            onClick = { onMoveGroup(-1) },
-                            modifier = Modifier.size(48.dp)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 2.dp)
                         ) {
-                            Icon(
-                                imageVector = MikaIcons.ArrowUp,
-                                contentDescription = "Move group up",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                    if (displayIndex < totalSiblings - 1) {
-                        IconButton(
-                            onClick = { onMoveGroup(1) },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.ArrowDown,
-                                contentDescription = "Move group down",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
+                            IconButton(
+                                onClick = { if (displayIndex > 0) onMoveGroup(-1) },
+                                enabled = displayIndex > 0,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.ArrowUp,
+                                    contentDescription = "Reorder group up",
+                                    tint = if (displayIndex > 0) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = { if (displayIndex < totalSiblings - 1) onMoveGroup(1) },
+                                enabled = displayIndex < totalSiblings - 1,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.ArrowDown,
+                                    contentDescription = "Reorder group down",
+                                    tint = if (displayIndex < totalSiblings - 1) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
 
+                val collapseRotation by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (groupExpanded) 180f else 0f,
+                    label = "group_collapse_rotation"
+                )
                 IconButton(
                     onClick = { groupExpanded = !groupExpanded },
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = if (groupExpanded) MikaIcons.ArrowUp else MikaIcons.ArrowDown,
+                        imageVector = MikaIcons.ArrowDown,
                         contentDescription = if (groupExpanded) "Collapse group" else "Expand group",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer { rotationZ = collapseRotation }
                     )
                 }
 

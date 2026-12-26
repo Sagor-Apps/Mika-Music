@@ -410,7 +410,8 @@ fun MainLibraryScreen(
         }
     }
 
-    val hasAppWallpaper = settings.appBackgroundWallpaper != dev.sagor.mika.model.AppBackgroundWallpaper.NONE
+    val hasAppWallpaper = settings.appBackgroundWallpaper != dev.sagor.mika.model.AppBackgroundWallpaper.NONE &&
+        settings.appBackgroundApplyTarget != dev.sagor.mika.model.BackgroundApplyTarget.PLAYER_ONLY
     val screenBgColor = if (hasAppWallpaper) Color.Transparent else MaterialTheme.colorScheme.background
     val headerBgColor = if (hasAppWallpaper) MaterialTheme.colorScheme.background.copy(alpha = 0.72f) else MaterialTheme.colorScheme.background
     val fabBottomInset = LocalMikaMiniPlayerBottomInset.current
@@ -812,12 +813,46 @@ fun MainLibraryScreen(
             }
         }
 
+        val activeResumeAction: Pair<String, () -> Unit>? = if (
+            settings.resumeUiEnabled && selectedSongIds.isEmpty() && !isDrawerOpen
+        ) {
+            when (selectedTab) {
+                MainTab.ALBUMS -> {
+                    val target = if (lastPlayedAlbumId > 0L) albums.firstOrNull { it.id == lastPlayedAlbumId } else null
+                    target?.let { alb ->
+                        "albums_resume_button" to {
+                            if (onResumeAlbum != null) onResumeAlbum(alb) else onOpenAlbum(alb.id)
+                        }
+                    }
+                }
+                MainTab.ARTISTS -> {
+                    val target = if (lastPlayedArtistId > 0L) artists.firstOrNull { it.id == lastPlayedArtistId } else null
+                    target?.let { art ->
+                        "artists_resume_button" to {
+                            if (onResumeArtist != null) onResumeArtist(art) else onOpenArtist(art.id)
+                        }
+                    }
+                }
+                MainTab.GENRES -> {
+                    val target = if (lastPlayedGenreName.isNotBlank()) {
+                        genres.firstOrNull { it.name.equals(lastPlayedGenreName, ignoreCase = true) }
+                    } else null
+                    target?.let { g ->
+                        "genres_resume_button" to {
+                            if (onResumeGenre != null) onResumeGenre(g) else onOpenGenre(g.name)
+                        }
+                    }
+                }
+                else -> null
+            }
+        } else null
+
         val showLibraryFab = settings.libraryFabAction != LibraryFabAction.NONE &&
             selectedSongIds.isEmpty() &&
             !isDrawerOpen &&
             (hasAudioPermission || librarySongs.isNotEmpty())
         AnimatedVisibility(
-            visible = showLibraryFab,
+            visible = showLibraryFab || activeResumeAction != null,
             enter = scaleIn(
                 initialScale = 0.78f,
                 animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
@@ -831,47 +866,74 @@ fun MainLibraryScreen(
                 .padding(end = 10.dp, bottom = fabBottomInset + 16.dp)
                 .zIndex(4f)
         ) {
-            val activeSongsForFab = when (selectedTab) {
-                MainTab.SONGS -> librarySongs
-                else -> allSongs.ifEmpty { librarySongs }
-            }
-            val (fabIcon, fabDescription) = when (settings.libraryFabAction) {
-                LibraryFabAction.NONE -> MikaIcons.PlayBold to "Play"
-                LibraryFabAction.PLAY -> MikaIcons.PlayBold to "Play all tracks"
-                LibraryFabAction.SHUFFLE -> MikaIcons.Shuffle to "Shuffle all tracks"
-                LibraryFabAction.PLAY_NEXT -> MikaIcons.PlayNext to "Play library tracks next"
-                LibraryFabAction.PLAY_LAST -> MikaIcons.PlayLast to "Play library tracks last"
-                LibraryFabAction.SEARCH -> MikaIcons.Search to "Search library"
-            }
-            FloatingActionButton(
-                onClick = {
-                    when (settings.libraryFabAction) {
-                        LibraryFabAction.NONE -> Unit
-                        LibraryFabAction.PLAY -> {
-                            if (activeSongsForFab.isNotEmpty()) onPlayAll(activeSongsForFab, false)
-                        }
-                        LibraryFabAction.SHUFFLE -> {
-                            if (activeSongsForFab.isNotEmpty()) onPlayAll(activeSongsForFab, true)
-                        }
-                        LibraryFabAction.PLAY_NEXT -> onFabPlayNext()
-                        LibraryFabAction.PLAY_LAST -> onFabPlayLast()
-                        LibraryFabAction.SEARCH -> onOpenSearch()
-                    }
-                },
-                shape = RoundedCornerShape(16.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                elevation = FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 6.dp,
-                    pressedElevation = 10.dp
-                ),
-                modifier = Modifier.testTag("library_action_fab")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = fabIcon,
-                    contentDescription = fabDescription,
-                    modifier = Modifier.size(26.dp)
-                )
+                if (activeResumeAction != null) {
+                    val (resumeTag, resumeClick) = activeResumeAction
+                    FloatingActionButton(
+                        onClick = resumeClick,
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        elevation = FloatingActionButtonDefaults.elevation(
+                            defaultElevation = 6.dp,
+                            pressedElevation = 10.dp
+                        ),
+                        modifier = Modifier.testTag(resumeTag)
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.PlayBold,
+                            contentDescription = "Resume last played",
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+                if (showLibraryFab) {
+                    val activeSongsForFab = when (selectedTab) {
+                        MainTab.SONGS -> librarySongs
+                        else -> allSongs.ifEmpty { librarySongs }
+                    }
+                    val (fabIcon, fabDescription) = when (settings.libraryFabAction) {
+                        LibraryFabAction.NONE -> MikaIcons.PlayBold to "Play"
+                        LibraryFabAction.PLAY -> MikaIcons.PlayBold to "Play all tracks"
+                        LibraryFabAction.SHUFFLE -> MikaIcons.Shuffle to "Shuffle all tracks"
+                        LibraryFabAction.PLAY_NEXT -> MikaIcons.PlayNext to "Play library tracks next"
+                        LibraryFabAction.PLAY_LAST -> MikaIcons.PlayLast to "Play library tracks last"
+                        LibraryFabAction.SEARCH -> MikaIcons.Search to "Search library"
+                    }
+                    FloatingActionButton(
+                        onClick = {
+                            when (settings.libraryFabAction) {
+                                LibraryFabAction.NONE -> Unit
+                                LibraryFabAction.PLAY -> {
+                                    if (activeSongsForFab.isNotEmpty()) onPlayAll(activeSongsForFab, false)
+                                }
+                                LibraryFabAction.SHUFFLE -> {
+                                    if (activeSongsForFab.isNotEmpty()) onPlayAll(activeSongsForFab, true)
+                                }
+                                LibraryFabAction.PLAY_NEXT -> onFabPlayNext()
+                                LibraryFabAction.PLAY_LAST -> onFabPlayLast()
+                                LibraryFabAction.SEARCH -> onOpenSearch()
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        elevation = FloatingActionButtonDefaults.elevation(
+                            defaultElevation = 6.dp,
+                            pressedElevation = 10.dp
+                        ),
+                        modifier = Modifier.testTag("library_action_fab")
+                    ) {
+                        Icon(
+                            imageVector = fabIcon,
+                            contentDescription = fabDescription,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -1093,10 +1155,9 @@ private fun EmbeddedGenresTab(
         val accent = MaterialTheme.colorScheme.primary
         MikaVerticalFastScroller(
             listState = listState,
-            totalItems = genres.size + if (resumeGenre != null) 1 else 0,
+            totalItems = genres.size,
             sectionLabelProvider = { idx ->
-                val adjusted = (idx - if (resumeGenre != null) 1 else 0).coerceAtLeast(0)
-                genres.getOrNull(adjusted)?.name?.trim()?.firstOrNull()?.uppercase()
+                genres.getOrNull(idx)?.name?.trim()?.firstOrNull()?.uppercase()
             },
             modifier = Modifier.fillMaxSize()
         ) {
@@ -1108,73 +1169,6 @@ private fun EmbeddedGenresTab(
                 contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 172.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (resumeGenre != null) {
-                    item(key = "genres_resume_banner") {
-                        dev.sagor.mika.ui.components.MikaGlassSurface(
-                            shape = RoundedCornerShape(16.dp),
-                            tintColor = accent,
-                            tintStrength = 0.14f,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("genres_resume_banner")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                TrackArtwork(
-                                    song = resumeGenre.representativeSong,
-                                    cornerRadius = 10.dp,
-                                    bitmapSizePx = 140,
-                                    modifier = Modifier.size(48.dp)
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = "LAST PLAYED GENRE",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.ExtraBold,
-                                            letterSpacing = 0.5.sp
-                                        ),
-                                        color = accent
-                                    )
-                                    Text(
-                                        text = resumeGenre.name,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${resumeGenre.songCount} tracks · ${Formatters.formatDuration(resumeGenre.totalDurationMs)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                androidx.compose.material3.Button(
-                                    onClick = {
-                                        if (onResumeGenre != null) onResumeGenre(resumeGenre)
-                                        else onOpenGenre(resumeGenre.name)
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("genres_resume_button")
-                                ) {
-                                    Icon(MikaIcons.PlayBold, contentDescription = "Resume genre", modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Resume", fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                }
                 items(genres, key = { it.name }) { genre ->
                     val isLastPlayed = resumeUiEnabled && lastPlayedGenreName.isNotBlank() &&
                         genre.name.equals(lastPlayedGenreName, ignoreCase = true)

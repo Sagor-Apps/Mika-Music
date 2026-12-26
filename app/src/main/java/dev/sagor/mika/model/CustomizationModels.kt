@@ -505,6 +505,13 @@ data class AudioBookmark(
 )
 
 @Serializable
+enum class BackgroundApplyTarget(val label: String) {
+    BOTH("Both"),
+    APP_ONLY("App only"),
+    PLAYER_ONLY("Player only")
+}
+
+@Serializable
 enum class AppBackgroundWallpaper(val label: String, val description: String) {
     NONE("None", "Clean solid Material background"),
     AURORA_WAVES("Aurora Waves", "Flowing translucent ribbon waves in your accent hues"),
@@ -517,6 +524,11 @@ enum class AppBackgroundWallpaper(val label: String, val description: String) {
     RADIAL_ECHO("Echo Rings", "Concentric acoustic pulse rings radiating softly outward"),
     AURORA_CURTAIN("Curtain", "Vertical shimmering northern-lights beams fading downward"),
     BOKEH_MIST("Bokeh", "Translucent depth-of-field discs with crisp glowing rims"),
-    HEX_HIVE("Hex Grid", "Subtle geometric honeycomb lattice with radial glow")
+    HEX_HIVE("Hex Grid", "Subtle geometric honeycomb lattice with radial glow"),
+    HALFTONE_GRADIENT("Halftone", "Diagonal dot halftone fading smoothly across theme hues"),
+    DIAMOND_HALFTONE("Diamond Dots", "Rotated diamond halftone lattice with soft center fade"),
+    MAZE_CIRCUIT("Circuit Maze", "Geometric circuit-board maze traces and glowing pads"),
+    ART_DECO("Art Deco", "Symmetrical stepped fan arches in metallic theme tones"),
+    DOT_GRID("Polka Grid", "Rhythmic dot grid pattern softly tinted by your accent")
 }
 

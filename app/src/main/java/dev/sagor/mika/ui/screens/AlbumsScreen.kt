@@ -101,11 +101,10 @@ fun AlbumsScreen(
         val accent = MaterialTheme.colorScheme.primary
         MikaVerticalGridFastScroller(
             gridState = gridState,
-            totalItems = albums.size + if (resumeAlbum != null) 1 else 0,
+            totalItems = albums.size,
             columns = columns,
             sectionLabelProvider = { idx ->
-                val adjusted = (idx - if (resumeAlbum != null) 1 else 0).coerceAtLeast(0)
-                albums.getOrNull(adjusted)?.name?.trim()?.firstOrNull()?.uppercase()
+                albums.getOrNull(idx)?.name?.trim()?.firstOrNull()?.uppercase()
             },
             modifier = Modifier.fillMaxSize()
         ) {
@@ -116,75 +115,6 @@ fun AlbumsScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                if (resumeAlbum != null) {
-                    item(
-                        key = "albums_resume_banner",
-                        span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }
-                    ) {
-                        dev.sagor.mika.ui.components.MikaGlassSurface(
-                            shape = RoundedCornerShape(16.dp),
-                            tintColor = accent,
-                            tintStrength = 0.14f,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("albums_resume_banner")
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                TrackArtwork(
-                                    song = resumeAlbum.representativeSong,
-                                    cornerRadius = 10.dp,
-                                    modifier = Modifier.size(48.dp)
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = "LAST PLAYED ALBUM",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.ExtraBold,
-                                            letterSpacing = 0.5.sp
-                                        ),
-                                        color = accent
-                                    )
-                                    Text(
-                                        text = resumeAlbum.name,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = resumeAlbum.artist,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Button(
-                                    onClick = {
-                                        if (onResumeAlbum != null) onResumeAlbum(resumeAlbum)
-                                        else onAlbumClick(resumeAlbum.id)
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("albums_resume_button")
-                                ) {
-                                    Icon(MikaIcons.PlayBold, contentDescription = "Resume album", modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Resume", fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                }
                 items(albums, key = { "${it.id}_${it.name}" }, contentType = { "album_grid_card" }) { album ->
                     val isLastPlayed = resumeUiEnabled && lastPlayedAlbumId > 0L && album.id == lastPlayedAlbumId
                     Surface(

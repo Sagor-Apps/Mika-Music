@@ -99,7 +99,7 @@ fun SmartPlaylistRuleEditorSheet(
         mutableStateOf(initialRule?.isEnabled ?: true)
     }
 
-    var showFieldPicker by remember { mutableStateOf(false) }
+    var isFieldPickerStep by remember(initialRule) { mutableStateOf(initialRule == null) }
     var selectedCategory by remember { mutableStateOf<RuleFieldType?>(null) }
     var fieldSearchQuery by remember { mutableStateOf("") }
 
@@ -169,164 +169,226 @@ fun SmartPlaylistRuleEditorSheet(
         }
     }
 
-    if (showFieldPicker) {
-        ModalBottomSheet(
-            onDismissRequest = { showFieldPicker = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 200.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Select Rule Field",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-                val ruleSearchFocus = remember { FocusRequester() }
-                val ruleKeyboard = LocalSoftwareKeyboardController.current
-                LaunchedEffect(Unit) {
-                    runCatching { ruleSearchFocus.requestFocus() }
-                    ruleKeyboard?.show()
-                }
-                OutlinedTextField(
-                    value = fieldSearchQuery,
-                    onValueChange = { fieldSearchQuery = it },
-                    placeholder = { Text("Search 45 fields...") },
-                    leadingIcon = { Icon(MikaIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+            if (isFieldPickerStep) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(ruleSearchFocus)
-                        .testTag("rule_field_search_input")
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 10.dp)
+                        .padding(top = 40.dp, bottom = 24.dp)
+                        .testTag("smart_rule_field_picker_page"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    FilterChip(
-                        selected = selectedCategory == null,
-                        onClick = { selectedCategory = null },
-                        label = { Text("All (${RuleField.entries.size})") }
-                    )
-                    RuleFieldType.entries.forEach { cat ->
-                        FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = { selectedCategory = cat },
-                            label = { Text(cat.label) }
-                        )
-                    }
-                }
-                val filteredFields = remember(selectedCategory, fieldSearchQuery) {
-                    RuleField.entries.filter { field ->
-                        val catOk = selectedCategory == null || field.type == selectedCategory
-                        val q = fieldSearchQuery.trim()
-                        val searchOk = q.isEmpty() ||
-                            field.displayName.contains(q, ignoreCase = true) ||
-                            field.type.label.contains(q, ignoreCase = true)
-                        catOk && searchOk
-                    }
-                }
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(filteredFields, key = { it.name }) { field ->
-                        val isSelected = field == selectedField
-                        Surface(
-                            onClick = {
-                                selectedField = field
-                                val validOps = operatorsForField(field)
-                                val nextOp = if (selectedOperator in validOps) selectedOperator else defaultOperatorForField(field)
-                                selectedOperator = nextOp
-                                val nextVal = defaultValueFor(field, nextOp)
-                                ruleValue = nextVal
-                                (nextVal as? RuleValue.NumberValue)?.let {
-                                    numPrimaryText = trimDoubleForInput(it.number)
-                                    numSecondaryText = trimDoubleForInput(it.secondaryNumber)
-                                }
-                                (nextVal as? RuleValue.RelativeDateValue)?.let {
-                                    relAmountText = it.amount.toString()
-                                }
-                                showFieldPicker = false
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                            else MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("rule_field_option_${field.name}")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = fieldTypeIcon(field.type),
-                                    contentDescription = null,
-                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = field.displayName,
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                            Icon(
+                                imageVector = MikaIcons.ArrowLeft,
+                                contentDescription = "Close",
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Choose Rule Field",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = "Step 1 of 2 · Pick a field to configure",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = fieldSearchQuery,
+                        onValueChange = { fieldSearchQuery = it },
+                        placeholder = { Text("Search ${RuleField.entries.size} fields...") },
+                        leadingIcon = { Icon(MikaIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rule_field_search_input")
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedCategory == null,
+                            onClick = { selectedCategory = null },
+                            label = { Text("All (${RuleField.entries.size})") }
+                        )
+                        RuleFieldType.entries.forEach { cat ->
+                            FilterChip(
+                                selected = selectedCategory == cat,
+                                onClick = { selectedCategory = cat },
+                                label = { Text(cat.label) }
+                            )
+                        }
+                    }
+                    val groupedFields = remember(selectedCategory, fieldSearchQuery) {
+                        val q = fieldSearchQuery.trim()
+                        RuleField.entries
+                            .filter { field ->
+                                val catOk = selectedCategory == null || field.type == selectedCategory
+                                val searchOk = q.isEmpty() ||
+                                    field.displayName.contains(q, ignoreCase = true) ||
+                                    field.type.label.contains(q, ignoreCase = true)
+                                catOk && searchOk
+                            }
+                            .groupBy { it.type }
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(bottom = 28.dp)
+                    ) {
+                        groupedFields.forEach { (category, fields) ->
+                            item(key = "cat_header_${category.name}") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp, bottom = 4.dp, start = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = fieldTypeIcon(category),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = if (field.unitHint.isNotBlank()) "${field.type.label} · ${field.unitHint}" else field.type.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = "${category.label} (${fields.size})",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = MikaIcons.TickCircle,
-                                        contentDescription = "Selected",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                            }
+                            items(fields, key = { it.name }) { field ->
+                                val isSelected = field == selectedField
+                                Surface(
+                                    onClick = {
+                                        selectedField = field
+                                        val validOps = operatorsForField(field)
+                                        val nextOp = if (selectedOperator in validOps) selectedOperator else defaultOperatorForField(field)
+                                        selectedOperator = nextOp
+                                        val nextVal = defaultValueFor(field, nextOp)
+                                        ruleValue = nextVal
+                                        (nextVal as? RuleValue.NumberValue)?.let {
+                                            numPrimaryText = trimDoubleForInput(it.number)
+                                            numSecondaryText = trimDoubleForInput(it.secondaryNumber)
+                                        }
+                                        (nextVal as? RuleValue.RelativeDateValue)?.let {
+                                            relAmountText = it.amount.toString()
+                                        }
+                                        isFieldPickerStep = false
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                    else MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("rule_field_option_${field.name}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = field.displayName,
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (field.unitHint.isNotBlank()) {
+                                                Text(
+                                                    text = field.unitHint,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        Icon(
+                                            imageVector = MikaIcons.ArrowRight,
+                                            contentDescription = "Select ${field.displayName}",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("smart_rule_editor_sheet")
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = stringResource(
-                    if (initialRule == null) R.string.smart_playlist_rule_editor_add_title
-                    else R.string.smart_playlist_rule_editor_edit_title
-                ),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("smart_rule_editor_sheet")
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp)
+                        .padding(top = 40.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(
+                            onClick = { isFieldPickerStep = true },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.ArrowLeft,
+                                contentDescription = "Back to fields",
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(
+                                    if (initialRule == null) R.string.smart_playlist_rule_editor_add_title
+                                    else R.string.smart_playlist_rule_editor_edit_title
+                                ),
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = if (initialRule == null) "Step 2 of 2 · Configure ${selectedField.displayName}" else selectedField.displayName,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
 
             // Live Rule Summary Preview Pill
             val previewRule = Rule(
@@ -385,7 +447,7 @@ fun SmartPlaylistRuleEditorSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Surface(
-                    onClick = { showFieldPicker = true },
+                    onClick = { isFieldPickerStep = true },
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -939,7 +1001,9 @@ fun SmartPlaylistRuleEditorSheet(
                     Text(stringResource(R.string.smart_playlist_rule_apply), fontWeight = FontWeight.Bold)
                 }
             }
+            }
         }
+    }
     }
 }
 

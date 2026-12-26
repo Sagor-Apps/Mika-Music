@@ -2204,7 +2204,10 @@ fun MikaAppRoot(
                     val leftPaneWeight = (1f - rightPaneFraction).coerceAtLeast(0.55f)
 
                     Box(modifier = Modifier.fillMaxSize()) {
-                        if (settings.appBackgroundWallpaper != AppBackgroundWallpaper.NONE) {
+                        if (
+                            settings.appBackgroundWallpaper != AppBackgroundWallpaper.NONE &&
+                            settings.appBackgroundApplyTarget != dev.sagor.mika.model.BackgroundApplyTarget.PLAYER_ONLY
+                        ) {
                             AppWallpaperBackground(
                                 wallpaper = settings.appBackgroundWallpaper,
                                 blurEnabled = settings.appBackgroundBlurEnabled,
@@ -3004,6 +3007,7 @@ fun MikaAppRoot(
                                 onSetUniqueArtworkHash = viewModel::setUniqueArtworkHash,
                                 onSetLyricsConfig = viewModel::setLyricsCustomizationConfig,
                                 onSetAppBackgroundWallpaper = viewModel::setAppBackgroundWallpaper,
+                                onSetAppBackgroundApplyTarget = viewModel::setAppBackgroundApplyTarget,
                                 onSetAppBackgroundBlurEnabled = viewModel::setAppBackgroundBlurEnabled,
                                 onSetAppBackgroundBlurIntensity = viewModel::setAppBackgroundBlurIntensity
                             )

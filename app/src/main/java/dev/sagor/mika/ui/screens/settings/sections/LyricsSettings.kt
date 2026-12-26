@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -498,56 +499,71 @@ private fun LyricsSubsectionEditor(
                 }
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                availableEffects.forEach { effect ->
-                    val active = styleConfig.isEffectActive(effect)
-                    val chipShape = RoundedCornerShape(11.dp)
-                    Surface(
-                        onClick = { onToggleEffect(effect, !active) },
-                        shape = chipShape,
-                        color = if (active) {
-                            accent.copy(alpha = 0.16f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f)
-                        },
-                        border = BorderStroke(
-                            width = if (active) 1.25.dp else 0.9.dp,
-                            color = if (active) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
-                        ),
-                        modifier = Modifier.testTag("${tagPrefix}_effect_${effect.name.lowercase()}")
+                availableEffects.chunked(2).forEach { rowEffects ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (active) {
-                                Icon(
-                                    imageVector = MikaIcons.Check,
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f))
-                                )
-                            }
-                            Text(
-                                text = effect.label,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        rowEffects.forEach { effect ->
+                            val active = styleConfig.isEffectActive(effect)
+                            val chipShape = RoundedCornerShape(11.dp)
+                            Surface(
+                                onClick = { onToggleEffect(effect, !active) },
+                                shape = chipShape,
+                                color = if (active) {
+                                    accent.copy(alpha = 0.16f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f)
+                                },
+                                border = BorderStroke(
+                                    width = if (active) 1.25.dp else 0.9.dp,
+                                    color = if (active) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
                                 ),
-                                color = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("${tagPrefix}_effect_${effect.name.lowercase()}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (active) {
+                                        Icon(
+                                            imageVector = MikaIcons.Check,
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f))
+                                        )
+                                    }
+                                    Text(
+                                        text = effect.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (rowEffects.size < 2) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }

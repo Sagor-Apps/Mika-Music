@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -488,79 +489,121 @@ fun PlayerSettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Choose how the playback progress seek bar looks and animates in Full Player.",
+                            text = "Tap any style below to update the live preview above.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        SeekBarStyle.entries.forEach { style ->
-                            val selected = settings.seekBarStyle == style
-                            Surface(
-                                onClick = { onSetSeekBarStyle(style) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) {
-                                    accent.copy(alpha = 0.14f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-                                }
-                                ,
-                                border = BorderStroke(
-                                    width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                                ),
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("seek_bar_style_live_preview")
+                        ) {
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("seek_bar_style_${style.name.lowercase()}")
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = style.label,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (selected) {
-                                            Icon(
-                                                imageVector = MikaIcons.Check,
-                                                contentDescription = "Selected",
-                                                tint = accent,
-                                                modifier = Modifier.size(mikaScaledIcon(18.dp))
-                                            )
+                                    Text(
+                                        text = "LIVE PREVIEW",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = accent
+                                    )
+                                    Text(
+                                        text = settings.seekBarStyle.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                MikaSeekBar(
+                                    value = previewProgress,
+                                    onValueChange = { previewProgress = it },
+                                    seekBarStyle = settings.seekBarStyle,
+                                    isPlaying = true,
+                                    accentColor = accent,
+                                    secondaryColor = mikaColors.accentSecondary,
+                                    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
+                                    thumbCenterColor = MaterialTheme.colorScheme.surface,
+                                    trackHeight = 6.dp,
+                                    thumbRadius = 7.dp,
+                                    touchHeight = 36.dp,
+                                    trackWaveform = previewWaveform,
+                                    liveWaveformHistory = previewWaveform
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SeekBarStyle.entries.chunked(2).forEach { rowStyles ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowStyles.forEach { style ->
+                                        val selected = settings.seekBarStyle == style
+                                        Surface(
+                                            onClick = { onSetSeekBarStyle(style) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (selected) {
+                                                accent.copy(alpha = 0.15f)
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+                                            },
+                                            border = BorderStroke(
+                                                width = if (selected) 1.5.dp else 1.dp,
+                                                color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 52.dp)
+                                                .testTag("seek_bar_style_${style.name.lowercase()}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = style.label,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (selected) {
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Icon(
+                                                        imageVector = MikaIcons.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = accent,
+                                                        modifier = Modifier.size(mikaScaledIcon(16.dp))
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
-                                    MikaSeekBar(
-                                        value = previewProgress,
-                                        onValueChange = {
-                                            previewProgress = it
-                                            onSetSeekBarStyle(style)
-                                        },
-                                        seekBarStyle = style,
-                                        isPlaying = selected,
-                                        accentColor = accent,
-                                        secondaryColor = mikaColors.accentSecondary,
-                                        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-                                        thumbCenterColor = MaterialTheme.colorScheme.surface,
-                                        trackHeight = 6.dp,
-                                        thumbRadius = 7.dp,
-                                        touchHeight = 32.dp,
-                                        trackWaveform = previewWaveform,
-                                        liveWaveformHistory = previewWaveform
-                                    )
+                                    if (rowStyles.size < 2) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }

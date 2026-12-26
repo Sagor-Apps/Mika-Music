@@ -40,6 +40,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -267,21 +269,29 @@ fun PlaylistsScreen(
         else -> smartPlaylists.size
     }
     val totalScrollItems = activeItemCount + 3
-    MikaVerticalFastScroller(
-        listState = listState,
-        totalItems = totalScrollItems,
-        sectionLabelProvider = { idx ->
-            val adjusted = (idx - 3).coerceAtLeast(0)
-            when (selectedPlaylistsTab) {
-                0 -> effectiveUnifiedEntries.getOrNull(adjusted)?.name?.firstOrNull()?.uppercase()
-                1 -> playlists.getOrNull(adjusted)?.name?.firstOrNull()?.uppercase()
-                else -> smartPlaylists.getOrNull(adjusted)?.smartPlaylist?.name?.firstOrNull()?.uppercase()
-            }
-        },
-        modifier = modifier.fillMaxSize()
-    ) {
-        val miniInset = LocalMikaMiniPlayerBottomInset.current
-        LazyColumn(
+    val resumeEntry = if (!resumeUiEnabled || lastPlayedPlaylistKey.isBlank()) null
+    else effectiveUnifiedEntries.firstOrNull { entry ->
+        when (entry) {
+            is UnifiedPlaylistEntry.Normal -> "normal_${entry.playlist.id}" == lastPlayedPlaylistKey
+            is UnifiedPlaylistEntry.Smart -> "smart_${entry.item.smartPlaylist.id}" == lastPlayedPlaylistKey
+        }
+    }
+    val miniInset = LocalMikaMiniPlayerBottomInset.current
+    Box(modifier = modifier.fillMaxSize()) {
+        MikaVerticalFastScroller(
+            listState = listState,
+            totalItems = totalScrollItems,
+            sectionLabelProvider = { idx ->
+                val adjusted = (idx - 3).coerceAtLeast(0)
+                when (selectedPlaylistsTab) {
+                    0 -> effectiveUnifiedEntries.getOrNull(adjusted)?.name?.firstOrNull()?.uppercase()
+                    1 -> playlists.getOrNull(adjusted)?.name?.firstOrNull()?.uppercase()
+                    else -> smartPlaylists.getOrNull(adjusted)?.smartPlaylist?.name?.firstOrNull()?.uppercase()
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        ) {
+            LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
@@ -440,97 +450,6 @@ fun PlaylistsScreen(
                                         )
                                     }
                                 }
-                            }
-                        }
-                    }
-                }
-            }
-
-            val resumeEntry = if (!resumeUiEnabled || lastPlayedPlaylistKey.isBlank()) null
-            else effectiveUnifiedEntries.firstOrNull { entry ->
-                when (entry) {
-                    is UnifiedPlaylistEntry.Normal -> "normal_${entry.playlist.id}" == lastPlayedPlaylistKey
-                    is UnifiedPlaylistEntry.Smart -> "smart_${entry.item.smartPlaylist.id}" == lastPlayedPlaylistKey
-                }
-            }
-            if (resumeEntry != null) {
-                item(key = "playlists_resume_banner") {
-                    val accent = MaterialTheme.colorScheme.primary
-                    val resumeSongs = when (resumeEntry) {
-                        is UnifiedPlaylistEntry.Normal -> resumeEntry.playlist.songs
-                        is UnifiedPlaylistEntry.Smart -> resumeEntry.item.songs
-                    }
-                    val resumeName = resumeEntry.name
-                    val resumeMeta = when (resumeEntry) {
-                        is UnifiedPlaylistEntry.Normal -> "${resumeEntry.playlist.songCount} tracks · Normal Playlist"
-                        is UnifiedPlaylistEntry.Smart -> "${resumeEntry.item.matchingCount} tracks · Smart Playlist"
-                    }
-                    dev.sagor.mika.ui.components.MikaGlassSurface(
-                        shape = RoundedCornerShape(16.dp),
-                        tintColor = accent,
-                        tintStrength = 0.14f,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("playlists_resume_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            PlaylistCollageArtwork(
-                                songs = resumeSongs,
-                                cornerRadius = 10.dp,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "LAST PLAYED PLAYLIST",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.5.sp
-                                    ),
-                                    color = accent
-                                )
-                                Text(
-                                    text = resumeName,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = resumeMeta,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Button(
-                                onClick = {
-                                    if (onResumePlaylist != null) {
-                                        onResumePlaylist(resumeEntry)
-                                    } else when (resumeEntry) {
-                                        is UnifiedPlaylistEntry.Normal -> {
-                                            if (onPlayPlaylist != null) onPlayPlaylist(resumeEntry.playlist)
-                                            else onOpenPlaylist(resumeEntry.playlist.id)
-                                        }
-                                        is UnifiedPlaylistEntry.Smart -> onPlaySmartPlaylist(resumeEntry.item)
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("playlists_resume_button")
-                            ) {
-                                Icon(MikaIcons.PlayBold, contentDescription = "Resume playlist", modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Resume", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -830,6 +749,39 @@ fun PlaylistsScreen(
                         }
                     }
                 }
+            }
+        }
+        }
+        if (resumeEntry != null) {
+            FloatingActionButton(
+                onClick = {
+                    if (onResumePlaylist != null) {
+                        onResumePlaylist(resumeEntry)
+                    } else when (resumeEntry) {
+                        is UnifiedPlaylistEntry.Normal -> {
+                            if (onPlayPlaylist != null) onPlayPlaylist(resumeEntry.playlist)
+                            else onOpenPlaylist(resumeEntry.playlist.id)
+                        }
+                        is UnifiedPlaylistEntry.Smart -> onPlaySmartPlaylist(resumeEntry.item)
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                elevation = FloatingActionButtonDefaults.elevation(
+                    defaultElevation = 6.dp,
+                    pressedElevation = 10.dp
+                ),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 10.dp, bottom = 100.dp + miniInset)
+                    .testTag("playlists_resume_button")
+            ) {
+                Icon(
+                    imageVector = MikaIcons.PlayBold,
+                    contentDescription = "Resume ${resumeEntry.name}",
+                    modifier = Modifier.size(24.dp)
+                )
             }
         }
     }

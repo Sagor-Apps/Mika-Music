@@ -2251,23 +2251,55 @@ fun FullPlayerScreen(
                 }
 
                 MikaIconTooltip(description = if (playbackState.isPlaying) "Pause" else "Play") {
-                    Surface(
-                        onClick = onTogglePlayPause,
-                        shape = CircleShape,
-                        color = accent,
-                        shadowElevation = if (isDesktopPane) 6.dp else 10.dp,
-                        modifier = Modifier
-                            .size(playButtonSize)
-                            .scale(playButtonScale)
-                            .testTag("full_player_play_pause")
+                    val haloSize = playButtonSize + if (isDesktopPane) 28.dp else 36.dp
+                    val haloAlpha by animateFloatAsState(
+                        targetValue = if (playbackState.isPlaying) 0.52f else 0.30f,
+                        animationSpec = tween(durationMillis = 360),
+                        label = "play_halo_alpha"
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(haloSize)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (playbackState.isPlaying) transportIcons.pause else transportIcons.play,
-                                contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(playIconSize)
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .scale(playButtonScale)
+                        ) {
+                            val r = size.minDimension / 2f
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to accent.copy(alpha = haloAlpha),
+                                        0.48f to accent.copy(alpha = haloAlpha * 0.62f),
+                                        0.76f to accent.copy(alpha = haloAlpha * 0.22f),
+                                        1.0f to Color.Transparent
+                                    ),
+                                    center = center,
+                                    radius = r
+                                ),
+                                radius = r,
+                                center = center
                             )
+                        }
+                        Surface(
+                            onClick = onTogglePlayPause,
+                            shape = CircleShape,
+                            color = accent,
+                            shadowElevation = if (isDesktopPane) 6.dp else 12.dp,
+                            modifier = Modifier
+                                .size(playButtonSize)
+                                .scale(playButtonScale)
+                                .testTag("full_player_play_pause")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (playbackState.isPlaying) transportIcons.pause else transportIcons.play,
+                                    contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(playIconSize)
+                                )
+                            }
                         }
                     }
                 }

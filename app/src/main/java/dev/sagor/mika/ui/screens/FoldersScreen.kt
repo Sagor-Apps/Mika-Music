@@ -2,6 +2,8 @@ package dev.sagor.mika.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -74,6 +76,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import dev.sagor.mika.ui.components.MikaAutoHideHeaderContainer
 import dev.sagor.mika.ui.components.MikaGlassSurface
 import dev.sagor.mika.ui.components.MikaGlobalHeader
+import dev.sagor.mika.ui.components.MikaSecondaryTabRow
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
@@ -435,53 +438,32 @@ fun FoldersScreen(
                 )
             }
             if (isAtRoot) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        FolderMediaFilter.entries.forEach { filter ->
-                            val selected = mediaFilter == filter
-                            val tabTag = when (filter) {
-                                FolderMediaFilter.ALL -> "folders_tab_all"
-                                FolderMediaFilter.AUDIO -> "folders_tab_audio"
-                                FolderMediaFilter.VIDEOS -> "folders_tab_video"
-                            }
-                            Surface(
-                                onClick = {
-                                    mediaFilter = filter
-                                    selectedVideoFolder = null
-                                },
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag(tabTag)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = filter.label,
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
+                val selectedFilterIndex = FolderMediaFilter.entries.indexOf(mediaFilter).coerceAtLeast(0)
+                val tabIndicatorProgress by animateFloatAsState(
+                    targetValue = selectedFilterIndex.toFloat(),
+                    animationSpec = tween(durationMillis = 200),
+                    label = "folders_tab_indicator_progress"
+                )
+                MikaSecondaryTabRow(
+                    tabs = FolderMediaFilter.entries.map { it.label },
+                    selectedTabIndex = selectedFilterIndex,
+                    tabScrollProgress = tabIndicatorProgress,
+                    onSelectTab = { index ->
+                        FolderMediaFilter.entries.getOrNull(index)?.let { filter ->
+                            mediaFilter = filter
+                            selectedVideoFolder = null
                         }
-                    }
-                }
+                    },
+                    tabTestTagProvider = { index, _ ->
+                        when (FolderMediaFilter.entries.getOrNull(index)) {
+                            FolderMediaFilter.ALL -> "folders_tab_all"
+                            FolderMediaFilter.AUDIO -> "folders_tab_audio"
+                            FolderMediaFilter.VIDEOS -> "folders_tab_video"
+                            null -> "folders_tab_$index"
+                        }
+                    },
+                    indicatorTestTag = "folders_tab_indicator"
+                )
             }
             Row(
                 modifier = Modifier

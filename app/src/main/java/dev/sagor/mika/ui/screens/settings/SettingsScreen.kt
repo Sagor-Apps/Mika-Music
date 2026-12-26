@@ -312,6 +312,7 @@ fun SettingsScreen(
     onSetUniqueArtworkHash: (Boolean) -> Unit = {},
     onSetLyricsConfig: (LyricsCustomizationConfig) -> Unit = {},
     onSetAppBackgroundWallpaper: (AppBackgroundWallpaper) -> Unit = {},
+    onSetAppBackgroundApplyTarget: (dev.sagor.mika.model.BackgroundApplyTarget) -> Unit = {},
     onSetAppBackgroundBlurEnabled: (Boolean) -> Unit = {},
     onSetAppBackgroundBlurIntensity: (Float) -> Unit = {}
 ) {
@@ -356,6 +357,35 @@ fun SettingsScreen(
     var activeHighlightKey by remember { mutableStateOf<String?>(null) }
 
     val hubListState = rememberLazyListState()
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val searchHistoryPrefs = remember(context) {
+        context.getSharedPreferences("mika_settings_search", android.content.Context.MODE_PRIVATE)
+    }
+    var searchHistory by remember {
+        val raw = searchHistoryPrefs.getString("history_csv", "").orEmpty()
+        mutableStateOf(
+            raw.split("\u001F").map { it.trim() }.filter { it.isNotEmpty() }.take(12)
+        )
+    }
+    val saveSearchHistory: (List<String>) -> Unit = { list ->
+        val cleaned = list.take(12)
+        searchHistory = cleaned
+        searchHistoryPrefs.edit().putString("history_csv", cleaned.joinToString("\u001F")).apply()
+    }
+    val recordSearchQuery: (String) -> Unit = { raw ->
+        val trimmed = raw.trim()
+        if (trimmed.isNotEmpty()) {
+            val updated = listOf(trimmed) + searchHistory.filterNot { it.equals(trimmed, ignoreCase = true) }
+            saveSearchHistory(updated)
+        }
+    }
+    val removeSearchHistoryItem: (String) -> Unit = { term ->
+        saveSearchHistory(searchHistory.filterNot { it.equals(term, ignoreCase = true) })
+    }
+    val clearSearchHistoryItems: () -> Unit = {
+        saveSearchHistory(emptyList())
+    }
 
     val openCategory: (SettingsCategory, String?, String?) -> Unit = { cat, highlightKey, expandGroupKey ->
         if (onOpenCategory != null) {
@@ -453,6 +483,7 @@ fun SettingsScreen(
                 onSetGradientStyle(GradientStyle.SUBTLE_LINEAR)
                 onSetGradientTargets(true, true, true)
                 onSetAppBackgroundWallpaper(AppBackgroundWallpaper.NONE)
+                onSetAppBackgroundApplyTarget(dev.sagor.mika.model.BackgroundApplyTarget.BOTH)
                 onSetAppBackgroundBlurEnabled(true)
                 onSetAppBackgroundBlurIntensity(0.5f)
             }
@@ -560,7 +591,10 @@ fun SettingsScreen(
     }
 
     Scaffold(
-        containerColor = if (settings.appBackgroundWallpaper != AppBackgroundWallpaper.NONE) {
+        containerColor = if (
+            settings.appBackgroundWallpaper != AppBackgroundWallpaper.NONE &&
+            settings.appBackgroundApplyTarget != dev.sagor.mika.model.BackgroundApplyTarget.PLAYER_ONLY
+        ) {
             Color.Transparent
         } else {
             MaterialTheme.colorScheme.background
@@ -600,6 +634,7 @@ fun SettingsScreen(
                 SettingsSearchHeader(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
+                    onSubmit = { recordSearchQuery(searchQuery) },
                     onClose = {
                         isSearchPageOpen = false
                         searchQuery = ""
@@ -707,9 +742,81 @@ fun SettingsScreen(
                                             val selected = searchQuery.equals(tag, ignoreCase = true)
                                             FilterChip(
                                                 selected = selected,
-                                                onClick = { searchQuery = if (selected) "" else tag },
+                                                onClick = {
+                                                    if (selected) {
+                                                        searchQuery = ""
+                                                    } else {
+                                                        searchQuery = tag
+                                                        recordSearchQuery(tag)
+                                                    }
+                                                },
                                                 label = { Text(tag, fontWeight = FontWeight.SemiBold) }
                                             )
+                                        }
+                                    }
+                                }
+                                if (searchQuery.isBlank() && searchHistory.isNotEmpty()) {
+                                    item(key = "search_history_card") {
+                                        SettingsGroupCard(modifier = Modifier.testTag("settings_search_history")) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Recent searches",
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                TextButton(
+                                                    onClick = clearSearchHistoryItems,
+                                                    modifier = Modifier.testTag("settings_search_history_clear")
+                                                ) {
+                                                    Text("Clear", fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+                                            searchHistory.forEachIndexed { idx, term ->
+                                                if (idx > 0) SettingsInsetDivider()
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clickable {
+                                                            searchQuery = term
+                                                            recordSearchQuery(term)
+                                                        }
+                                                        .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = MikaIcons.Clock,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Text(
+                                                        text = term,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    androidx.compose.material3.IconButton(
+                                                        onClick = { removeSearchHistoryItem(term) },
+                                                        modifier = Modifier.size(48.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = MikaIcons.Close,
+                                                            contentDescription = "Remove $term",
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -735,8 +842,11 @@ fun SettingsScreen(
                                                     subtitle = entry.subtitle,
                                                     categoryBadge = entry.category?.badgeLabel ?: "Quick",
                                                     onClick = {
-                                                        isSearchPageOpen = false
-                                                        searchQuery = ""
+                                                        if (searchQuery.isNotBlank()) {
+                                                            recordSearchQuery(searchQuery)
+                                                        } else {
+                                                            recordSearchQuery(entry.title)
+                                                        }
                                                         when {
                                                             entry.category != null -> openCategory(
                                                                 entry.category,
@@ -1000,6 +1110,7 @@ fun SettingsScreen(
                                     onSetApplyColorOnApp = onSetApplyColorOnApp,
                                     onSetApplyColorOnPlayer = onSetApplyColorOnPlayer,
                                     onSetAppBackgroundWallpaper = onSetAppBackgroundWallpaper,
+                                    onSetAppBackgroundApplyTarget = onSetAppBackgroundApplyTarget,
                                     onSetAppBackgroundBlurEnabled = onSetAppBackgroundBlurEnabled,
                                     onSetAppBackgroundBlurIntensity = onSetAppBackgroundBlurIntensity
                                 )
@@ -1207,6 +1318,7 @@ fun SettingsScreen(
 private fun SettingsSearchHeader(
     query: String,
     onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
     onClose: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -1281,6 +1393,15 @@ private fun SettingsSearchHeader(
                         value = query,
                         onValueChange = onQueryChange,
                         singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Search
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                            onSearch = {
+                                onSubmit()
+                                keyboardController?.hide()
+                            }
+                        ),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(
                             color = MaterialTheme.colorScheme.onSurface
                         ),

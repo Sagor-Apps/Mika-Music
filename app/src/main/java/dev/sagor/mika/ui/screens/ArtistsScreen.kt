@@ -92,10 +92,9 @@ fun ArtistsScreen(
     val accent = MaterialTheme.colorScheme.primary
     MikaVerticalFastScroller(
         listState = listState,
-        totalItems = artists.size + if (resumeArtist != null) 1 else 0,
+        totalItems = artists.size,
         sectionLabelProvider = { idx ->
-            val adjusted = (idx - if (resumeArtist != null) 1 else 0).coerceAtLeast(0)
-            artists.getOrNull(adjusted)?.name?.trim()?.firstOrNull()?.uppercase()
+            artists.getOrNull(idx)?.name?.trim()?.firstOrNull()?.uppercase()
         },
         modifier = modifier.fillMaxSize()
     ) {
@@ -107,72 +106,6 @@ fun ArtistsScreen(
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (resumeArtist != null) {
-                item(key = "artists_resume_banner") {
-                    dev.sagor.mika.ui.components.MikaGlassSurface(
-                        shape = RoundedCornerShape(16.dp),
-                        tintColor = accent,
-                        tintStrength = 0.14f,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("artists_resume_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            TrackArtwork(
-                                song = resumeArtist.representativeSong,
-                                cornerRadius = 24.dp,
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "LAST PLAYED ARTIST",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.5.sp
-                                    ),
-                                    color = accent
-                                )
-                                Text(
-                                    text = resumeArtist.name,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${resumeArtist.songCount} songs · ${resumeArtist.albumCount} albums",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Button(
-                                onClick = {
-                                    if (onResumeArtist != null) onResumeArtist(resumeArtist)
-                                    else onArtistClick(resumeArtist.id)
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("artists_resume_button")
-                            ) {
-                                Icon(MikaIcons.PlayBold, contentDescription = "Resume artist", modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Resume", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
             items(artists, key = { "${it.id}_${it.name}" }, contentType = { "artist_row" }) { artist ->
                 val isLastPlayed = resumeUiEnabled && lastPlayedArtistId > 0L && artist.id == lastPlayedArtistId
                 Surface(
