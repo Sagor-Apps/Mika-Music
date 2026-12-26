@@ -104,7 +104,7 @@ fun ArtistsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("artists_screen"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (resumeArtist != null) {
@@ -327,10 +327,10 @@ fun ArtistDetailScreen(
                             Text(
                                 text = "Albums",
                                 style = MaterialTheme.typography.titleLarge,
-                                modifier = Modifier.padding(horizontal = 16.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp)
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(artistAlbums, key = { "${it.id}_${it.name}" }, contentType = { "artist_album_card" }) { album ->

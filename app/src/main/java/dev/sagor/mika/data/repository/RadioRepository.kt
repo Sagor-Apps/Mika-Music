@@ -30,17 +30,26 @@ class RadioRepository(
         }
     }
 
-    suspend fun fetchTopStations(): Result<List<RadioStation>> =
-        api.fetchTopStations()
+    suspend fun fetchTopStations(forceRefresh: Boolean = false): Result<List<RadioStation>> =
+        api.fetchTopStations(forceRefresh = forceRefresh)
 
-    suspend fun fetchByCountryCode(countryCode: String): Result<List<RadioStation>> =
-        api.fetchByCountryCode(countryCode)
+    suspend fun fetchByCountryCode(
+        countryCode: String,
+        forceRefresh: Boolean = false
+    ): Result<List<RadioStation>> =
+        api.fetchByCountryCode(countryCode, forceRefresh = forceRefresh)
 
-    suspend fun fetchByCountry(country: String): Result<List<RadioStation>> =
-        api.fetchByCountry(country)
+    suspend fun fetchByCountry(
+        country: String,
+        forceRefresh: Boolean = false
+    ): Result<List<RadioStation>> =
+        api.fetchByCountry(country, forceRefresh = forceRefresh)
 
-    suspend fun fetchByTag(tag: String): Result<List<RadioStation>> =
-        api.fetchByTag(tag)
+    suspend fun fetchByTag(
+        tag: String,
+        forceRefresh: Boolean = false
+    ): Result<List<RadioStation>> =
+        api.fetchByTag(tag, forceRefresh = forceRefresh)
 
     suspend fun searchStations(query: String, mode: RadioSearchMode): Result<List<RadioStation>> =
         api.searchStations(query, mode)

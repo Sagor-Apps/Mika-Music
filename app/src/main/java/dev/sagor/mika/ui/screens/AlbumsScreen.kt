@@ -112,7 +112,7 @@ fun AlbumsScreen(
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 120.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -323,7 +323,7 @@ fun AlbumDetailScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 item(key = "album_header", contentType = "album_header") {

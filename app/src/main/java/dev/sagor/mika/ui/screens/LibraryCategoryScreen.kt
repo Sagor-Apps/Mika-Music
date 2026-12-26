@@ -179,7 +179,7 @@ fun LibraryCategoryScreen(
         ) {
             if (chips.size > 1) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -238,8 +238,8 @@ fun LibraryCategoryScreen(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = 12.dp,
-                            end = 12.dp,
+                            start = 10.dp,
+                            end = 10.dp,
                             top = 4.dp,
                             bottom = 120.dp + miniInset
                         ),

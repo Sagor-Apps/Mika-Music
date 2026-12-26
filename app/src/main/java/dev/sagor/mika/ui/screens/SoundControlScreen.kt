@@ -240,7 +240,7 @@ fun SoundControlScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
                     .testTag("sound_control_preview_display")
             ) {
                 Column(
@@ -365,7 +365,7 @@ fun SoundControlScreen(
                 border = BorderStroke(1.dp, chipBorderColor),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -506,7 +506,7 @@ private fun SpeedAndPitchTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
             .padding(bottom = 24.dp + miniInset),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -1028,7 +1028,7 @@ private fun EffectsAndMixTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
             .padding(bottom = 24.dp + miniInset),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

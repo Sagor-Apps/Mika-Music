@@ -231,7 +231,7 @@ fun WidgetSettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (miniInset == 0.dp) Modifier.navigationBarsPadding() else Modifier)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 10.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -362,7 +362,7 @@ fun WidgetSettingsScreen(
             // Scrollable Customization List
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {

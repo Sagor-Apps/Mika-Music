@@ -351,7 +351,7 @@ fun TrashScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TrashTab.entries.forEach { tab ->
@@ -461,7 +461,7 @@ fun TrashScreen(
                                 onSelectionChange = { selectedKeys = it }
                             )
                             .testTag(if (activeTab == TrashTab.VIDEOS) "trash_videos_list" else "trash_screen"),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp),
+                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 140.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item(key = "trash_header_banner") {

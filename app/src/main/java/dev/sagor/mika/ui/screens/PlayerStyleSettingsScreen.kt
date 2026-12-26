@@ -144,8 +144,8 @@ fun MiniPlayerSettingsScreen(
                 .padding(padding)
                 .testTag("mini_player_settings_screen"),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
+                start = 10.dp,
+                end = 10.dp,
                 top = 14.dp,
                 bottom = 28.dp + miniInset
             ),
@@ -459,8 +459,8 @@ fun PlayerSettingsScreen(
                 .padding(padding)
                 .testTag("player_settings_screen"),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
+                start = 10.dp,
+                end = 10.dp,
                 top = 14.dp,
                 bottom = 28.dp + miniInset
             ),

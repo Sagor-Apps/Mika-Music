@@ -449,24 +449,46 @@ class MikaPlaybackService : MediaSessionService() {
             .build()
 
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 200, 500)
+            .setBufferDurationsMs(20_000, 60_000, 1_000, 3_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setUserAgent("MikaPlayer/1.0 (Android)")
-            .setConnectTimeoutMs(12_000)
+            .setConnectTimeoutMs(8_000)
             .setReadTimeoutMs(15_000)
             .setAllowCrossProtocolRedirects(true)
+            .setDefaultRequestProperties(
+                mapOf(
+                    "Connection" to "keep-alive",
+                    "Icy-MetaData" to "1"
+                )
+            )
         val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
+        val loadErrorHandlingPolicy = object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(4) {
+            override fun getRetryDelayMsFor(
+                loadErrorInfo: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
+            ): Long {
+                val exception = loadErrorInfo.exception
+                if (exception is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+                    val code = exception.responseCode
+                    if (code == 401 || code == 403 || code == 404 || code == 410) {
+                        return C.TIME_UNSET
+                    }
+                }
+                val shift = (loadErrorInfo.errorCount - 1).coerceIn(0, 2)
+                return (1_000L shl shift).coerceAtMost(4_000L)
+            }
+        }
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+            .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
 
         player = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
         player.addListener(object : Player.Listener {

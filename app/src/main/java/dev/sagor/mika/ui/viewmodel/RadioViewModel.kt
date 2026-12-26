@@ -83,11 +83,12 @@ class RadioViewModel(application: Application) : AndroidViewModel(application) {
     val favoriteIds: StateFlow<Set<String>> = radioRepository.favoriteIdsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    private val browseCache = mutableMapOf<String, List<RadioStation>>()
     private var browseJob: Job? = null
     private var searchJob: Job? = null
 
     init {
-        loadBrowseFilter(DEFAULT_RADIO_FILTERS.first())
+        loadBrowseFilter(DEFAULT_RADIO_FILTERS.first(), forceRefresh = false)
     }
 
     fun selectTab(tab: RadioTab) {
@@ -96,25 +97,34 @@ class RadioViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectFilter(filter: RadioFilterChip) {
         _selectedFilter.value = filter
-        loadBrowseFilter(filter)
+        val cached = browseCache[filter.id]
+        if (cached != null) {
+            browseJob?.cancel()
+            _browseStations.value = cached
+            _browseError.value = null
+            _isBrowseLoading.value = false
+            return
+        }
+        loadBrowseFilter(filter, forceRefresh = false)
     }
 
     fun refreshBrowse() {
-        loadBrowseFilter(_selectedFilter.value)
+        loadBrowseFilter(_selectedFilter.value, forceRefresh = true)
     }
 
-    private fun loadBrowseFilter(filter: RadioFilterChip) {
+    private fun loadBrowseFilter(filter: RadioFilterChip, forceRefresh: Boolean) {
         browseJob?.cancel()
         browseJob = viewModelScope.launch {
-            _isBrowseLoading.value = true
+            _isBrowseLoading.value = forceRefresh || _browseStations.value.isEmpty() || !browseCache.containsKey(filter.id)
             _browseError.value = null
             val result = when {
-                filter.countryCode != null -> radioRepository.fetchByCountryCode(filter.countryCode)
-                filter.country != null -> radioRepository.fetchByCountry(filter.country)
-                filter.tag != null -> radioRepository.fetchByTag(filter.tag)
-                else -> radioRepository.fetchTopStations()
+                filter.countryCode != null -> radioRepository.fetchByCountryCode(filter.countryCode, forceRefresh = forceRefresh)
+                filter.country != null -> radioRepository.fetchByCountry(filter.country, forceRefresh = forceRefresh)
+                filter.tag != null -> radioRepository.fetchByTag(filter.tag, forceRefresh = forceRefresh)
+                else -> radioRepository.fetchTopStations(forceRefresh = forceRefresh)
             }
             result.onSuccess { list ->
+                browseCache[filter.id] = list
                 _browseStations.value = list
                 _browseError.value = null
             }.onFailure { err ->

@@ -470,7 +470,7 @@ fun HomeScreen(
                             shape = RoundedCornerShape(24.dp),
                             tintColor = accent,
                             tintStrength = 0.12f,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp)
                         ) {
                             Column(
                                 modifier = Modifier
@@ -562,7 +562,7 @@ fun HomeScreen(
                         onShuffleAllClick = onShuffleAll,
                         onAlbumsClick = onOpenAlbumsTab,
                         onArtistsClick = onOpenArtistsTab,
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp)
                     )
                 }
 
@@ -573,7 +573,7 @@ fun HomeScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp)
+                                        .padding(horizontal = 10.dp)
                                         .testTag("home_quick_grid"),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -629,7 +629,7 @@ fun HomeScreen(
                                 onActionClick = { randomSeed = System.nanoTime() }
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.testTag("home_mixes_row")
                             ) {
@@ -740,7 +740,7 @@ fun HomeScreen(
                                 onActionClick = { onOpenCollection(CollectionType.RECENTLY_PLAYED) }
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(recentlyPlayed.take(18), key = { "rl_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
@@ -776,7 +776,7 @@ fun HomeScreen(
                                             onActionClick = { onOpenCollection(CollectionType.RECENTLY_ADDED) }
                                         )
                                         LazyRow(
-                                            contentPadding = PaddingValues(horizontal = 16.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
                                             items(recentlyAdded.take(18), key = { "ra_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
@@ -814,7 +814,7 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp),
+                                    .padding(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 mostPlayedDayWindows.forEach { days ->
@@ -844,7 +844,7 @@ fun HomeScreen(
                                 }
                             }
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 items(mostPlayedWindowSongs, key = { "mp_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
@@ -877,7 +877,7 @@ fun HomeScreen(
                                 onActionClick = null
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(topArtists, key = { "art_${it.id}_${it.name}" }, contentType = { "home_artist_circle" }) { artist ->
@@ -947,7 +947,7 @@ fun HomeScreen(
                                 onActionClick = null
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(topAlbums, key = { "alb_${it.id}_${it.name}" }, contentType = { "home_album_card" }) { album ->
@@ -1035,7 +1035,7 @@ fun HomeScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 16.dp),
+                                        .padding(horizontal = 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     moodTagsAvailable.forEach { mood ->
@@ -1057,7 +1057,7 @@ fun HomeScreen(
                             }
                             if (moodSongs.isNotEmpty()) {
                                 LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     items(moodSongs, key = { "mood_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
@@ -1094,7 +1094,7 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp),
+                                    .padding(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 listOf(1 to "All Rated", 5 to "5★", 4 to "4★+", 3 to "3★+").forEach { (minStars, label) ->
@@ -1115,7 +1115,7 @@ fun HomeScreen(
                             }
                             if (ratedSongs.isNotEmpty()) {
                                 LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     items(ratedSongs, key = { "rat_${it.id}" }, contentType = { "home_artwork_tile" }) { song ->
@@ -1149,7 +1149,7 @@ fun HomeScreen(
                                 onActionClick = onNavigateToLibraryPlaylists
                             )
                             LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(recentPlaylists, key = { "pl_${it.id}" }, contentType = { "home_playlist_card" }) { playlist ->
@@ -1252,7 +1252,7 @@ private fun HomeIconSectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

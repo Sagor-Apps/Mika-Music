@@ -295,7 +295,7 @@ fun SearchScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         SearchScopeFilter.entries.forEach { scope ->
@@ -333,7 +333,7 @@ fun SearchScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                                 .testTag("search_results_action_bar"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -497,7 +497,7 @@ fun SearchScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp + miniInset),
+                    .padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 32.dp + miniInset),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (history.isNotEmpty()) {
@@ -573,7 +573,7 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (results.songs.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.SONGS)) {

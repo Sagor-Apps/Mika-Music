@@ -135,7 +135,7 @@ fun EqualizerStudioTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
             .padding(bottom = 28.dp + miniInset),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {

@@ -101,6 +101,8 @@ class PlaybackController(
     private var positionTickerJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var playPauseFadeJob: Job? = null
+    private var radioReconnectJob: Job? = null
+    private var radioReconnectAttempts: Int = 0
     private var speedPitchPersistJob: Job? = null
     private var soundControlPersistJob: Job? = null
     private var hasRestoredSession = false
@@ -446,6 +448,8 @@ class PlaybackController(
 
     fun pausePlayback() {
         playPauseFadeJob?.cancel()
+        radioReconnectJob?.cancel()
+        radioReconnectAttempts = 0
         mediaController?.let { p ->
             val pos = currentEffectivePositionMs(p)
             saveOutgoingActiveTrackPosition(overridePosMs = pos)
@@ -458,6 +462,8 @@ class PlaybackController(
     fun stopPlaybackAndClear() {
         val player = mediaController ?: return
         playPauseFadeJob?.cancel()
+        radioReconnectJob?.cancel()
+        radioReconnectAttempts = 0
         val pos = currentEffectivePositionMs(player)
         saveOutgoingActiveTrackPosition(overridePosMs = pos)
         persistCurrentSnapshot(pos)
@@ -585,6 +591,8 @@ class PlaybackController(
                 if (isHoldRewinding) return
                 _playbackState.value = _playbackState.value.copy(isPlaying = isPlaying)
                 if (isPlaying) {
+                    radioReconnectJob?.cancel()
+                    radioReconnectAttempts = 0
                     startPositionTicker()
                 } else {
                     AudioSpectrumAnalyzer.reset()
@@ -638,6 +646,8 @@ class PlaybackController(
                 val newSong = _playbackState.value.currentSong
                 if (newSong == null || !newSong.isLiveStream || previousSong?.id != newSong.id) {
                     _liveStreamMetadata.value = null
+                    radioReconnectJob?.cancel()
+                    radioReconnectAttempts = 0
                 }
                 activeTrackedSong = newSong
                 val isInitialAutoResume = (
@@ -678,6 +688,9 @@ class PlaybackController(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (isApplyingQueue) return
+                if (playbackState == Player.STATE_READY) {
+                    radioReconnectAttempts = 0
+                }
                 syncStateFromPlayer()
             }
 
@@ -714,6 +727,48 @@ class PlaybackController(
 
             override fun onPlayerError(error: PlaybackException) {
                 MikaLogManager.log("Playback", "Audio playback error: ${error.errorCodeName}", error)
+                val currentSong = _playbackState.value.currentSong
+                if (currentSong?.isLiveStream == true) {
+                    if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                        val p = mediaController
+                        if (p != null) {
+                            radioReconnectJob?.cancel()
+                            p.seekToDefaultPosition()
+                            p.prepare()
+                            p.play()
+                            return
+                        }
+                    }
+                    val isRetryable = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+                        error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE ||
+                        error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT ||
+                        (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                            error.cause is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException &&
+                            ((error.cause as androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException).responseCode >= 500 ||
+                                (error.cause as androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException).responseCode == 429))
+                    if (isRetryable && radioReconnectAttempts < 3) {
+                        val attempt = radioReconnectAttempts++
+                        val backoffMs = when (attempt) {
+                            0 -> 1_200L
+                            1 -> 2_500L
+                            else -> 4_500L
+                        }
+                        val targetSongId = currentSong.id
+                        radioReconnectJob?.cancel()
+                        radioReconnectJob = scope.launch {
+                            kotlinx.coroutines.delay(backoffMs)
+                            val p = mediaController ?: return@launch
+                            if (_playbackState.value.currentSong?.id != targetSongId) return@launch
+                            p.seekToDefaultPosition()
+                            p.prepare()
+                            p.play()
+                        }
+                        return
+                    }
+                }
+                radioReconnectJob?.cancel()
                 AudioSpectrumAnalyzer.reset()
                 stopPositionTicker()
                 _playbackState.value = _playbackState.value.copy(
@@ -1129,6 +1184,8 @@ class PlaybackController(
         try {
             if (startSong?.isLiveStream == true) {
                 _liveStreamMetadata.value = null
+                radioReconnectJob?.cancel()
+                radioReconnectAttempts = 0
                 player.stop()
                 player.clearMediaItems()
                 player.setMediaItems(mediaItems, startIndex, androidx.media3.common.C.TIME_UNSET)
@@ -1483,6 +1540,8 @@ class PlaybackController(
             )
             if (targetSong.isLiveStream) {
                 _liveStreamMetadata.value = null
+                radioReconnectJob?.cancel()
+                radioReconnectAttempts = 0
                 player.stop()
                 player.seekTo(index, androidx.media3.common.C.TIME_UNSET)
                 player.prepare()

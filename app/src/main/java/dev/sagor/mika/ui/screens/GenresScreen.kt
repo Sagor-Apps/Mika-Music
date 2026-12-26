@@ -146,7 +146,7 @@ fun GenresScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("genres_screen"),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+                    contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 120.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                 items(genres, key = { it.name }, contentType = { "genre_row" }) { genre ->
@@ -271,7 +271,7 @@ fun GenreDetailScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
             if (songs.isNotEmpty()) {

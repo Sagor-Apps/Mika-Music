@@ -440,7 +440,7 @@ fun FoldersScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -671,7 +671,7 @@ fun FoldersScreen(
                 border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
                     .height(42.dp)
             ) {
                 Row(

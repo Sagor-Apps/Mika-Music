@@ -828,7 +828,7 @@ fun MainLibraryScreen(
             ) + fadeOut(animationSpec = tween(durationMillis = 140)),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = fabBottomInset + 16.dp)
+                .padding(end = 10.dp, bottom = fabBottomInset + 16.dp)
                 .zIndex(4f)
         ) {
             val activeSongsForFab = when (selectedTab) {
@@ -1105,7 +1105,7 @@ private fun EmbeddedGenresTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("tab_genres_list"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 172.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 172.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (resumeGenre != null) {

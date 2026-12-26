@@ -146,7 +146,7 @@ fun RadioScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     DEFAULT_RADIO_FILTERS.forEach { filter ->
@@ -183,7 +183,7 @@ fun RadioScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedTextField(
@@ -387,8 +387,8 @@ private fun RadioStationListContent(
                     .fillMaxSize()
                     .testTag("radio_station_list"),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
+                    start = 10.dp,
+                    end = 10.dp,
                     top = 6.dp,
                     bottom = bottomClearanceDp.dp
                 ),
@@ -468,7 +468,8 @@ private fun RadioStationRow(
                     AsyncImage(
                         model = ImageRequest.Builder(context)
                             .data(station.faviconUrl)
-                            .crossfade(true)
+                            .size(128)
+                            .crossfade(120)
                             .build(),
                         contentDescription = "${station.name} logo",
                         contentScale = ContentScale.Crop,

@@ -227,7 +227,7 @@ fun HiddenSongsScreen(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -330,7 +330,7 @@ fun HiddenSongsScreen(
                                     dragSelectModeEnabled = dragSelectActive,
                                     onSelectionChange = { selectedKeys = it }
                                 ),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 156.dp),
+                            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 156.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(visibleEntries, key = { it.selectionKey }) { entry ->

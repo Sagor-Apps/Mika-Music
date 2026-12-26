@@ -132,7 +132,7 @@ fun VideoLibraryHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                .padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(

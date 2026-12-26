@@ -373,7 +373,7 @@ fun VideosScreen(
                     border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                         .height(42.dp)
                 ) {
                     Row(
@@ -614,8 +614,8 @@ fun VideosScreen(
                                         columns = GridCells.Fixed(2),
                                         modifier = Modifier.fillMaxSize(),
                                         contentPadding = PaddingValues(
-                                            start = 14.dp,
-                                            end = 14.dp,
+                                            start = 10.dp,
+                                            end = 10.dp,
                                             top = 8.dp,
                                             bottom = bottomContentPadding
                                         ),
@@ -679,8 +679,8 @@ fun VideosScreen(
                                                     onSelectionChange = { selectedVideoUris = it }
                                                 ),
                                             contentPadding = PaddingValues(
-                                                start = 14.dp,
-                                                end = 14.dp,
+                                                start = 10.dp,
+                                                end = 10.dp,
                                                 top = 8.dp,
                                                 bottom = bottomContentPadding
                                             ),

@@ -46,6 +46,15 @@ data class RadioStation(
             hash *= 1099511628211L
         }
         val stableId = -((hash and 0x3FFFFFFFFFFFFFFFL) + 100_000L)
+        val resolvedMimeType = when (codec.trim().uppercase()) {
+            "MP3", "MPEG" -> "audio/mpeg"
+            "AAC", "AAC+", "HE-AAC", "AACP", "MP4", "M4A" -> "audio/aac"
+            "OGG", "VORBIS" -> "audio/ogg"
+            "OPUS" -> "audio/opus"
+            "FLAC" -> "audio/flac"
+            "WAV" -> "audio/wav"
+            else -> "audio/mpeg"
+        }
         return Song(
             id = stableId,
             title = name.ifBlank { "Live Radio" },
@@ -58,7 +67,7 @@ data class RadioStation(
             filePath = "",
             folderPath = "",
             folderName = "Radio",
-            mimeType = "audio/mpeg",
+            mimeType = resolvedMimeType,
             sizeBytes = 0L,
             dateAddedSec = 0L,
             dateModifiedSec = 0L,

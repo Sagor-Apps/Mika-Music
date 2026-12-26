@@ -155,7 +155,7 @@ fun SpectrumAnalyserScreen(
             .fillMaxSize()
             .background(bgBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 10.dp, vertical = 12.dp)
             .testTag("spectrum_analyser_screen"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
