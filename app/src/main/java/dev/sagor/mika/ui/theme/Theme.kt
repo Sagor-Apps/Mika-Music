@@ -515,4 +515,4 @@ fun MikaTheme(
 }
 
 val LocalMikaMiniPlayerBottomInset = compositionLocalOf { 0.dp }
-val LocalMikaAppIconPreset = compositionLocalOf { AppIconPreset.BOY }
+val LocalMikaAppIconPreset = compositionLocalOf { AppIconPreset.DEFAULT }

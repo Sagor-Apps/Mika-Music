@@ -169,6 +169,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
                 items(AppIconPreset.entries, key = { it.name }) { preset ->
                     val selected = settings.appIconPreset == preset
                     val previewRes = when (preset) {
+                        AppIconPreset.DEFAULT -> R.drawable.ic_app_preset_default
                         AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
                         AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
                         AppIconPreset.BLACK -> R.drawable.ic_app_preset_black

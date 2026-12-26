@@ -389,7 +389,7 @@ class MikaUpdatesRegressionTest {
                 dao = db.mikaDao(),
                 settingsDataStore = store
             )
-            assertEquals(AppIconPreset.BOY, store.settingsFlow.first().appIconPreset)
+            assertEquals(AppIconPreset.DEFAULT, store.settingsFlow.first().appIconPreset)
         } finally {
             store.restoreSettings(AppSettings())
             db.close()

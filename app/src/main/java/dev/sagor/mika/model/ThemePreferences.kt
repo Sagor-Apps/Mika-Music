@@ -279,7 +279,7 @@ data class AppSettings(
     val backupLocationUri: String = "",
     val backupLocationLabel: String = "Internal Storage/Mika/Backups",
     // App Icon Customization
-    val appIconPreset: AppIconPreset = AppIconPreset.BOY,
+    val appIconPreset: AppIconPreset = AppIconPreset.DEFAULT,
     // Included SAF audio & video folder URIs
     val includedFolderUris: Set<String> = emptySet(),
     val videoFolderUris: Set<String> = emptySet(),

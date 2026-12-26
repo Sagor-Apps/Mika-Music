@@ -153,6 +153,7 @@ fun MikaGlobalHeader(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val iconRes = when (appIconPreset) {
+        AppIconPreset.DEFAULT -> R.drawable.ic_app_preset_default
         AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
         AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
         AppIconPreset.BLACK -> R.drawable.ic_app_preset_black

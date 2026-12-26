@@ -8,6 +8,7 @@ import dev.sagor.mika.model.AppIconPreset
 object AppIconManager {
 
     private val presetAliases: Map<AppIconPreset, String> = mapOf(
+        AppIconPreset.DEFAULT to "dev.sagor.mika.MainLauncherDefault",
         AppIconPreset.BOY to "dev.sagor.mika.MainLauncherBoy",
         AppIconPreset.GIRL to "dev.sagor.mika.MainLauncherGirl",
         AppIconPreset.BLACK to "dev.sagor.mika.MainLauncherBlack",

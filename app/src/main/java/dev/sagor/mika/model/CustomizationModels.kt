@@ -386,6 +386,7 @@ enum class TabLongPressAction(val label: String) {
 }
 
 enum class AppIconPreset(val label: String, val subtitle: String) {
+    DEFAULT("Mika", "Default prism play"),
     BOY("Mika Boy", "Main anime boy"),
     GIRL("Mika Girl", "Anime headphones"),
     BLACK("Mika Dark", "Dark M crest"),

@@ -59,10 +59,23 @@
             </intent-filter>
         </activity>
 
-        <!-- Dynamic Launcher Icon Presets (Boy is primary default) -->
+        <!-- Dynamic Launcher Icon Presets (Default prism play icon is primary default) -->
+        <activity-alias
+            android:name="dev.sagor.mika.MainLauncherDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity="dev.sagor.mika.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <activity-alias
             android:name="dev.sagor.mika.MainLauncherBoy"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_boy"
             android:roundIcon="@mipmap/ic_launcher_boy"

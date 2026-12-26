@@ -94,7 +94,7 @@ private const val MIKA_SUPPORT_EMAIL = "s1.sagor.main@gmail.com"
 @Composable
 fun AboutScreen(
     stats: LibraryStats,
-    appIconPreset: AppIconPreset = AppIconPreset.BOY,
+    appIconPreset: AppIconPreset = AppIconPreset.DEFAULT,
     settings: AppSettings = AppSettings(),
     onBack: () -> Unit,
     onOpenBackup: () -> Unit,
@@ -264,6 +264,7 @@ fun AboutScreen(
             Build.SUPPORTED_ABIS.joinToString(", ").ifBlank { "arm64-v8a" }
         }
         val aboutIconRes = when (appIconPreset) {
+            AppIconPreset.DEFAULT -> R.drawable.ic_app_preset_default
             AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
             AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
             AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
@@ -684,6 +685,7 @@ fun AboutScreen(
                             modifier = Modifier.size(88.dp)
                         ) {
                             val aboutIconRes = when (appIconPreset) {
+                                AppIconPreset.DEFAULT -> R.drawable.ic_app_preset_default
                                 AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
                                 AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
                                 AppIconPreset.BLACK -> R.drawable.ic_app_preset_black

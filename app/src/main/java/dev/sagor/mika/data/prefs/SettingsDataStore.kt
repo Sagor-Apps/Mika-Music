@@ -793,10 +793,10 @@ class SettingsDataStore(private val context: Context) {
                 when (raw) {
                     "MIKA_GIRL" -> AppIconPreset.GIRL
                     "VIOLET_LINE" -> AppIconPreset.HEADPHONE_M
-                    "BLUE", "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM" -> AppIconPreset.BOY
+                    "BLUE", "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM" -> AppIconPreset.DEFAULT
                     else -> runCatching { AppIconPreset.valueOf(raw) }.getOrNull()
                 }
-            } ?: AppIconPreset.BOY,
+            } ?: AppIconPreset.DEFAULT,
             widgetConfig = parsedWidgetConfig,
             miniPlayerConfig = parsedMiniPlayerConfig,
             fullPlayerConfig = parsedFullPlayerConfig,

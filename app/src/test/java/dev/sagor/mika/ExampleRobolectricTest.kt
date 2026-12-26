@@ -1338,7 +1338,7 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = SettingsDataStore(context)
         val initial = store.settingsFlow.first()
-        assertEquals(dev.sagor.mika.model.AppIconPreset.BOY, initial.appIconPreset)
+        assertEquals(dev.sagor.mika.model.AppIconPreset.DEFAULT, initial.appIconPreset)
 
         store.updateRememberLastPosition(true)
         store.updateRestorePositionMinDurationMin(5)
@@ -1587,12 +1587,13 @@ class ExampleRobolectricTest {
 
     @Test
     fun `app icon presets include Boy Girl Black Mi and Headphone without Blue or Custom and bottom nav library tabs default cleanly`() = runBlocking {
+        assertEquals("Mika", dev.sagor.mika.model.AppIconPreset.DEFAULT.label)
         assertEquals("Mika Boy", dev.sagor.mika.model.AppIconPreset.BOY.label)
         assertEquals("Mika Girl", dev.sagor.mika.model.AppIconPreset.GIRL.label)
         assertEquals("Mika Dark", dev.sagor.mika.model.AppIconPreset.BLACK.label)
         assertEquals("Ice Line", dev.sagor.mika.model.AppIconPreset.MI.label)
         assertEquals("Mika Violet", dev.sagor.mika.model.AppIconPreset.HEADPHONE_M.label)
-        assertEquals(5, dev.sagor.mika.model.AppIconPreset.entries.size)
+        assertEquals(6, dev.sagor.mika.model.AppIconPreset.entries.size)
         assertFalse(dev.sagor.mika.model.AppIconPreset.entries.any { it.name == "BLUE" })
 
         val defaults = AppSettings()
