@@ -368,7 +368,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         val mood: String?,
         val rating: Int?,
         val uris: List<Uri>,
-        val recoverable: android.app.RecoverableSecurityException?
+        val recoverable: android.app.RecoverableSecurityException?,
+        val videoUris: List<String> = emptyList()
     )
 
     private val _pendingTagWriteRequest = MutableStateFlow<PendingTagWriteRequest?>(null)
@@ -3148,11 +3149,109 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateVideoTagsAndArtwork(
+        videoUris: List<String>,
+        title: String? = null,
+        artist: String? = null,
+        album: String? = null,
+        genre: String? = null,
+        year: Int? = null,
+        trackNumber: Int? = null,
+        artworkUri: Uri? = null,
+        clearArtwork: Boolean = false,
+        preserveDateModified: Boolean = false,
+        mood: String? = null,
+        rating: Int? = null
+    ) {
+        if (videoUris.isEmpty()) return
+        viewModelScope.launch {
+            val outcome = repository.updateVideoTagsWithOutcome(
+                videoUris = videoUris,
+                title = title,
+                artist = artist,
+                album = album,
+                genre = genre,
+                year = year,
+                trackNumber = trackNumber,
+                artworkUri = artworkUri,
+                clearArtwork = clearArtwork,
+                preserveDateModified = preserveDateModified
+            )
+            if (mood != null) {
+                val trimmed = mood.trim()
+                videoUris.forEach { uri ->
+                    playbackController.updateVideoMetadataByUri(uri, mood = trimmed)
+                    videoPlaybackController.updateVideoMetadata(uri, mood = trimmed)
+                    repository.setVideoMood(uri, trimmed)
+                }
+            }
+            if (rating != null) {
+                val clamped = rating.coerceIn(0, 5)
+                videoUris.forEach { uri ->
+                    playbackController.updateVideoMetadataByUri(uri, rating = clamped)
+                    videoPlaybackController.updateVideoMetadata(uri, rating = clamped)
+                    repository.setVideoRating(uri, clamped)
+                }
+            }
+
+            if (outcome.permissionNeededUris.isNotEmpty()) {
+                _pendingTagWriteRequest.value = PendingTagWriteRequest(
+                    songIds = emptyList(),
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    genre = genre,
+                    year = year,
+                    trackNumber = trackNumber,
+                    artworkUri = artworkUri,
+                    clearArtwork = clearArtwork,
+                    preserveDateModified = preserveDateModified,
+                    mood = mood,
+                    rating = rating,
+                    uris = outcome.permissionNeededUris,
+                    recoverable = outcome.firstRecoverable,
+                    videoUris = videoUris
+                )
+                return@launch
+            }
+
+            val updated = outcome.updatedVideos
+            _statusMessage.value = when {
+                outcome.succeededCount > 0 && outcome.primaryErrorMessage == null -> {
+                    if (videoUris.size == 1) {
+                        "Updated tags for \"${updated.firstOrNull()?.title ?: "video"}\""
+                    } else {
+                        "Updated ${outcome.succeededCount} videos"
+                    }
+                }
+                outcome.primaryErrorMessage != null -> outcome.primaryErrorMessage
+                else -> dev.sagor.mika.media.AudioTagWriter.MSG_WRITE_FAILED
+            }
+        }
+    }
+
     fun completePendingTagWriteRequest(granted: Boolean) {
         val pending = _pendingTagWriteRequest.value ?: return
         _pendingTagWriteRequest.value = null
         if (!granted) {
             _statusMessage.value = dev.sagor.mika.media.AudioTagWriter.MSG_PERMISSION_DENIED
+            return
+        }
+        if (pending.videoUris.isNotEmpty()) {
+            updateVideoTagsAndArtwork(
+                videoUris = pending.videoUris,
+                title = pending.title,
+                artist = pending.artist,
+                album = pending.album,
+                genre = pending.genre,
+                year = pending.year,
+                trackNumber = pending.trackNumber,
+                artworkUri = pending.artworkUri,
+                clearArtwork = pending.clearArtwork,
+                preserveDateModified = pending.preserveDateModified,
+                mood = pending.mood,
+                rating = pending.rating
+            )
             return
         }
         updateSongTagsAndArtwork(

@@ -106,10 +106,14 @@ fun TagEditorSheet(
         mood: String?,
         rating: Int?
     ) -> Unit)? = null,
+    isVideoMode: Boolean = false,
+    videoThumbnailModel: Any? = null,
     onDismiss: () -> Unit
 ) {
     if (songs.isEmpty()) return
     val isBatch = songs.size > 1
+    val itemNoun = if (isVideoMode) "Video" else "Track"
+    val itemNounPlural = if (isVideoMode) "Videos" else "Tracks"
     val singleSong = songs.first()
     val accent = MaterialTheme.colorScheme.primary
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -283,7 +287,11 @@ fun TagEditorSheet(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isBatch) "Edit ${songs.size} Tracks" else "Edit Tags",
+                            text = when {
+                                isBatch -> "Edit ${songs.size} $itemNounPlural"
+                                isVideoMode -> "Edit Video Tags"
+                                else -> "Edit Tags"
+                            },
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -291,11 +299,11 @@ fun TagEditorSheet(
                         )
                         Text(
                             text = if (isBatch) {
-                                "Batch metadata editor"
+                                "Writes directly to ${songs.size} files"
                             } else {
                                 buildString {
                                     if (extBadge != null) append("$extBadge · ")
-                                    append(if (preserveDateModified) "Keeps date modified" else "Updates date modified")
+                                    append("Writes directly to file")
                                 }
                             },
                             style = MaterialTheme.typography.labelSmall,
@@ -399,7 +407,7 @@ fun TagEditorSheet(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Blank fields stay unchanged across all ${songs.size} selected tracks.",
+                                text = "Blank fields stay unchanged across all ${songs.size} selected ${itemNounPlural.lowercase()}.",
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = accent
                             )
@@ -458,12 +466,33 @@ fun TagEditorSheet(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
-                                                    imageVector = MikaIcons.MusicNote,
+                                                    imageVector = if (isVideoMode) MikaIcons.VideoLinear else MikaIcons.MusicNote,
                                                     contentDescription = "Default artwork",
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(30.dp)
                                                 )
                                             }
+                                        }
+                                    }
+                                    isVideoMode && videoThumbnailModel != null -> {
+                                        AsyncImage(
+                                            model = videoThumbnailModel,
+                                            contentDescription = "Video thumbnail",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    isVideoMode -> {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = MikaIcons.VideoLinear,
+                                                contentDescription = "Video thumbnail",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(34.dp)
+                                            )
                                         }
                                     }
                                     else -> {
@@ -690,7 +719,7 @@ fun TagEditorSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "TRACK INFO",
+                            text = if (isVideoMode) "VIDEO INFO" else "TRACK INFO",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = accent,
                             modifier = Modifier.padding(start = 2.dp, bottom = 2.dp)
@@ -932,17 +961,31 @@ fun TagEditorSheet(
                 }
                 Button(
                     onClick = {
-                        val safeTitle = if (!isBatch) title.trim().ifBlank { null } else null
-                        val safeArtist = artist.trim().ifBlank { null }
-                        val safeAlbum = album.trim().ifBlank { null }
-                        val safeGenre = if (isBatch) genre.trim().ifBlank { null } else genre.trim()
+                        val safeTitle = if (!isBatch) title.trim().takeIf { it.isNotBlank() && it != singleSong.title.trim() } else null
+                        val safeArtist = if (isBatch) {
+                            artist.trim().ifBlank { null }
+                        } else if (artist.trim() != singleSong.artist.trim()) {
+                            artist.trim()
+                        } else null
+                        val safeAlbum = if (isBatch) {
+                            album.trim().ifBlank { null }
+                        } else if (album.trim() != singleSong.album.trim()) {
+                            album.trim()
+                        } else null
+                        val safeGenre = if (isBatch) {
+                            genre.trim().ifBlank { null }
+                        } else if (genre.trim() != singleSong.genre.trim()) {
+                            genre.trim()
+                        } else null
                         val safeYear = if (isBatch) {
                             yearText.trim().toIntOrNull()?.takeIf { it > 0 }
                         } else {
-                            yearText.trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
+                            val parsed = yearText.trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
+                            if (parsed != singleSong.year) parsed else null
                         }
                         val safeTrack = if (!isBatch) {
-                            trackNumberText.trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
+                            val parsed = trackNumberText.trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
+                            if (parsed != singleSong.trackNumber) parsed else null
                         } else null
                         val safeMood = if (moodModified) mood.trim() else null
                         val safeRating = if (ratingModified) rating else null
@@ -985,7 +1028,7 @@ fun TagEditorSheet(
                     Text(
                         text = when {
                             isBatch && modifiedCount > 0 -> "Apply ($modifiedCount) to ${songs.size}"
-                            isBatch -> "Apply to ${songs.size} Tracks"
+                            isBatch -> "Apply to ${songs.size} $itemNounPlural"
                             modifiedCount > 0 -> "Save Changes ($modifiedCount)"
                             else -> "Save Changes"
                         },

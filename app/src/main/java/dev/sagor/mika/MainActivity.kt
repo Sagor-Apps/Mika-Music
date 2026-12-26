@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.Icon
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -203,6 +204,7 @@ import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoItem
 import dev.sagor.mika.model.VideoPlaybackUiState
 import dev.sagor.mika.model.isVideoTrack
+import dev.sagor.mika.model.toLibrarySong
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.model.AppBackgroundWallpaper
 import dev.sagor.mika.ui.components.AppWallpaperBackground
@@ -1410,6 +1412,7 @@ fun MikaAppRoot(
     var rateMoodVideo by remember { mutableStateOf<VideoItem?>(null) }
     var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
     var tagEditorSongs by remember { mutableStateOf<List<Song>?>(null) }
+    var tagEditorVideos by remember { mutableStateOf<List<VideoItem>?>(null) }
     var renameTargetSong by remember { mutableStateOf<Song?>(null) }
     var playlistSongIdsToAdd by remember { mutableStateOf<List<Long>?>(null) }
     var folderTransferSongs by remember { mutableStateOf<List<Song>?>(null) }
@@ -1680,10 +1683,11 @@ fun MikaAppRoot(
     val isOnPlayerStyleRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.MiniPlayerSettings>() == true ||
         navBackStackEntry?.destination?.hasRoute<MikaRoute.PlayerSettings>() == true
     val isOnBackupRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Backup>() == true
+    val isOnSettingsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Settings>() == true
     val isOnLibraryRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Library>() == true ||
         navBackStackEntry?.destination == null
     val showBottomNav = !isInPipMode &&
-        (isOnHomeRoute || isOnFoldersRoute || isOnLibraryRoute || isOnPlaylistsRoute || isOnVideosRoute) &&
+        (isOnHomeRoute || isOnFoldersRoute || isOnLibraryRoute || isOnPlaylistsRoute || isOnVideosRoute || isOnSettingsRoute) &&
         selectedSongIds.isEmpty() &&
         !isVideoSelectionActive
 
@@ -1720,6 +1724,7 @@ fun MikaAppRoot(
         rateMoodVideo != null ||
         infoVideo != null ||
         tagEditorSongs != null ||
+        tagEditorVideos != null ||
         renameTargetSong != null ||
         playlistSongIdsToAdd != null ||
         folderTransferSongs != null ||
@@ -3600,6 +3605,7 @@ fun MikaAppRoot(
                                 onToggleVideoFavorite = viewModel::toggleVideoFavorite,
                                 onBulkFavoriteVideos = viewModel::bulkSetVideosFavorite,
                                 onRateAndMoodVideo = { rateMoodVideo = it },
+                                onEditVideoTags = { list -> if (list.isNotEmpty()) tagEditorVideos = list },
                                 scrollToTopTrigger = videosScrollToTopTrigger,
                                 onSelectionModeChange = { active -> isVideoSelectionActive = active },
                                 hasStoragePermission = hasVideoPermission || videos.isNotEmpty() || settings.videoFolderUris.isNotEmpty(),
@@ -5386,6 +5392,120 @@ fun MikaAppRoot(
                     },
                     onDismiss = { tagEditorSongs = null }
                 )
+            }
+
+            tagEditorVideos?.let { targets ->
+                val loadedVideoSongs by produceState<List<Song>?>(
+                    initialValue = null,
+                    targets
+                ) {
+                    value = withContext(Dispatchers.IO) {
+                        targets.map { video ->
+                            val base = video.toLibrarySong()
+                            var filePath = base.filePath
+                            var title = base.title
+                            var artist = ""
+                            var album = ""
+                            var genre = ""
+                            var year = 0
+                            var trackNumber = 0
+                            val uri = runCatching { Uri.parse(video.contentUri) }.getOrNull()
+                            if (uri != null && uri.scheme == "content") {
+                                runCatching {
+                                    context.contentResolver.query(
+                                        uri,
+                                        arrayOf(MediaStore.Video.Media.DATA),
+                                        null,
+                                        null,
+                                        null
+                                    )?.use { cursor ->
+                                        if (cursor.moveToFirst()) {
+                                            val data = cursor.getString(0)
+                                            if (!data.isNullOrBlank()) filePath = data
+                                        }
+                                    }
+                                }
+                            } else if (uri?.scheme == "file" && !uri.path.isNullOrBlank()) {
+                                filePath = uri.path.orEmpty()
+                            }
+                            runCatching {
+                                val retriever = MediaMetadataRetriever()
+                                try {
+                                    if (uri != null && uri.scheme == "content") {
+                                        retriever.setDataSource(context, uri)
+                                    } else if (filePath.isNotBlank()) {
+                                        retriever.setDataSource(filePath)
+                                    }
+                                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                                        ?.trim()?.takeIf { it.isNotEmpty() }?.let { title = it }
+                                    artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                                        ?.trim().orEmpty()
+                                    album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                                        ?.trim().orEmpty()
+                                    genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+                                        ?.trim().orEmpty()
+                                    val rawYear = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
+                                        ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)
+                                    year = rawYear?.let { Regex("\\b(19|20)\\d{2}\\b").find(it)?.value?.toIntOrNull() } ?: 0
+                                    val rawTrack = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                                    trackNumber = rawTrack?.substringBefore("/")?.trim()?.toIntOrNull() ?: 0
+                                } finally {
+                                    runCatching { retriever.release() }
+                                }
+                            }
+                            base.copy(
+                                title = title,
+                                artist = artist,
+                                album = album,
+                                genre = genre,
+                                year = year,
+                                trackNumber = trackNumber,
+                                filePath = filePath
+                            )
+                        }
+                    }
+                }
+                val thumbModel: Any? = targets.firstOrNull()?.let { first ->
+                    val thumbFile = first.thumbnailPath?.takeIf { it.isNotBlank() }?.let(::File)
+                    if (thumbFile != null && thumbFile.exists()) thumbFile else first.contentUri
+                }
+                loadedVideoSongs?.let { songsForVideos ->
+                    TagEditorSheet(
+                        songs = songsForVideos,
+                        isVideoMode = true,
+                        videoThumbnailModel = thumbModel,
+                        onSave = { title, artist, album, genre, year, trackNumber, artworkUri, clearArtwork ->
+                            viewModel.updateVideoTagsAndArtwork(
+                                videoUris = targets.map { it.contentUri },
+                                title = title,
+                                artist = artist,
+                                album = album,
+                                genre = genre,
+                                year = year,
+                                trackNumber = trackNumber,
+                                artworkUri = artworkUri,
+                                clearArtwork = clearArtwork
+                            )
+                        },
+                        onSaveWithExtras = { title, artist, album, genre, year, trackNumber, artworkUri, clearArtwork, preserveDateModified, mood, rating ->
+                            viewModel.updateVideoTagsAndArtwork(
+                                videoUris = targets.map { it.contentUri },
+                                title = title,
+                                artist = artist,
+                                album = album,
+                                genre = genre,
+                                year = year,
+                                trackNumber = trackNumber,
+                                artworkUri = artworkUri,
+                                clearArtwork = clearArtwork,
+                                preserveDateModified = preserveDateModified,
+                                mood = mood,
+                                rating = rating
+                            )
+                        },
+                        onDismiss = { tagEditorVideos = null }
+                    )
+                }
             }
 
             if (legacyCustomCoversCount > 0) {

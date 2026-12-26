@@ -847,11 +847,34 @@ class MusicRepository(
 
             val tagRequest = AudioTagWriter.TagWriteRequest(
                 title = if (isSingle && !title.isNullOrBlank()) finalTitle else null,
-                artist = artist?.takeIf { it.isNotBlank() }?.let { finalArtist },
-                album = album?.takeIf { it.isNotBlank() }?.let { finalAlbum },
-                genre = resolvedGenre,
-                year = resolvedYear,
-                trackNumber = resolvedTrack,
+                artist = when {
+                    artist == null -> null
+                    isSingle -> artist.trim()
+                    artist.isNotBlank() -> artist.trim()
+                    else -> null
+                },
+                album = when {
+                    album == null -> null
+                    isSingle -> album.trim()
+                    album.isNotBlank() -> album.trim()
+                    else -> null
+                },
+                genre = when {
+                    genre == null -> null
+                    isSingle -> genre.trim()
+                    genre.isNotBlank() -> genre.trim()
+                    else -> null
+                },
+                year = when {
+                    year == null -> null
+                    isSingle -> year
+                    year > 0 -> year
+                    else -> null
+                },
+                trackNumber = when {
+                    !isSingle || trackNumber == null -> null
+                    else -> trackNumber
+                },
                 artworkJpegBytes = preparedArtworkJpeg,
                 removeArtwork = clearArtwork
             )
@@ -863,7 +886,7 @@ class MusicRepository(
                 mimeType = entity.mimeType,
                 request = tagRequest,
                 preserveDateModified = preserveDateModified,
-                safeInPlaceOnlyForVideo = isVideo
+                safeInPlaceOnlyForVideo = false
             )
 
             when (writeResult) {
@@ -982,6 +1005,183 @@ class MusicRepository(
             firstRecoverable = firstRecoverable,
             primaryErrorMessage = firstError
         )
+    }
+
+    data class VideoTagUpdateBatchOutcome(
+        val updatedVideos: List<VideoItem> = emptyList(),
+        val succeededCount: Int = 0,
+        val unsupportedCount: Int = 0,
+        val failedCount: Int = 0,
+        val permissionNeededUris: List<Uri> = emptyList(),
+        val firstRecoverable: android.app.RecoverableSecurityException? = null,
+        val primaryErrorMessage: String? = null
+    )
+
+    suspend fun updateVideoTagsWithOutcome(
+        videoUris: List<String>,
+        title: String? = null,
+        artist: String? = null,
+        album: String? = null,
+        genre: String? = null,
+        year: Int? = null,
+        trackNumber: Int? = null,
+        artworkUri: Uri? = null,
+        clearArtwork: Boolean = false,
+        preserveDateModified: Boolean = false
+    ): VideoTagUpdateBatchOutcome = withContext(Dispatchers.IO) {
+        if (videoUris.isEmpty()) return@withContext VideoTagUpdateBatchOutcome()
+        val nowSec = System.currentTimeMillis() / 1000L
+        val existingEntities = dao.getVideosByUris(videoUris)
+        val entitiesByUri = existingEntities.associateBy { it.contentUri }
+
+        val preparedArtworkJpeg: ByteArray? = if (artworkUri != null && !clearArtwork) {
+            runCatching {
+                context.contentResolver.openInputStream(artworkUri)?.use { it.readBytes() }
+            }.getOrNull()?.let { AudioTagWriter.prepareArtworkJpegForTag(it) }
+        } else {
+            null
+        }
+        if (artworkUri != null && !clearArtwork && preparedArtworkJpeg == null) {
+            return@withContext VideoTagUpdateBatchOutcome(
+                failedCount = videoUris.size,
+                primaryErrorMessage = AudioTagWriter.MSG_WRITE_FAILED
+            )
+        }
+
+        val succeededUris = mutableListOf<String>()
+        val permissionNeededUris = mutableListOf<Uri>()
+        var firstRecoverable: android.app.RecoverableSecurityException? = null
+        var unsupportedCount = 0
+        var failedCount = 0
+        var firstError: String? = null
+        val isSingle = videoUris.size == 1
+
+        for (uriStr in videoUris) {
+            val entity = entitiesByUri[uriStr] ?: continue
+            val resolvedFilePath = resolveVideoFilePath(uriStr)
+            val resolvedMime = entity.mimeType.ifBlank { "video/mp4" }
+
+            val tagRequest = AudioTagWriter.TagWriteRequest(
+                title = if (isSingle && !title.isNullOrBlank()) title.trim() else null,
+                artist = when {
+                    artist == null -> null
+                    isSingle -> artist.trim()
+                    artist.isNotBlank() -> artist.trim()
+                    else -> null
+                },
+                album = when {
+                    album == null -> null
+                    isSingle -> album.trim()
+                    album.isNotBlank() -> album.trim()
+                    else -> null
+                },
+                genre = when {
+                    genre == null -> null
+                    isSingle -> genre.trim()
+                    genre.isNotBlank() -> genre.trim()
+                    else -> null
+                },
+                year = when {
+                    year == null -> null
+                    isSingle -> year
+                    year > 0 -> year
+                    else -> null
+                },
+                trackNumber = when {
+                    !isSingle || trackNumber == null -> null
+                    else -> trackNumber
+                },
+                artworkJpegBytes = preparedArtworkJpeg,
+                removeArtwork = clearArtwork
+            )
+
+            val writeResult = AudioTagWriter.writeTags(
+                context = context,
+                filePath = resolvedFilePath,
+                contentUri = uriStr,
+                mimeType = resolvedMime,
+                request = tagRequest,
+                preserveDateModified = preserveDateModified,
+                safeInPlaceOnlyForVideo = false
+            )
+
+            when (writeResult) {
+                is AudioTagWriter.WriteResult.Success -> {
+                    succeededUris += uriStr
+                    val finalTitle = if (isSingle && !title.isNullOrBlank()) title.trim() else entity.title
+                    val finalModified = if (preserveDateModified) entity.dateModifiedSec else maxOf(entity.dateModifiedSec + 1L, nowSec)
+                    dao.updateVideoTitle(
+                        contentUri = uriStr,
+                        title = finalTitle,
+                        dateModifiedSec = finalModified
+                    )
+                    VideoScanner.invalidateThumbnail(context, uriStr)
+                    if (resolvedFilePath.isNotBlank()) {
+                        runCatching {
+                            MediaScannerConnection.scanFile(
+                                context,
+                                arrayOf(resolvedFilePath),
+                                arrayOf(resolvedMime),
+                                null
+                            )
+                        }
+                    }
+                }
+                is AudioTagWriter.WriteResult.UnsupportedFormat -> {
+                    unsupportedCount++
+                    if (firstError == null) firstError = writeResult.message
+                }
+                is AudioTagWriter.WriteResult.NeedsWritePermission -> {
+                    permissionNeededUris += writeResult.uri
+                    if (firstRecoverable == null) firstRecoverable = writeResult.recoverable
+                    if (firstError == null) firstError = writeResult.message
+                }
+                is AudioTagWriter.WriteResult.Failure -> {
+                    failedCount++
+                    if (firstError == null) firstError = writeResult.message
+                }
+            }
+        }
+
+        val updatedVideos = if (succeededUris.isNotEmpty()) {
+            dao.getVideosByUris(succeededUris).map { it.toDomain() }
+        } else {
+            emptyList()
+        }
+
+        VideoTagUpdateBatchOutcome(
+            updatedVideos = updatedVideos,
+            succeededCount = succeededUris.size,
+            unsupportedCount = unsupportedCount,
+            failedCount = failedCount,
+            permissionNeededUris = permissionNeededUris,
+            firstRecoverable = firstRecoverable,
+            primaryErrorMessage = firstError
+        )
+    }
+
+    private fun resolveVideoFilePath(contentUriStr: String): String {
+        val uri = runCatching { Uri.parse(contentUriStr) }.getOrNull() ?: return ""
+        if (uri.scheme.equals("file", ignoreCase = true)) {
+            return uri.path.orEmpty()
+        }
+        if (uri.scheme.equals("content", ignoreCase = true)) {
+            runCatching {
+                @Suppress("DEPRECATION")
+                val projection = arrayOf(android.provider.MediaStore.Video.Media.DATA)
+                context.contentResolver.query(uri, projection, null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        @Suppress("DEPRECATION")
+                        val idx = c.getColumnIndex(android.provider.MediaStore.Video.Media.DATA)
+                        if (idx >= 0) {
+                            val path = c.getString(idx)
+                            if (!path.isNullOrBlank()) return path
+                        }
+                    }
+                }
+            }
+        }
+        return ""
     }
 
     suspend fun updateSongTagsAndArtwork(

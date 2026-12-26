@@ -699,6 +699,9 @@ interface MikaDao {
     @Query("SELECT * FROM videos WHERE contentUri = :contentUri LIMIT 1")
     suspend fun getVideoByUri(contentUri: String): VideoEntity?
 
+    @Query("SELECT * FROM videos WHERE contentUri IN (:contentUris)")
+    suspend fun getVideosByUris(contentUris: List<String>): List<VideoEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertVideos(videos: List<VideoEntity>)
 
@@ -707,6 +710,9 @@ interface MikaDao {
 
     @Query("DELETE FROM videos")
     suspend fun clearAllVideos()
+
+    @Query("UPDATE videos SET title = :title, dateModifiedSec = :dateModifiedSec WHERE contentUri = :contentUri")
+    suspend fun updateVideoTitle(contentUri: String, title: String, dateModifiedSec: Long)
 
     @Query("UPDATE videos SET lastPositionMs = :positionMs, lastPlayedAt = :playedAt WHERE contentUri = :contentUri")
     suspend fun updateVideoPlaybackProgress(contentUri: String, positionMs: Long, playedAt: Long)

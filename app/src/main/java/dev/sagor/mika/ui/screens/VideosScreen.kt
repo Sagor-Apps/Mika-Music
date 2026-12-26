@@ -138,6 +138,7 @@ fun VideosScreen(
     onToggleVideoFavorite: (VideoItem) -> Unit = {},
     onBulkFavoriteVideos: (List<VideoItem>, Boolean) -> Unit = { _, _ -> },
     onRateAndMoodVideo: ((VideoItem) -> Unit)? = null,
+    onEditVideoTags: (List<VideoItem>) -> Unit = {},
     onSelectionModeChange: (Boolean) -> Unit = {},
     scrollToTopTrigger: Int = 0,
     hasStoragePermission: Boolean = true,
@@ -709,6 +710,7 @@ fun VideosScreen(
                                                     onLongClick = { toggleVideoSelection(video.contentUri) },
                                                     onToggleFavorite = { onToggleVideoFavorite(video) },
                                                     onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                                    onEditTags = { onEditVideoTags(listOf(video)) },
                                                     onAddToPlaylist = { onAddVideosToPlaylist(listOf(video)) },
                                                     onCopy = { onCopyVideos(listOf(video)) },
                                                     onMove = { onMoveVideos(listOf(video)) },
@@ -757,6 +759,7 @@ fun VideosScreen(
                                                     onLongClick = { toggleVideoSelection(video.contentUri) },
                                                     onToggleFavorite = { onToggleVideoFavorite(video) },
                                                     onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                                    onEditTags = { onEditVideoTags(listOf(video)) },
                                                     onAddToPlaylist = { onAddVideosToPlaylist(listOf(video)) },
                                                     onCopy = { onCopyVideos(listOf(video)) },
                                                     onMove = { onMoveVideos(listOf(video)) },
@@ -822,6 +825,7 @@ fun VideosScreen(
                                                         onLongClick = { toggleVideoSelection(video.contentUri) },
                                                         onToggleFavorite = { onToggleVideoFavorite(video) },
                                                         onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                                        onEditTags = { onEditVideoTags(listOf(video)) },
                                                         onAddToPlaylist = { onAddVideosToPlaylist(listOf(video)) },
                                                         onCopy = { onCopyVideos(listOf(video)) },
                                                         onMove = { onMoveVideos(listOf(video)) },
@@ -888,6 +892,7 @@ fun VideosScreen(
                                                         onLongClick = { toggleVideoSelection(video.contentUri) },
                                                         onToggleFavorite = { onToggleVideoFavorite(video) },
                                                         onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                                        onEditTags = { onEditVideoTags(listOf(video)) },
                                                         onAddToPlaylist = { onAddVideosToPlaylist(listOf(video)) },
                                                         onCopy = { onCopyVideos(listOf(video)) },
                                                         onMove = { onMoveVideos(listOf(video)) },
@@ -919,6 +924,7 @@ fun VideosScreen(
                                 onPlayVideo = onPlayVideo,
                                 onToggleVideoFavorite = onToggleVideoFavorite,
                                 onRateAndMoodVideo = onRateAndMoodVideo,
+                                onEditVideoTags = { video -> onEditVideoTags(listOf(video)) },
                                 onAddToPlaylist = { video -> onAddVideosToPlaylist(listOf(video)) },
                                 onCopyVideos = onCopyVideos,
                                 onMoveVideos = onMoveVideos,
@@ -943,6 +949,7 @@ fun VideosScreen(
                                 onPlayVideo = onPlayVideo,
                                 onToggleVideoFavorite = onToggleVideoFavorite,
                                 onRateAndMoodVideo = onRateAndMoodVideo,
+                                onEditVideoTags = { video -> onEditVideoTags(listOf(video)) },
                                 onAddToPlaylist = { video -> onAddVideosToPlaylist(listOf(video)) },
                                 onCopyVideos = onCopyVideos,
                                 onMoveVideos = onMoveVideos,
@@ -962,6 +969,17 @@ fun VideosScreen(
         MikaSelectionBottomBar(
             visible = isSelectionMode,
             actions = listOf(
+                MikaSelectionAction(
+                    id = "edit_tags",
+                    label = "Edit Tags",
+                    icon = MikaIcons.TagEdit,
+                    onClick = {
+                        val targets = selectedVideos
+                        selectedVideoUris = emptySet()
+                        dragSelectActive = false
+                        onEditVideoTags(targets)
+                    }
+                ),
                 MikaSelectionAction(
                     id = "playlist",
                     label = "Playlist",
@@ -1237,7 +1255,8 @@ internal fun VideoGridCard(
     onHide: () -> Unit,
     onShare: () -> Unit,
     onInfo: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onEditTags: (() -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     var showMenu by remember { mutableStateOf(false) }
@@ -1334,6 +1353,7 @@ internal fun VideoGridCard(
                             isFavorite = video.isFavorite,
                             onToggleFavorite = onToggleFavorite,
                             onRateAndMood = onRateAndMood,
+                            onEditTags = onEditTags,
                             onAddToPlaylist = onAddToPlaylist,
                             onCopy = onCopy,
                             onMove = onMove,
@@ -1367,7 +1387,8 @@ internal fun VideoListCard(
     onHide: () -> Unit,
     onShare: () -> Unit,
     onInfo: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onEditTags: (() -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     var showMenu by remember { mutableStateOf(false) }
@@ -1499,6 +1520,7 @@ internal fun VideoListCard(
                         isFavorite = video.isFavorite,
                         onToggleFavorite = onToggleFavorite,
                         onRateAndMood = onRateAndMood,
+                        onEditTags = onEditTags,
                         onAddToPlaylist = onAddToPlaylist,
                         onCopy = onCopy,
                         onMove = onMove,
@@ -1531,7 +1553,8 @@ internal fun VideoCompactGridCard(
     onHide: () -> Unit,
     onShare: () -> Unit,
     onInfo: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onEditTags: (() -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     var showMenu by remember { mutableStateOf(false) }
@@ -1598,6 +1621,7 @@ internal fun VideoCompactGridCard(
                             isFavorite = video.isFavorite,
                             onToggleFavorite = onToggleFavorite,
                             onRateAndMood = onRateAndMood,
+                            onEditTags = onEditTags,
                             onAddToPlaylist = onAddToPlaylist,
                             onCopy = onCopy,
                             onMove = onMove,
@@ -1655,7 +1679,8 @@ internal fun VideoCompactListCard(
     onHide: () -> Unit,
     onShare: () -> Unit,
     onInfo: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onEditTags: (() -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     var showMenu by remember { mutableStateOf(false) }
@@ -1762,6 +1787,7 @@ internal fun VideoCompactListCard(
                         isFavorite = video.isFavorite,
                         onToggleFavorite = onToggleFavorite,
                         onRateAndMood = onRateAndMood,
+                        onEditTags = onEditTags,
                         onAddToPlaylist = onAddToPlaylist,
                         onCopy = onCopy,
                         onMove = onMove,
@@ -1784,6 +1810,7 @@ fun VideoItemDropdownMenu(
     isFavorite: Boolean = false,
     onToggleFavorite: (() -> Unit)? = null,
     onRateAndMood: (() -> Unit)? = null,
+    onEditTags: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
     onCopy: (() -> Unit)? = null,
     onMove: (() -> Unit)? = null,
@@ -1829,6 +1856,13 @@ fun VideoItemDropdownMenu(
                 leadingIcon = { Icon(MikaIcons.Mood, null, modifier = Modifier.size(18.dp)) },
                 text = { Text("Mood & Rating", fontWeight = FontWeight.Bold) },
                 onClick = { onDismiss(); onRateAndMood() }
+            )
+        }
+        if (onEditTags != null) {
+            MikaDropdownMenuItem(
+                leadingIcon = { Icon(MikaIcons.TagEdit, null, modifier = Modifier.size(18.dp)) },
+                text = { Text("Edit Tags", fontWeight = FontWeight.Bold) },
+                onClick = { onDismiss(); onEditTags() }
             )
         }
         if (onCopy != null) {

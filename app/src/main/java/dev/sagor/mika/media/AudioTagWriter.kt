@@ -53,16 +53,19 @@ object AudioTagWriter {
         data class Failure(val message: String = MSG_WRITE_FAILED) : WriteResult()
     }
 
-    private enum class SupportedFormat { MP4, MP3, FLAC, UNSUPPORTED }
+    private enum class SupportedFormat { MP4, MP3, FLAC, WAV, MKV, UNSUPPORTED }
 
     private fun detectFormat(filePath: String, mimeType: String): SupportedFormat {
         val ext = filePath.substringAfterLast('.', "").lowercase()
         val mime = mimeType.lowercase()
         return when {
-            ext in setOf("m4a", "mp4", "m4b", "m4p", "m4v", "mov", "3gp") ||
-                mime.contains("mp4") || mime.contains("m4a") || mime.contains("aac") -> SupportedFormat.MP4
+            ext in setOf("m4a", "mp4", "m4b", "m4p", "m4v", "mov", "3gp", "3g2", "f4v") ||
+                mime.contains("mp4") || mime.contains("m4a") || mime.contains("m4v") ||
+                mime.contains("aac") || mime.contains("quicktime") || mime.contains("3gp") -> SupportedFormat.MP4
             ext == "mp3" || mime.contains("mpeg") || mime.contains("mp3") -> SupportedFormat.MP3
             ext == "flac" || mime.contains("flac") -> SupportedFormat.FLAC
+            ext == "wav" || mime.contains("wav") || mime.contains("wave") -> SupportedFormat.WAV
+            ext in setOf("mkv", "webm", "mka") || mime.contains("matroska") || mime.contains("webm") -> SupportedFormat.MKV
             ext in setOf("ogg", "opus", "oga") || mime.contains("ogg") || mime.contains("opus") -> SupportedFormat.UNSUPPORTED
             else -> SupportedFormat.UNSUPPORTED
         }
@@ -131,9 +134,11 @@ object AudioTagWriter {
 
         val tempDir = CacheStorage.tempDir(context)
         val tempExt = localFile?.extension?.takeIf { it.isNotBlank() } ?: when (format) {
-            SupportedFormat.MP4 -> "m4a"
+            SupportedFormat.MP4 -> if (mimeType.startsWith("video/", ignoreCase = true)) "mp4" else "m4a"
             SupportedFormat.MP3 -> "mp3"
             SupportedFormat.FLAC -> "flac"
+            SupportedFormat.WAV -> "wav"
+            SupportedFormat.MKV -> if (mimeType.contains("webm", ignoreCase = true)) "webm" else "mkv"
             else -> "tmp"
         }
         val tempSrc = File(tempDir, "tag_src_${System.nanoTime()}.$tempExt")
@@ -164,6 +169,8 @@ object AudioTagWriter {
                 )
                 SupportedFormat.MP3 -> writeMp3Id3v23Streaming(inputSourceFile, tempOut, request)
                 SupportedFormat.FLAC -> FlacTagWriter.writeTags(inputSourceFile, tempOut, request)
+                SupportedFormat.WAV -> writeWavId3v23Streaming(inputSourceFile, tempOut, request)
+                SupportedFormat.MKV -> MkvTagWriter.writeTags(inputSourceFile, tempOut, request)
                 SupportedFormat.UNSUPPORTED -> false
             }
             if (!wroteTemp || !tempOut.isFile || tempOut.length() <= 0L) {
@@ -171,7 +178,7 @@ object AudioTagWriter {
             }
 
             // Verify temp file before committing to original
-            if (!verifyTempOutput(tempOut, originalDurationMs, request)) {
+            if (!verifyTempOutput(tempOut, originalDurationMs, request, verifyArtwork = format != SupportedFormat.MKV)) {
                 return WriteResult.Failure(MSG_WRITE_FAILED)
             }
 
@@ -183,18 +190,32 @@ object AudioTagWriter {
 
             // Best-effort MediaStore metadata sync after file write succeeded
             if (uri != null && uri.scheme == "content" && uri.authority == MediaStore.AUTHORITY) {
+                val isVideoUri = mimeType.startsWith("video/", ignoreCase = true) ||
+                    uri.toString().contains("/video/", ignoreCase = true)
                 runCatching {
                     val values = ContentValues()
-                    request.title?.let { values.put(MediaStore.Audio.Media.TITLE, it) }
-                    request.artist?.let { values.put(MediaStore.Audio.Media.ARTIST, it) }
-                    request.album?.let { values.put(MediaStore.Audio.Media.ALBUM, it) }
-                    request.year?.let {
-                        if (it > 0) values.put(MediaStore.Audio.Media.YEAR, it)
-                        else values.putNull(MediaStore.Audio.Media.YEAR)
-                    }
-                    request.trackNumber?.let {
-                        if (it > 0) values.put(MediaStore.Audio.Media.TRACK, it)
-                        else values.put(MediaStore.Audio.Media.TRACK, 0)
+                    if (isVideoUri) {
+                        request.title?.takeIf { it.isNotBlank() }?.let { values.put(MediaStore.Video.Media.TITLE, it) }
+                        request.artist?.let {
+                            if (it.isNotBlank()) values.put(MediaStore.Video.Media.ARTIST, it)
+                            else values.putNull(MediaStore.Video.Media.ARTIST)
+                        }
+                        request.album?.let {
+                            if (it.isNotBlank()) values.put(MediaStore.Video.Media.ALBUM, it)
+                            else values.putNull(MediaStore.Video.Media.ALBUM)
+                        }
+                    } else {
+                        request.title?.takeIf { it.isNotBlank() }?.let { values.put(MediaStore.Audio.Media.TITLE, it) }
+                        request.artist?.let { values.put(MediaStore.Audio.Media.ARTIST, it) }
+                        request.album?.let { values.put(MediaStore.Audio.Media.ALBUM, it) }
+                        request.year?.let {
+                            if (it > 0) values.put(MediaStore.Audio.Media.YEAR, it)
+                            else values.putNull(MediaStore.Audio.Media.YEAR)
+                        }
+                        request.trackNumber?.let {
+                            if (it > 0) values.put(MediaStore.Audio.Media.TRACK, it)
+                            else values.put(MediaStore.Audio.Media.TRACK, 0)
+                        }
                     }
                     if (values.size() > 0) {
                         context.contentResolver.update(uri, values, null, null)
@@ -286,9 +307,10 @@ object AudioTagWriter {
     private fun verifyTempOutput(
         tempOut: File,
         originalDurationMs: Long,
-        request: TagWriteRequest
+        request: TagWriteRequest,
+        verifyArtwork: Boolean = true
     ): Boolean {
-        if (request.artworkJpegBytes != null && request.artworkJpegBytes.isNotEmpty()) {
+        if (verifyArtwork && request.artworkJpegBytes != null && request.artworkJpegBytes.isNotEmpty()) {
             val extracted = EmbeddedMediaArtworkExtractor.extractFromFile(tempOut)
             if (extracted == null || extracted.isEmpty()) return false
         }
@@ -434,6 +456,181 @@ object AudioTagWriter {
             false
         }
     }
+
+    // -------------------------------------------------------------------------
+    // Streaming WAV RIFF `id3 ` chunk writer (reuses ID3v2.3 frame encoding)
+    // -------------------------------------------------------------------------
+
+    private fun writeWavId3v23Streaming(
+        srcFile: File,
+        destFile: File,
+        request: TagWriteRequest
+    ): Boolean {
+        if (!srcFile.isFile || !srcFile.canRead() || srcFile.length() < 12L) return false
+        val fileLen = srcFile.length()
+        var existingFrames: List<Pair<String, ByteArray>> = emptyList()
+        val id3Chunks = mutableListOf<Pair<Long, Long>>() // start, paddedEnd
+
+        try {
+            FileInputStream(srcFile).use { fis ->
+                val ch = fis.channel
+                val hdr = ByteArray(12)
+                if (fis.read(hdr) != 12) return false
+                val isRiffWave = String(hdr, 0, 4, StandardCharsets.US_ASCII) == "RIFF" &&
+                    String(hdr, 8, 4, StandardCharsets.US_ASCII) == "WAVE"
+                if (!isRiffWave) return false
+
+                var pos = 12L
+                var hops = 0
+                val chunkHdr = java.nio.ByteBuffer.allocate(8)
+                while (pos + 8L <= fileLen && hops++ < 512) {
+                    chunkHdr.clear()
+                    ch.read(chunkHdr, pos)
+                    chunkHdr.flip()
+                    val chArr = chunkHdr.array()
+                    val id = String(chArr, 0, 4, StandardCharsets.ISO_8859_1)
+                    val size = readLittleEndianUInt(chArr, 4)
+                    val dataStart = pos + 8L
+                    val paddedEnd = dataStart + size + (size and 1L)
+                    if (size < 0L || dataStart + size > fileLen) break
+                    if (id.equals("id3 ", ignoreCase = true)) {
+                        id3Chunks += pos to paddedEnd.coerceAtMost(fileLen)
+                        if (size in 10L..(16L * 1024L * 1024L)) {
+                            val id3Bytes = java.nio.ByteBuffer.allocate(size.toInt())
+                            ch.read(id3Bytes, dataStart)
+                            val raw = id3Bytes.array()
+                            if (raw[0] == 'I'.code.toByte() && raw[1] == 'D'.code.toByte() && raw[2] == '3'.code.toByte()) {
+                                val major = raw[3].toInt() and 0xFF
+                                val flags = raw[5].toInt() and 0xFF
+                                val tagSize = decodeSynchsafeInt(raw, 6).coerceAtMost(raw.size - 10)
+                                if (tagSize > 0 && major in 3..4) {
+                                    existingFrames = parseId3v2Frames(raw.copyOfRange(10, 10 + tagSize), tagSize, major, flags)
+                                }
+                            }
+                        }
+                    }
+                    pos = paddedEnd
+                }
+            }
+
+            val id3Block = buildMergedId3v23Block(existingFrames, request)
+            val id3ChunkPayloadSize = id3Block.size.toLong()
+            val id3Pad = (id3ChunkPayloadSize and 1L).toInt()
+            val id3ChunkTotal = 8L + id3ChunkPayloadSize + id3Pad
+            val removedBytes = id3Chunks.sumOf { it.second - it.first }
+            val newFileSize = fileLen - removedBytes + id3ChunkTotal
+            if (newFileSize > 0xFFFFFFFFL) return false
+
+            destFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            FileInputStream(srcFile).use { fis ->
+                val ch = fis.channel
+                FileOutputStream(destFile).use { out ->
+                    val riffSize = (newFileSize - 8L).toInt()
+                    out.write("RIFF".toByteArray(StandardCharsets.US_ASCII))
+                    out.write(encodeLittleEndianInt(riffSize))
+                    out.write("WAVE".toByteArray(StandardCharsets.US_ASCII))
+
+                    var cursor = 12L
+                    val buf = java.nio.ByteBuffer.allocate(64 * 1024)
+                    for ((skipStart, skipEnd) in id3Chunks.sortedBy { it.first }) {
+                        if (skipStart > cursor) {
+                            var rem = skipStart - cursor
+                            var p = cursor
+                            while (rem > 0L) {
+                                buf.clear()
+                                buf.limit(minOf(buf.capacity().toLong(), rem).toInt())
+                                val n = ch.read(buf, p)
+                                if (n <= 0) break
+                                out.write(buf.array(), 0, n)
+                                p += n
+                                rem -= n
+                            }
+                        }
+                        cursor = skipEnd
+                    }
+                    if (fileLen > cursor) {
+                        var rem = fileLen - cursor
+                        var p = cursor
+                        while (rem > 0L) {
+                            buf.clear()
+                            buf.limit(minOf(buf.capacity().toLong(), rem).toInt())
+                            val n = ch.read(buf, p)
+                            if (n <= 0) break
+                            out.write(buf.array(), 0, n)
+                            p += n
+                            rem -= n
+                        }
+                    }
+
+                    // Append updated `id3 ` chunk
+                    out.write("id3 ".toByteArray(StandardCharsets.US_ASCII))
+                    out.write(encodeLittleEndianInt(id3Block.size))
+                    out.write(id3Block)
+                    if (id3Pad == 1) out.write(0)
+                    out.flush()
+                    runCatching { out.fd.sync() }
+                }
+            }
+            return destFile.isFile && destFile.length() == newFileSize
+        } catch (_: Throwable) {
+            runCatching { destFile.delete() }
+            return false
+        }
+    }
+
+    private fun buildMergedId3v23Block(
+        existingFrames: List<Pair<String, ByteArray>>,
+        request: TagWriteRequest
+    ): ByteArray {
+        val updatedIds = mutableSetOf<String>()
+        if (request.title != null) updatedIds += "TIT2"
+        if (request.artist != null) updatedIds += "TPE1"
+        if (request.album != null) updatedIds += "TALB"
+        if (request.genre != null) updatedIds += "TCON"
+        if (request.year != null) {
+            updatedIds += "TYER"
+            updatedIds += "TDRC"
+        }
+        if (request.trackNumber != null) updatedIds += "TRCK"
+        if (request.removeArtwork || request.artworkJpegBytes != null) updatedIds += "APIC"
+
+        val framesOut = ByteArrayOutputStream()
+        for ((frameId, frameBytes) in existingFrames) {
+            if (frameId !in updatedIds && frameId.length == 4) {
+                writeId3v23Frame(framesOut, frameId, frameBytes)
+            }
+        }
+        request.title?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TIT2", encodeUtf16TextPayload(it)) }
+        request.artist?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TPE1", encodeUtf16TextPayload(it)) }
+        request.album?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TALB", encodeUtf16TextPayload(it)) }
+        request.genre?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TCON", encodeUtf16TextPayload(it)) }
+        request.year?.takeIf { it > 0 }?.let { writeId3v23Frame(framesOut, "TYER", encodeUtf16TextPayload(it.toString())) }
+        request.trackNumber?.takeIf { it > 0 }?.let { writeId3v23Frame(framesOut, "TRCK", encodeUtf16TextPayload(it.toString())) }
+        request.artworkJpegBytes?.takeIf { it.isNotEmpty() }?.let { jpeg ->
+            writeId3v23Frame(framesOut, "APIC", encodeApicJpegPayload(jpeg))
+        }
+        val allFramesBytes = framesOut.toByteArray()
+        val paddingSize = 256
+        val block = ByteArrayOutputStream(10 + allFramesBytes.size + paddingSize)
+        block.write(byteArrayOf('I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(), 3, 0, 0))
+        block.write(encodeSynchsafeInt(allFramesBytes.size + paddingSize))
+        block.write(allFramesBytes)
+        block.write(ByteArray(paddingSize))
+        return block.toByteArray()
+    }
+
+    private fun readLittleEndianUInt(data: ByteArray, offset: Int): Long =
+        (data[offset].toLong() and 0xFFL) or
+            ((data[offset + 1].toLong() and 0xFFL) shl 8) or
+            ((data[offset + 2].toLong() and 0xFFL) shl 16) or
+            ((data[offset + 3].toLong() and 0xFFL) shl 24)
+
+    private fun encodeLittleEndianInt(value: Int): ByteArray = byteArrayOf(
+        (value and 0xFF).toByte(),
+        ((value ushr 8) and 0xFF).toByte(),
+        ((value ushr 16) and 0xFF).toByte(),
+        ((value ushr 24) and 0xFF).toByte()
+    )
 
     private fun parseId3v2Frames(
         tagBytes: ByteArray,
