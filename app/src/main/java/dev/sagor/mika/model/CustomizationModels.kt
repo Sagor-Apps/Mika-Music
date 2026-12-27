@@ -529,6 +529,16 @@ enum class AppBackgroundWallpaper(val label: String, val description: String) {
     DIAMOND_HALFTONE("Diamond Dots", "Rotated diamond halftone lattice with soft center fade"),
     MAZE_CIRCUIT("Circuit Maze", "Geometric circuit-board maze traces and glowing pads"),
     ART_DECO("Art Deco", "Symmetrical stepped fan arches in metallic theme tones"),
-    DOT_GRID("Polka Grid", "Rhythmic dot grid pattern softly tinted by your accent")
+    DOT_GRID("Polka Grid", "Rhythmic dot grid pattern softly tinted by your accent"),
+    SUNBURST_RAYS("Sunburst", "Asymmetric radiant light beams fanning from a soft glow"),
+    LIQUID_MARBLE("Marble", "Flowing fluid marble ribbons with delicate veined seams"),
+    ISOMETRIC_CUBES("Iso Cubes", "Architectural 3D isometric cubes with soft tonal shading"),
+    SOUND_SPECTRUM("Spectrum", "Sweeping acoustic waveforms with layered equalizer bars"),
+    CELESTIAL_ORBITS("Orbits", "Tilted planetary astrolabe arcs with luminous orbital nodes"),
+    SEIGAIHA_WAVES("Seigaiha", "Overlapping Japanese wave scales with misty depth fades"),
+    TERRAIN_LAYERS("Peaks", "Layered misty mountain ridges beneath a glowing moon"),
+    VORONOI_SHARDS("Crystal", "Faceted stained-glass mosaic shards with subtle light sheen"),
+    FLOW_FIELD("Currents", "Silky vector-field streamlines drifting across the screen"),
+    VINYL_GROOVES("Vinyl", "Fine concentric record grooves with a sweeping light sheen")
 }
 

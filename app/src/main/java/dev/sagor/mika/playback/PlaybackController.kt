@@ -729,15 +729,26 @@ class PlaybackController(
                 MikaLogManager.log("Playback", "Audio playback error: ${error.errorCodeName}", error)
                 val currentSong = _playbackState.value.currentSong
                 if (currentSong?.isLiveStream == true) {
+                    val controller = mediaController
+                    if (controller == null || !controller.playWhenReady) {
+                        MikaLogManager.log(
+                            "Radio",
+                            "Skipping live recovery for '${currentSong.title}' (paused or disconnected, error=${error.errorCodeName})"
+                        )
+                        radioReconnectJob?.cancel()
+                        radioReconnectAttempts = 0
+                        return
+                    }
                     if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-                        val p = mediaController
-                        if (p != null) {
-                            radioReconnectJob?.cancel()
-                            p.seekToDefaultPosition()
-                            p.prepare()
-                            p.play()
-                            return
-                        }
+                        MikaLogManager.log(
+                            "Radio",
+                            "Recovering behind live window for '${currentSong.title}'"
+                        )
+                        radioReconnectJob?.cancel()
+                        controller.seekToDefaultPosition()
+                        controller.prepare()
+                        controller.play()
+                        return
                     }
                     val isRetryable = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
                         error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
@@ -756,11 +767,21 @@ class PlaybackController(
                             else -> 4_500L
                         }
                         val targetSongId = currentSong.id
+                        MikaLogManager.log(
+                            "Radio",
+                            "Scheduling live reconnect attempt=${attempt + 1} in ${backoffMs}ms for '${currentSong.title}'"
+                        )
                         radioReconnectJob?.cancel()
                         radioReconnectJob = scope.launch {
                             kotlinx.coroutines.delay(backoffMs)
                             val p = mediaController ?: return@launch
-                            if (_playbackState.value.currentSong?.id != targetSongId) return@launch
+                            if (_playbackState.value.currentSong?.id != targetSongId || !p.playWhenReady) {
+                                MikaLogManager.log(
+                                    "Radio",
+                                    "Cancelled live reconnect for '${currentSong.title}' (station changed or paused)"
+                                )
+                                return@launch
+                            }
                             p.seekToDefaultPosition()
                             p.prepare()
                             p.play()
@@ -1186,6 +1207,10 @@ class PlaybackController(
                 _liveStreamMetadata.value = null
                 radioReconnectJob?.cancel()
                 radioReconnectAttempts = 0
+                MikaLogManager.log(
+                    "Radio",
+                    "Switching live queue to '${startSong.title}' (index=$startIndex, count=${mediaItems.size}, play=$playWhenReady)"
+                )
                 player.stop()
                 player.clearMediaItems()
                 player.setMediaItems(mediaItems, startIndex, androidx.media3.common.C.TIME_UNSET)
@@ -1542,6 +1567,10 @@ class PlaybackController(
                 _liveStreamMetadata.value = null
                 radioReconnectJob?.cancel()
                 radioReconnectAttempts = 0
+                MikaLogManager.log(
+                    "Radio",
+                    "Skipping to live station '${targetSong.title}' (index=$index, autoPlay=$autoPlay)"
+                )
                 player.stop()
                 player.seekTo(index, androidx.media3.common.C.TIME_UNSET)
                 player.prepare()
@@ -1644,9 +1673,20 @@ class PlaybackController(
             return
         }
         val st = cachedSettings
-        if (player.isPlaying) {
+        val currentSong = _playbackState.value.currentSong
+        val isLiveStream = currentSong?.isLiveStream == true
+        val shouldPause = player.isPlaying || (isLiveStream && player.playWhenReady)
+        if (isLiveStream) {
+            MikaLogManager.log(
+                "Radio",
+                "togglePlayPause for '${currentSong?.title}' (shouldPause=$shouldPause, isPlaying=${player.isPlaying}, playWhenReady=${player.playWhenReady}, state=${player.playbackState})"
+            )
+        }
+        if (shouldPause) {
             playPauseFadeJob?.cancel()
-            if (st.playPauseFadeEnabled && st.pauseFadeDurationMs > 50) {
+            radioReconnectJob?.cancel()
+            radioReconnectAttempts = 0
+            if (st.playPauseFadeEnabled && st.pauseFadeDurationMs > 50 && player.isPlaying) {
                 val durationMs = st.pauseFadeDurationMs.toLong()
                 playPauseFadeJob = scope.launch {
                     val steps = 12
@@ -1667,7 +1707,9 @@ class PlaybackController(
             }
         } else {
             onBeforeAudioPlay?.invoke()
-            if (player.playbackState == Player.STATE_ENDED) {
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            } else if (player.playbackState == Player.STATE_ENDED) {
                 player.seekTo(0, 0L)
             }
             playPauseFadeJob?.cancel()
@@ -2653,7 +2695,6 @@ class PlaybackController(
             return MediaItem.Builder()
                 .setMediaId(id.toString())
                 .setUri(Uri.parse(contentUri))
-                .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().build())
                 .setMediaMetadata(metadataBuilder.build())
                 .build()
         }

@@ -144,4 +144,61 @@ class MikaDec24RadioAndPolishTest {
         assertTrue(defaults.partyModePulseEnabled)
         assertEquals(PartyModeColorPreset.THEME, defaults.partyModeColorPreset)
     }
+
+    @Test
+    fun radioBrowserApi_parseStationsJson_rejectsBlankAndMismatchedCountryCode() {
+        val raw = """
+            [
+              {
+                "stationuuid": "us-1",
+                "name": "US Station",
+                "url_resolved": "https://us.example.com/live.mp3",
+                "country": "United States",
+                "countrycode": "US"
+              },
+              {
+                "stationuuid": "blank-1",
+                "name": "No Code Station",
+                "url_resolved": "https://unknown.example.com/live.mp3",
+                "country": "United States",
+                "countrycode": ""
+              },
+              {
+                "stationuuid": "bd-1",
+                "name": "BD Station",
+                "url_resolved": "https://bd.example.com/live.mp3",
+                "country": "Bangladesh",
+                "countrycode": "BD"
+              }
+            ]
+        """.trimIndent()
+
+        val parsed = RadioBrowserApi.parseStationsJson(raw, expectedCountryCode = "US")
+        assertEquals(listOf("us-1"), parsed.map { it.stationUuid })
+    }
+
+    @Test
+    fun radioBrowserApi_resolveCountryCodeAndFilterByCountryName_workAccurately() {
+        assertEquals("BD", RadioBrowserApi.resolveCountryCode("Bangladesh"))
+        assertEquals("US", RadioBrowserApi.resolveCountryCode("usa"))
+        assertEquals("GB", RadioBrowserApi.resolveCountryCode("UK"))
+        assertEquals("IN", RadioBrowserApi.resolveCountryCode("in"))
+        assertEquals(null, RadioBrowserApi.resolveCountryCode("nonexistent-land"))
+
+        val stations = listOf(
+            RadioStation(stationUuid = "1", name = "A", streamUrl = "https://a/1", country = "United States"),
+            RadioStation(stationUuid = "2", name = "B", streamUrl = "https://b/2", country = "United Kingdom"),
+            RadioStation(stationUuid = "3", name = "C", streamUrl = "https://c/3", country = "Bangladesh"),
+            RadioStation(stationUuid = "4", name = "D", streamUrl = "https://d/4", country = "")
+        )
+
+        assertEquals(
+            listOf("1"),
+            RadioBrowserApi.filterByCountryName(stations, "united states", exact = true).map { it.stationUuid }
+        )
+        assertEquals(
+            listOf("1", "2"),
+            RadioBrowserApi.filterByCountryName(stations, "united", exact = false).map { it.stationUuid }
+        )
+    }
 }

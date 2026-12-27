@@ -12,6 +12,7 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 class RadioBrowserApi(
@@ -46,6 +47,86 @@ class RadioBrowserApi(
             return UNSUPPORTED_PLAYLIST_SUFFIXES.any { clean.endsWith(it) }
         }
 
+        private val COUNTRY_NAME_TO_CODE: Map<String, String> by lazy {
+            val map = HashMap<String, String>(Locale.getISOCountries().size * 2 + 32)
+            for (iso in Locale.getISOCountries()) {
+                val upper = iso.uppercase(Locale.ENGLISH)
+                map[upper.lowercase(Locale.ENGLISH)] = upper
+                val display = Locale.Builder().setRegion(upper).build()
+                    .getDisplayCountry(Locale.ENGLISH)
+                    .trim()
+                    .lowercase(Locale.ENGLISH)
+                if (display.isNotEmpty()) {
+                    map[display] = upper
+                }
+            }
+            val aliases = mapOf(
+                "usa" to "US",
+                "u.s.a." to "US",
+                "u.s." to "US",
+                "united states of america" to "US",
+                "america" to "US",
+                "uk" to "GB",
+                "u.k." to "GB",
+                "great britain" to "GB",
+                "england" to "GB",
+                "scotland" to "GB",
+                "wales" to "GB",
+                "northern ireland" to "GB",
+                "uae" to "AE",
+                "u.a.e." to "AE",
+                "bangladesh" to "BD",
+                "russia" to "RU",
+                "south korea" to "KR",
+                "korea" to "KR",
+                "north korea" to "KP",
+                "vietnam" to "VN",
+                "czech republic" to "CZ",
+                "czechia" to "CZ",
+                "iran" to "IR",
+                "taiwan" to "TW",
+                "turkey" to "TR",
+                "turkiye" to "TR",
+                "türkiye" to "TR",
+                "holland" to "NL",
+                "the netherlands" to "NL",
+                "myanmar" to "MM",
+                "burma" to "MM",
+                "laos" to "LA",
+                "bolivia" to "BO",
+                "venezuela" to "VE",
+                "tanzania" to "TZ",
+                "syria" to "SY"
+            )
+            map.putAll(aliases)
+            map
+        }
+
+        fun resolveCountryCode(query: String): String? {
+            val normalized = query.trim().lowercase(Locale.ENGLISH).replace(Regex("\\s+"), " ")
+            if (normalized.isEmpty()) return null
+            return COUNTRY_NAME_TO_CODE[normalized]
+        }
+
+        internal fun filterByCountryName(
+            stations: List<RadioStation>,
+            query: String,
+            exact: Boolean
+        ): List<RadioStation> {
+            val normalized = query.trim().lowercase(Locale.ENGLISH)
+            if (normalized.isEmpty()) return stations
+            return stations.filter { station ->
+                val country = station.country.trim().lowercase(Locale.ENGLISH)
+                if (country.isEmpty()) {
+                    false
+                } else if (exact) {
+                    country == normalized
+                } else {
+                    country == normalized || country.contains(normalized)
+                }
+            }
+        }
+
         fun parseStationsJson(
             json: String,
             expectedCountryCode: String? = null
@@ -61,7 +142,6 @@ class RadioBrowserApi(
                 if (obj.has("lastcheckok") && obj.optInt("lastcheckok", 1) == 0) continue
                 val stationCountryCode = obj.optString("countrycode").trim()
                 if (normalizedExpected != null &&
-                    stationCountryCode.isNotEmpty() &&
                     !stationCountryCode.equals(normalizedExpected, ignoreCase = true)
                 ) continue
                 val uuid = obj.optString("stationuuid").trim()
@@ -125,16 +205,30 @@ class RadioBrowserApi(
         limit: Int = DEFAULT_LIMIT,
         forceRefresh: Boolean = false
     ): Result<List<RadioStation>> {
-        val encoded = encodeSegment(country.trim())
+        val clean = country.trim()
+        val resolvedCode = resolveCountryCode(clean)
+        val encoded = encodeSegment(clean)
         val exact = fetchPath(
             path = "/json/stations/bycountryexact/$encoded?limit=$limit&hidebroken=true&order=clickcount&reverse=true",
+            expectedCountryCode = resolvedCode,
             forceRefresh = forceRefresh
         )
-        if (exact.isSuccess && exact.getOrNull().orEmpty().isNotEmpty()) return exact
-        return fetchPath(
+        if (exact.isSuccess) {
+            val filteredExact = exact.getOrNull().orEmpty().let { list ->
+                if (resolvedCode != null) list else filterByCountryName(list, clean, exact = true)
+            }
+            if (filteredExact.isNotEmpty()) return Result.success(filteredExact)
+        }
+        val fallback = fetchPath(
             path = "/json/stations/bycountry/$encoded?limit=$limit&hidebroken=true&order=clickcount&reverse=true",
+            expectedCountryCode = resolvedCode,
             forceRefresh = forceRefresh
         )
+        return if (resolvedCode != null) {
+            fallback
+        } else {
+            fallback.map { filterByCountryName(it, clean, exact = false) }
+        }
     }
 
     suspend fun fetchByTag(
@@ -157,6 +251,11 @@ class RadioBrowserApi(
         val clean = query.trim()
         if (clean.isEmpty()) return Result.success(emptyList())
         val encoded = encodeQuery(clean)
+        val resolvedCountryCode = if (mode == RadioSearchMode.COUNTRY || mode == RadioSearchMode.ALL) {
+            resolveCountryCode(clean)
+        } else {
+            null
+        }
         val path = when (mode) {
             RadioSearchMode.NAME ->
                 "/json/stations/search?name=$encoded&limit=$limit&hidebroken=true&order=clickcount&reverse=true"
@@ -167,9 +266,29 @@ class RadioBrowserApi(
             RadioSearchMode.ALL ->
                 "/json/stations/search?name=$encoded&limit=$limit&hidebroken=true&order=clickcount&reverse=true"
         }
-        val primary = fetchPath(path)
-        if (mode == RadioSearchMode.COUNTRY && primary.isSuccess && primary.getOrNull().orEmpty().isEmpty()) {
-            return fetchPath("/json/stations/bycountry/${encodeSegment(clean)}?limit=$limit&hidebroken=true&order=clickcount&reverse=true")
+        val primary = fetchPath(
+            path = path,
+            expectedCountryCode = if (mode == RadioSearchMode.COUNTRY) resolvedCountryCode else null
+        )
+        if (mode == RadioSearchMode.COUNTRY) {
+            val validatedPrimary = if (resolvedCountryCode != null) {
+                primary
+            } else {
+                primary.map { filterByCountryName(it, clean, exact = true) }
+            }
+            if (validatedPrimary.isSuccess && validatedPrimary.getOrNull().orEmpty().isNotEmpty()) {
+                return validatedPrimary
+            }
+            if (validatedPrimary.isFailure) return validatedPrimary
+            val fallback = fetchPath(
+                path = "/json/stations/bycountry/${encodeSegment(clean)}?limit=$limit&hidebroken=true&order=clickcount&reverse=true",
+                expectedCountryCode = resolvedCountryCode
+            )
+            return if (resolvedCountryCode != null) {
+                fallback
+            } else {
+                fallback.map { filterByCountryName(it, clean, exact = false) }
+            }
         }
         if (mode != RadioSearchMode.ALL) return primary
         val primaryList = primary.getOrNull().orEmpty()
@@ -180,8 +299,15 @@ class RadioBrowserApi(
                     .getOrNull().orEmpty()
             }
             val countryDeferred = async {
-                fetchPath("/json/stations/bycountry/${encodeSegment(clean)}?limit=20&hidebroken=true&order=clickcount&reverse=true")
-                    .getOrNull().orEmpty()
+                val rawCountry = fetchPath(
+                    path = "/json/stations/bycountry/${encodeSegment(clean)}?limit=20&hidebroken=true&order=clickcount&reverse=true",
+                    expectedCountryCode = resolvedCountryCode
+                ).getOrNull().orEmpty()
+                if (resolvedCountryCode != null) {
+                    rawCountry
+                } else {
+                    filterByCountryName(rawCountry, clean, exact = false)
+                }
             }
             tagDeferred.await() to countryDeferred.await()
         }

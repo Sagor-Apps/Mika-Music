@@ -73,6 +73,7 @@ fun AppWallpaperBackground(
         ) {
             drawRect(color = baseColor)
             val alphaScale = (if (isDark) 1f else 0.72f) * legacySoftFactor
+            val highlight = if (isDark) Color.White else primary
             when (wallpaper) {
                 AppBackgroundWallpaper.NONE -> Unit
                 AppBackgroundWallpaper.AURORA_WAVES ->
@@ -107,6 +108,26 @@ fun AppWallpaperBackground(
                     drawArtDeco(primary, secondary, tertiary, alphaScale, isPreview)
                 AppBackgroundWallpaper.DOT_GRID ->
                     drawDotGrid(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.SUNBURST_RAYS ->
+                    drawSunburstRays(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                AppBackgroundWallpaper.LIQUID_MARBLE ->
+                    drawLiquidMarble(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                AppBackgroundWallpaper.ISOMETRIC_CUBES ->
+                    drawIsometricCubes(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                AppBackgroundWallpaper.SOUND_SPECTRUM ->
+                    drawSoundSpectrum(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.CELESTIAL_ORBITS ->
+                    drawCelestialOrbits(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                AppBackgroundWallpaper.SEIGAIHA_WAVES ->
+                    drawSeigaihaWaves(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.TERRAIN_LAYERS ->
+                    drawTerrainLayers(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                AppBackgroundWallpaper.VORONOI_SHARDS ->
+                    drawVoronoiShards(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                AppBackgroundWallpaper.FLOW_FIELD ->
+                    drawFlowField(primary, secondary, tertiary, alphaScale, isPreview)
+                AppBackgroundWallpaper.VINYL_GROOVES ->
+                    drawVinylGrooves(primary, secondary, tertiary, highlight, alphaScale, isPreview)
             }
         }
     }
