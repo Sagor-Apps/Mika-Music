@@ -8,8 +8,8 @@ import dev.sagor.mika.ui.screens.SettingsCategory
 import dev.sagor.mika.util.Formatters
 
 internal data class SettingsHubRegistry(
-    val mainGroup: List<SettingsHubEntry>,
-    val systemGroup: List<SettingsHubEntry>
+    val shortcuts: List<SettingsHubEntry>,
+    val unifiedGroup: List<SettingsHubEntry>
 )
 
 internal fun buildSettingsHubRegistry(
@@ -31,7 +31,46 @@ internal fun buildSettingsHubRegistry(
         "Cache & history · $formattedCacheSize"
     }
 
-    val mainGroup = listOf(
+    val shortcuts = listOf(
+        SettingsHubEntry(
+            id = "widget",
+            group = SettingsHubGroup.SYSTEM,
+            icon = MikaIcons.HomeLinear,
+            title = "Widget",
+            subtitle = "Home widget",
+            actionKey = "widget",
+            testTag = "settings_hub_widget"
+        ),
+        SettingsHubEntry(
+            id = "statistics",
+            group = SettingsHubGroup.SYSTEM,
+            icon = MikaIcons.Chart,
+            title = "Statistics",
+            subtitle = "Listening insights",
+            actionKey = "stats",
+            testTag = "settings_hub_stats"
+        ),
+        SettingsHubEntry(
+            id = "about",
+            group = SettingsHubGroup.SYSTEM,
+            icon = MikaIcons.InfoCircle,
+            title = "About",
+            subtitle = "v${BuildConfig.VERSION_NAME}",
+            actionKey = "about",
+            testTag = "settings_hub_about"
+        ),
+        SettingsHubEntry(
+            id = "backup",
+            group = SettingsHubGroup.SYSTEM,
+            icon = MikaIcons.BackupUpload,
+            title = "Backup",
+            subtitle = "Save & restore",
+            actionKey = "backup",
+            testTag = "settings_hub_backup"
+        )
+    )
+
+    val unifiedGroup = listOf(
         SettingsHubEntry(
             id = "theme",
             group = SettingsHubGroup.MAIN,
@@ -130,22 +169,10 @@ internal fun buildSettingsHubRegistry(
             subtitle = "Rescan, folders, blacklist & duplicates",
             category = SettingsCategory.LIBRARY,
             testTag = "settings_cat_library"
-        )
-    )
-
-    val systemGroup = listOf(
-        SettingsHubEntry(
-            id = "widget",
-            group = SettingsHubGroup.SYSTEM,
-            icon = MikaIcons.HomeLinear,
-            title = "Widget",
-            subtitle = "Home screen widget",
-            actionKey = "widget",
-            testTag = "settings_hub_widget"
         ),
         SettingsHubEntry(
             id = "storage",
-            group = SettingsHubGroup.SYSTEM,
+            group = SettingsHubGroup.MAIN,
             icon = MikaIcons.Cleaning,
             title = "Storage",
             subtitle = storageSubtitle,
@@ -153,45 +180,18 @@ internal fun buildSettingsHubRegistry(
             testTag = "settings_cat_storage"
         ),
         SettingsHubEntry(
-            id = "backup",
-            group = SettingsHubGroup.SYSTEM,
-            icon = MikaIcons.BackupUpload,
-            title = "Backup",
-            subtitle = "Backup & restore",
-            actionKey = "backup",
-            testTag = "settings_hub_backup"
-        ),
-        SettingsHubEntry(
-            id = "statistics",
-            group = SettingsHubGroup.SYSTEM,
-            icon = MikaIcons.Chart,
-            title = "Statistics",
-            subtitle = "Listening stats, pulse & leaderboards",
-            actionKey = "stats",
-            testTag = "settings_hub_stats"
-        ),
-        SettingsHubEntry(
             id = "advanced",
-            group = SettingsHubGroup.SYSTEM,
+            group = SettingsHubGroup.MAIN,
             icon = MikaIcons.Advanced,
             title = "Advanced",
             subtitle = "Reset & experiments",
             category = SettingsCategory.ADVANCED,
             testTag = "settings_cat_advanced"
-        ),
-        SettingsHubEntry(
-            id = "about",
-            group = SettingsHubGroup.SYSTEM,
-            icon = MikaIcons.InfoCircle,
-            title = "About",
-            subtitle = "v${BuildConfig.VERSION_NAME}",
-            actionKey = "about",
-            testTag = "settings_hub_about"
         )
     )
 
     return SettingsHubRegistry(
-        mainGroup = mainGroup,
-        systemGroup = systemGroup
+        shortcuts = shortcuts,
+        unifiedGroup = unifiedGroup
     )
 }

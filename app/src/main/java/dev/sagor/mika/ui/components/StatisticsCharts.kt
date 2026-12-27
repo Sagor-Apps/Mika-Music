@@ -533,23 +533,32 @@ fun ListeningClockRadialChart(
                     )
 
                     // 24 outward radial bars starting at 12 AM (top, -90 deg) clockwise
+                    // Progressively thicker as each bar extends outward (tapered wedge polygon)
                     val wedgeStepDeg = 360f / 24f
-                    val barW = ((2f * PI.toFloat() * innerRadius) / 24f) * 0.72f
+                    val innerBaseW = ((2f * PI.toFloat() * innerRadius) / 24f) * 0.44f
+                    val wedgePath = androidx.compose.ui.graphics.Path()
                     for (h in 0 until 24) {
                         val count = hourCounts.getOrElse(h) { 0 }
                         if (count <= 0) continue
                         val intensity = (count.toFloat() / maxHour.toFloat()).coerceIn(0f, 1f)
                         val barLen = (maxBarLen * (0.14f + 0.86f * intensity) * progress).coerceAtLeast(2.dp.toPx())
+                        val rOut = innerRadius + barLen
+                        val outerW = ((2f * PI.toFloat() * rOut) / 24f) * 0.78f
                         val angleDeg = h * wedgeStepDeg
-                        // Smooth subtle shift from muted slate-blue around daytime to teal/cyan near peak hours
                         val hourTint = lerp(slateTint, peakTealTint, (intensity * 0.85f).coerceIn(0f, 1f))
-                        val barColor = hourTint.copy(alpha = 0.42f + 0.56f * intensity)
+                        val barColor = hourTint.copy(alpha = 0.44f + 0.56f * intensity)
                         rotate(degrees = angleDeg, pivot = Offset(cx, cy)) {
-                            drawRect(
-                                color = barColor,
-                                topLeft = Offset(cx - barW / 2f, cy - innerRadius - barLen),
-                                size = Size(barW, barLen)
-                            )
+                            val topY = cy - rOut
+                            val botY = cy - innerRadius
+                            val halfIn = innerBaseW / 2f
+                            val halfOut = outerW / 2f
+                            wedgePath.reset()
+                            wedgePath.moveTo(cx - halfIn, botY)
+                            wedgePath.lineTo(cx - halfOut, topY)
+                            wedgePath.lineTo(cx + halfOut, topY)
+                            wedgePath.lineTo(cx + halfIn, botY)
+                            wedgePath.close()
+                            drawPath(path = wedgePath, color = barColor)
                         }
                     }
 

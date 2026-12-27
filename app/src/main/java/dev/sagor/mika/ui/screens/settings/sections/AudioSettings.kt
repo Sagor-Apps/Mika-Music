@@ -212,75 +212,60 @@ fun PlaybackAudioAndQueueExtras(
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(MikaIcons.Disc, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Crossfade duration", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    PlaybackValueBadge(
-                                        text = "${settings.crossfadeDurationMs}ms",
-                                        testTag = "crossfade_duration_dial"
-                                    )
-                                }
-                                MikaSlimSlider(
+                            val showCrossfadeDurDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                            dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                                title = "Crossfade duration",
+                                valueText = "${settings.crossfadeDurationMs}ms",
+                                icon = MikaIcons.Disc,
+                                onClick = { showCrossfadeDurDialog.value = true },
+                                modifier = Modifier.testTag("crossfade_duration_dial")
+                            )
+                            if (showCrossfadeDurDialog.value) {
+                                dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                                    title = "Crossfade duration",
+                                    subtitle = "Smooth overlap between tracks",
                                     value = settings.crossfadeDurationMs.toFloat(),
-                                    onValueChange = { raw ->
-                                        val snapped = ((raw / 100f).roundToInt() * 100).coerceIn(200, 12000)
-                                        onCrossfadeDurationMs(snapped)
+                                    valueRange = 200f..12000f,
+                                    defaultValue = 3000f,
+                                    formatValue = { "${((it / 100f).roundToInt() * 100)}ms" },
+                                    presets = listOf(500 to "0.5s", 1000 to "1s", 2000 to "2s", 4000 to "4s", 8000 to "8s").map { (ms, lbl) ->
+                                        dev.sagor.mika.ui.components.SliderPresetOption(lbl, ms.toFloat())
                                     },
-                                    valueRange = 200f..12000f
+                                    icon = MikaIcons.Disc,
+                                    onConfirm = { raw ->
+                                        onCrossfadeDurationMs(((raw / 100f).roundToInt() * 100).coerceIn(200, 12000))
+                                    },
+                                    onDismiss = { showCrossfadeDurDialog.value = false },
+                                    testTagPrefix = "crossfade_duration_dialog"
                                 )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    listOf(500 to "0.5s", 1000 to "1s", 2000 to "2s", 4000 to "4s", 8000 to "8s").forEach { (ms, label) ->
-                                        FilterChip(
-                                            selected = settings.crossfadeDurationMs == ms,
-                                            onClick = { onCrossfadeDurationMs(ms) },
-                                            label = { Text(label, fontWeight = FontWeight.SemiBold) }
-                                        )
-                                    }
-                                }
                             }
 
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(MikaIcons.Clock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = "Trigger in last ${settings.crossfadeTriggerLastSec} seconds",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    PlaybackValueBadge(
-                                        text = "${settings.crossfadeTriggerLastSec}s",
-                                        testTag = "crossfade_trigger_dial"
-                                    )
-                                }
-                                MikaSlimSlider(
+                            val showCrossfadeTriggerDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                            dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                                title = "Trigger before end",
+                                valueText = "${settings.crossfadeTriggerLastSec}s",
+                                icon = MikaIcons.Clock,
+                                onClick = { showCrossfadeTriggerDialog.value = true },
+                                modifier = Modifier.testTag("crossfade_trigger_dial")
+                            )
+                            if (showCrossfadeTriggerDialog.value) {
+                                dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                                    title = "Crossfade trigger",
+                                    subtitle = "Start fading in the last N seconds",
                                     value = settings.crossfadeTriggerLastSec.toFloat(),
-                                    onValueChange = { raw ->
+                                    valueRange = 1f..15f,
+                                    defaultValue = 5f,
+                                    formatValue = { "${it.roundToInt()}s" },
+                                    presets = listOf(2, 5, 8, 12).map { sec ->
+                                        dev.sagor.mika.ui.components.SliderPresetOption("${sec}s", sec.toFloat())
+                                    },
+                                    icon = MikaIcons.Clock,
+                                    onConfirm = { raw ->
                                         onCrossfadeTriggerSec(raw.roundToInt().coerceIn(1, 15))
                                     },
-                                    valueRange = 1f..15f
+                                    onDismiss = { showCrossfadeTriggerDialog.value = false },
+                                    testTagPrefix = "crossfade_trigger_dialog"
                                 )
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf(2, 5, 8, 12).forEach { sec ->
-                                        FilterChip(
-                                            selected = settings.crossfadeTriggerLastSec == sec,
-                                            onClick = { onCrossfadeTriggerSec(sec) },
-                                            label = { Text("${sec}s", fontWeight = FontWeight.SemiBold) }
-                                        )
-                                    }
-                                }
                             }
 
                             SettingsDropdownRow(
@@ -339,74 +324,60 @@ fun PlaybackAudioAndQueueExtras(
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(MikaIcons.PlayBold, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Play Fade Duration", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    PlaybackValueBadge(
-                                        text = "${settings.playFadeDurationMs}ms",
-                                        testTag = "play_fade_dial"
-                                    )
-                                }
-                                MikaSlimSlider(
+                            val showPlayFadeDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                            dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                                title = "Play Fade Duration",
+                                valueText = "${settings.playFadeDurationMs}ms",
+                                icon = MikaIcons.PlayBold,
+                                onClick = { showPlayFadeDialog.value = true },
+                                modifier = Modifier.testTag("play_fade_dial")
+                            )
+                            if (showPlayFadeDialog.value) {
+                                dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                                    title = "Play Fade Duration",
+                                    subtitle = "Smooth fade-in when playback resumes",
                                     value = settings.playFadeDurationMs.toFloat(),
-                                    onValueChange = { raw ->
-                                        val snapped = ((raw / 50f).roundToInt() * 50).coerceIn(0, 3000)
-                                        onPlayFadeDurationMs(snapped)
+                                    valueRange = 0f..3000f,
+                                    defaultValue = 200f,
+                                    formatValue = { "${((it / 50f).roundToInt() * 50)}ms" },
+                                    presets = listOf(0 to "Off", 200 to "200ms", 500 to "500ms", 800 to "800ms", 1500 to "1.5s").map { (ms, lbl) ->
+                                        dev.sagor.mika.ui.components.SliderPresetOption(lbl, ms.toFloat())
                                     },
-                                    valueRange = 0f..3000f
+                                    icon = MikaIcons.PlayBold,
+                                    onConfirm = { raw ->
+                                        onPlayFadeDurationMs(((raw / 50f).roundToInt() * 50).coerceIn(0, 3000))
+                                    },
+                                    onDismiss = { showPlayFadeDialog.value = false },
+                                    testTagPrefix = "play_fade_dialog"
                                 )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    listOf(0 to "Off", 200 to "200ms", 500 to "500ms", 800 to "800ms", 1500 to "1.5s").forEach { (ms, label) ->
-                                        FilterChip(
-                                            selected = settings.playFadeDurationMs == ms,
-                                            onClick = { onPlayFadeDurationMs(ms) },
-                                            label = { Text(label, fontWeight = FontWeight.SemiBold) }
-                                        )
-                                    }
-                                }
                             }
 
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(MikaIcons.PauseBold, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Pause Fade Duration", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    PlaybackValueBadge(
-                                        text = "${settings.pauseFadeDurationMs}ms",
-                                        testTag = "pause_fade_dial"
-                                    )
-                                }
-                                MikaSlimSlider(
+                            val showPauseFadeDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                            dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                                title = "Pause Fade Duration",
+                                valueText = "${settings.pauseFadeDurationMs}ms",
+                                icon = MikaIcons.PauseBold,
+                                onClick = { showPauseFadeDialog.value = true },
+                                modifier = Modifier.testTag("pause_fade_dial")
+                            )
+                            if (showPauseFadeDialog.value) {
+                                dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                                    title = "Pause Fade Duration",
+                                    subtitle = "Smooth fade-out when playback pauses",
                                     value = settings.pauseFadeDurationMs.toFloat(),
-                                    onValueChange = { raw ->
-                                        val snapped = ((raw / 50f).roundToInt() * 50).coerceIn(0, 3000)
-                                        onPauseFadeDurationMs(snapped)
+                                    valueRange = 0f..3000f,
+                                    defaultValue = 200f,
+                                    formatValue = { "${((it / 50f).roundToInt() * 50)}ms" },
+                                    presets = listOf(0 to "Off", 200 to "200ms", 500 to "500ms", 800 to "800ms", 1500 to "1.5s").map { (ms, lbl) ->
+                                        dev.sagor.mika.ui.components.SliderPresetOption(lbl, ms.toFloat())
                                     },
-                                    valueRange = 0f..3000f
+                                    icon = MikaIcons.PauseBold,
+                                    onConfirm = { raw ->
+                                        onPauseFadeDurationMs(((raw / 50f).roundToInt() * 50).coerceIn(0, 3000))
+                                    },
+                                    onDismiss = { showPauseFadeDialog.value = false },
+                                    testTagPrefix = "pause_fade_dialog"
                                 )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    listOf(0 to "Off", 200 to "200ms", 500 to "500ms", 800 to "800ms", 1500 to "1.5s").forEach { (ms, label) ->
-                                        FilterChip(
-                                            selected = settings.pauseFadeDurationMs == ms,
-                                            onClick = { onPauseFadeDurationMs(ms) },
-                                            label = { Text(label, fontWeight = FontWeight.SemiBold) }
-                                        )
-                                    }
-                                }
                             }
                         }
                     }
@@ -415,7 +386,7 @@ fun PlaybackAudioAndQueueExtras(
         }
 
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = dev.sagor.mika.ui.theme.mikaRoundedShape(),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = androidx.compose.foundation.BorderStroke(
                 1.dp,
@@ -456,73 +427,62 @@ fun PlaybackAudioAndQueueExtras(
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 SettingsHighlightableRow(highlighted = activeHighlightKey == "seek_duration_sec") {
-                    Column(
+                    val showSeekDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                        title = "Seek Duration (Seconds)",
+                        subtitle = "Tap current/total time to rewind or fast-forward",
+                        valueText = "${settings.skipIntervalSec}s",
+                        icon = MikaIcons.Forward,
+                        onClick = { showSeekDialog.value = true },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(MikaIcons.Forward, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Seek Duration (Seconds)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "Tap current time to rewind or total time to fast-forward",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            PlaybackValueBadge(
-                                text = "${settings.skipIntervalSec}s",
-                                testTag = "seek_duration_dial"
-                            )
-                        }
-                        MikaSlimSlider(
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .testTag("seek_duration_dial")
+                    )
+                    if (showSeekDialog.value) {
+                        dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                            title = "Seek Duration",
+                            subtitle = "Jump step when skipping forward or backward",
                             value = settings.skipIntervalSec.toFloat(),
-                            onValueChange = { raw ->
-                                onSkipIntervalSec(raw.roundToInt().coerceIn(3, 60))
+                            valueRange = 3f..60f,
+                            defaultValue = 10f,
+                            formatValue = { "${it.roundToInt()}s" },
+                            presets = listOf(5, 10, 15, 30).map { s ->
+                                dev.sagor.mika.ui.components.SliderPresetOption("${s}s", s.toFloat())
                             },
-                            valueRange = 3f..60f
+                            icon = MikaIcons.Forward,
+                            onConfirm = { raw -> onSkipIntervalSec(raw.roundToInt().coerceIn(3, 60)) },
+                            onDismiss = { showSeekDialog.value = false },
+                            testTagPrefix = "seek_duration_dialog"
                         )
                     }
                 }
                 HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 SettingsHighlightableRow(highlighted = activeHighlightKey == "restore_min_duration") {
-                    Column(
+                    val showRestoreMinDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                        title = "Minimum duration to restore position",
+                        valueText = "${settings.restorePositionMinDurationMin}m",
+                        icon = MikaIcons.Restore,
+                        onClick = { showRestoreMinDialog.value = true },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(MikaIcons.Restore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = "Minimum track duration to restore last played position",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            PlaybackValueBadge(
-                                text = "${settings.restorePositionMinDurationMin}m",
-                                testTag = "restore_min_duration_dial"
-                            )
-                        }
-                        MikaSlimSlider(
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .testTag("restore_min_duration_dial")
+                    )
+                    if (showRestoreMinDialog.value) {
+                        dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                            title = "Restore Position Threshold",
+                            subtitle = "Remember last position for tracks longer than this",
                             value = settings.restorePositionMinDurationMin.toFloat(),
-                            onValueChange = { raw ->
-                                onRestoreMinDurationMin(raw.roundToInt().coerceIn(0, 60))
+                            valueRange = 0f..60f,
+                            defaultValue = 5f,
+                            formatValue = { "${it.roundToInt()}m" },
+                            presets = listOf(0, 5, 10, 20, 30).map { m ->
+                                dev.sagor.mika.ui.components.SliderPresetOption(if (m == 0) "Off" else "${m}m", m.toFloat())
                             },
-                            valueRange = 0f..60f
+                            icon = MikaIcons.Restore,
+                            onConfirm = { raw -> onRestoreMinDurationMin(raw.roundToInt().coerceIn(0, 60)) },
+                            onDismiss = { showRestoreMinDialog.value = false },
+                            testTagPrefix = "restore_min_duration_dialog"
                         )
                     }
                 }

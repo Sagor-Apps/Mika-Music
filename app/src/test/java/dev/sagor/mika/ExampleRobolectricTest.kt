@@ -433,8 +433,8 @@ class ExampleRobolectricTest {
         assertEquals(MainTab.SONGS, settings.defaultTab)
         assertEquals(dev.sagor.mika.model.ThemeMode.SYSTEM, settings.themeMode)
         assertEquals(dev.sagor.mika.model.GradientStyle.AURORA_DUAL, settings.gradientStyle)
-        assertEquals(0.95f, settings.fontScale, 0.001f)
-        assertEquals(0.95f, settings.appIconScale, 0.001f)
+        assertEquals(0.90f, settings.fontScale, 0.001f)
+        assertEquals(0.90f, settings.appIconScale, 0.001f)
         assertEquals(12, settings.cornerRadiusDp)
         assertEquals(dev.sagor.mika.model.SeekBarStyle.SLEEK_CAPSULE, settings.seekBarStyle)
         assertEquals(dev.sagor.mika.model.PlaybackIconStyle.BROKEN, settings.playbackIconStyle)
@@ -4845,13 +4845,10 @@ class ExampleRobolectricTest {
             isCacheLoading = false
         )
         assertEquals(
-            listOf("Theme", "Appearance", "Navigation", "Player", "Mini Player", "Notification", "Gestures", "Audio", "Video", "YouTube", "Library"),
-            registry.mainGroup.map { it.title }
+            listOf("Widget", "Statistics", "About", "Backup"),
+            registry.shortcuts.map { it.title }
         )
-        assertEquals(
-            listOf("Widget", "Storage", "Backup", "Statistics", "Advanced", "About"),
-            registry.systemGroup.map { it.title }
-        )
+        assertEquals(14, registry.unifiedGroup.size)
 
         expectedTags.forEach { (tag, label) ->
             composeTestRule.onNodeWithTag("settings_hub_list").performScrollToNode(hasTestTag(tag))
@@ -4859,8 +4856,7 @@ class ExampleRobolectricTest {
             composeTestRule.onNodeWithText(label, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         }
         composeTestRule.onNodeWithTag("settings_hub_listening_analytics").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_hub_list").performScrollToNode(hasTestTag("settings_hub_divider"))
-        composeTestRule.onNodeWithTag("settings_hub_divider").assertExists()
+        composeTestRule.onNodeWithTag("settings_shortcuts_grid").assertExists()
         composeTestRule.onNodeWithText("Cache Viewer").assertDoesNotExist()
     }
 

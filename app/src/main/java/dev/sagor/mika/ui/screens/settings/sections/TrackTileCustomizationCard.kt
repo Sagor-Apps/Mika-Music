@@ -77,7 +77,7 @@ internal fun TrackTileCustomizationCard(
         ArtworkGestureAction?
     ) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(true) }
     var swipeExpanded by remember { mutableStateOf(true) }
     var gesturesExpanded by remember { mutableStateOf(true) }
     var showThumbSizeDialog by remember { mutableStateOf(false) }
@@ -203,39 +203,6 @@ internal fun TrackTileCustomizationCard(
                         guideColor = guideColor,
                         modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                     ) {
-                        SettingsHighlightableRow(highlighted = activeHighlightKey == "force_squared_track_thumbnail") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        onSetForceSquaredTrackThumbnail(!settings.forceSquaredTrackThumbnail)
-                                    }
-                                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.Crop,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(mikaScaledIcon(20.dp))
-                                )
-                                Text(
-                                    text = "Force Squared Track Thumbnail",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                MikaSwitch(
-                                    checked = settings.forceSquaredTrackThumbnail,
-                                    onCheckedChange = onSetForceSquaredTrackThumbnail,
-                                    modifier = Modifier.testTag("force_squared_thumb_switch")
-                                )
-                            }
-                        }
-
                         SettingsHighlightableRow(highlighted = activeHighlightKey == "track_thumbnail_size") {
                             NumericValueSettingRow(
                                 icon = MikaIcons.MaximizeSquare,

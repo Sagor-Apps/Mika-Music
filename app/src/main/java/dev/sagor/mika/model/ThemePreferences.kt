@@ -157,11 +157,7 @@ const val DEFAULT_AUTO_KILL_IDLE_MINUTES = 30
 fun clampAutoKillIdleMinutes(minutes: Int): Int =
     if (minutes <= 0) 0 else minutes.coerceIn(MIN_AUTO_KILL_IDLE_MINUTES, MAX_AUTO_KILL_IDLE_MINUTES)
 
-val defaultHiddenStatsSections: Set<StatsSectionId> = setOf(
-    StatsSectionId.DISCOVERIES,
-    StatsSectionId.OBSESSION,
-    StatsSectionId.COMPLETED_ALBUMS
-)
+val defaultHiddenStatsSections: Set<StatsSectionId> = emptySet()
 
 @Immutable
 data class AppSettings(
@@ -184,10 +180,10 @@ data class AppSettings(
     val skipIntervalSec: Int = 5,
     val rememberLastPosition: Boolean = true,
     val showLyricsBadges: Boolean = true,
-    val fontScale: Float = 0.95f,
+    val fontScale: Float = 0.90f,
     val generalFont: MikaFontOption = MikaFontOption.LEXEND_DECA,
     val headingFont: MikaFontOption = MikaFontOption.LEXEND_DECA,
-    val appIconScale: Float = 0.95f,
+    val appIconScale: Float = 0.90f,
     val cornerRadiusDp: Int = 12,
     val seekBarStyle: SeekBarStyle = SeekBarStyle.REAL_WAVEFORM,
     val showActualWaveformSeekbar: Boolean = false,

@@ -72,7 +72,7 @@ data class MikaExtendedColors(
     val applyColorOnPlayer: Boolean = true,
     val playerAccent: Color = accent,
     val playerAccentSecondary: Color = accentSecondary,
-    val cornerRadiusDp: Int = 16,
+    val cornerRadiusDp: Int = 12,
     val actionDialogSurface: Color = MikaCharcoalElevated,
     val actionDialogBorder: Color = MikaOutlineDark
 ) {
@@ -131,7 +131,7 @@ val LocalMikaColors = compositionLocalOf {
         applyColorOnPlayer = true,
         playerAccent = Color(0xFF1E88FF),
         playerAccentSecondary = Color(0xFF38BDF8),
-        cornerRadiusDp = 16,
+        cornerRadiusDp = 12,
         actionDialogSurface = MikaCharcoalElevated,
         actionDialogBorder = Color.White.copy(alpha = 0.16f)
     )
@@ -207,6 +207,16 @@ fun rememberIsAppForeground(): Boolean {
 @Composable
 fun mikaScaledIcon(base: Dp): Dp =
     (base.value * LocalMikaIconScale.current.coerceIn(0.80f, 1.30f)).dp
+
+@Composable
+fun mikaCornerRadius(scale: Float = 1f, minDp: Dp = 4.dp, maxDp: Dp = 32.dp): Dp {
+    val base = LocalMikaColors.current.cornerRadiusDp.coerceIn(4, 28)
+    return (base * scale).dp.coerceIn(minDp, maxDp)
+}
+
+@Composable
+fun mikaRoundedShape(scale: Float = 1f, minDp: Dp = 4.dp, maxDp: Dp = 32.dp): RoundedCornerShape =
+    RoundedCornerShape(mikaCornerRadius(scale = scale, minDp = minDp, maxDp = maxDp))
 
 val MikaShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),

@@ -347,46 +347,34 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             SettingsHighlightableRow(highlighted = activeHighlightKey == "font_scale") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(MikaIcons.Lyrics, null, tint = accent, modifier = Modifier.size(mikaScaledIcon(20.dp)))
-                            Text("Font Size", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            text = "${(settings.fontScale * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = accent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        items(fontScalePresets, key = { it.label }) { preset ->
-                            val selected = abs(settings.fontScale - preset.scale) < 0.03f
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSetFontScale(preset.scale) },
-                                label = { Text(preset.label, fontWeight = FontWeight.Bold) },
-                                modifier = Modifier.testTag("font_scale_${preset.label.lowercase().replace(" ", "_")}")
-                            )
-                        }
-                    }
-                    CompactSlimSlider(
+                val showFontSizeDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                    title = "Font Size",
+                    valueText = "${(settings.fontScale * 100).toInt()}%",
+                    icon = MikaIcons.Lyrics,
+                    accentColor = accent,
+                    onClick = { showFontSizeDialog.value = true },
+                    modifier = Modifier.testTag("font_scale_row")
+                )
+                if (showFontSizeDialog.value) {
+                    dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                        title = "Font Size",
+                        subtitle = "Adjust app-wide text scale",
                         value = settings.fontScale,
-                        onValueChange = { raw ->
+                        valueRange = 0.85f..1.30f,
+                        defaultValue = 0.90f,
+                        formatValue = { "${(it * 100).toInt()}%" },
+                        presets = fontScalePresets.map {
+                            dev.sagor.mika.ui.components.SliderPresetOption(it.label, it.scale)
+                        },
+                        icon = MikaIcons.Lyrics,
+                        accentColor = accent,
+                        onConfirm = { raw ->
                             val snapped = kotlin.math.round(raw * 20f) / 20f
                             onSetFontScale(snapped.coerceIn(0.85f, 1.30f))
                         },
-                        valueRange = 0.85f..1.30f,
-                        accentColor = accent,
-                        modifier = Modifier.testTag("font_scale_slider")
+                        onDismiss = { showFontSizeDialog.value = false },
+                        testTagPrefix = "font_scale_dialog"
                     )
                 }
             }
@@ -394,54 +382,38 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             SettingsHighlightableRow(highlighted = activeHighlightKey == "app_icon_scale") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(MikaIcons.MagicPen, null, tint = accent, modifier = Modifier.size(mikaScaledIcon(20.dp)))
-                            Text(
-                                text = "App Icon Size",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            text = "${(settings.appIconScale * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = accent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    val iconPresets = listOf("Compact" to 0.85f, "Default" to 0.95f, "Normal" to 1.00f, "Large" to 1.15f, "XL" to 1.25f)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(iconPresets, key = { it.first }) { (label, scaleVal) ->
-                            val selected = abs(settings.appIconScale - scaleVal) < 0.03f
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSetAppIconScale(scaleVal) },
-                                label = { Text(label, fontWeight = FontWeight.Bold) },
-                                modifier = Modifier.testTag("icon_scale_${label.lowercase()}")
-                            )
-                        }
-                    }
-                    CompactSlimSlider(
+                val showIconSizeDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                    title = "App Icon Size",
+                    valueText = "${(settings.appIconScale * 100).toInt()}%",
+                    icon = MikaIcons.MagicPen,
+                    accentColor = accent,
+                    onClick = { showIconSizeDialog.value = true },
+                    modifier = Modifier.testTag("app_icon_scale_row")
+                )
+                if (showIconSizeDialog.value) {
+                    val iconPresets = listOf(
+                        dev.sagor.mika.ui.components.SliderPresetOption("Compact", 0.90f),
+                        dev.sagor.mika.ui.components.SliderPresetOption("Normal", 1.00f),
+                        dev.sagor.mika.ui.components.SliderPresetOption("Large", 1.15f),
+                        dev.sagor.mika.ui.components.SliderPresetOption("XL", 1.25f)
+                    )
+                    dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                        title = "App Icon Size",
+                        subtitle = "Scale icons across lists and controls",
                         value = settings.appIconScale,
-                        onValueChange = { raw ->
+                        valueRange = 0.80f..1.30f,
+                        defaultValue = 0.90f,
+                        formatValue = { "${(it * 100).toInt()}%" },
+                        presets = iconPresets,
+                        icon = MikaIcons.MagicPen,
+                        accentColor = accent,
+                        onConfirm = { raw ->
                             val snapped = kotlin.math.round(raw * 20f) / 20f
                             onSetAppIconScale(snapped.coerceIn(0.80f, 1.30f))
                         },
-                        valueRange = 0.80f..1.30f,
-                        accentColor = accent,
-                        modifier = Modifier.testTag("app_icon_scale_slider")
+                        onDismiss = { showIconSizeDialog.value = false },
+                        testTagPrefix = "app_icon_scale_dialog"
                     )
                 }
             }
@@ -449,36 +421,35 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
             SettingsHighlightableRow(highlighted = activeHighlightKey == "corner_radius") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Corner Border Radius", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "${settings.cornerRadiusDp}dp",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = accent
-                        )
-                    }
-                    val radiusPresets = listOf("Sharp" to 6, "Soft" to 12, "Rounded" to 16, "Pill" to 24)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(radiusPresets, key = { it.first }) { (label, dpVal) ->
-                            FilterChip(
-                                selected = abs(settings.cornerRadiusDp - dpVal) <= 1,
-                                onClick = { onSetCornerRadiusDp(dpVal) },
-                                label = { Text("$label (${dpVal}dp)", fontWeight = FontWeight.Bold) },
-                                modifier = Modifier.testTag("corner_radius_${label.lowercase()}")
-                            )
-                        }
-                    }
-                    CompactSlimSlider(
+                val showRadiusDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                    title = "Corner Border Radius",
+                    valueText = "${settings.cornerRadiusDp}dp",
+                    icon = MikaIcons.Brush,
+                    accentColor = accent,
+                    onClick = { showRadiusDialog.value = true },
+                    modifier = Modifier.testTag("corner_radius_row")
+                )
+                if (showRadiusDialog.value) {
+                    val radiusPresets = listOf(
+                        dev.sagor.mika.ui.components.SliderPresetOption("Sharp", 6f),
+                        dev.sagor.mika.ui.components.SliderPresetOption("Soft", 12f),
+                        dev.sagor.mika.ui.components.SliderPresetOption("Rounded", 16f),
+                        dev.sagor.mika.ui.components.SliderPresetOption("Pill", 24f)
+                    )
+                    dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                        title = "Corner Border Radius",
+                        subtitle = "Applies consistently across cards, sheets & tiles",
                         value = settings.cornerRadiusDp.toFloat(),
-                        onValueChange = { onSetCornerRadiusDp(it.toInt().coerceIn(4, 28)) },
                         valueRange = 4f..28f,
+                        defaultValue = 12f,
+                        formatValue = { "${it.toInt()}dp" },
+                        presets = radiusPresets,
+                        icon = MikaIcons.Brush,
                         accentColor = accent,
-                        modifier = Modifier.testTag("corner_radius_slider")
+                        onConfirm = { onSetCornerRadiusDp(it.toInt().coerceIn(4, 28)) },
+                        onDismiss = { showRadiusDialog.value = false },
+                        testTagPrefix = "corner_radius_dialog"
                     )
                 }
             }

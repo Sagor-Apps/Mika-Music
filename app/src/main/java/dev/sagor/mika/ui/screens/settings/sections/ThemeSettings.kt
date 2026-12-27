@@ -85,6 +85,148 @@ internal fun LazyListScope.settingsThemeCategoryItems(
     onSetAppBackgroundBlurEnabled: (Boolean) -> Unit,
     onSetAppBackgroundBlurIntensity: (Float) -> Unit
 ) {
+    item(key = "theme_live_preview") {
+        val cornerDp = LocalMikaColors.current.cornerRadiusDp.coerceIn(4, 28).dp
+        val mikaColors = LocalMikaColors.current
+        Surface(
+            shape = RoundedCornerShape(cornerDp),
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("theme_live_preview_card")
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = if (mikaColors.isDark) 0.28f else 0.16f),
+                                mikaColors.accentSecondary.copy(alpha = if (mikaColors.isDark) 0.20f else 0.10f),
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            )
+                        )
+                    )
+                    .padding(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Live Theme Preview",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${settings.themeMode.label} · ${settings.gradientStyle.label}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = accent,
+                        ) {
+                            Text(
+                                text = "ACTIVE",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape((cornerDp - 2.dp).coerceAtLeast(6.dp)),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = if (mikaColors.isDark) 0.72f else 0.88f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape((cornerDp - 4.dp).coerceAtLeast(6.dp)))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(accent, mikaColors.accentSecondary)
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.MusicNote,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Midnight Echoes",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "Studio Acoustic · ${settings.cornerRadiusDp}dp radius",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(accent.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.PlayLinear,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(listOf(accent, mikaColors.accentSecondary))
+                                )
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(0.5f)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f))
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     item {
         SettingsSectionCard(
             title = "Theme & Colors",
@@ -109,14 +251,14 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                                 .replace(" Default", "")
                             Surface(
                                 onClick = { onSetThemeMode(mode) },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = dev.sagor.mika.ui.theme.mikaRoundedShape(),
                                 color = if (selected) {
-                                    accent.copy(alpha = 0.16f)
+                                    accent.copy(alpha = 0.18f)
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
                                 },
                                 border = BorderStroke(
-                                    width = if (selected) 1.5.dp else 1.dp,
+                                    width = if (selected) 1.6.dp else 1.dp,
                                     color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant
                                 ),
                                 modifier = Modifier
@@ -130,7 +272,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(34.dp)
+                                            .size(36.dp)
                                             .clip(CircleShape)
                                             .background(if (selected) accent else MaterialTheme.colorScheme.surface),
                                         contentAlignment = Alignment.Center
@@ -139,7 +281,7 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                                             imageVector = modeIcon,
                                             contentDescription = mode.label,
                                             tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(mikaScaledIcon(18.dp))
+                                            modifier = Modifier.size(mikaScaledIcon(19.dp))
                                         )
                                     }
                                     Text(
@@ -530,30 +672,33 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                     onCheckedChange = onSetAppBackgroundBlurEnabled
                 )
                 AnimatedVisibility(visible = settings.appBackgroundBlurEnabled) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Blur intensity",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "${(settings.appBackgroundBlurIntensity * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = accent,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        CompactSlimSlider(
+                    val showBlurDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                        title = "Blur intensity",
+                        valueText = "${(settings.appBackgroundBlurIntensity * 100).toInt()}%",
+                        icon = MikaIcons.Brush,
+                        accentColor = accent,
+                        onClick = { showBlurDialog.value = true },
+                        modifier = Modifier.testTag("app_wallpaper_blur_row")
+                    )
+                    if (showBlurDialog.value) {
+                        dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                            title = "Blur intensity",
+                            subtitle = "Softness applied to wallpaper background",
                             value = settings.appBackgroundBlurIntensity,
-                            onValueChange = onSetAppBackgroundBlurIntensity,
                             valueRange = 0f..1f,
+                            defaultValue = 0.35f,
+                            formatValue = { "${(it * 100).toInt()}%" },
+                            presets = listOf(
+                                dev.sagor.mika.ui.components.SliderPresetOption("Subtle", 0.2f),
+                                dev.sagor.mika.ui.components.SliderPresetOption("Medium", 0.5f),
+                                dev.sagor.mika.ui.components.SliderPresetOption("Heavy", 0.85f)
+                            ),
+                            icon = MikaIcons.Brush,
                             accentColor = accent,
-                            modifier = Modifier.testTag("app_wallpaper_blur_slider")
+                            onConfirm = onSetAppBackgroundBlurIntensity,
+                            onDismiss = { showBlurDialog.value = false },
+                            testTagPrefix = "app_wallpaper_blur_dialog"
                         )
                     }
                 }

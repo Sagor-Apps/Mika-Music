@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,6 +59,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.data.repository.MusicRepository
 import dev.sagor.mika.media.MediaScanner
 import dev.sagor.mika.model.AppBackgroundWallpaper
@@ -830,40 +833,76 @@ fun SettingsScreen(
                                         )
                                     }
                                 } else {
-                                    item(key = "search_results_card") {
-                                        SettingsGroupCard {
-                                            filteredSearch.forEachIndexed { index, entry ->
-                                                if (index > 0) {
-                                                    SettingsInsetDivider()
+                                    val groupedResults = filteredSearch.groupBy { it.category?.badgeLabel ?: "Quick" }
+                                    groupedResults.forEach { (sectionTitle, entries) ->
+                                        item(key = "search_header_$sectionTitle") {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = accent.copy(alpha = 0.10f),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 4.dp, bottom = 2.dp)
+                                                    .testTag("settings_search_section_$sectionTitle")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text(
+                                                        text = sectionTitle,
+                                                        style = MaterialTheme.typography.labelLarge.copy(
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            letterSpacing = 0.3.sp
+                                                        ),
+                                                        color = accent
+                                                    )
+                                                    Text(
+                                                        text = "${entries.size}",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = accent.copy(alpha = 0.85f)
+                                                    )
                                                 }
-                                                SettingsHubRow(
-                                                    icon = entry.icon,
-                                                    title = entry.title,
-                                                    subtitle = entry.subtitle,
-                                                    categoryBadge = entry.category?.badgeLabel ?: "Quick",
-                                                    onClick = {
-                                                        if (searchQuery.isNotBlank()) {
-                                                            recordSearchQuery(searchQuery)
-                                                        } else {
-                                                            recordSearchQuery(entry.title)
-                                                        }
-                                                        when {
-                                                            entry.category != null -> openCategory(
-                                                                entry.category,
-                                                                entry.id,
-                                                                entry.collapsibleGroupKey
-                                                            )
-                                                            entry.actionKey == "widget" -> onOpenWidgetSettings()
-                                                            entry.actionKey == "mini_player" -> onOpenMiniPlayerSettings()
-                                                            entry.actionKey == "full_player" -> onOpenPlayerSettings()
-                                                            entry.actionKey == "player_bg" -> onOpenPlayerBackground()
-                                                            entry.actionKey == "backup" -> onOpenBackup()
-                                                            entry.actionKey == "stats" -> onOpenStatistics()
-                                                            entry.actionKey == "about" -> onOpenAbout()
-                                                        }
-                                                    },
-                                                    testTag = entry.testTag
-                                                )
+                                            }
+                                        }
+                                        item(key = "search_results_card_$sectionTitle") {
+                                            SettingsGroupCard {
+                                                entries.forEachIndexed { index, entry ->
+                                                    if (index > 0) {
+                                                        SettingsInsetDivider()
+                                                    }
+                                                    SettingsHubRow(
+                                                        icon = entry.icon,
+                                                        title = entry.title,
+                                                        subtitle = entry.subtitle,
+                                                        categoryBadge = null,
+                                                        indexLabel = "${index + 1}.",
+                                                        onClick = {
+                                                            if (searchQuery.isNotBlank()) {
+                                                                recordSearchQuery(searchQuery)
+                                                            } else {
+                                                                recordSearchQuery(entry.title)
+                                                            }
+                                                            when {
+                                                                entry.category != null -> openCategory(
+                                                                    entry.category,
+                                                                    entry.id,
+                                                                    entry.collapsibleGroupKey
+                                                                )
+                                                                entry.actionKey == "widget" -> onOpenWidgetSettings()
+                                                                entry.actionKey == "mini_player" -> onOpenMiniPlayerSettings()
+                                                                entry.actionKey == "full_player" -> onOpenPlayerSettings()
+                                                                entry.actionKey == "player_bg" -> onOpenPlayerBackground()
+                                                                entry.actionKey == "backup" -> onOpenBackup()
+                                                                entry.actionKey == "stats" -> onOpenStatistics()
+                                                                entry.actionKey == "about" -> onOpenAbout()
+                                                            }
+                                                        },
+                                                        testTag = entry.testTag
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -872,30 +911,31 @@ fun SettingsScreen(
                         }
                     }
                 } else {
-                    val mainCardAlpha by animateFloatAsState(
+                    val shortcutsAlpha by animateFloatAsState(
                         targetValue = if (hubEntranceReady) 1f else 0.72f,
-                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
-                        label = "hub_main_alpha"
+                        animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing),
+                        label = "hub_shortcuts_alpha"
                     )
-                    val mainCardOffset by animateFloatAsState(
-                        targetValue = if (hubEntranceReady) 0f else 10f,
-                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
-                        label = "hub_main_offset"
+                    val shortcutsOffset by animateFloatAsState(
+                        targetValue = if (hubEntranceReady) 0f else 8f,
+                        animationSpec = tween(durationMillis = 175, easing = FastOutSlowInEasing),
+                        label = "hub_shortcuts_offset"
                     )
-                    val systemCardAlpha by animateFloatAsState(
+                    val unifiedCardAlpha by animateFloatAsState(
                         targetValue = if (hubEntranceReady) 1f else 0.72f,
-                        animationSpec = tween(durationMillis = 220, delayMillis = 55, easing = FastOutSlowInEasing),
-                        label = "hub_system_alpha"
+                        animationSpec = tween(durationMillis = 220, delayMillis = 40, easing = FastOutSlowInEasing),
+                        label = "hub_unified_alpha"
                     )
-                    val systemCardOffset by animateFloatAsState(
-                        targetValue = if (hubEntranceReady) 0f else 14f,
-                        animationSpec = tween(durationMillis = 220, delayMillis = 55, easing = FastOutSlowInEasing),
-                        label = "hub_system_offset"
+                    val unifiedCardOffset by animateFloatAsState(
+                        targetValue = if (hubEntranceReady) 0f else 12f,
+                        animationSpec = tween(durationMillis = 220, delayMillis = 40, easing = FastOutSlowInEasing),
+                        label = "hub_unified_offset"
                     )
+                    val cornerDp = LocalMikaColors.current.cornerRadiusDp.coerceIn(4, 28).dp
 
                     MikaVerticalFastScroller(
                         listState = hubListState,
-                        totalItems = 3,
+                        totalItems = 2,
                         modifier = Modifier.fillMaxSize()
                     ) {
                         Box(
@@ -911,48 +951,97 @@ fun SettingsScreen(
                                     .fillMaxHeight()
                                     .testTag("settings_hub_list"),
                                 contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = 28.dp + miniInset),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                item(key = "hub_group_main") {
-                                    SettingsGroupCard(
-                                        modifier = Modifier.graphicsLayer {
-                                            alpha = mainCardAlpha
-                                            translationY = mainCardOffset
-                                        }
-                                    ) {
-                                        hubRegistry.mainGroup.forEachIndexed { index, entry ->
-                                            if (index > 0) {
-                                                SettingsInsetDivider()
+                                item(key = "hub_shortcuts_grid") {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .graphicsLayer {
+                                                alpha = shortcutsAlpha
+                                                translationY = shortcutsOffset
                                             }
-                                            SettingsHubRow(
-                                                icon = entry.icon,
-                                                title = entry.title,
-                                                subtitle = entry.subtitle,
-                                                onClick = { dispatchHubEntryClick(entry) },
-                                                testTag = entry.testTag
-                                            )
+                                            .testTag("settings_shortcuts_grid")
+                                    ) {
+                                        hubRegistry.shortcuts.chunked(2).forEach { rowEntries ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                rowEntries.forEach { entry ->
+                                                    Surface(
+                                                        onClick = { dispatchHubEntryClick(entry) },
+                                                        shape = RoundedCornerShape(cornerDp),
+                                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                        border = BorderStroke(
+                                                            1.dp,
+                                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+                                                        ),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .testTag(entry.testTag)
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(horizontal = 12.dp, vertical = 14.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(40.dp)
+                                                                    .clip(RoundedCornerShape((cornerDp - 2.dp).coerceAtLeast(6.dp)))
+                                                                    .background(accent.copy(alpha = 0.14f)),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = entry.icon,
+                                                                    contentDescription = entry.title,
+                                                                    tint = accent,
+                                                                    modifier = Modifier.size(mikaScaledIcon(22.dp))
+                                                                )
+                                                            }
+                                                            Column(
+                                                                modifier = Modifier.weight(1f),
+                                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                            ) {
+                                                                Text(
+                                                                    text = entry.title,
+                                                                    style = MaterialTheme.typography.titleSmall.copy(
+                                                                        fontWeight = FontWeight.Bold
+                                                                    ),
+                                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                                if (!entry.subtitle.isNullOrBlank()) {
+                                                                    Text(
+                                                                        text = entry.subtitle,
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
 
-                                item(key = "hub_group_divider") {
-                                    HorizontalDivider(
-                                        modifier = Modifier
-                                            .padding(horizontal = 8.dp)
-                                            .testTag("settings_hub_divider"),
-                                        thickness = 0.8.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                    )
-                                }
-
-                                item(key = "hub_group_system") {
+                                item(key = "hub_group_unified") {
                                     SettingsGroupCard(
                                         modifier = Modifier.graphicsLayer {
-                                            alpha = systemCardAlpha
-                                            translationY = systemCardOffset
+                                            alpha = unifiedCardAlpha
+                                            translationY = unifiedCardOffset
                                         }
                                     ) {
-                                        hubRegistry.systemGroup.forEachIndexed { index, entry ->
+                                        hubRegistry.unifiedGroup.forEachIndexed { index, entry ->
                                             if (index > 0) {
                                                 SettingsInsetDivider()
                                             }

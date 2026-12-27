@@ -43,11 +43,14 @@ internal fun SettingsHubRow(
     title: String,
     subtitle: String? = null,
     categoryBadge: String? = null,
+    indexLabel: String? = null,
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val cornerRadius = dev.sagor.mika.ui.theme.LocalMikaColors.current.cornerRadiusDp.coerceIn(4, 28)
+    val iconCorner = (cornerRadius - 2).coerceIn(6, 18).dp
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -77,10 +80,18 @@ internal fun SettingsHubRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (!indexLabel.isNullOrBlank()) {
+            Text(
+                text = indexLabel,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                color = accent,
+                modifier = Modifier.padding(end = 2.dp)
+            )
+        }
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(iconCorner))
                 .background(accent.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
@@ -117,7 +128,7 @@ internal fun SettingsHubRow(
         }
         if (!categoryBadge.isNullOrBlank()) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape((cornerRadius - 2).coerceIn(6, 16).dp),
                 color = accent.copy(alpha = 0.12f)
             ) {
                 Text(

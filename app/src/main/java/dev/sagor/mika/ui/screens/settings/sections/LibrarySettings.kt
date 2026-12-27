@@ -354,32 +354,31 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
                         modifier = Modifier.testTag("min_duration_toggle")
                     )
                     AnimatedVisibility(visible = isMinDurationExpanded) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CompactSlimSlider(
+                        val showMinDurDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                        dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                            title = "Duration threshold",
+                            valueText = if (settings.minDurationSec == 0) "Off" else "${settings.minDurationSec}s",
+                            accentColor = accent,
+                            onClick = { showMinDurDialog.value = true },
+                            modifier = Modifier.testTag("min_duration_row")
+                        )
+                        if (showMinDurDialog.value) {
+                            dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                                title = "Minimum Track Duration",
+                                subtitle = "Skip short clips and alerts below threshold",
                                 value = settings.minDurationSec.toFloat(),
-                                onValueChange = { onSetMinDurationSec(it.toInt()) },
                                 valueRange = 0f..180f,
+                                defaultValue = 0f,
+                                formatValue = { v -> if (v.toInt() == 0) "Off" else "${v.toInt()}s" },
+                                presets = listOf(10, 30, 60, 120, 180).map { sec ->
+                                    val lbl = when (sec) { 120 -> "2m"; 180 -> "3m"; else -> "${sec}s" }
+                                    dev.sagor.mika.ui.components.SliderPresetOption(lbl, sec.toFloat())
+                                },
                                 accentColor = accent,
-                                modifier = Modifier.testTag("min_duration_slider")
+                                onConfirm = { onSetMinDurationSec(it.toInt()) },
+                                onDismiss = { showMinDurDialog.value = false },
+                                testTagPrefix = "min_duration_dialog"
                             )
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(listOf(10, 30, 60, 120, 180)) { sec ->
-                                    FilterChip(
-                                        selected = settings.minDurationSec == sec,
-                                        onClick = { onSetMinDurationSec(sec) },
-                                        label = {
-                                            Text(
-                                                text = when (sec) {
-                                                    120 -> "2m"
-                                                    180 -> "3m"
-                                                    else -> "${sec}s"
-                                                },
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -400,23 +399,30 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
                         modifier = Modifier.testTag("min_filesize_toggle")
                     )
                     AnimatedVisibility(visible = isMinFileSizeExpanded) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CompactSlimSlider(
+                        val showMinSizeDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                        dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                            title = "File size threshold",
+                            valueText = if (settings.minFileSizeKb == 0) "Off" else formatSizeFilterLabel(settings.minFileSizeKb),
+                            accentColor = accent,
+                            onClick = { showMinSizeDialog.value = true },
+                            modifier = Modifier.testTag("min_filesize_row")
+                        )
+                        if (showMinSizeDialog.value) {
+                            dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                                title = "Minimum File Size",
+                                subtitle = "Skip tiny audio files below threshold",
                                 value = settings.minFileSizeKb.toFloat(),
-                                onValueChange = { onSetMinFileSizeKb((it / 50f).toInt() * 50) },
                                 valueRange = 0f..5120f,
+                                defaultValue = 0f,
+                                formatValue = { v -> if (v.toInt() == 0) "Off" else formatSizeFilterLabel(v.toInt()) },
+                                presets = listOf(100, 500, 1024, 2048, 5120).map { kb ->
+                                    dev.sagor.mika.ui.components.SliderPresetOption(formatSizeFilterLabel(kb), kb.toFloat())
+                                },
                                 accentColor = accent,
-                                modifier = Modifier.testTag("min_filesize_slider")
+                                onConfirm = { onSetMinFileSizeKb((it / 50f).toInt() * 50) },
+                                onDismiss = { showMinSizeDialog.value = false },
+                                testTagPrefix = "min_filesize_dialog"
                             )
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(listOf(100, 500, 1024, 2048, 5120)) { kb ->
-                                    FilterChip(
-                                        selected = settings.minFileSizeKb == kb,
-                                        onClick = { onSetMinFileSizeKb(kb) },
-                                        label = { Text(formatSizeFilterLabel(kb), fontWeight = FontWeight.Bold) }
-                                    )
-                                }
-                            }
                         }
                     }
                 }

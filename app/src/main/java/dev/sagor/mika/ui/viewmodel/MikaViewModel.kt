@@ -1385,20 +1385,29 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val _isRefreshingTrash = MutableStateFlow(false)
+    val isRefreshingTrash: StateFlow<Boolean> = _isRefreshingTrash.asStateFlow()
+
     fun refreshTrash() {
+        if (_isRefreshingTrash.value) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                runCatching { repository.purgeExpiredTrashIfEnabled() }
+            _isRefreshingTrash.value = true
+            try {
+                withContext(Dispatchers.IO) {
+                    runCatching { repository.purgeExpiredTrashIfEnabled() }
+                }
+                val (trashedVids, externalAudios) = withContext(Dispatchers.IO) {
+                    val vids = runCatching { VideoScanner.loadAllDeviceTrashedVideos(app) }
+                        .getOrDefault(_trashedVideos.value)
+                    val auds = runCatching { MediaScanner.scanAllDeviceTrashedAudio(app) }
+                        .getOrDefault(_externalTrashedSongs.value)
+                    vids to auds
+                }
+                _trashedVideos.value = trashedVids
+                _externalTrashedSongs.value = externalAudios
+            } finally {
+                _isRefreshingTrash.value = false
             }
-            val (trashedVids, externalAudios) = withContext(Dispatchers.IO) {
-                val vids = runCatching { VideoScanner.loadAllDeviceTrashedVideos(app) }
-                    .getOrDefault(_trashedVideos.value)
-                val auds = runCatching { MediaScanner.scanAllDeviceTrashedAudio(app) }
-                    .getOrDefault(_externalTrashedSongs.value)
-                vids to auds
-            }
-            _trashedVideos.value = trashedVids
-            _externalTrashedSongs.value = externalAudios
         }
     }
 

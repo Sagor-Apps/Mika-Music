@@ -1092,32 +1092,31 @@ fun PlayerSettingsScreen(
                                     .testTag("setting_party_thickness_row"),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Edge Glow Thickness",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = String.format(java.util.Locale.US, "%.1f dp", localThickness),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = accent
-                                    )
-                                }
-                                MikaSlimSlider(
+                            val showThicknessDialog = remember { mutableStateOf(false) }
+                            dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                                title = "Edge Glow Thickness",
+                                valueText = String.format(java.util.Locale.US, "%.1f dp", localThickness),
+                                accentColor = accent,
+                                onClick = { if (edgeSwitchingEnabled) showThicknessDialog.value = true },
+                                modifier = Modifier.testTag("setting_party_thickness_row")
+                            )
+                            if (showThicknessDialog.value) {
+                                dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                                    title = "Edge Glow Thickness",
                                     value = localThickness,
                                     valueRange = 1.5f..10.0f,
-                                    onValueChange = { next ->
-                                        if (edgeSwitchingEnabled) {
-                                            localThickness = next
-                                            onSetPartyModeThicknessDp(next)
-                                        }
+                                    defaultValue = 4.0f,
+                                    formatValue = { String.format(java.util.Locale.US, "%.1f dp", it) },
+                                    presets = listOf(2f, 4f, 6.5f, 9f).map {
+                                        dev.sagor.mika.ui.components.SliderPresetOption("${it}dp", it)
                                     },
-                                    modifier = Modifier.testTag("setting_party_thickness_slider")
+                                    accentColor = accent,
+                                    onConfirm = { next ->
+                                        localThickness = next
+                                        onSetPartyModeThicknessDp(next)
+                                    },
+                                    onDismiss = { showThicknessDialog.value = false },
+                                    testTagPrefix = "setting_party_thickness_dialog"
                                 )
                             }
 
@@ -1152,39 +1151,33 @@ fun PlayerSettingsScreen(
                                 )
                             }
 
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("setting_party_rotation_speed_row"),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Rotation Speed",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = String.format(java.util.Locale.US, "%.2fx", localRotSpeed),
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = accent
-                                    )
-                                }
-                                MikaSlimSlider(
+                            val showRotSpeedDialog = remember { mutableStateOf(false) }
+                            dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                                title = "Rotation Speed",
+                                valueText = String.format(java.util.Locale.US, "%.2fx", localRotSpeed),
+                                accentColor = accent,
+                                onClick = { if (edgeSwitchingEnabled) showRotSpeedDialog.value = true },
+                                modifier = Modifier.testTag("setting_party_rotation_speed_row")
+                            )
+                            if (showRotSpeedDialog.value) {
+                                dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                                    title = "Rotation Speed",
                                     value = localRotSpeed,
                                     valueRange = 0.25f..3.0f,
-                                    onValueChange = { next ->
-                                        if (edgeSwitchingEnabled) {
-                                            localRotSpeed = next
-                                            onSetPartyModeRotationSpeed(next)
-                                        }
+                                    defaultValue = 1.0f,
+                                    formatValue = { String.format(java.util.Locale.US, "%.2fx", it) },
+                                    presets = listOf(0.5f, 1.0f, 1.5f, 2.5f).map {
+                                        dev.sagor.mika.ui.components.SliderPresetOption("${it}x", it)
                                     },
-                                    modifier = Modifier.testTag("setting_party_rotation_speed_slider")
+                                    accentColor = accent,
+                                    onConfirm = { next ->
+                                        localRotSpeed = next
+                                        onSetPartyModeRotationSpeed(next)
+                                    },
+                                    onDismiss = { showRotSpeedDialog.value = false },
+                                    testTagPrefix = "setting_party_rotation_speed_dialog"
                                 )
+                            }
                             }
                         }
                     }
@@ -1227,26 +1220,36 @@ private fun StudioSliderCard(
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit
 ) {
+    var showDialog by remember { mutableStateOf(false) }
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = dev.sagor.mika.ui.theme.mikaRoundedShape(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text(valueLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            }
-            MikaSlimSlider(value = value, onValueChange = onValueChange, valueRange = valueRange)
-        }
+        dev.sagor.mika.ui.components.MikaSliderSettingRow(
+            title = title,
+            valueText = valueLabel,
+            onClick = { showDialog = true },
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+        )
+    }
+    if (showDialog) {
+        dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+            title = title,
+            value = value,
+            valueRange = valueRange,
+            defaultValue = (valueRange.start + valueRange.endInclusive) / 2f,
+            formatValue = { v ->
+                if (valueRange.endInclusive - valueRange.start <= 2.5f) {
+                    String.format(java.util.Locale.US, "%.2f", v)
+                } else {
+                    v.toInt().toString()
+                }
+            },
+            onConfirm = onValueChange,
+            onDismiss = { showDialog = false },
+            testTagPrefix = "studio_slider_${title.lowercase().replace(Regex("[^a-z0-9]+"), "_")}"
+        )
     }
 }
 

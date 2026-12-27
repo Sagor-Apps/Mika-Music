@@ -239,19 +239,37 @@ internal fun SettingsBackgroundPlaybackCard(
 
             AnimatedVisibility(visible = isIdleKillEnabled) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CompactSlimSlider(
-                        value = settings.autoKillIdleMinutes
-                            .coerceIn(MIN_AUTO_KILL_IDLE_MINUTES, MAX_AUTO_KILL_IDLE_MINUTES)
-                            .toFloat(),
-                        onValueChange = { raw ->
-                            val clamped = clampAutoKillIdleMinutes(raw.roundToInt())
-                            idleMinutesInput = clamped.toString()
-                            onSetAutoKillIdleMinutes(clamped)
-                        },
-                        valueRange = MIN_AUTO_KILL_IDLE_MINUTES.toFloat()..MAX_AUTO_KILL_IDLE_MINUTES.toFloat(),
+                    val showIdleDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                        title = "Idle timeout",
+                        valueText = "${settings.autoKillIdleMinutes.coerceIn(MIN_AUTO_KILL_IDLE_MINUTES, MAX_AUTO_KILL_IDLE_MINUTES)} min",
                         accentColor = accent,
-                        modifier = Modifier.testTag("auto_kill_idle_slider")
+                        onClick = { showIdleDialog.value = true },
+                        modifier = Modifier.testTag("auto_kill_idle_row")
                     )
+                    if (showIdleDialog.value) {
+                        dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                            title = "Idle Timeout",
+                            subtitle = "Automatically stop service after inactivity",
+                            value = settings.autoKillIdleMinutes
+                                .coerceIn(MIN_AUTO_KILL_IDLE_MINUTES, MAX_AUTO_KILL_IDLE_MINUTES)
+                                .toFloat(),
+                            valueRange = MIN_AUTO_KILL_IDLE_MINUTES.toFloat()..MAX_AUTO_KILL_IDLE_MINUTES.toFloat(),
+                            defaultValue = 30f,
+                            formatValue = { "${it.roundToInt()} min" },
+                            presets = listOf(10, 20, 30, 60).map {
+                                dev.sagor.mika.ui.components.SliderPresetOption("${it}m", it.toFloat())
+                            },
+                            accentColor = accent,
+                            onConfirm = { raw ->
+                                val clamped = clampAutoKillIdleMinutes(raw.roundToInt())
+                                idleMinutesInput = clamped.toString()
+                                onSetAutoKillIdleMinutes(clamped)
+                            },
+                            onDismiss = { showIdleDialog.value = false },
+                            testTagPrefix = "auto_kill_idle_dialog"
+                        )
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),

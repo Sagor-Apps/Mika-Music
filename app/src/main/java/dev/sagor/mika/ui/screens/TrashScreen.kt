@@ -457,86 +457,13 @@ fun TrashScreen(
                                 selectedKeys = selectedKeys,
                                 isSelectionMode = isSelectionActive,
                                 dragSelectModeEnabled = dragSelectActive,
-                                itemIndexOffset = 1,
+                                itemIndexOffset = 0,
                                 onSelectionChange = { selectedKeys = it }
                             )
                             .testTag(if (activeTab == TrashTab.VIDEOS) "trash_videos_list" else "trash_screen"),
                         contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = 140.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        item(key = "trash_header_banner") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                MikaGlassSurface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    tintColor = accent,
-                                    tintStrength = 0.08f,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = MikaIcons.PlayLinear,
-                                            contentDescription = null,
-                                            tint = accent,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = if (autoPurge30Days) {
-                                                "Tap any item to preview safely. Auto-empty after 30 days is active."
-                                            } else {
-                                                "Tap any item to preview in an isolated queue without affecting your main queue."
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    FilledTonalButton(
-                                        onClick = {
-                                            when (activeTab) {
-                                                TrashTab.ALL -> {
-                                                    if (trashedSongs.isNotEmpty()) onRestoreAll()
-                                                    if (allTrashedVideos.isNotEmpty()) onRestoreAllVideos()
-                                                }
-                                                TrashTab.AUDIO -> onRestoreAll()
-                                                TrashTab.VIDEOS -> onRestoreAllVideos()
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(MikaIcons.Restore, null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Restore All", fontWeight = FontWeight.Bold)
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            pendingDeleteMixed = when (activeTab) {
-                                                TrashTab.ALL -> trashedSongs to allTrashedVideos
-                                                TrashTab.AUDIO -> trashedSongs to emptyList()
-                                                TrashTab.VIDEOS -> emptyList<Song>() to allTrashedVideos
-                                            }
-                                        },
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = dangerColor),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(MikaIcons.Trash, null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Empty Trash", fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-
                         items(
                             items = visibleEntries,
                             key = { it.selectionKey },

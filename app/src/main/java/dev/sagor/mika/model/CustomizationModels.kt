@@ -338,10 +338,7 @@ enum class StatsSectionId(val label: String) {
     DISCOVERY_CURATION("Discovery & Curation"),
     GENRE_BREAKDOWN("Genre Breakdown"),
     YEAR_DISTRIBUTION("Release Year Span"),
-    FORMATS("Audio Formats"),
-    OBSESSION("Biggest Obsession"),
-    DISCOVERIES("Fresh Discoveries"),
-    COMPLETED_ALBUMS("Completed Albums")
+    FORMATS("Audio Formats")
 }
 
 enum class SubpageHeaderStyle(val label: String) {

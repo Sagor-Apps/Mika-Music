@@ -73,6 +73,8 @@ fun MikaNavigationDrawerContent(
     recentlyAddedCount: Int,
     trashedCount: Int,
     videosCount: Int = 0,
+    moodCount: Int = 0,
+    ratingCount: Int = 0,
     sleepTimerState: SleepTimerState,
     onSelectTab: (MainTab) -> Unit,
     onOpenHome: () -> Unit = {},
@@ -111,23 +113,25 @@ fun MikaNavigationDrawerContent(
     ModalDrawerSheet(
         drawerContainerColor = MaterialTheme.colorScheme.surface,
         modifier = Modifier
-            .width(248.dp)
+            .width(268.dp)
             .testTag("main_navigation_drawer")
     ) {
+        val cornerDp = mikaColors.cornerRadiusDp.coerceIn(4, 28).dp
         Column(modifier = Modifier.fillMaxHeight()) {
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(drawerScrollState)
-                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                    .padding(horizontal = 10.dp, vertical = 12.dp)
             ) {
                 Surface(
                     onClick = {
                         onCloseDrawer()
                         onOpenAbout()
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(cornerDp),
                     color = Color.Transparent,
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.22f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("drawer_about_banner")
@@ -189,52 +193,77 @@ fun MikaNavigationDrawerContent(
                     }
                 }
 
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("drawer_top_quick_grid")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DrawerQuickGridTile(
+                            label = "Home",
+                            icon = MikaIcons.HomeLinear,
+                            badgeText = null,
+                            accent = accent,
+                            cornerDp = cornerDp,
+                            onClick = {
+                                onCloseDrawer()
+                                onOpenHome()
+                            },
+                            testTag = "drawer_global_home_item",
+                            modifier = Modifier.weight(1f)
+                        )
+                        DrawerQuickGridTile(
+                            label = "Folders",
+                            icon = MikaIcons.Folder,
+                            badgeText = foldersCount.takeIf { it > 0 }?.toString(),
+                            accent = accent,
+                            cornerDp = cornerDp,
+                            onClick = {
+                                onCloseDrawer()
+                                onOpenFolders()
+                            },
+                            testTag = "drawer_folders_item",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DrawerQuickGridTile(
+                            label = "Videos",
+                            icon = MikaIcons.VideoLinear,
+                            badgeText = videosCount.takeIf { it > 0 }?.toString(),
+                            accent = accent,
+                            cornerDp = cornerDp,
+                            onClick = {
+                                onCloseDrawer()
+                                onOpenVideos()
+                            },
+                            testTag = "drawer_videos_item",
+                            modifier = Modifier.weight(1f)
+                        )
+                        DrawerQuickGridTile(
+                            label = "Radio",
+                            icon = dev.sagor.mika.ui.icons.RadioBrokenIcons.Radio,
+                            badgeText = null,
+                            accent = accent,
+                            cornerDp = cornerDp,
+                            onClick = {
+                                onCloseDrawer()
+                                onOpenRadio()
+                            },
+                            testTag = "drawer_radio_item",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
                 Spacer(Modifier.height(10.dp))
-                DrawerMenuRow(
-                    label = "Home",
-                    icon = MikaIcons.HomeLinear,
-                    selected = false,
-                    badgeText = null,
-                    onClick = {
-                        onCloseDrawer()
-                        onOpenHome()
-                    },
-                    testTag = "drawer_global_home_item"
-                )
-                DrawerMenuRow(
-                    label = "Folders",
-                    icon = MikaIcons.Folder,
-                    selected = false,
-                    badgeText = foldersCount.takeIf { it > 0 }?.toString(),
-                    onClick = {
-                        onCloseDrawer()
-                        onOpenFolders()
-                    },
-                    testTag = "drawer_folders_item"
-                )
-                DrawerMenuRow(
-                    label = "Videos",
-                    icon = MikaIcons.VideoLinear,
-                    selected = false,
-                    badgeText = videosCount.takeIf { it > 0 }?.toString(),
-                    onClick = {
-                        onCloseDrawer()
-                        onOpenVideos()
-                    },
-                    testTag = "drawer_videos_item"
-                )
-                DrawerMenuRow(
-                    label = "Radio",
-                    icon = dev.sagor.mika.ui.icons.RadioBrokenIcons.Radio,
-                    selected = false,
-                    badgeText = null,
-                    onClick = {
-                        onCloseDrawer()
-                        onOpenRadio()
-                    },
-                    testTag = "drawer_radio_item"
-                )
-                Spacer(Modifier.height(6.dp))
                 DrawerSectionLabel("LIBRARY")
 
                 DrawerMenuRow(
@@ -370,7 +399,7 @@ fun MikaNavigationDrawerContent(
                     label = "Moods",
                     icon = MikaIcons.Mood,
                     selected = false,
-                    badgeText = null,
+                    badgeText = moodCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
                         onOpenLibraryCategory(LibraryCategoryMode.MOODS)
@@ -392,7 +421,7 @@ fun MikaNavigationDrawerContent(
                     label = "Rating",
                     icon = MikaIcons.Star,
                     selected = false,
-                    badgeText = null,
+                    badgeText = ratingCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
                         onOpenLibraryCategory(LibraryCategoryMode.RATING)
@@ -717,3 +746,71 @@ private fun DrawerMenuRow(
             .testTag(testTag)
     )
 }
+
+@Composable
+private fun DrawerQuickGridTile(
+    label: String,
+    icon: ImageVector,
+    badgeText: String?,
+    accent: Color,
+    cornerDp: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(cornerDp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        modifier = modifier
+            .height(74.dp)
+            .testTag(testTag)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = accent,
+                    modifier = Modifier.size(25.dp)
+                )
+                if (!badgeText.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = accent.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.5.sp
+                            ),
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+

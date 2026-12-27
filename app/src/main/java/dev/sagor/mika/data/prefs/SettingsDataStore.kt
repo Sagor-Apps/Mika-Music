@@ -617,12 +617,12 @@ class SettingsDataStore(private val context: Context) {
             skipIntervalSec = (prefs[Keys.SKIP_INTERVAL_SEC] ?: 10).coerceIn(3, 60),
             rememberLastPosition = prefs[Keys.REMEMBER_LAST_POSITION] ?: true,
             showLyricsBadges = prefs[Keys.SHOW_LYRICS_BADGES] ?: true,
-            fontScale = (prefs[Keys.FONT_SCALE] ?: 0.95f).finiteOr(0.95f).coerceIn(0.85f, 1.30f),
+            fontScale = (prefs[Keys.FONT_SCALE] ?: 0.90f).finiteOr(0.90f).coerceIn(0.85f, 1.30f),
             generalFont = prefs[Keys.GENERAL_FONT]?.let { runCatching { MikaFontOption.valueOf(it) }.getOrNull() }
                 ?: MikaFontOption.LEXEND_DECA,
             headingFont = prefs[Keys.HEADING_FONT]?.let { runCatching { MikaFontOption.valueOf(it) }.getOrNull() }
                 ?: MikaFontOption.LEXEND_DECA,
-            appIconScale = (prefs[Keys.APP_ICON_SCALE] ?: 0.95f).finiteOr(0.95f).coerceIn(0.80f, 1.30f),
+            appIconScale = (prefs[Keys.APP_ICON_SCALE] ?: 0.90f).finiteOr(0.90f).coerceIn(0.80f, 1.30f),
             cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 12).coerceIn(4, 28),
             seekBarStyle = prefs[Keys.SEEK_BAR_STYLE]
                 ?.let { raw ->
@@ -2032,10 +2032,10 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.SKIP_INTERVAL_SEC] = restored.skipIntervalSec.coerceIn(3, 60)
             it[Keys.REMEMBER_LAST_POSITION] = restored.rememberLastPosition
             it[Keys.SHOW_LYRICS_BADGES] = restored.showLyricsBadges
-            it[Keys.FONT_SCALE] = restored.fontScale.finiteOr(0.95f).coerceIn(0.85f, 1.30f)
+            it[Keys.FONT_SCALE] = restored.fontScale.finiteOr(0.90f).coerceIn(0.85f, 1.30f)
             it[Keys.GENERAL_FONT] = restored.generalFont.name
             it[Keys.HEADING_FONT] = restored.headingFont.name
-            it[Keys.APP_ICON_SCALE] = restored.appIconScale.finiteOr(0.95f).coerceIn(0.80f, 1.30f)
+            it[Keys.APP_ICON_SCALE] = restored.appIconScale.finiteOr(0.90f).coerceIn(0.80f, 1.30f)
             it[Keys.CORNER_RADIUS_DP] = restored.cornerRadiusDp.coerceIn(4, 28)
             it[Keys.SEEK_BAR_STYLE] = restored.seekBarStyle.name
             it[Keys.SHOW_ACTUAL_WAVEFORM] = restored.showActualWaveformSeekbar

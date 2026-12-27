@@ -454,7 +454,7 @@ internal fun SettingsSectionCard(
         label = "card_highlight_border"
     )
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = dev.sagor.mika.ui.theme.mikaRoundedShape(),
         color = if (highlighted) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
         } else {

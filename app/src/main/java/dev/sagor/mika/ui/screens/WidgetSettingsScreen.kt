@@ -964,25 +964,33 @@ private fun WidgetSliderCard(
     valueRange: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit
 ) {
+    var showDialog by remember { mutableStateOf(false) }
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = dev.sagor.mika.ui.theme.mikaRoundedShape(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(valueLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            }
-            MikaSlimSlider(value = value, onValueChange = onValueChange, valueRange = valueRange)
-        }
+        dev.sagor.mika.ui.components.MikaSliderSettingRow(
+            title = title,
+            valueText = valueLabel,
+            onClick = { showDialog = true },
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+        )
+    }
+    if (showDialog) {
+        dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+            title = title,
+            value = value,
+            valueRange = valueRange,
+            defaultValue = (valueRange.start + valueRange.endInclusive) / 2f,
+            formatValue = { v ->
+                if (valueRange.endInclusive <= 1.05f) "${(v * 100).toInt()}%"
+                else "${v.toInt()}"
+            },
+            onConfirm = onValueChange,
+            onDismiss = { showDialog = false },
+            testTagPrefix = "widget_slider_${title.lowercase().replace(Regex("[^a-z0-9]+"), "_")}"
+        )
     }
 }
 

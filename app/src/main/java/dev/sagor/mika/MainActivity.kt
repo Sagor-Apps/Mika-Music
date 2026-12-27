@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.Icon
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -22,6 +23,7 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Rational
+import android.view.KeyEvent
 import android.view.SurfaceView
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
@@ -226,6 +228,8 @@ import dev.sagor.mika.ui.components.MikaGlobalHeader
 import dev.sagor.mika.ui.components.MikaSelectionAction
 import dev.sagor.mika.ui.components.MikaSelectionBottomBar
 import dev.sagor.mika.ui.components.MiniPlayer
+import dev.sagor.mika.ui.components.MikaVolumeBoostMath
+import dev.sagor.mika.ui.components.MikaVolumeOverlay
 import dev.sagor.mika.ui.components.rememberMikaAutoHideHeaderState
 import dev.sagor.mika.ui.components.isDesktopModeActive
 import dev.sagor.mika.ui.components.resolveEffectiveWidthSizeClass
@@ -455,6 +459,75 @@ class MainActivity : ComponentActivity() {
     private var isPipReceiverRegistered = false
 
     private val fullScreenVideoBounds = MutableStateFlow<Rect?>(null)
+    private val volumeOverlayVisible = MutableStateFlow(false)
+    private val volumeOverlayPct = MutableStateFlow(100)
+    private var volumeOverlayHideJob: kotlinx.coroutines.Job? = null
+
+    private fun readCurrentCombinedVolumePct(): Int {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val maxVol = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15
+        val curVol = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: maxVol
+        val sc = viewModel.activeSoundControl.value
+        return MikaVolumeBoostMath.computeVolumePct(
+            systemVol = curVol,
+            maxSystemVol = maxVol,
+            loudnessEnabled = sc.loudnessEnhancerEnabled,
+            preAmpDb = sc.preAmpDb
+        )
+    }
+
+    private fun applyCombinedVolumePct(targetPct: Int) {
+        val clamped = targetPct.coerceIn(0, 200)
+        volumeOverlayPct.value = clamped
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (audioManager != null) {
+            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val targetSysVol = MikaVolumeBoostMath.volumePctToSystemVolume(clamped, maxVol)
+            runCatching {
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetSysVol, 0)
+            }
+        }
+        val boostDb = MikaVolumeBoostMath.volumePctToBoostPreAmpDb(clamped)
+        val shouldBoost = clamped > 100 && boostDb > 0.05f
+        val curSc = viewModel.activeSoundControl.value
+        if (curSc.loudnessEnhancerEnabled != shouldBoost ||
+            kotlin.math.abs(curSc.preAmpDb - boostDb) > 0.05f
+        ) {
+            viewModel.setSoundControl(
+                curSc.copy(
+                    loudnessEnhancerEnabled = shouldBoost,
+                    preAmpDb = boostDb
+                )
+            )
+        }
+        showVolumeOverlayTemporarily()
+    }
+
+    private fun showVolumeOverlayTemporarily() {
+        volumeOverlayVisible.value = true
+        volumeOverlayHideJob?.cancel()
+        volumeOverlayHideJob = lifecycleScope.launch {
+            kotlinx.coroutines.delay(2400L)
+            volumeOverlayVisible.value = false
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                val basePct = if (volumeOverlayVisible.value) {
+                    volumeOverlayPct.value
+                } else {
+                    readCurrentCombinedVolumePct()
+                }
+                val step = if (code == KeyEvent.KEYCODE_VOLUME_UP) 5 else -5
+                applyCombinedVolumePct(basePct + step)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     private fun resolveActivePipTarget(
         vs: VideoPlaybackUiState = viewModel.videoState.value,
@@ -623,7 +696,11 @@ class MainActivity : ComponentActivity() {
                 onEnterPip = ::enterVideoPipMode,
                 onFullScreenVideoBoundsChanged = { fullScreenVideoBounds.value = it },
                 onTouchActivity = ::markActivityInteraction,
-                onAutoCloseInactiveApp = ::performAutoKillShutdown
+                onAutoCloseInactiveApp = ::performAutoKillShutdown,
+                volumeOverlayVisibleFlow = volumeOverlayVisible,
+                volumeOverlayPctFlow = volumeOverlayPct,
+                onSetCombinedVolumePct = ::applyCombinedVolumePct,
+                onVolumeOverlayInteract = ::showVolumeOverlayTemporarily
             )
         }
         MikaStartupProfiler.markActivityOnCreateEnd()
@@ -938,7 +1015,11 @@ fun MikaAppRoot(
     onEnterPip: (() -> Unit)? = null,
     onFullScreenVideoBoundsChanged: (Rect?) -> Unit = {},
     onTouchActivity: () -> Unit = {},
-    onAutoCloseInactiveApp: () -> Unit = {}
+    onAutoCloseInactiveApp: () -> Unit = {},
+    volumeOverlayVisibleFlow: StateFlow<Boolean> = remember { MutableStateFlow(false) },
+    volumeOverlayPctFlow: StateFlow<Int> = remember { MutableStateFlow(100) },
+    onSetCombinedVolumePct: (Int) -> Unit = {},
+    onVolumeOverlayInteract: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -2085,6 +2166,8 @@ fun MikaAppRoot(
                         remember { mutableStateOf(emptyList()) }
                     }
                     val tabs = if (settings.enabledTabs.isEmpty()) MainTab.entries else settings.enabledTabs
+                    val moodCount = remember(allSongs) { allSongs.count { it.mood.isNotBlank() } }
+                    val ratingCount = remember(allSongs) { allSongs.count { it.rating > 0 } }
                     MikaNavigationDrawerContent(
                         tabs = tabs,
                         selectedTab = selectedTab,
@@ -2104,6 +2187,8 @@ fun MikaAppRoot(
                         recentlyAddedCount = recentlyAdded.size,
                         trashedCount = trashedSongs.size + trashedVideos.size,
                         videosCount = videos.size,
+                        moodCount = moodCount,
+                        ratingCount = ratingCount,
                         sleepTimerState = sleepTimerState,
                         onSelectTab = { tab ->
                             if (!isOnLibraryRoute) {
@@ -2264,7 +2349,7 @@ fun MikaAppRoot(
                             ) {
                             NavHost(
                                 navController = navController,
-                                startDestination = MikaRoute.Library,
+                                startDestination = MikaRoute.Home,
                                 enterTransition = { MikaMotion.navEnterTransition(this, settings.bottomNavOrder) },
                                 exitTransition = { MikaMotion.navExitTransition(this, settings.bottomNavOrder) },
                                 popEnterTransition = { MikaMotion.navPopEnterTransition(this, settings.bottomNavOrder) },
@@ -3064,9 +3149,7 @@ fun MikaAppRoot(
                         }
 
                         composable<MikaRoute.Trash> {
-                            LaunchedEffect(Unit) {
-                                viewModel.refreshTrash()
-                            }
+                            val isRefreshingTrash by viewModel.isRefreshingTrash.collectAsStateWithLifecycle()
                             TrashScreen(
                                 trashedSongs = trashedSongs,
                                 trashedVideos = trashedVideos,
@@ -3074,6 +3157,7 @@ fun MikaAppRoot(
                                 isPlayingAudio = playbackState.isPlaying,
                                 currentVideoUri = videoState.currentVideo?.contentUri,
                                 isPlayingVideo = videoState.isPlaying,
+                                isRefreshing = isRefreshingTrash,
                                 autoPurge30Days = settings.autoPurgeTrash30Days,
                                 onRefreshTrash = viewModel::refreshTrash,
                                 onBack = { navController.popBackStack() },
@@ -5852,6 +5936,20 @@ fun MikaAppRoot(
             ) { data ->
                 MikaTopNotificationBanner(data = data)
             }
+
+            // Custom in-app volume overlay (0..100% system volume + 101..200% boost)
+            val volOverlayVisible by volumeOverlayVisibleFlow.collectAsStateWithLifecycle()
+            val volOverlayPct by volumeOverlayPctFlow.collectAsStateWithLifecycle()
+            MikaVolumeOverlay(
+                visible = volOverlayVisible,
+                volumePct = volOverlayPct,
+                onVolumePctChange = onSetCombinedVolumePct,
+                onInteract = onVolumeOverlayInteract,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 12.dp)
+                    .zIndex(40f)
+            )
             }
         }
         }

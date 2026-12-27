@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
@@ -495,159 +496,293 @@ fun PlayerBackgroundLayer(
         if (resolvedEffect != BackgroundEffect.NONE) {
             val particlePath = remember { Path() }
             val particles = remember(resolvedEffect) {
-                val rnd = Random(resolvedEffect.ordinal * 97 + 7)
-                List(30) {
+                val rnd = Random(resolvedEffect.ordinal * 131 + 17)
+                val count = when (resolvedEffect) {
+                    BackgroundEffect.RAIN -> 48
+                    BackgroundEffect.STARS -> 64
+                    BackgroundEffect.SNOW -> 42
+                    BackgroundEffect.FIREFLIES -> 26
+                    BackgroundEffect.SAKURA -> 32
+                    BackgroundEffect.AUTUMN_LEAVES -> 24
+                    else -> 32
+                }
+                List(count) { idx ->
                     val x = rnd.nextFloat()
                     val y = rnd.nextFloat()
-                    val speed = 0.35f + rnd.nextFloat() * 0.95f
-                    val sizeFactor = 0.65f + rnd.nextFloat() * 0.75f
-                    floatArrayOf(x, y, speed, sizeFactor)
+                    val depth = 0.45f + (idx % 3) * 0.28f // far / mid / near parallax
+                    val speed = (0.32f + rnd.nextFloat() * 0.72f) * depth
+                    val sizeFactor = (0.62f + rnd.nextFloat() * 0.76f) * depth
+                    val seed = rnd.nextFloat() * 6.283185f
+                    floatArrayOf(x, y, speed, sizeFactor, depth, seed)
                 }
             }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val animPhase = animPhaseState.value
+                // Subtle ambient atmospheric wash tailored per effect
+                when (resolvedEffect) {
+                    BackgroundEffect.SNOW -> drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color(0xFFBAE6FD).copy(alpha = 0.08f), Color.Transparent, Color(0xFFE0F2FE).copy(alpha = 0.06f))
+                        )
+                    )
+                    BackgroundEffect.SAKURA -> drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFFFFB7D5).copy(alpha = 0.09f), Color.Transparent),
+                            center = Offset(size.width * 0.85f, size.height * 0.14f),
+                            radius = size.maxDimension * 0.65f
+                        )
+                    )
+                    BackgroundEffect.RAIN -> drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color(0xFF0F172A).copy(alpha = 0.14f), Color.Transparent, Color(0xFF1E3A5F).copy(alpha = 0.12f))
+                        )
+                    )
+                    BackgroundEffect.FIREFLIES -> drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFF365314).copy(alpha = 0.08f), Color.Transparent),
+                            center = Offset(size.width * 0.5f, size.height * 0.78f),
+                            radius = size.maxDimension * 0.72f
+                        )
+                    )
+                    BackgroundEffect.AUTUMN_LEAVES -> drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFFEA580C).copy(alpha = 0.08f), Color.Transparent),
+                            center = Offset(size.width * 0.2f, size.height * 0.18f),
+                            radius = size.maxDimension * 0.65f
+                        )
+                    )
+                    BackgroundEffect.STARS -> drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color(0xFF312E81).copy(alpha = 0.14f), Color(0xFF0F172A).copy(alpha = 0.06f), Color.Transparent),
+                            center = Offset(size.width * 0.3f, size.height * 0.25f),
+                            radius = size.maxDimension * 0.85f
+                        )
+                    )
+                    else -> {}
+                }
+
                 particles.forEachIndexed { idx, p ->
                     val px = p[0]
                     val py = p[1]
                     val speedScale = p[2]
                     val sizeScale = p[3]
-                    val phaseOffset = idx * 0.43f
+                    val depth = p[4]
+                    val phaseOffset = p[5]
                     val yFrac = (py + animPhase * speedScale) % 1f
-                    val xSway = sin((animPhase * 2f * PI + phaseOffset).toDouble()).toFloat() * (12f + (idx % 3) * 6f).dp.toPx()
+                    val swayAmp = (10f + depth * 14f).dp.toPx()
+                    val xSway = sin((animPhase * 2f * PI + phaseOffset).toDouble()).toFloat() * swayAmp
                     val pos = Offset(
                         x = ((px * size.width) + xSway).mod(size.width),
                         y = yFrac * size.height
                     )
                     when (resolvedEffect) {
                         BackgroundEffect.SNOW -> {
-                            val r = (1.8f + (idx % 4) * 0.9f) * sizeScale
-                            val alpha = 0.28f + 0.34f * absSin(animPhase * 2f + phaseOffset)
+                            val r = (1.5f + (idx % 4) * 0.85f) * sizeScale
+                            val alpha = (0.24f + 0.42f * depth) * (0.72f + 0.28f * absSin(animPhase * 2.2f + phaseOffset))
+                            val rPx = r.dp.toPx()
+                            // Soft bokeh outer halo
                             drawCircle(
-                                color = Color.White.copy(alpha = alpha * 0.35f),
-                                radius = (r * 1.9f).dp.toPx(),
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color.White.copy(alpha = alpha * 0.55f), Color.Transparent),
+                                    center = pos,
+                                    radius = rPx * 2.8f
+                                ),
+                                radius = rPx * 2.8f,
                                 center = pos
                             )
+                            // Crisp crystalline core
                             drawCircle(
-                                color = Color.White.copy(alpha = alpha),
-                                radius = r.dp.toPx(),
+                                color = Color(0xFFF8FAFC).copy(alpha = alpha.coerceIn(0.15f, 0.92f)),
+                                radius = rPx,
                                 center = pos
                             )
+                            // Tiny sparkle cross for near snowflakes
+                            if (depth > 0.85f && idx % 3 == 0) {
+                                val arm = rPx * 1.45f
+                                drawLine(Color.White.copy(alpha = alpha * 0.7f), Offset(pos.x - arm, pos.y), Offset(pos.x + arm, pos.y), strokeWidth = 0.8.dp.toPx())
+                                drawLine(Color.White.copy(alpha = alpha * 0.7f), Offset(pos.x, pos.y - arm), Offset(pos.x, pos.y + arm), strokeWidth = 0.8.dp.toPx())
+                            }
                         }
                         BackgroundEffect.SAKURA -> {
-                            val rot = animPhase * 360f * (if (idx % 2 == 0) 1f else -1f) + idx * 35f
-                            val petalR = (5.2f * sizeScale).dp.toPx()
-                            val petalColor = if (idx % 3 == 0) Color(0xFFFFD6EB) else Color(0xFFFFA8CE)
+                            val rot = animPhase * 320f * (if (idx % 2 == 0) 1f else -1f) + idx * 35f + 22f * sin((animPhase * 4f * PI + phaseOffset).toFloat())
+                            val tiltScale = 0.55f + 0.45f * absSin(animPhase * 3.1f + phaseOffset)
+                            val petalR = (6.0f * sizeScale).dp.toPx()
+                            val petalBase = when (idx % 4) {
+                                0 -> Color(0xFFFFD6EB)
+                                1 -> Color(0xFFFFB3D4)
+                                2 -> Color(0xFFFCE7F3)
+                                else -> Color(0xFFF9A8D4)
+                            }
+                            val alpha = (0.38f + 0.42f * depth).coerceIn(0.28f, 0.85f)
                             rotate(degrees = rot, pivot = pos) {
                                 particlePath.reset()
+                                val w = petalR * tiltScale
                                 particlePath.moveTo(pos.x, pos.y - petalR)
                                 particlePath.cubicTo(
-                                    pos.x + petalR * 0.95f, pos.y - petalR * 0.55f,
-                                    pos.x + petalR * 0.72f, pos.y + petalR * 0.68f,
-                                    pos.x, pos.y + petalR * 0.85f
+                                    pos.x + w * 1.05f, pos.y - petalR * 0.5f,
+                                    pos.x + w * 0.8f, pos.y + petalR * 0.65f,
+                                    pos.x, pos.y + petalR * 0.92f
                                 )
                                 particlePath.cubicTo(
-                                    pos.x - petalR * 0.72f, pos.y + petalR * 0.68f,
-                                    pos.x - petalR * 0.95f, pos.y - petalR * 0.55f,
-                                    pos.x, pos.y - petalR * 0.45f
+                                    pos.x - w * 0.8f, pos.y + petalR * 0.65f,
+                                    pos.x - w * 1.05f, pos.y - petalR * 0.5f,
+                                    pos.x, pos.y - petalR
                                 )
                                 particlePath.close()
-                                drawPath(path = particlePath, color = petalColor.copy(alpha = 0.68f))
-                                drawCircle(
-                                    color = Color(0xFFFFF0F6).copy(alpha = 0.55f),
-                                    radius = petalR * 0.22f,
-                                    center = Offset(pos.x, pos.y + petalR * 0.15f)
+                                drawPath(
+                                    path = particlePath,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(Color.White.copy(alpha = alpha * 0.92f), petalBase.copy(alpha = alpha)),
+                                        start = Offset(pos.x - w, pos.y - petalR),
+                                        end = Offset(pos.x + w, pos.y + petalR)
+                                    )
+                                )
+                                // Subtle notch/vein line
+                                drawLine(
+                                    color = Color(0xFFF472B6).copy(alpha = alpha * 0.38f),
+                                    start = Offset(pos.x, pos.y + petalR * 0.72f),
+                                    end = Offset(pos.x, pos.y - petalR * 0.25f),
+                                    strokeWidth = 0.8.dp.toPx(),
+                                    cap = StrokeCap.Round
                                 )
                             }
                         }
                         BackgroundEffect.RAIN -> {
-                            val rainY = ((py + animPhase * (speedScale * 2.2f)) % 1f) * size.height
-                            val rainPos = Offset(px * size.width, rainY)
-                            val len = (14f + (idx % 4) * 6f).dp.toPx()
+                            val rainY = ((py + animPhase * (speedScale * 2.6f)) % 1f) * size.height
+                            val slant = 0.20f
+                            val len = (14f + depth * 18f + (idx % 3) * 5f).dp.toPx()
+                            val start = Offset(((px * size.width) - animPhase * 60f * depth).mod(size.width), rainY)
+                            val end = Offset(start.x - len * slant, start.y + len)
+                            val alpha = (0.14f + 0.32f * depth)
                             drawLine(
-                                color = Color(0xFF93C5FD).copy(alpha = 0.36f),
-                                start = rainPos,
-                                end = Offset(rainPos.x - len * 0.22f, rainPos.y + len),
-                                strokeWidth = 1.4.dp.toPx()
+                                brush = Brush.linearGradient(
+                                    colors = listOf(Color.Transparent, Color(0xFFBAE6FD).copy(alpha = alpha)),
+                                    start = start,
+                                    end = end
+                                ),
+                                start = start,
+                                end = end,
+                                strokeWidth = (0.8f + depth * 0.8f).dp.toPx(),
+                                cap = StrokeCap.Round
                             )
-                            if (rainY > size.height * 0.85f) {
-                                val rippleProgress = ((rainY - size.height * 0.85f) / (size.height * 0.15f)).coerceIn(0f, 1f)
-                                drawCircle(
-                                    color = Color(0xFFBAE6FD).copy(alpha = (1f - rippleProgress) * 0.32f),
-                                    radius = (4.dp.toPx() + rippleProgress * 12.dp.toPx()),
-                                    center = Offset(rainPos.x - 3.dp.toPx(), size.height * 0.96f),
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                            if (rainY > size.height * 0.88f && depth > 0.65f) {
+                                val rippleProgress = ((rainY - size.height * 0.88f) / (size.height * 0.12f)).coerceIn(0f, 1f)
+                                val rw = (6.dp.toPx() + rippleProgress * 18.dp.toPx())
+                                val rh = rw * 0.32f
+                                val rc = Offset(end.x, size.height * 0.96f)
+                                drawOval(
+                                    color = Color(0xFFE0F2FE).copy(alpha = (1f - rippleProgress) * 0.34f),
+                                    topLeft = Offset(rc.x - rw / 2f, rc.y - rh / 2f),
+                                    size = androidx.compose.ui.geometry.Size(rw, rh),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.9.dp.toPx())
                                 )
                             }
                         }
                         BackgroundEffect.FIREFLIES -> {
-                            val fx = ((px + 0.06f * sin(animPhase * 2f * PI.toFloat() + idx)) * size.width).coerceIn(0f, size.width)
-                            val fy = ((py + 0.05f * cos(animPhase * 2f * PI.toFloat() * 0.7f + idx * 1.3f)) * size.height).coerceIn(0f, size.height)
+                            val fx = ((px + 0.075f * sin(animPhase * 2f * PI.toFloat() * (0.6f + depth * 0.4f) + phaseOffset)) * size.width).coerceIn(0f, size.width)
+                            val fy = ((py + 0.06f * cos(animPhase * 2f * PI.toFloat() * (0.5f + depth * 0.35f) + idx * 1.1f)) * size.height).coerceIn(0f, size.height)
                             val centerPos = Offset(fx, fy)
-                            val pulse = 0.25f + 0.75f * absSin(animPhase * 4.5f + idx)
-                            val coreR = (2.2f * sizeScale).dp.toPx()
+                            val pulse = (0.18f + 0.82f * absSin(animPhase * 3.8f + phaseOffset)).let { it * it }
+                            val coreR = (2.0f * sizeScale).dp.toPx()
+                            val hueColor = if (idx % 3 == 0) Color(0xFFD9F99D) else Color(0xFFFDE047)
+                            // Wide warm bioluminescent bloom
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xFFFEF08A).copy(alpha = pulse * 0.68f), Color.Transparent),
+                                    colors = listOf(hueColor.copy(alpha = pulse * 0.55f), hueColor.copy(alpha = pulse * 0.14f), Color.Transparent),
                                     center = centerPos,
-                                    radius = coreR * 4.8f
+                                    radius = coreR * 7.2f
                                 ),
-                                radius = coreR * 4.8f,
+                                radius = coreR * 7.2f,
                                 center = centerPos
                             )
+                            // Bright core
                             drawCircle(
-                                color = Color(0xFFFEF9C3).copy(alpha = pulse),
+                                color = Color(0xFFFEFCE8).copy(alpha = (0.3f + pulse * 0.7f)),
                                 radius = coreR,
                                 center = centerPos
                             )
                         }
                         BackgroundEffect.AUTUMN_LEAVES -> {
-                            val leafColor = when (idx % 3) {
-                                0 -> Color(0xFFF97316)
-                                1 -> Color(0xFFEA580C)
+                            val leafPrimary = when (idx % 4) {
+                                0 -> Color(0xFFEA580C)
+                                1 -> Color(0xFFD97706)
+                                2 -> Color(0xFFDC2626)
                                 else -> Color(0xFFF59E0B)
                             }
-                            val r = (6.8f * sizeScale).dp.toPx()
-                            val leafRot = animPhase * 220f * (if (idx % 2 == 0) 1f else -1f) +
-                                32f * sin((animPhase * 4f * PI + idx).toFloat()) + idx * 27f
+                            val leafHighlight = lerp(leafPrimary, Color(0xFFFEF3C7), 0.36f)
+                            val r = (7.4f * sizeScale).dp.toPx()
+                            val leafRot = animPhase * 210f * (if (idx % 2 == 0) 1f else -1f) +
+                                36f * sin((animPhase * 3.6f * PI + phaseOffset).toFloat()) + idx * 29f
+                            val alpha = (0.40f + 0.38f * depth).coerceIn(0.32f, 0.82f)
                             rotate(degrees = leafRot, pivot = pos) {
                                 particlePath.reset()
                                 particlePath.moveTo(pos.x, pos.y - r)
-                                particlePath.quadraticTo(pos.x + r * 0.95f, pos.y, pos.x, pos.y + r)
-                                particlePath.quadraticTo(pos.x - r * 0.95f, pos.y, pos.x, pos.y - r)
+                                particlePath.cubicTo(
+                                    pos.x + r * 0.9f, pos.y - r * 0.35f,
+                                    pos.x + r * 0.7f, pos.y + r * 0.55f,
+                                    pos.x, pos.y + r
+                                )
+                                particlePath.cubicTo(
+                                    pos.x - r * 0.7f, pos.y + r * 0.55f,
+                                    pos.x - r * 0.9f, pos.y - r * 0.35f,
+                                    pos.x, pos.y - r
+                                )
                                 particlePath.close()
-                                drawPath(path = particlePath, color = leafColor.copy(alpha = 0.62f))
+                                drawPath(
+                                    path = particlePath,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(leafHighlight.copy(alpha = alpha), leafPrimary.copy(alpha = alpha)),
+                                        start = Offset(pos.x - r * 0.5f, pos.y - r),
+                                        end = Offset(pos.x + r * 0.5f, pos.y + r)
+                                    )
+                                )
+                                // Midrib & side veins
                                 drawLine(
-                                    color = Color(0xFFFEF3C7).copy(alpha = 0.48f),
-                                    start = Offset(pos.x, pos.y - r * 0.72f),
-                                    end = Offset(pos.x, pos.y + r * 0.85f),
-                                    strokeWidth = 1.dp.toPx(),
+                                    color = Color(0xFFFEF3C7).copy(alpha = alpha * 0.65f),
+                                    start = Offset(pos.x, pos.y - r * 0.75f),
+                                    end = Offset(pos.x, pos.y + r * 1.15f),
+                                    strokeWidth = 0.95.dp.toPx(),
                                     cap = StrokeCap.Round
+                                )
+                                drawLine(
+                                    color = Color(0xFFFEF3C7).copy(alpha = alpha * 0.4f),
+                                    start = Offset(pos.x, pos.y - r * 0.05f),
+                                    end = Offset(pos.x + r * 0.36f, pos.y - r * 0.32f),
+                                    strokeWidth = 0.7.dp.toPx()
+                                )
+                                drawLine(
+                                    color = Color(0xFFFEF3C7).copy(alpha = alpha * 0.4f),
+                                    start = Offset(pos.x, pos.y - r * 0.05f),
+                                    end = Offset(pos.x - r * 0.36f, pos.y - r * 0.32f),
+                                    strokeWidth = 0.7.dp.toPx()
                                 )
                             }
                         }
                         BackgroundEffect.STARS -> {
                             val starCenter = Offset(px * size.width, py * size.height)
-                            val twinkle = 0.20f + 0.78f * absSin(animPhase * 5.2f + idx * 0.75f)
-                            val r = (1.6f + (idx % 3) * 0.7f).dp.toPx()
+                            val twinkle = 0.16f + 0.84f * absSin(animPhase * (3.2f + (idx % 3) * 1.4f) + phaseOffset)
+                            val r = (0.9f + depth * 1.1f + (if (idx % 7 == 0) 0.8f else 0f)).dp.toPx()
+                            val starColor = when (idx % 5) {
+                                0 -> Color(0xFFE0F2FE)
+                                1 -> Color(0xFFFEF9C3)
+                                else -> Color.White
+                            }
                             drawCircle(
-                                color = Color.White.copy(alpha = twinkle * 0.32f),
-                                radius = r * 2.4f,
+                                brush = Brush.radialGradient(
+                                    colors = listOf(starColor.copy(alpha = twinkle * 0.55f), Color.Transparent),
+                                    center = starCenter,
+                                    radius = r * 3.8f
+                                ),
+                                radius = r * 3.8f,
                                 center = starCenter
                             )
-                            drawLine(
-                                color = Color.White.copy(alpha = twinkle * 0.8f),
-                                start = Offset(starCenter.x - r * 2.2f, starCenter.y),
-                                end = Offset(starCenter.x + r * 2.2f, starCenter.y),
-                                strokeWidth = 1.dp.toPx()
-                            )
-                            drawLine(
-                                color = Color.White.copy(alpha = twinkle * 0.8f),
-                                start = Offset(starCenter.x, starCenter.y - r * 2.2f),
-                                end = Offset(starCenter.x, starCenter.y + r * 2.2f),
-                                strokeWidth = 1.dp.toPx()
-                            )
+                            if (idx % 5 == 0) {
+                                val flare = r * 3.1f
+                                drawLine(starColor.copy(alpha = twinkle * 0.78f), Offset(starCenter.x - flare, starCenter.y), Offset(starCenter.x + flare, starCenter.y), strokeWidth = 0.85.dp.toPx())
+                                drawLine(starColor.copy(alpha = twinkle * 0.78f), Offset(starCenter.x, starCenter.y - flare), Offset(starCenter.x, starCenter.y + flare), strokeWidth = 0.85.dp.toPx())
+                            }
                             drawCircle(
-                                color = Color.White.copy(alpha = twinkle),
+                                color = starColor.copy(alpha = twinkle),
                                 radius = r,
                                 center = starCenter
                             )

@@ -121,7 +121,7 @@ fun Modifier.mikaGlass(
 @Composable
 fun MikaGlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = dev.sagor.mika.ui.theme.mikaRoundedShape(),
     tintColor: Color = MaterialTheme.colorScheme.primary,
     tintStrength: Float = 0.09f,
     borderWidth: Dp = 1.dp,
