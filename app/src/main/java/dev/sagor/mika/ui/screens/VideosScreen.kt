@@ -150,8 +150,8 @@ fun VideosScreen(
     val mikaColors = LocalMikaColors.current
     val coroutineScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
-    val listState = rememberLazyListState()
-    val gridState = rememberLazyGridState()
+    val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("videos_list")
+    val gridState = dev.sagor.mika.ui.components.rememberPersistentLazyGridState("videos_grid")
     var showSortMenu by remember { mutableStateOf(false) }
     var showViewModeMenu by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }

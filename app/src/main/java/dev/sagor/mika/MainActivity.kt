@@ -1686,8 +1686,20 @@ fun MikaAppRoot(
     val isOnSettingsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Settings>() == true
     val isOnLibraryRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Library>() == true ||
         navBackStackEntry?.destination == null
+    val isOnStatisticsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Statistics>() == true
+    val isOnAboutRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.About>() == true
+    val isOnHiddenRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Hidden>() == true
+    val isOnTrashRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Trash>() == true
+    val isOnAnySettingsSubRoute = isOnSettingsRoute ||
+        isOnPlayerStyleRoute ||
+        isOnWidgetSettingsRoute ||
+        isOnBackupRoute ||
+        isOnStatisticsRoute ||
+        isOnAboutRoute ||
+        isOnHiddenRoute ||
+        isOnTrashRoute
     val showBottomNav = !isInPipMode &&
-        (isOnHomeRoute || isOnFoldersRoute || isOnLibraryRoute || isOnPlaylistsRoute || isOnVideosRoute || isOnSettingsRoute) &&
+        (isOnHomeRoute || isOnFoldersRoute || isOnLibraryRoute || isOnPlaylistsRoute || isOnVideosRoute || isOnAnySettingsSubRoute) &&
         selectedSongIds.isEmpty() &&
         !isVideoSelectionActive
 
@@ -3195,7 +3207,8 @@ fun MikaAppRoot(
                                 artworkAccentPair = artworkColors,
                                 onBack = { navController.popBackStack() },
                                 onUpdateMiniPlayerConfig = viewModel::saveMiniPlayerConfig,
-                                onResetMiniPlayerConfig = viewModel::resetMiniPlayerConfig
+                                onResetMiniPlayerConfig = viewModel::resetMiniPlayerConfig,
+                                onSetFloatingMiniPlayerEnabled = viewModel::setFloatingMiniPlayerEnabled
                             )
                         }
 
@@ -3212,7 +3225,14 @@ fun MikaAppRoot(
                                 onOpenMiniPlayerSettings = { navController.navigate(MikaRoute.MiniPlayerSettings) },
                                 onSetVisualEffects = viewModel::setVisualEffects,
                                 onSetHideStatusBar = viewModel::setHideStatusBar,
-                                onSetSeekBarStyle = viewModel::setSeekBarStyle
+                                onSetSeekBarStyle = viewModel::setSeekBarStyle,
+                                onSetPartyModeEnabled = viewModel::setPartyModeEnabled,
+                                onSetPartyModeEdgeColorsSwitching = viewModel::setPartyModeEdgeColorsSwitching,
+                                onSetPartyModePulseEnabled = viewModel::setPartyModePulseEnabled,
+                                onSetPartyModeColorPreset = viewModel::setPartyModeColorPreset,
+                                onSetPartyModeThicknessDp = viewModel::setPartyModeThicknessDp,
+                                onSetPartyModeRotationEnabled = viewModel::setPartyModeRotationEnabled,
+                                onSetPartyModeRotationSpeed = viewModel::setPartyModeRotationSpeed
                             )
                         }
 
@@ -4169,7 +4189,7 @@ fun MikaAppRoot(
                                                             contentDescription = dest.label,
                                                             tint = itemTint,
                                                             modifier = Modifier
-                                                                .size(mikaScaledIcon(21.dp))
+                                                                .size(mikaScaledIcon(24.dp))
                                                                 .graphicsLayer {
                                                                     scaleX = iconScale
                                                                     scaleY = iconScale
@@ -4437,7 +4457,7 @@ fun MikaAppRoot(
                                                     contentDescription = dest.label,
                                                     tint = itemTint,
                                                     modifier = Modifier
-                                                        .size(mikaScaledIcon(21.dp))
+                                                        .size(mikaScaledIcon(24.dp))
                                                         .graphicsLayer {
                                                             scaleX = iconScale
                                                             scaleY = iconScale

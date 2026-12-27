@@ -80,7 +80,7 @@ fun ArtistsScreen(
         return
     }
 
-    val listState = rememberLazyListState()
+    val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("artists_list")
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {
             listState.animateScrollToItem(0)
@@ -103,7 +103,7 @@ fun ArtistsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("artists_screen"),
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 4.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(artists, key = { "${it.id}_${it.name}" }, contentType = { "artist_row" }) { artist ->

@@ -319,9 +319,9 @@ private fun FastScrollerContainer(
         animationSpec = tween(durationMillis = 120),
         label = "fast_scrollbar_scale_y"
     )
-    // Tuck roughly one-third of the thumb off the right screen edge when not actively scrubbing
+    // Tuck only a tiny sliver of the thumb off the right screen edge when not actively scrubbing
     val edgeTuckFraction by animateFloatAsState(
-        targetValue = if (isDragging) 0f else 0.34f,
+        targetValue = if (isDragging) 0f else 0.08f,
         animationSpec = tween(durationMillis = 140),
         label = "fast_scrollbar_edge_tuck"
     )

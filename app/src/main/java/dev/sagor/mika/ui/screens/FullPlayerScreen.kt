@@ -1746,6 +1746,7 @@ fun FullPlayerScreen(
                                 val itemTextColor = MaterialTheme.colorScheme.onSurface
                                 val itemSubColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 val isStopLastActive = playbackState.repeatMode == RepeatMode.OFF &&
+                                    !playbackState.shuffleEnabled &&
                                     playbackState.remainingTrackRepeats == 0
                                 val isCurrentTrackActive = playbackState.repeatMode == RepeatMode.ONE &&
                                     playbackState.remainingTrackRepeats == 0
@@ -1753,8 +1754,8 @@ fun FullPlayerScreen(
                                 val isAllQueueActive = playbackState.repeatMode == RepeatMode.ALL &&
                                     !playbackState.shuffleEnabled &&
                                     playbackState.remainingTrackRepeats == 0
-                                val isAllShuffleActive = playbackState.repeatMode == RepeatMode.ALL &&
-                                    playbackState.shuffleEnabled &&
+                                val isAllShuffleActive = playbackState.shuffleEnabled &&
+                                    playbackState.repeatMode != RepeatMode.ONE &&
                                     playbackState.remainingTrackRepeats == 0
 
                                 @Composable

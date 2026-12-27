@@ -379,14 +379,21 @@ fun FoldersScreen(
     }
 
     val totalFolderCount = unifiedRootFolders.size
-    val listState = rememberLazyListState()
+    val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("folders_list")
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {
             listState.animateScrollToItem(0)
         }
     }
+    var lastObservedFolderKey by remember {
+        mutableStateOf("${browserState.currentPath}|${selectedVideoFolder.orEmpty()}")
+    }
     LaunchedEffect(browserState.currentPath, selectedVideoFolder) {
-        listState.scrollToItem(0)
+        val currentKey = "${browserState.currentPath}|${selectedVideoFolder.orEmpty()}"
+        if (currentKey != lastObservedFolderKey) {
+            lastObservedFolderKey = currentKey
+            listState.scrollToItem(0)
+        }
     }
 
     val headerState = rememberMikaAutoHideHeaderState()
@@ -730,8 +737,8 @@ fun FoldersScreen(
                     .fillMaxSize()
                     .testTag("folders_screen"),
                 contentPadding = PaddingValues(
-                    start = 10.dp,
-                    end = 10.dp,
+                    start = 5.dp,
+                    end = 5.dp,
                     top = 4.dp,
                     bottom = if (bottomNavVisible) 180.dp else 120.dp
                 ),

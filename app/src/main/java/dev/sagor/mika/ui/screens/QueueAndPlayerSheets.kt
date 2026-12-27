@@ -1104,17 +1104,6 @@ fun QueueSheet(
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                            if (song.durationMs > 0L) {
-                                                Text(
-                                                    text = Formatters.formatDuration(song.durationMs),
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontWeight = FontWeight.Medium
-                                                    ),
-                                                    color = if (isCurrent) accent.copy(alpha = 0.9f)
-                                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                                    modifier = Modifier.padding(horizontal = 4.dp)
-                                                )
-                                            }
                                             if (!isFiltered) {
                                                 MikaReorderHandle(
                                                     state = reorderState,

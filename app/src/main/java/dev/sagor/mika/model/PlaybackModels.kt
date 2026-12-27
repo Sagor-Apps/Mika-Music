@@ -79,7 +79,7 @@ data class PlaybackProgressState(
 
 fun PlaybackUiState.resolvedPlayMode(): PlayMode = when {
     remainingTrackRepeats > 0 || repeatMode == RepeatMode.ONE -> PlayMode.REPEAT_CURRENT_TRACK
-    repeatMode == RepeatMode.ALL && shuffleEnabled -> PlayMode.REPEAT_ALL_SHUFFLE
+    shuffleEnabled -> PlayMode.REPEAT_ALL_SHUFFLE
     repeatMode == RepeatMode.ALL -> PlayMode.REPEAT_ALL_QUEUE
     else -> PlayMode.STOP_ON_LAST_TRACK
 }

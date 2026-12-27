@@ -407,7 +407,7 @@ fun VideosSkeletonLoader(
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             userScrollEnabled = false,
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = bottomPadding),
+            contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = bottomPadding),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = modifier
@@ -448,7 +448,7 @@ fun VideosSkeletonLoader(
     } else {
         LazyColumn(
             userScrollEnabled = false,
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = bottomPadding),
+            contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = modifier
                 .fillMaxSize()

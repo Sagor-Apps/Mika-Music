@@ -362,7 +362,7 @@ fun WidgetSettingsScreen(
             // Scrollable Customization List
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 16.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {

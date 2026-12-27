@@ -180,13 +180,26 @@ fun MiniPlayer(
     val latestFallbackDurationMs by rememberUpdatedState(song.durationMs)
 
     val dismissThresholdPx = with(density) { 36.dp.toPx() }
+    val dismissExitPx = with(density) { 220.dp.toPx() }
     var isDismissDragging by remember(song.id) { mutableStateOf(false) }
+    var isDismissingOut by remember(song.id) { mutableStateOf(false) }
     var dismissTargetPx by remember(song.id) { mutableFloatStateOf(0f) }
     val dismissVisualOffsetY by animateFloatAsState(
         targetValue = dismissTargetPx,
-        animationSpec = if (isDismissDragging) snap() else spring(),
+        animationSpec = when {
+            isDismissDragging -> snap()
+            isDismissingOut -> tween(durationMillis = 220)
+            else -> spring()
+        },
         label = "mini_dismiss_y"
     )
+    androidx.compose.runtime.LaunchedEffect(isDismissingOut) {
+        if (isDismissingOut) {
+            dismissTargetPx = dismissExitPx
+            kotlinx.coroutines.delay(220L)
+            latestDismissMiniplayer()
+        }
+    }
 
     var isScrubbing by remember(song.id) { mutableStateOf(false) }
     var scrubFraction by remember(song.id) { mutableFloatStateOf(0f) }
@@ -296,7 +309,8 @@ fun MiniPlayer(
             )
             .graphicsLayer {
                 translationY = dismissVisualOffsetY
-                alpha = (1f - dismissVisualOffsetY / 240f).coerceIn(0.25f, 1f)
+                val fadeDistance = if (isDismissingOut) dismissExitPx * 0.85f else dismissExitPx
+                alpha = (1f - dismissVisualOffsetY / fadeDistance.coerceAtLeast(1f)).coerceIn(0f, 1f)
             }
     ) {
         Surface(
@@ -382,10 +396,12 @@ fun MiniPlayer(
                                             )
                                             dismissingDrag = false
                                             isDismissDragging = false
-                                            dismissTargetPx = 0f
                                             if (shouldDismiss) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                latestDismissMiniplayer()
+                                                isDismissingOut = true
+                                                dismissTargetPx = dismissExitPx
+                                            } else {
+                                                dismissTargetPx = 0f
                                             }
                                         } else {
                                             latestDragEnd(rawVy)
@@ -436,7 +452,9 @@ fun MiniPlayer(
                         } finally {
                             isScrubbing = false
                             isDismissDragging = false
-                            dismissTargetPx = 0f
+                            if (!isDismissingOut) {
+                                dismissTargetPx = 0f
+                            }
                         }
                     }
                 }

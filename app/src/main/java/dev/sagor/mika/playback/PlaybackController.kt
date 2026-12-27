@@ -1115,6 +1115,7 @@ class PlaybackController(
         saveOutgoingActiveTrackPosition()
         scope.launch {
             player.shuffleModeEnabled = shuffle
+            _playbackState.value = _playbackState.value.copy(shuffleEnabled = shuffle)
             val safeIndex = if (shuffle) songs.indices.random() else startIndex.coerceIn(0, songs.lastIndex)
             setQueueInternal(songs, safeIndex, startPositionMs = 0L, playWhenReady = true, isolated = false)
             if (playlistId != null) {
@@ -1143,6 +1144,7 @@ class PlaybackController(
         }
         scope.launch {
             player.shuffleModeEnabled = shuffle
+            _playbackState.value = _playbackState.value.copy(shuffleEnabled = shuffle)
             setQueueInternal(songs, startIndex, startPositionMs = 0L, playWhenReady = true, isolated = true)
         }
     }
@@ -1193,6 +1195,7 @@ class PlaybackController(
             queue = queueSongs.toList(),
             currentIndex = startIndex,
             currentSong = startSong,
+            shuffleEnabled = player.shuffleModeEnabled,
             remainingTrackRepeats = 0,
             errorMessage = null,
             isIsolatedQueue = isolated
@@ -1901,7 +1904,9 @@ class PlaybackController(
 
     fun toggleShuffle() {
         val player = mediaController ?: return
-        player.shuffleModeEnabled = !player.shuffleModeEnabled
+        val nextShuffle = !player.shuffleModeEnabled
+        player.shuffleModeEnabled = nextShuffle
+        _playbackState.value = _playbackState.value.copy(shuffleEnabled = nextShuffle)
         persistCurrentSnapshot()
     }
 

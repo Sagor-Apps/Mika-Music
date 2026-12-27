@@ -89,7 +89,7 @@ fun AlbumsScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize().testTag("albums_screen")) {
         val columns = if (maxWidth >= 600.dp) 3 else 2
-        val gridState = rememberLazyGridState()
+        val gridState = dev.sagor.mika.ui.components.rememberPersistentLazyGridState("albums_grid")
         LaunchedEffect(scrollToTopTrigger) {
             if (scrollToTopTrigger > 0) {
                 gridState.animateScrollToItem(0)
@@ -111,7 +111,7 @@ fun AlbumsScreen(
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(columns),
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 4.dp, bottom = 120.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -253,7 +253,7 @@ fun AlbumDetailScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 5.dp, end = 5.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 item(key = "album_header", contentType = "album_header") {

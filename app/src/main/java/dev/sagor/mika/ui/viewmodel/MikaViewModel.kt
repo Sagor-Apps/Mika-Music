@@ -385,25 +385,25 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     private var liveSoundControlSyncJob: Job? = null
 
     val settings: StateFlow<AppSettings> = repository.settingsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     val lastPlayedAlbumId: StateFlow<Long> = repository.settingsDataStore.lastPlayedAlbumIdFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), -1L)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, -1L)
 
     val lastPlayedArtistId: StateFlow<Long> = repository.settingsDataStore.lastPlayedArtistIdFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), -1L)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, -1L)
 
     val lastPlayedGenreName: StateFlow<String> = repository.settingsDataStore.lastPlayedGenreNameFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
     val lastPlayedSongId: StateFlow<Long> = repository.settingsDataStore.lastPlayedSongIdFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), -1L)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, -1L)
 
     val lastPlayedPlaylistKey: StateFlow<String> = repository.settingsDataStore.lastPlayedPlaylistKeyFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+        .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
     val audioBookmarks: StateFlow<List<AudioBookmark>> = repository.settingsDataStore.audioBookmarksFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val activeSoundControl: StateFlow<SoundControlSettings> = combine(settings, _liveSoundControl) { s, live ->
         live ?: s.soundControl
@@ -462,7 +462,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FloatArray(0))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FloatArray(0))
 
     private val hiddenVideoUrisFlow = settings
         .map { it.hiddenVideoUris }
@@ -489,7 +489,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         if (dir == SortDirection.DESCENDING) sorted.reversed() else sorted
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val hiddenVideos: StateFlow<List<VideoItem>> = combine(
         _rawVideos,
@@ -499,13 +499,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         else list.filter { it.contentUri in hiddenUris }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val rawSongs: StateFlow<List<Song>> = repository.allSongsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val hiddenSongs: StateFlow<List<Song>> = repository.hiddenSongsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val trashedSongs: StateFlow<List<Song>> = combine(
         repository.trashedSongsFlow,
@@ -562,7 +562,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         combined.values.sortedByDescending { it.trashedAt }
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private fun sameStructuralSongList(old: List<Song>, new: List<Song>): Boolean {
         if (old === new) return true
@@ -589,7 +589,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         sortSongs(songs, sortField, sortDir)
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val includeVideosInLibraryPref = settings
         .map { it.includeVideosInLibrary }
@@ -609,15 +609,15 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val favorites: StateFlow<List<Song>> = repository.favoritesFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val lyricsSongs: StateFlow<List<Song>> = sortedSongs
         .map { list -> list.filter { it.hasLyrics } }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val favoriteSongIds: StateFlow<Set<Long>> = combine(favorites, _rawVideos) { audioFavs, allVideos ->
         val ids = HashSet<Long>(audioFavs.size + allVideos.size / 4)
@@ -626,19 +626,19 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         ids
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     val recentlyPlayed: StateFlow<List<Song>> = repository.recentlyPlayedFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val recentlyAdded: StateFlow<List<Song>> = repository.recentlyAddedFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val mostPlayed: StateFlow<List<Song>> = repository.mostPlayedFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val playlists: StateFlow<List<Playlist>> = repository.playlistsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val playlistSortPrefs = settings
         .map { it.playlistSortField to it.playlistSortDirection }
@@ -648,7 +648,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         sortPlaylists(list, sortField, sortDir)
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val smartPlaylists: StateFlow<List<SmartPlaylistWithSongs>> = combine(
         repository.smartPlaylistsWithSongsFlow,
@@ -657,7 +657,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         sortSmartPlaylists(list, sortField, sortDir)
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val unifiedPlaylists: StateFlow<List<UnifiedPlaylistEntry>> = combine(
         playlists,
@@ -669,7 +669,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         sortUnifiedPlaylists(combined, sortField, sortDir)
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val allPlaylistNamesLowercase: StateFlow<Set<String>> = combine(
         playlists,
@@ -681,7 +681,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         set
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     val smartScopeOptions: StateFlow<SmartPlaylistScopeOptions> = libraryStructuralSongs
         .map { songList ->
@@ -697,7 +697,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             SmartPlaylistScopeOptions(folders = folders, albums = albums, artists = artists)
         }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SmartPlaylistScopeOptions())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SmartPlaylistScopeOptions())
 
     val libraryStats: StateFlow<LibraryStats> = combine(
         combine(libraryStructuralSongs, _rawVideos) { s, v -> s to v },
@@ -709,10 +709,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         computeLibraryStats(songs, playlistList, trashed.size, hidden.size, totalPlayEvents, videos)
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibraryStats())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LibraryStats())
 
     val playHistory: StateFlow<List<dev.sagor.mika.data.db.PlayHistoryEntity>> = repository.playHistoryFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val listeningAnalytics: StateFlow<ListeningAnalyticsData> = combine(
         libraryStructuralSongs,
@@ -721,7 +721,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         computeListeningAnalytics(songs, history)
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ListeningAnalyticsData())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ListeningAnalyticsData())
 
     val playHistorySongs: StateFlow<List<Song>> = combine(
         repository.playHistoryFlow,
@@ -735,13 +735,13 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             .ifEmpty { recent }
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val recentlyPlayedPlaylists: StateFlow<List<Playlist>> = repository.recentlyPlayedPlaylistsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val searchHistory: StateFlow<List<String>> = repository.searchHistoryFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val albumSortPrefs = settings
         .map { it.albumSortField to it.albumSortDirection }
@@ -774,7 +774,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         sortAlbums(rawAlbums, sortField, sortDir, durationByAlbumKey)
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val artistSortPrefs = settings
         .map { it.artistSortField to it.artistSortDirection }
@@ -807,7 +807,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         sortArtists(rawArtists, sortField, sortDir, playCountByArtistKey, durationByArtistKey)
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val genres: StateFlow<List<GenreItem>> = combine(
         libraryStructuralSongs,
@@ -840,7 +840,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         if (sortDir == SortDirection.DESCENDING) sorted.reversed() else sorted
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val folderBrowserPrefs = settings
         .map {
@@ -867,7 +867,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         sortFolders(rawFolders, sortField, sortDir, pinned)
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val folderBrowserState: StateFlow<FolderBrowserState> = combine(
         combine(libraryStructuralSongs, _rawVideos) { s, v -> s to v },
@@ -890,7 +890,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FolderBrowserState())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FolderBrowserState())
 
     val searchResults: StateFlow<SearchResultsState> = combine(
         _searchQuery.debounce(120).distinctUntilChanged(),

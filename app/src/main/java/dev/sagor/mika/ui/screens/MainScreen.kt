@@ -320,7 +320,7 @@ fun MainLibraryScreen(
         }
     }
 
-    val headerNestedScrollConnection = remember(isDrawerOpen) {
+    val headerNestedScrollConnection = remember(isDrawerOpen, selectedSongIds.isNotEmpty()) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (selectedSongIds.isNotEmpty() || isDrawerOpen || headerHeightPx <= 0f) {
@@ -334,15 +334,35 @@ fun MainLibraryScreen(
                 return Offset.Zero
             }
 
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (selectedSongIds.isNotEmpty() || isDrawerOpen || headerHeightPx <= 0f) {
+                    return Offset.Zero
+                }
+                val delta = if (consumed.y != 0f) consumed.y else available.y
+                if (delta > 0f && headerOffsetPx < 0f) {
+                    headerSnapJob?.cancel()
+                    headerOffsetPx = (headerOffsetPx + delta).coerceIn(-headerHeightPx, 0f)
+                } else if (delta < 0f && headerOffsetPx > -headerHeightPx) {
+                    headerSnapJob?.cancel()
+                    headerOffsetPx = (headerOffsetPx + delta).coerceIn(-headerHeightPx, 0f)
+                }
+                return Offset.Zero
+            }
+
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 if (selectedSongIds.isNotEmpty() || isDrawerOpen || headerHeightPx <= 0f) {
                     return Velocity.Zero
                 }
                 if (headerOffsetPx < 0f && headerOffsetPx > -headerHeightPx) {
+                    val netVy = if (consumed.y != 0f) consumed.y else available.y
                     val target = when {
-                        consumed.y < -160f -> -headerHeightPx
-                        consumed.y > 160f -> 0f
-                        headerOffsetPx < -headerHeightPx * 0.5f -> -headerHeightPx
+                        netVy < -140f -> -headerHeightPx
+                        netVy > 140f -> 0f
+                        headerOffsetPx < -headerHeightPx * 0.45f -> -headerHeightPx
                         else -> 0f
                     }
                     headerSnapJob?.cancel()
@@ -1143,7 +1163,7 @@ private fun EmbeddedGenresTab(
             Text("No genres indexed yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
     } else {
-        val listState = rememberLazyListState()
+        val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("embedded_genres_tab")
         LaunchedEffect(scrollToTopTrigger) {
             if (scrollToTopTrigger > 0) {
                 listState.animateScrollToItem(0)
@@ -1166,7 +1186,7 @@ private fun EmbeddedGenresTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("tab_genres_list"),
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 172.dp),
+                contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = 172.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(genres, key = { it.name }) { genre ->

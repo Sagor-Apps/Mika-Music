@@ -180,7 +180,7 @@ fun BackupScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .testTag("backup_screen"),
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 28.dp + miniInset),
+            contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = 28.dp + miniInset),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (isBusy) {

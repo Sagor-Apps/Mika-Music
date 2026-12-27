@@ -60,9 +60,9 @@ fun MikaScreenHeader(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        accent.copy(alpha = if (mikaColors.isDark) 0.11f else 0.08f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                        Color.Transparent
+                        accent.copy(alpha = if (mikaColors.isDark) 0.16f else 0.11f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = if (mikaColors.isDark) 0.90f else 0.94f),
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
                     )
                 )
             )
@@ -71,7 +71,7 @@ fun MikaScreenHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(horizontal = 5.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onNavigationClick != null) {
@@ -82,28 +82,27 @@ fun MikaScreenHeader(
                         .size(48.dp)
                         .then(if (navigationTestTag != null) Modifier.testTag(navigationTestTag) else Modifier)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(
-                            alpha = if (mikaColors.isDark) 0.56f else 0.72f
-                        ),
-                        border = BorderStroke(
-                            width = 0.8.dp,
-                            color = mikaColors.glassBorder.copy(alpha = 0.55f)
-                        ),
-                        modifier = Modifier.size(38.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = navigationIcon,
-                                contentDescription = navigationContentDescription,
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(mikaScaledIcon(20.dp))
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = navigationIcon,
+                        contentDescription = navigationContentDescription,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(mikaScaledIcon(24.dp))
+                    )
                 }
-                Spacer(Modifier.width(4.dp))
+            } else {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .width(3.5.dp)
+                        .height(22.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(accent, mikaColors.accentSecondary)
+                            )
+                        )
+                )
+                Spacer(Modifier.width(6.dp))
             }
 
             Column(
@@ -111,7 +110,7 @@ fun MikaScreenHeader(
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
                     .then(if (onTitleClick != null) Modifier.clickable(onClick = onTitleClick) else Modifier)
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
                     .then(if (titleTestTag != null) Modifier.testTag(titleTestTag) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -119,9 +118,9 @@ fun MikaScreenHeader(
                     text = title,
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = LocalMikaHeadingFontFamily.current,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 21.sp,
-                        letterSpacing = (-0.3).sp
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 22.sp,
+                        letterSpacing = (-0.4).sp
                     ),
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
@@ -134,14 +133,17 @@ fun MikaScreenHeader(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(5.dp)
+                                .size(6.dp)
                                 .clip(CircleShape)
-                                .background(accent.copy(alpha = 0.82f))
+                                .background(
+                                    Brush.linearGradient(listOf(accent, mikaColors.accentSecondary))
+                                )
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.1.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -153,20 +155,20 @@ fun MikaScreenHeader(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 content = actions
             )
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(0.6.dp)
+                .height(1.dp)
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            accent.copy(alpha = if (mikaColors.isDark) 0.24f else 0.18f),
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            accent.copy(alpha = if (mikaColors.isDark) 0.42f else 0.30f),
+                            mikaColors.accentSecondary.copy(alpha = if (mikaColors.isDark) 0.28f else 0.20f),
                             Color.Transparent
                         )
                     )

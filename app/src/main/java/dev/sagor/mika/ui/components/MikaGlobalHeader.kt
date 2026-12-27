@@ -72,11 +72,34 @@ class MikaAutoHideHeaderState {
             val dy = available.y
             if (dy == 0f) return Offset.Zero
             // Consume only vertical delta that actually shifts the header so nested scrolling stays responsive.
-            val prevOffset = offsetPx
+            val prevOffset = offsetPx.coerceIn(-h, 0f)
             val nextOffset = (prevOffset + dy).coerceIn(-h, 0f)
             val consumedY = nextOffset - prevOffset
-            offsetPx = nextOffset
-            return if (dy < 0f && prevOffset > -h) Offset(0f, consumedY) else Offset.Zero
+            if (consumedY != 0f) {
+                offsetPx = nextOffset
+                // On scroll-down (dy < 0) collapse header first; on scroll-up (dy > 0) reveal smoothly without blocking list scroll.
+                return if (dy < 0f) Offset(0f, consumedY) else Offset.Zero
+            }
+            return Offset.Zero
+        }
+
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource
+        ): Offset {
+            val h = heightPx
+            if (h <= 1f) return Offset.Zero
+            // Catch scroll-up at the top boundary or scroll-down residual deltas that child containers did not consume.
+            val dy = if (consumed.y != 0f) consumed.y else available.y
+            if (dy == 0f) return Offset.Zero
+            val prevOffset = offsetPx.coerceIn(-h, 0f)
+            if (dy > 0f && prevOffset < 0f) {
+                offsetPx = (prevOffset + dy).coerceIn(-h, 0f)
+            } else if (dy < 0f && prevOffset > -h && available.y == 0f) {
+                offsetPx = (prevOffset + dy).coerceIn(-h, 0f)
+            }
+            return Offset.Zero
         }
     }
 }

@@ -330,7 +330,7 @@ fun HiddenSongsScreen(
                                     dragSelectModeEnabled = dragSelectActive,
                                     onSelectionChange = { selectedKeys = it }
                                 ),
-                            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 156.dp),
+                            contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 6.dp, bottom = 156.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(visibleEntries, key = { it.selectionKey }) { entry ->
