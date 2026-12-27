@@ -40,11 +40,30 @@ class RadioBrowserApi(
         private const val CACHE_TTL_MS = 5 * 60_000L
         private const val MAX_CACHE_ENTRIES = 32
 
-        private val UNSUPPORTED_PLAYLIST_SUFFIXES = listOf(".pls", ".asx", ".wax", ".wpl", ".ram")
+        private val UNSUPPORTED_PLAYLIST_SUFFIXES = listOf(
+            ".pls", ".asx", ".wax", ".wpl", ".ram", ".m3u", ".m3u8", ".mpd"
+        )
 
         private fun isUnsupportedPlaylistUrl(url: String): Boolean {
             val clean = url.substringBefore('?').substringBefore('#').lowercase()
             return UNSUPPORTED_PLAYLIST_SUFFIXES.any { clean.endsWith(it) }
+        }
+
+        private fun canonicalCountryName(rawCountry: String, countryCode: String): String {
+            val code = countryCode.trim().uppercase(Locale.ENGLISH)
+            val trimmed = rawCountry.trim()
+            if (code.length == 2 && code.all { it in 'A'..'Z' }) {
+                val isoDisplay = runCatching {
+                    Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH).trim()
+                }.getOrNull().orEmpty()
+                if (isoDisplay.isNotEmpty() && !isoDisplay.equals(code, ignoreCase = true)) {
+                    val mappedRaw = if (trimmed.isNotEmpty()) resolveCountryCode(trimmed) else null
+                    if (trimmed.isEmpty() || (mappedRaw != null && !mappedRaw.equals(code, ignoreCase = true))) {
+                        return isoDisplay
+                    }
+                }
+            }
+            return trimmed
         }
 
         private val COUNTRY_NAME_TO_CODE: Map<String, String> by lazy {
@@ -137,10 +156,11 @@ class RadioBrowserApi(
             val normalizedExpected = expectedCountryCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
             val result = ArrayList<RadioStation>(array.length())
             val seenUrls = HashSet<String>(array.length())
+            val seenUuids = HashSet<String>(array.length())
             for (i in 0 until array.length()) {
                 val obj = array.optJSONObject(i) ?: continue
                 if (obj.has("lastcheckok") && obj.optInt("lastcheckok", 1) == 0) continue
-                val stationCountryCode = obj.optString("countrycode").trim()
+                val stationCountryCode = obj.optString("countrycode").trim().uppercase(Locale.ENGLISH)
                 if (normalizedExpected != null &&
                     !stationCountryCode.equals(normalizedExpected, ignoreCase = true)
                 ) continue
@@ -157,13 +177,17 @@ class RadioBrowserApi(
                 if (!streamUrl.startsWith("http://", ignoreCase = true) &&
                     !streamUrl.startsWith("https://", ignoreCase = true)
                 ) continue
-                if (!seenUrls.add(streamUrl.lowercase())) continue
+                if (!seenUuids.add(uuid) || !seenUrls.add(streamUrl.lowercase())) continue
+                val normalizedCountry = canonicalCountryName(
+                    rawCountry = obj.optString("country"),
+                    countryCode = stationCountryCode
+                )
                 result.add(
                     RadioStation(
                         stationUuid = uuid,
                         name = name,
                         streamUrl = streamUrl,
-                        country = obj.optString("country").trim(),
+                        country = normalizedCountry,
                         countryCode = stationCountryCode,
                         tags = obj.optString("tags").trim(),
                         faviconUrl = obj.optString("favicon").trim(),

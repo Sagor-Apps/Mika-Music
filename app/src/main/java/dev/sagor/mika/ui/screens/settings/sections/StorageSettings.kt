@@ -28,7 +28,13 @@ import androidx.compose.material3.Surface
 import dev.sagor.mika.ui.components.MikaSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.app.Activity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -36,11 +42,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.sagor.mika.model.CacheBreakdown
+import dev.sagor.mika.ui.components.AllFilesAccessRationaleDialog
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.screens.settings.SettingsActionRow
@@ -50,6 +61,7 @@ import dev.sagor.mika.ui.screens.settings.SettingsSwitchRowWithSubtitle
 import dev.sagor.mika.ui.screens.settings.components.ConfirmClearAction
 import dev.sagor.mika.ui.theme.LocalMikaColors
 import dev.sagor.mika.ui.theme.mikaScaledIcon
+import dev.sagor.mika.util.AppStorageManager
 import dev.sagor.mika.util.Formatters
 
 private data class StorageCacheCategoryRow(
@@ -87,6 +99,13 @@ internal fun LazyListScope.settingsStorageCategoryItems(
     onSetUniqueArtworkHash: (Boolean) -> Unit = {}
 ) {
     val totalCacheBytes = maxOf(cacheSizeBytes, cacheBreakdown.totalBytes).coerceAtLeast(0L)
+
+    item(key = "storage_root_folder") {
+        StorageRootFolderCard(
+            accent = accent,
+            highlighted = activeHighlightKey == "storage_root_folder"
+        )
+    }
 
     item(key = "artwork_cache") {
         ArtworkCacheSettingsCard(
@@ -533,3 +552,140 @@ private fun ArtworkCacheToggleRow(
         )
     }
 }
+
+@Composable
+private fun StorageRootFolderCard(
+    accent: Color,
+    highlighted: Boolean
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasAccess by remember { mutableStateOf(AppStorageManager.hasAllFilesAccess()) }
+    var folderExists by remember { mutableStateOf(hasAccess && AppStorageManager.appRootFolder().isDirectory) }
+    var showRationale by remember { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = AppStorageManager.hasAllFilesAccess()
+                hasAccess = granted
+                if (granted) {
+                    AppStorageManager.ensureDefaultSubfolders()
+                }
+                folderExists = granted && AppStorageManager.appRootFolder().isDirectory
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    if (showRationale) {
+        AllFilesAccessRationaleDialog(
+            isRegrant = false,
+            onOpenSettings = {
+                showRationale = false
+                val activity = context as? Activity
+                if (activity != null) {
+                    AppStorageManager.requestAllFilesAccess(activity)
+                } else {
+                    runCatching {
+                        context.startActivity(AppStorageManager.createManageAllFilesIntent(context))
+                    }
+                }
+            },
+            onDismiss = { showRationale = false }
+        )
+    }
+
+    SettingsSectionCard(
+        title = "Storage Root Folder",
+        highlighted = highlighted,
+        modifier = Modifier.testTag("storage_root_folder_card")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (hasAccess) accent.copy(alpha = 0.14f)
+                        else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = MikaIcons.Folder,
+                    contentDescription = null,
+                    tint = if (hasAccess) accent else MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(mikaScaledIcon(22.dp))
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = AppStorageManager.APP_ROOT_DISPLAY_PATH,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = when {
+                        hasAccess && folderExists -> "Active · Backups, Artworks, Lyrics & Backgrounds"
+                        hasAccess -> "Permission granted · Tap below to create folder"
+                        else -> "All Files Access required to create root folder"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = if (hasAccess) {
+                    accent.copy(alpha = 0.16f)
+                } else {
+                    MaterialTheme.colorScheme.errorContainer
+                }
+            ) {
+                Text(
+                    text = if (hasAccess) "Granted" else "Off",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (hasAccess) accent else MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Button(
+            onClick = {
+                if (hasAccess) {
+                    AppStorageManager.ensureDefaultSubfolders()
+                    folderExists = AppStorageManager.appRootFolder().isDirectory
+                } else {
+                    showRationale = true
+                }
+            },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("storage_root_folder_action_button")
+        ) {
+            Text(
+                text = when {
+                    !hasAccess -> "Grant All Files Access"
+                    folderExists -> "Verify Root Folder"
+                    else -> "Create Root Folder"
+                },
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+

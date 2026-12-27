@@ -169,7 +169,7 @@ fun AboutScreen(
                     GuideBullet("Swipe Mini-Player Up/Down", "Drag the Mini-Player upward to expand Full Player, or swipe left/right to skip tracks.")
                     GuideBullet("Artwork Gestures & Swipes", "Tap artwork for details or lyrics, swipe horizontally to skip tracks, or customize swipe actions in Settings.")
                     GuideBullet("Smart DSP & Auto Coloring", "Customize 5-band Equalizer, Speed & Pitch, and Auto Coloring in Settings.")
-                    GuideBullet("Offline Backup", "Back up playlists, favorites, play history, and settings locally to Internal Storage/Mika/Backups.")
+                    GuideBullet("Offline Backup", "Back up playlists, favorites, play history, and settings locally to Internal Storage/Mika Player/Backups.")
                 }
             },
             confirmButton = {
@@ -189,7 +189,7 @@ fun AboutScreen(
                     GuideBullet("Audio & Video Home", "Unified Home hub across audio mixes, recent listens, playlists, and videos.")
                     GuideBullet("Real Waveform & Player Styles", "Added real waveform seek bars, capsule/broken playback icon sets, and floating PiP video window.")
                     GuideBullet("Mood, Rating & History", "Track rating stars, mood tags, dedicated History tab, and customizable tab actions.")
-                    GuideBullet("Smart Indexing & Backups", "Auto media discovery, .nomedia support, duplicate finder, and Internal Storage/Mika/Backups snapshots.")
+                    GuideBullet("Smart Indexing & Backups", "Auto media discovery, .nomedia support, duplicate finder, and Internal Storage/Mika Player/Backups snapshots.")
                 }
             },
             confirmButton = {

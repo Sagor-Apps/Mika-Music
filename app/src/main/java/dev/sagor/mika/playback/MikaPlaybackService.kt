@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.annotation.OptIn
@@ -13,6 +14,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -460,7 +462,6 @@ class MikaPlaybackService : MediaSessionService() {
             .setAllowCrossProtocolRedirects(true)
             .setDefaultRequestProperties(
                 mapOf(
-                    "Connection" to "keep-alive",
                     "Icy-MetaData" to "1"
                 )
             )
@@ -609,6 +610,16 @@ class MikaPlaybackService : MediaSessionService() {
                     session.setCustomLayout(buildCustomLayout(player.currentMediaItem))
                     onUpdateNotification(session, player.playWhenReady)
                 }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val item = player.currentMediaItem
+                val uri = item?.localConfiguration?.uri ?: item?.requestMetadata?.mediaUri
+                MikaLogManager.log(
+                    "PlaybackService",
+                    "ExoPlayer error: ${error.errorCodeName} | mediaId=${item?.mediaId} | uri=$uri | ${error.message}",
+                    error
+                )
             }
         })
 
@@ -846,6 +857,33 @@ class MikaPlaybackService : MediaSessionService() {
                         .build()
                 }
 
+                override fun onAddMediaItems(
+                    mediaSession: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    mediaItems: MutableList<MediaItem>
+                ): ListenableFuture<MutableList<MediaItem>> {
+                    val resolved = mediaItems.mapTo(ArrayList(mediaItems.size)) { item ->
+                        resolvePlayableMediaItem(item)
+                    }
+                    return Futures.immediateFuture(resolved)
+                }
+
+                override fun onSetMediaItems(
+                    mediaSession: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    mediaItems: MutableList<MediaItem>,
+                    startIndex: Int,
+                    startPositionMs: Long
+                ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                    val resolved = mediaItems.mapTo(ArrayList(mediaItems.size)) { item ->
+                        resolvePlayableMediaItem(item)
+                    }
+                    val safeIndex = if (startIndex in resolved.indices) startIndex else 0
+                    return Futures.immediateFuture(
+                        MediaSession.MediaItemsWithStartPosition(resolved, safeIndex, startPositionMs)
+                    )
+                }
+
                 override fun onCustomCommand(
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo,
@@ -983,6 +1021,26 @@ class MikaPlaybackService : MediaSessionService() {
             .build()
 
         startIdleWatcher(app)
+    }
+
+    private fun resolvePlayableMediaItem(item: MediaItem): MediaItem {
+        val localUri = item.localConfiguration?.uri
+        val requestUri = item.requestMetadata.mediaUri
+        val uri = localUri ?: requestUri ?: return item
+        val isHttpStream = uri.scheme.equals("http", ignoreCase = true) ||
+            uri.scheme.equals("https", ignoreCase = true)
+        if (localUri != null && (!isHttpStream || item.liveConfiguration != MediaItem.LiveConfiguration.UNSET)) {
+            return item
+        }
+        val builder = item.buildUpon()
+            .setUri(uri)
+        if (isHttpStream) {
+            builder.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().build())
+        }
+        item.localConfiguration?.mimeType?.takeIf { it.isNotBlank() && !isHttpStream }?.let {
+            builder.setMimeType(it)
+        }
+        return builder.build()
     }
 
     private suspend fun resolveChaptersForSong(

@@ -1,6 +1,7 @@
 package dev.sagor.mika.cache
 
 import android.content.Context
+import dev.sagor.mika.util.AppStorageManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -8,11 +9,11 @@ import java.io.File
 /**
  * Canonical storage root registry for all Mika Player files, databases, caches, logs, and user assets.
  *
- * Uses app-specific external storage:
- * - Persistent files (`baseDir`): `context.getExternalFilesDir(null)` (fallback `context.filesDir`)
- * - Caches/logs/temp (`cacheBaseDir`): `context.externalCacheDir` (fallback `context.cacheDir`)
- *
- * Never creates folders or writes internal app data in public shared storage.
+ * - Internal data (`db`, `trash`, `logs`, `temp`) stays in app-specific storage so permission changes
+ *   never corrupt databases or internal caches.
+ * - User-facing folders (`Backups`, `Artworks`, `Lyrics`, `Backgrounds`) use
+ *   `/storage/emulated/0/Mika Player/` when All Files Access (`MANAGE_EXTERNAL_STORAGE`) is granted,
+ *   falling back safely to app-specific external files storage otherwise.
  */
 object CacheStorage {
     private const val MIGRATION_MARKER_FILE = ".ext_cache_migrated_v1"
@@ -48,17 +49,25 @@ object CacheStorage {
     fun databaseFile(context: Context, dbName: String = "mika_music.db"): File =
         File(dbDir(context), dbName)
 
-    fun customLyricsDir(context: Context): File = ensureDir(File(baseDir(context), "custom_lyrics"))
+    fun customLyricsDir(context: Context): File =
+        AppStorageManager.ensureSubfolder(AppStorageManager.SUBFOLDER_LYRICS)
+            ?: ensureDir(File(baseDir(context), "custom_lyrics"))
 
-    fun backgroundsDir(context: Context): File = ensureDir(File(baseDir(context), "backgrounds"))
+    fun backgroundsDir(context: Context): File =
+        AppStorageManager.ensureSubfolder(AppStorageManager.SUBFOLDER_BACKGROUNDS)
+            ?: ensureDir(File(baseDir(context), "backgrounds"))
 
-    fun backupDir(context: Context): File = ensureDir(File(baseDir(context), "backup"))
+    fun backupDir(context: Context): File =
+        AppStorageManager.ensureSubfolder(AppStorageManager.SUBFOLDER_BACKUPS)
+            ?: ensureDir(File(baseDir(context), "backup"))
 
     fun trashDir(context: Context): File = ensureDir(File(baseDir(context), "trash"))
 
     fun trashedVideosFile(context: Context): File = File(trashDir(context), "mika_trashed_videos.json")
 
-    fun exportedArtworksDir(context: Context): File = ensureDir(File(baseDir(context), "artworks"))
+    fun exportedArtworksDir(context: Context): File =
+        AppStorageManager.ensureSubfolder(AppStorageManager.SUBFOLDER_ARTWORKS)
+            ?: ensureDir(File(baseDir(context), "artworks"))
 
     fun logsDir(context: Context): File = ensureDir(File(cacheBaseDir(context), "logs"))
 

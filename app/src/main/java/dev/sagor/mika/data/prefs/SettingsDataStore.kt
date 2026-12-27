@@ -801,8 +801,12 @@ class SettingsDataStore(private val context: Context) {
             autoBackupIntervalDays = (prefs[Keys.AUTO_BACKUP_INTERVAL_DAYS] ?: 0).coerceIn(0, 90),
             lastAutoBackupAtMs = prefs[Keys.LAST_AUTO_BACKUP_AT_MS] ?: 0L,
             backupLocationUri = prefs[Keys.BACKUP_LOCATION_URI] ?: "",
-            backupLocationLabel = (prefs[Keys.BACKUP_LOCATION_LABEL] ?: "Internal Storage/Mika/Backups").let {
-                if (it == "/mika/backup" || it == "0/Mika/Backup") "Internal Storage/Mika/Backups" else it
+            backupLocationLabel = (prefs[Keys.BACKUP_LOCATION_LABEL] ?: "Internal Storage/Mika Player/Backups").let {
+                if (it == "/mika/backup" || it == "0/Mika/Backup" || it == "Internal Storage/Mika/Backups") {
+                    "Internal Storage/Mika Player/Backups"
+                } else {
+                    it
+                }
             },
             appIconPreset = prefs[Keys.APP_ICON_PRESET]?.let { raw ->
                 when (raw) {
@@ -2182,7 +2186,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.ENABLED_PIP_MODES] = restored.enabledPipModes.map { mode -> mode.name }.toSet()
             it[Keys.ALLOW_SIMULTANEOUS_PLAYBACK] = restored.allowSimultaneousPlayback
             it[Keys.AUTO_BACKUP_INTERVAL_DAYS] = restored.autoBackupIntervalDays.coerceIn(0, 90)
-            it[Keys.BACKUP_LOCATION_LABEL] = restored.backupLocationLabel.ifBlank { "Internal Storage/Mika/Backups" }
+            it[Keys.BACKUP_LOCATION_LABEL] = restored.backupLocationLabel.ifBlank { "Internal Storage/Mika Player/Backups" }
             it[Keys.APP_ICON_PRESET] = restored.appIconPreset.name
             it[Keys.WIDGET_CONFIG_JSON] = widgetJson.encodeToString(restored.widgetConfig.sanitized())
             it[Keys.MINI_PLAYER_CONFIG_JSON] = widgetJson.encodeToString(restored.miniPlayerConfig.sanitized())

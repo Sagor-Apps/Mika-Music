@@ -382,12 +382,14 @@ object BackupManager {
      * folders in public shared storage.
      */
     fun ensureMikaStorageFolders(context: Context) {
+        runCatching { dev.sagor.mika.util.AppStorageManager.ensureDefaultSubfolders() }
         runCatching { dev.sagor.mika.cache.CacheStorage.backupDir(context) }
         runCatching { dev.sagor.mika.cache.CacheStorage.customLyricsDir(context) }
     }
 
     /**
-     * Primary app backup directory under app-specific external files storage (`Android/data/<pkg>/files/backup`).
+     * Primary app backup directory: `/storage/emulated/0/Mika Player/Backups` when All Files Access
+     * is granted, or app-specific external files storage otherwise.
      */
     fun getBackupDirectory(context: Context): File =
         dev.sagor.mika.cache.CacheStorage.backupDir(context)
@@ -395,6 +397,8 @@ object BackupManager {
     fun getAllBackupDirectories(context: Context): List<File> {
         val dirs = mutableListOf<File>()
         dirs.add(dev.sagor.mika.cache.CacheStorage.backupDir(context))
+        File(dev.sagor.mika.cache.CacheStorage.baseDir(context), "backup")
+            .takeIf { it.exists() && it.isDirectory }?.let { dirs.add(it) }
         File(File(context.filesDir, MIKA_ROOT_FOLDER), BACKUP_SUBFOLDER)
             .takeIf { it.exists() && it.isDirectory }?.let { dirs.add(it) }
         File(File(context.filesDir, MIKA_ROOT_FOLDER), LEGACY_BACKUP_SUBFOLDER)

@@ -619,7 +619,7 @@ class PlaybackController(
                         pendingTargetSongId = null
                         pendingTargetDeadlineElapsedMs = 0L
                     } else {
-                        // Ignore transient index-0 emission emitted while Media3 applies startIndex under Shuffle/Repeat
+                        // Ignore transient null/index-0 emission emitted while Media3 applies startIndex
                         return
                     }
                 }
@@ -1189,8 +1189,10 @@ class PlaybackController(
             pendingSeekDeadlineElapsedMs = 0L
             seekHoldUntilElapsedMs = 0L
         }
+        playPauseFadeJob?.cancel()
         pendingTargetSongId = startSong?.id
-        pendingTargetDeadlineElapsedMs = android.os.SystemClock.elapsedRealtime() + 2500L
+        pendingTargetDeadlineElapsedMs = android.os.SystemClock.elapsedRealtime() +
+            if (startSong?.isLiveStream == true) 4_500L else 2_500L
         _playbackState.value = _playbackState.value.copy(
             queue = queueSongs.toList(),
             currentIndex = startIndex,
@@ -1212,11 +1214,9 @@ class PlaybackController(
                 radioReconnectAttempts = 0
                 MikaLogManager.log(
                     "Radio",
-                    "Switching live queue to '${startSong.title}' (index=$startIndex, count=${mediaItems.size}, play=$playWhenReady)"
+                    "Switching live queue to '${startSong.title}' (index=$startIndex, count=${mediaItems.size}, uri=${startSong.contentUri}, play=$playWhenReady)"
                 )
-                player.stop()
-                player.clearMediaItems()
-                player.setMediaItems(mediaItems, startIndex, androidx.media3.common.C.TIME_UNSET)
+                player.setMediaItems(mediaItems, startIndex, 0L)
             } else {
                 player.setMediaItems(mediaItems, startIndex, startPositionMs)
             }
@@ -1235,8 +1235,8 @@ class PlaybackController(
             pendingTargetDeadlineElapsedMs = 0L
         }
         prefetchAdjacentArtwork()
-        // Persist queue and snapshot cleanly: read MediaController on Main thread first
-        if (!isolated) {
+        // Persist queue and snapshot cleanly: never overwrite local music queue with transient live radio items
+        if (!isolated && startSong?.isLiveStream != true) {
             persistCurrentSnapshot(startPositionMs)
             val songIds = songs.map { it.id }
             scope.launch(Dispatchers.IO) {
@@ -1570,16 +1570,19 @@ class PlaybackController(
                 _liveStreamMetadata.value = null
                 radioReconnectJob?.cancel()
                 radioReconnectAttempts = 0
+                playPauseFadeJob?.cancel()
                 MikaLogManager.log(
                     "Radio",
                     "Skipping to live station '${targetSong.title}' (index=$index, autoPlay=$autoPlay)"
                 )
-                player.stop()
-                player.seekTo(index, androidx.media3.common.C.TIME_UNSET)
+                player.volume = targetPlayerVolume()
+                player.seekTo(index, 0L)
                 player.prepare()
                 if (autoPlay) {
                     onBeforeAudioPlay?.invoke()
                     player.play()
+                } else {
+                    player.pause()
                 }
             } else {
                 player.seekTo(index, startPos)
@@ -1678,7 +1681,13 @@ class PlaybackController(
         val st = cachedSettings
         val currentSong = _playbackState.value.currentSong
         val isLiveStream = currentSong?.isLiveStream == true
-        val shouldPause = player.isPlaying || (isLiveStream && player.playWhenReady)
+        val shouldPause = player.isPlaying || (
+            isLiveStream &&
+                player.playWhenReady &&
+                player.playbackState != Player.STATE_IDLE &&
+                player.playbackState != Player.STATE_ENDED &&
+                _playbackState.value.errorMessage == null
+            )
         if (isLiveStream) {
             MikaLogManager.log(
                 "Radio",
@@ -1689,7 +1698,7 @@ class PlaybackController(
             playPauseFadeJob?.cancel()
             radioReconnectJob?.cancel()
             radioReconnectAttempts = 0
-            if (st.playPauseFadeEnabled && st.pauseFadeDurationMs > 50 && player.isPlaying) {
+            if (!isLiveStream && st.playPauseFadeEnabled && st.pauseFadeDurationMs > 50 && player.isPlaying) {
                 val durationMs = st.pauseFadeDurationMs.toLong()
                 playPauseFadeJob = scope.launch {
                     val steps = 12
@@ -1710,31 +1719,48 @@ class PlaybackController(
             }
         } else {
             onBeforeAudioPlay?.invoke()
-            if (player.playbackState == Player.STATE_IDLE) {
-                player.prepare()
-            } else if (player.playbackState == Player.STATE_ENDED) {
-                player.seekTo(0, 0L)
-            }
-            playPauseFadeJob?.cancel()
-            if (st.playPauseFadeEnabled && st.playFadeDurationMs > 50) {
-                val durationMs = st.playFadeDurationMs.toLong()
-                player.volume = computeScaledVolume(cachedSettings.soundControl.playerVolumePct, 0.05f)
-                player.play()
-                playPauseFadeJob = scope.launch {
-                    val steps = 12
-                    val stepDelay = (durationMs / steps).coerceAtLeast(10L)
-                    for (i in 1..steps) {
-                        player.volume = computeScaledVolume(
-                            cachedSettings.soundControl.playerVolumePct,
-                            (i.toFloat() / steps).coerceIn(0.05f, 1f)
-                        )
-                        delay(stepDelay)
-                    }
-                    player.volume = targetPlayerVolume()
+            if (isLiveStream) {
+                radioReconnectJob?.cancel()
+                radioReconnectAttempts = 0
+                val hadError = _playbackState.value.errorMessage != null
+                _playbackState.value = _playbackState.value.copy(errorMessage = null)
+                if (player.playbackState == Player.STATE_IDLE ||
+                    player.playbackState == Player.STATE_ENDED ||
+                    hadError
+                ) {
+                    player.seekToDefaultPosition()
+                    player.prepare()
                 }
-            } else {
+                playPauseFadeJob?.cancel()
                 player.volume = targetPlayerVolume()
                 player.play()
+            } else {
+                if (player.playbackState == Player.STATE_IDLE) {
+                    player.prepare()
+                } else if (player.playbackState == Player.STATE_ENDED) {
+                    player.seekTo(0, 0L)
+                }
+                playPauseFadeJob?.cancel()
+                if (st.playPauseFadeEnabled && st.playFadeDurationMs > 50) {
+                    val durationMs = st.playFadeDurationMs.toLong()
+                    player.volume = computeScaledVolume(cachedSettings.soundControl.playerVolumePct, 0.05f)
+                    player.play()
+                    playPauseFadeJob = scope.launch {
+                        val steps = 12
+                        val stepDelay = (durationMs / steps).coerceAtLeast(10L)
+                        for (i in 1..steps) {
+                            player.volume = computeScaledVolume(
+                                cachedSettings.soundControl.playerVolumePct,
+                                (i.toFloat() / steps).coerceIn(0.05f, 1f)
+                            )
+                            delay(stepDelay)
+                        }
+                        player.volume = targetPlayerVolume()
+                    }
+                } else {
+                    player.volume = targetPlayerVolume()
+                    player.play()
+                }
             }
         }
     }
@@ -2596,13 +2622,24 @@ class PlaybackController(
     }
 
     private fun resolvePlayerSong(player: Player): Pair<Int, Song?> {
-        val mediaId = player.currentMediaItem?.mediaId?.toLongOrNull()
+        val currentItem = player.currentMediaItem
+        val mediaId = currentItem?.mediaId?.toLongOrNull()
+        val mediaUri = currentItem?.localConfiguration?.uri?.toString()
+            ?: currentItem?.requestMetadata?.mediaUri?.toString()
         val idx = player.currentMediaItemIndex
         if (mediaId != null) {
             val byIdx = queueSongs.getOrNull(idx)
             if (byIdx?.id == mediaId) return idx to byIdx
             val foundIdx = queueSongs.indexOfFirst { it.id == mediaId }
             if (foundIdx >= 0) return foundIdx to queueSongs[foundIdx]
+        }
+        if (!mediaUri.isNullOrBlank()) {
+            val foundByUri = queueSongs.indexOfFirst { it.contentUri == mediaUri }
+            if (foundByUri >= 0) return foundByUri to queueSongs[foundByUri]
+        }
+        if (idx == 0 && activeTrackedSong?.isLiveStream == true && currentItem == null) {
+            val activeIdx = queueSongs.indexOfFirst { it.id == activeTrackedSong?.id }
+            if (activeIdx >= 0) return activeIdx to queueSongs[activeIdx]
         }
         return idx to queueSongs.getOrNull(idx)
     }
@@ -2689,6 +2726,7 @@ class PlaybackController(
         cachedFileNames: Set<String>? = null
     ): MediaItem {
         if (isLiveStream) {
+            val streamUri = Uri.parse(contentUri)
             val metadataBuilder = MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist.ifBlank { "Live Radio" })
@@ -2699,7 +2737,13 @@ class PlaybackController(
             }
             return MediaItem.Builder()
                 .setMediaId(id.toString())
-                .setUri(Uri.parse(contentUri))
+                .setUri(streamUri)
+                .setRequestMetadata(
+                    MediaItem.RequestMetadata.Builder()
+                        .setMediaUri(streamUri)
+                        .build()
+                )
+                .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().build())
                 .setMediaMetadata(metadataBuilder.build())
                 .build()
         }

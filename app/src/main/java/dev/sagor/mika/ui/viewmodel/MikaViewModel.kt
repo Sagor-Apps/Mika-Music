@@ -3755,7 +3755,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             if (treeUri == null) {
                 repository.settingsDataStore.updateBackupLocation(
                     uri = "",
-                    label = "Internal Storage/Mika/Backups"
+                    label = "Internal Storage/Mika Player/Backups"
                 )
             } else {
                 runCatching {

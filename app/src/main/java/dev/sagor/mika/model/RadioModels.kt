@@ -53,7 +53,7 @@ data class RadioStation(
             "OPUS" -> "audio/opus"
             "FLAC" -> "audio/flac"
             "WAV" -> "audio/wav"
-            else -> "audio/mpeg"
+            else -> ""
         }
         return Song(
             id = stableId,

@@ -125,12 +125,18 @@ class RadioViewModel(application: Application) : AndroidViewModel(application) {
             }
             result.onSuccess { list ->
                 browseCache[filter.id] = list
-                _browseStations.value = list
-                _browseError.value = null
+                if (_selectedFilter.value.id == filter.id) {
+                    _browseStations.value = list
+                    _browseError.value = null
+                }
             }.onFailure { err ->
-                _browseError.value = err.message ?: "Failed to load radio stations"
+                if (_selectedFilter.value.id == filter.id) {
+                    _browseError.value = err.message ?: "Failed to load radio stations"
+                }
             }
-            _isBrowseLoading.value = false
+            if (_selectedFilter.value.id == filter.id) {
+                _isBrowseLoading.value = false
+            }
         }
     }
 
@@ -183,12 +189,13 @@ class RadioViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playStation(station: RadioStation, contextList: List<RadioStation>) {
         val current = app.playbackController.playbackState.value.currentSong
-        if (current != null &&
+        val isSameStation = current != null &&
             current.isLiveStream &&
-            current.radioStationUuid.isNotBlank() &&
-            current.radioStationUuid == station.stationUuid &&
-            current.contentUri == station.streamUrl
-        ) {
+            (
+                (current.radioStationUuid.isNotBlank() && current.radioStationUuid == station.stationUuid) ||
+                    (current.contentUri.isNotBlank() && current.contentUri == station.streamUrl)
+                )
+        if (isSameStation) {
             app.playbackController.togglePlayPause()
             return
         }

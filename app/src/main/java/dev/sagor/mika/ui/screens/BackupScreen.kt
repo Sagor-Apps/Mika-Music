@@ -47,9 +47,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.app.Activity
+import androidx.compose.ui.platform.LocalContext
 import dev.sagor.mika.data.backup.LocalBackupFileInfo
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.LibraryStats
+import dev.sagor.mika.ui.components.AllFilesAccessRationaleDialog
 import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.icons.MikaIcons
@@ -58,6 +61,7 @@ import dev.sagor.mika.ui.screens.settings.components.SettingsDropdownRow
 import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.ui.viewmodel.PendingBackupPreview
+import dev.sagor.mika.util.AppStorageManager
 import dev.sagor.mika.util.Formatters
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -234,10 +238,41 @@ fun BackupScreen(
                             }
                         }
 
+                        val backupContext = LocalContext.current
+                        var showStoragePrompt by remember { mutableStateOf(false) }
+                        if (showStoragePrompt) {
+                            AllFilesAccessRationaleDialog(
+                                isRegrant = true,
+                                secondaryActionLabel = "Save Inside App",
+                                onSecondaryAction = {
+                                    showStoragePrompt = false
+                                    onCreateLocalBackup()
+                                },
+                                onOpenSettings = {
+                                    showStoragePrompt = false
+                                    val activity = backupContext as? Activity
+                                    if (activity != null) {
+                                        AppStorageManager.requestAllFilesAccess(activity)
+                                    } else {
+                                        runCatching {
+                                            backupContext.startActivity(AppStorageManager.createManageAllFilesIntent(backupContext))
+                                        }
+                                    }
+                                },
+                                onDismiss = { showStoragePrompt = false }
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(enabled = !isBusy, onClick = onCreateLocalBackup)
+                                .clickable(enabled = !isBusy) {
+                                    if (AppStorageManager.hasAllFilesAccess()) {
+                                        AppStorageManager.ensureDefaultSubfolders()
+                                        onCreateLocalBackup()
+                                    } else {
+                                        showStoragePrompt = true
+                                    }
+                                }
                                 .padding(horizontal = 18.dp, vertical = 14.dp)
                                 .testTag("backup_card_create"),
                             verticalAlignment = Alignment.CenterVertically,

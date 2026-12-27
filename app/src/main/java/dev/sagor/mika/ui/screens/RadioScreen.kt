@@ -66,6 +66,7 @@ import dev.sagor.mika.ui.viewmodel.RadioViewModel
 fun RadioScreen(
     viewModel: RadioViewModel,
     currentStationUuid: String?,
+    currentStreamUrl: String? = null,
     isPlaying: Boolean,
     liveStreamMetadata: String?,
     bottomClearanceDp: Int = 96,
@@ -170,6 +171,7 @@ fun RadioScreen(
                     emptyTitle = "No stations found",
                     emptySubtitle = "Try another country or genre above.",
                     currentStationUuid = currentStationUuid,
+                    currentStreamUrl = currentStreamUrl,
                     isPlaying = isPlaying,
                     liveStreamMetadata = liveStreamMetadata,
                     bottomClearanceDp = bottomClearanceDp,
@@ -250,6 +252,7 @@ fun RadioScreen(
                         "Try a different keyword or filter mode."
                     },
                     currentStationUuid = currentStationUuid,
+                    currentStreamUrl = currentStreamUrl,
                     isPlaying = isPlaying,
                     liveStreamMetadata = liveStreamMetadata,
                     bottomClearanceDp = bottomClearanceDp,
@@ -268,6 +271,7 @@ fun RadioScreen(
                     emptyTitle = "No favorite stations yet",
                     emptySubtitle = "Tap the heart on any station in Browse or Search to save it here.",
                     currentStationUuid = currentStationUuid,
+                    currentStreamUrl = currentStreamUrl,
                     isPlaying = isPlaying,
                     liveStreamMetadata = liveStreamMetadata,
                     bottomClearanceDp = bottomClearanceDp,
@@ -289,6 +293,7 @@ private fun RadioStationListContent(
     emptyTitle: String,
     emptySubtitle: String,
     currentStationUuid: String?,
+    currentStreamUrl: String? = null,
     isPlaying: Boolean,
     liveStreamMetadata: String?,
     bottomClearanceDp: Int,
@@ -395,7 +400,9 @@ private fun RadioStationListContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(items = stations, key = { "${it.stationUuid}_${it.streamUrl}" }) { station ->
-                    val isCurrent = station.stationUuid == currentStationUuid
+                    val isCurrent = currentStationUuid != null &&
+                        station.stationUuid == currentStationUuid &&
+                        (currentStreamUrl.isNullOrBlank() || station.streamUrl == currentStreamUrl)
                     RadioStationRow(
                         station = station,
                         isFavorite = station.stationUuid in favoriteIds,
@@ -501,12 +508,20 @@ private fun RadioStationRow(
                     if (isCurrent) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.9f)
+                            color = if (isPlaying) {
+                                MaterialTheme.colorScheme.error.copy(alpha = 0.9f)
+                            } else {
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            }
                         ) {
                             Text(
-                                text = "LIVE",
+                                text = if (isPlaying) "LIVE" else "PAUSED",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onError,
+                                color = if (isPlaying) {
+                                    MaterialTheme.colorScheme.onError
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                             )
                         }

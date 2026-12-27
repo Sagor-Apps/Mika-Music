@@ -945,6 +945,9 @@ class MainActivity : ComponentActivity() {
             audioGranted = MediaScanner.hasAudioPermission(this),
             videoGranted = MediaScanner.hasVideoPermission(this)
         )
+        if (dev.sagor.mika.util.AppStorageManager.hasAllFilesAccess()) {
+            dev.sagor.mika.util.AppStorageManager.ensureDefaultSubfolders()
+        }
         viewModel.videoPlaybackController.logAttachedSurfaceCount("onResume")
     }
 
@@ -3737,6 +3740,7 @@ fun MikaAppRoot(
                                 dev.sagor.mika.ui.screens.RadioScreen(
                                     viewModel = radioVm,
                                     currentStationUuid = playbackState.currentSong?.takeIf { it.isLiveStream }?.radioStationUuid,
+                                    currentStreamUrl = playbackState.currentSong?.takeIf { it.isLiveStream }?.contentUri,
                                     isPlaying = playbackState.isPlaying,
                                     liveStreamMetadata = liveStreamMetadata,
                                     bottomClearanceDp = bottomInsetDp,
