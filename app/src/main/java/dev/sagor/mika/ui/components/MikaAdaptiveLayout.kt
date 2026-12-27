@@ -341,7 +341,6 @@ fun DesktopNowPlayingPane(
     onExpandVideoPlayer: (Song) -> Unit,
     onCopyOrMoveTrack: (Song) -> Unit,
     onOpenPlayerEditing: () -> Unit = {},
-    onOpenSpectrumAnalyser: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -406,7 +405,6 @@ fun DesktopNowPlayingPane(
                     settings = settings,
                     onOpenPlayerBackground = onOpenPlayerBackground,
                     onOpenPlayerEditing = onOpenPlayerEditing,
-                    onOpenSpectrumAnalyser = onOpenSpectrumAnalyser,
                     onShareSong = onShareSong,
                     onOpenSoundControl = onOpenSoundControl,
                     onResetSoundControl = onResetSoundControl,

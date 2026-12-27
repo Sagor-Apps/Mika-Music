@@ -125,12 +125,22 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
     SettingsSearchItem(
         id = "app_background_wallpaper",
         title = "App Background & Wallpaper",
-        subtitle = "Code-generated patterns with blur toggle and intensity",
-        keywords = "wallpaper background aurora orbs geometric mesh topographic prism sunburst marble isometric cubes spectrum orbits seigaiha peaks crystal currents vinyl blur intensity",
+        subtitle = "Code-generated and Islamic patterns with blur and animation",
+        keywords = "wallpaper background aurora orbs geometric mesh topographic prism sunburst marble isometric cubes spectrum orbits seigaiha peaks crystal currents vinyl islamic rub el hizb girih arabesque zellij kufic mashrabiya muqarnas crescent lotus rosette blur intensity animated motion speed",
         icon = MikaIcons.Brush,
         category = SettingsCategory.THEME,
         sectionKey = "app_wallpaper",
         testTag = "settings_search_app_wallpaper"
+    ),
+    SettingsSearchItem(
+        id = "app_background_animated",
+        title = "Animated Background",
+        subtitle = "Toggle ambient wallpaper motion and animation speed",
+        keywords = "animated background wallpaper motion drift glow speed",
+        icon = MikaIcons.MagicPen,
+        category = SettingsCategory.THEME,
+        sectionKey = "app_wallpaper",
+        testTag = "settings_search_app_wallpaper_animated"
     ),
     // Theme
     SettingsSearchItem(
@@ -341,15 +351,6 @@ fun buildSettingsSearchCatalog(): List<SettingsSearchItem> = listOf(
         icon = MikaIcons.MagicPen,
         category = SettingsCategory.APPEARANCE,
         sectionKey = "typography_sizing"
-    ),
-    SettingsSearchItem(
-        id = "library_tab_style",
-        title = "Library Top Tab Style",
-        subtitle = "Floating pills, underline, glass, segmented or outline tabs",
-        keywords = "library tab style pills underline glass segmented outline top tabs",
-        icon = MikaIcons.Category,
-        category = SettingsCategory.APPEARANCE,
-        sectionKey = "library_tab_style"
     ),
     SettingsSearchItem(
         id = "playing_highlight_style",

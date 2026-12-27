@@ -378,6 +378,11 @@ class SettingsDataStore(private val context: Context) {
         val APP_BG_APPLY_TARGET = stringPreferencesKey("app_bg_apply_target")
         val APP_BG_BLUR_ENABLED = booleanPreferencesKey("app_bg_blur_enabled")
         val APP_BG_BLUR_INTENSITY = floatPreferencesKey("app_bg_blur_intensity")
+        val APP_BG_ANIMATED = booleanPreferencesKey("app_bg_animated")
+        val APP_BG_ANIMATION_SPEED = floatPreferencesKey("app_bg_animation_speed")
+        val USER_PROFILE_NAME = stringPreferencesKey("user_profile_name")
+        val USER_PROFILE_BIO = stringPreferencesKey("user_profile_bio")
+        val USER_PROFILE_AVATAR_URI = stringPreferencesKey("user_profile_avatar_uri")
         val SOUND_CONTROL_JSON = stringPreferencesKey("sound_control_json")
         val HAS_NORMALIZED_DUPLICATE_PLAYLISTS = booleanPreferencesKey("has_normalized_duplicate_PLAYLISTS")
         val PARTY_MODE_ENABLED = booleanPreferencesKey("party_mode_enabled")
@@ -528,6 +533,11 @@ class SettingsDataStore(private val context: Context) {
         } ?: BackgroundApplyTarget.BOTH
         val parsedAppBgBlurEnabled = prefs[Keys.APP_BG_BLUR_ENABLED] ?: true
         val parsedAppBgBlurIntensity = (prefs[Keys.APP_BG_BLUR_INTENSITY] ?: 0.5f).coerceIn(0f, 1f)
+        val parsedAppBgAnimated = prefs[Keys.APP_BG_ANIMATED] ?: false
+        val parsedAppBgAnimSpeed = (prefs[Keys.APP_BG_ANIMATION_SPEED] ?: 1.0f).coerceIn(0.3f, 2.5f)
+        val parsedUserProfileName = prefs[Keys.USER_PROFILE_NAME]?.takeIf { it.isNotBlank() } ?: "Music Lover"
+        val parsedUserProfileBio = prefs[Keys.USER_PROFILE_BIO] ?: "Personal listening dashboard"
+        val parsedUserProfileAvatarUri = prefs[Keys.USER_PROFILE_AVATAR_URI] ?: ""
         val parsedSoundControl = (prefs[Keys.SOUND_CONTROL_JSON]?.let { raw ->
             runCatching { widgetJson.decodeFromString<SoundControlSettings>(raw) }.getOrNull()
         } ?: SoundControlSettings()).sanitized()
@@ -810,6 +820,11 @@ class SettingsDataStore(private val context: Context) {
             appBackgroundApplyTarget = parsedAppBgApplyTarget,
             appBackgroundBlurEnabled = parsedAppBgBlurEnabled,
             appBackgroundBlurIntensity = parsedAppBgBlurIntensity,
+            appBackgroundAnimated = parsedAppBgAnimated,
+            appBackgroundAnimationSpeed = parsedAppBgAnimSpeed,
+            userProfileName = parsedUserProfileName,
+            userProfileBio = parsedUserProfileBio,
+            userProfileAvatarUri = parsedUserProfileAvatarUri,
             soundControl = parsedSoundControl,
             autoPurgeTrash30Days = prefs[Keys.AUTO_PURGE_TRASH_30_DAYS] ?: false
         )
@@ -1880,6 +1895,26 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateAppBackgroundAnimated(animated: Boolean) {
+        context.mikaDataStore.edit {
+            it[Keys.APP_BG_ANIMATED] = animated
+        }
+    }
+
+    suspend fun updateAppBackgroundAnimationSpeed(speed: Float) {
+        context.mikaDataStore.edit {
+            it[Keys.APP_BG_ANIMATION_SPEED] = speed.coerceIn(0.3f, 2.5f)
+        }
+    }
+
+    suspend fun updateUserProfile(name: String, bio: String, avatarUri: String) {
+        context.mikaDataStore.edit {
+            it[Keys.USER_PROFILE_NAME] = name.trim().ifBlank { "Music Lover" }
+            it[Keys.USER_PROFILE_BIO] = bio.trim()
+            it[Keys.USER_PROFILE_AVATAR_URI] = avatarUri.trim()
+        }
+    }
+
     suspend fun updateSoundControl(soundControl: SoundControlSettings) {
         context.mikaDataStore.edit {
             it[Keys.SOUND_CONTROL_JSON] = widgetJson.encodeToString(soundControl)
@@ -1964,6 +1999,8 @@ class SettingsDataStore(private val context: Context) {
             prefs.remove(Keys.APP_BG_APPLY_TARGET)
             prefs.remove(Keys.APP_BG_BLUR_ENABLED)
             prefs.remove(Keys.APP_BG_BLUR_INTENSITY)
+            prefs.remove(Keys.APP_BG_ANIMATED)
+            prefs.remove(Keys.APP_BG_ANIMATION_SPEED)
             prefs.remove(Keys.PARTY_MODE_ENABLED)
             prefs.remove(Keys.PARTY_MODE_EDGE_COLORS_SWITCHING)
             prefs.remove(Keys.RESUME_UI_ENABLED)
@@ -2155,6 +2192,11 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.APP_BG_APPLY_TARGET] = restored.appBackgroundApplyTarget.name
             it[Keys.APP_BG_BLUR_ENABLED] = restored.appBackgroundBlurEnabled
             it[Keys.APP_BG_BLUR_INTENSITY] = restored.appBackgroundBlurIntensity.coerceIn(0f, 1f)
+            it[Keys.APP_BG_ANIMATED] = restored.appBackgroundAnimated
+            it[Keys.APP_BG_ANIMATION_SPEED] = restored.appBackgroundAnimationSpeed.coerceIn(0.3f, 2.5f)
+            it[Keys.USER_PROFILE_NAME] = restored.userProfileName.ifBlank { "Music Lover" }
+            it[Keys.USER_PROFILE_BIO] = restored.userProfileBio
+            it[Keys.USER_PROFILE_AVATAR_URI] = restored.userProfileAvatarUri
             it[Keys.SOUND_CONTROL_JSON] = widgetJson.encodeToString(restored.soundControl.sanitized())
             it[Keys.AUTO_PURGE_TRASH_30_DAYS] = restored.autoPurgeTrash30Days
             it[Keys.PARTY_MODE_ENABLED] = restored.partyModeEnabled

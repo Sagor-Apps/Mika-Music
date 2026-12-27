@@ -374,6 +374,12 @@ data class AppSettings(
     val appBackgroundApplyTarget: BackgroundApplyTarget = BackgroundApplyTarget.BOTH,
     val appBackgroundBlurEnabled: Boolean = true,
     val appBackgroundBlurIntensity: Float = 0.5f,
+    val appBackgroundAnimated: Boolean = false,
+    val appBackgroundAnimationSpeed: Float = 1.0f,
+    // Local User Profile
+    val userProfileName: String = "Music Lover",
+    val userProfileBio: String = "Personal listening dashboard",
+    val userProfileAvatarUri: String = "",
     // Trash maintenance
     val autoPurgeTrash30Days: Boolean = false
 )

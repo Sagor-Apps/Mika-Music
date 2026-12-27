@@ -263,14 +263,7 @@ fun AboutScreen(
         val deviceAbis = remember {
             Build.SUPPORTED_ABIS.joinToString(", ").ifBlank { "arm64-v8a" }
         }
-        val aboutIconRes = when (appIconPreset) {
-            AppIconPreset.DEFAULT -> R.drawable.ic_app_preset_default
-            AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
-            AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
-            AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
-            AppIconPreset.MI -> R.drawable.ic_app_preset_mi
-            AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
-        }
+        val aboutIconRes = dev.sagor.mika.util.AppIconManager.previewDrawableRes(appIconPreset)
         Dialog(
             onDismissRequest = { showAppInfoDialog = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -684,14 +677,7 @@ fun AboutScreen(
                             border = BorderStroke(3.dp, MaterialTheme.colorScheme.background),
                             modifier = Modifier.size(88.dp)
                         ) {
-                            val aboutIconRes = when (appIconPreset) {
-                                AppIconPreset.DEFAULT -> R.drawable.ic_app_preset_default
-                                AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
-                                AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
-                                AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
-                                AppIconPreset.MI -> R.drawable.ic_app_preset_mi
-                                AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
-                            }
+                            val aboutIconRes = dev.sagor.mika.util.AppIconManager.previewDrawableRes(appIconPreset)
                             Image(
                                 painter = painterResource(id = aboutIconRes),
                                 contentDescription = "Mika Player icon",

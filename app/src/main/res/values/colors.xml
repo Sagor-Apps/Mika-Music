@@ -13,4 +13,9 @@
     <color name="icon_bg_blue">#FF5BB3FB</color>
     <color name="icon_bg_mi">#FFE5EFF8</color>
     <color name="icon_bg_headphone">#FF171B3B</color>
+    <color name="icon_bg_emerald">#FF0A4435</color>
+    <color name="icon_bg_sunset">#FF2B101F</color>
+    <color name="icon_bg_cyber">#FF05102E</color>
+    <color name="icon_bg_royal">#FF161332</color>
+    <color name="icon_bg_sakura">#FF451431</color>
 </resources>

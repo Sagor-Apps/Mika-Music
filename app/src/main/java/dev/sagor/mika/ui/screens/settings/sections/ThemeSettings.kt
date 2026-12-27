@@ -83,150 +83,10 @@ internal fun LazyListScope.settingsThemeCategoryItems(
     onSetAppBackgroundWallpaper: (AppBackgroundWallpaper) -> Unit,
     onSetAppBackgroundApplyTarget: (dev.sagor.mika.model.BackgroundApplyTarget) -> Unit,
     onSetAppBackgroundBlurEnabled: (Boolean) -> Unit,
-    onSetAppBackgroundBlurIntensity: (Float) -> Unit
+    onSetAppBackgroundBlurIntensity: (Float) -> Unit,
+    onSetAppBackgroundAnimated: (Boolean) -> Unit = {},
+    onSetAppBackgroundAnimationSpeed: (Float) -> Unit = {}
 ) {
-    item(key = "theme_live_preview") {
-        val cornerDp = LocalMikaColors.current.cornerRadiusDp.coerceIn(4, 28).dp
-        val mikaColors = LocalMikaColors.current
-        Surface(
-            shape = RoundedCornerShape(cornerDp),
-            color = Color.Transparent,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("theme_live_preview_card")
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                accent.copy(alpha = if (mikaColors.isDark) 0.28f else 0.16f),
-                                mikaColors.accentSecondary.copy(alpha = if (mikaColors.isDark) 0.20f else 0.10f),
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            )
-                        )
-                    )
-                    .padding(16.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Live Theme Preview",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "${settings.themeMode.label} · ${settings.gradientStyle.label}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = accent,
-                        ) {
-                            Text(
-                                text = "ACTIVE",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape((cornerDp - 2.dp).coerceAtLeast(6.dp)),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = if (mikaColors.isDark) 0.72f else 0.88f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape((cornerDp - 4.dp).coerceAtLeast(6.dp)))
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(accent, mikaColors.accentSecondary)
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.MusicNote,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "Midnight Echoes",
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = "Studio Acoustic · ${settings.cornerRadiusDp}dp radius",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(accent.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.PlayLinear,
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.horizontalGradient(listOf(accent, mikaColors.accentSecondary))
-                                )
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(0.5f)
-                                .height(6.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f))
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     item {
         SettingsSectionCard(
             title = "Theme & Colors",
@@ -699,6 +559,43 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                             onConfirm = onSetAppBackgroundBlurIntensity,
                             onDismiss = { showBlurDialog.value = false },
                             testTagPrefix = "app_wallpaper_blur_dialog"
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                SettingsSwitchRow(
+                    title = "Animated background",
+                    checked = settings.appBackgroundAnimated,
+                    onCheckedChange = onSetAppBackgroundAnimated
+                )
+                AnimatedVisibility(visible = settings.appBackgroundAnimated) {
+                    val showSpeedDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                        title = "Animation speed",
+                        valueText = String.format(java.util.Locale.US, "%.1fx", settings.appBackgroundAnimationSpeed),
+                        icon = MikaIcons.MagicPen,
+                        accentColor = accent,
+                        onClick = { showSpeedDialog.value = true },
+                        modifier = Modifier.testTag("app_wallpaper_speed_row")
+                    )
+                    if (showSpeedDialog.value) {
+                        dev.sagor.mika.ui.components.MikaSliderSettingDialog(
+                            title = "Animation speed",
+                            subtitle = "Speed of ambient wallpaper motion and glow",
+                            value = settings.appBackgroundAnimationSpeed,
+                            valueRange = 0.3f..2.5f,
+                            defaultValue = 1.0f,
+                            formatValue = { String.format(java.util.Locale.US, "%.1fx", it) },
+                            presets = listOf(
+                                dev.sagor.mika.ui.components.SliderPresetOption("Calm", 0.5f),
+                                dev.sagor.mika.ui.components.SliderPresetOption("Normal", 1.0f),
+                                dev.sagor.mika.ui.components.SliderPresetOption("Lively", 1.8f)
+                            ),
+                            icon = MikaIcons.MagicPen,
+                            accentColor = accent,
+                            onConfirm = onSetAppBackgroundAnimationSpeed,
+                            onDismiss = { showSpeedDialog.value = false },
+                            testTagPrefix = "app_wallpaper_speed_dialog"
                         )
                     }
                 }

@@ -3,6 +3,7 @@ package dev.sagor.mika.util
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import com.example.R
 import dev.sagor.mika.model.AppIconPreset
 
 object AppIconManager {
@@ -13,8 +14,27 @@ object AppIconManager {
         AppIconPreset.GIRL to "dev.sagor.mika.MainLauncherGirl",
         AppIconPreset.BLACK to "dev.sagor.mika.MainLauncherBlack",
         AppIconPreset.MI to "dev.sagor.mika.MainLauncherMi",
-        AppIconPreset.HEADPHONE_M to "dev.sagor.mika.MainLauncherHeadphone"
+        AppIconPreset.HEADPHONE_M to "dev.sagor.mika.MainLauncherHeadphone",
+        AppIconPreset.EMERALD to "dev.sagor.mika.MainLauncherEmerald",
+        AppIconPreset.SUNSET to "dev.sagor.mika.MainLauncherSunset",
+        AppIconPreset.CYBER to "dev.sagor.mika.MainLauncherCyber",
+        AppIconPreset.ROYAL to "dev.sagor.mika.MainLauncherRoyal",
+        AppIconPreset.SAKURA to "dev.sagor.mika.MainLauncherSakura"
     )
+
+    fun previewDrawableRes(preset: AppIconPreset): Int = when (preset) {
+        AppIconPreset.DEFAULT -> R.drawable.ic_app_preset_default
+        AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
+        AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
+        AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
+        AppIconPreset.MI -> R.drawable.ic_app_preset_mi
+        AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
+        AppIconPreset.EMERALD -> R.drawable.ic_app_preset_emerald
+        AppIconPreset.SUNSET -> R.drawable.ic_app_preset_sunset
+        AppIconPreset.CYBER -> R.drawable.ic_app_preset_cyber
+        AppIconPreset.ROYAL -> R.drawable.ic_app_preset_royal
+        AppIconPreset.SAKURA -> R.drawable.ic_app_preset_sakura
+    }
 
     fun applyLauncherPreset(context: Context, preset: AppIconPreset): Boolean {
         val targetAlias = presetAliases[preset] ?: return false

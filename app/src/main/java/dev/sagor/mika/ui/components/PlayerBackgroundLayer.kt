@@ -182,6 +182,8 @@ fun PlayerBackgroundLayer(
                 wallpaper = settings.appBackgroundWallpaper,
                 blurEnabled = settings.appBackgroundBlurEnabled,
                 blurIntensity = settings.appBackgroundBlurIntensity,
+                animated = settings.appBackgroundAnimated,
+                animationSpeed = settings.appBackgroundAnimationSpeed,
                 modifier = Modifier.fillMaxSize()
             )
             Box(

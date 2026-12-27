@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
@@ -15,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.dp
 import dev.sagor.mika.model.AppBackgroundWallpaper
 import dev.sagor.mika.ui.theme.LocalMikaColors
@@ -33,7 +40,9 @@ fun AppWallpaperBackground(
     blurEnabled: Boolean,
     blurIntensity: Float,
     modifier: Modifier = Modifier,
-    isPreview: Boolean = false
+    isPreview: Boolean = false,
+    animated: Boolean = false,
+    animationSpeed: Float = 1.0f
 ) {
     if (wallpaper == AppBackgroundWallpaper.NONE) return
 
@@ -64,6 +73,26 @@ fun AppWallpaperBackground(
         1f
     }
     val isDark = mikaColors.isDark
+    val shouldAnimate = animated && !isPreview
+    val safeSpeed = animationSpeed.coerceIn(0.3f, 2.5f)
+    var animPhase by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(shouldAnimate, safeSpeed) {
+        if (!shouldAnimate) {
+            animPhase = 0f
+            return@LaunchedEffect
+        }
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                    animPhase = (animPhase + dt * 0.28f * safeSpeed) % (2f * PI.toFloat())
+                }
+                lastNanos = frameNanos
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(
@@ -72,62 +101,135 @@ fun AppWallpaperBackground(
                 .then(if (canHardwareBlur) Modifier.blur(blurRadiusDp) else Modifier)
         ) {
             drawRect(color = baseColor)
-            val alphaScale = (if (isDark) 1f else 0.72f) * legacySoftFactor
+            val breathScale = if (shouldAnimate) 1.055f + 0.025f * sin(animPhase) else 1f
+            val driftX = if (shouldAnimate) sin(animPhase) * size.width * 0.022f else 0f
+            val driftY = if (shouldAnimate) cos(animPhase * 0.85f) * size.height * 0.018f else 0f
+            val alphaPulse = if (shouldAnimate) 0.90f + 0.14f * (0.5f + 0.5f * sin(animPhase * 1.4f)) else 1f
+            val alphaScale = (if (isDark) 1f else 0.72f) * legacySoftFactor * alphaPulse
             val highlight = if (isDark) Color.White else primary
-            when (wallpaper) {
-                AppBackgroundWallpaper.NONE -> Unit
-                AppBackgroundWallpaper.AURORA_WAVES ->
-                    drawAuroraWaves(primary, secondary, tertiary, alphaScale)
-                AppBackgroundWallpaper.SOFT_ORBS ->
-                    drawSoftOrbs(primary, secondary, tertiary, alphaScale)
-                AppBackgroundWallpaper.GEOMETRIC_MESH ->
-                    drawGeometricMesh(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.TOPOGRAPHIC ->
-                    drawTopographicContours(primary, secondary, tertiary, alphaScale)
-                AppBackgroundWallpaper.PRISM_RIBBONS ->
-                    drawPrismRibbons(primary, secondary, tertiary, alphaScale)
-                AppBackgroundWallpaper.STARFIELD_NEBULA ->
-                    drawStarfieldNebula(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.SILK_DUNES ->
-                    drawSilkDunes(primary, secondary, tertiary, alphaScale)
-                AppBackgroundWallpaper.RADIAL_ECHO ->
-                    drawRadialEcho(primary, secondary, tertiary, alphaScale)
-                AppBackgroundWallpaper.AURORA_CURTAIN ->
-                    drawAuroraCurtain(primary, secondary, tertiary, alphaScale)
-                AppBackgroundWallpaper.BOKEH_MIST ->
-                    drawBokehMist(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.HEX_HIVE ->
-                    drawHexHive(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.HALFTONE_GRADIENT ->
-                    drawHalftoneGradient(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.DIAMOND_HALFTONE ->
-                    drawDiamondHalftone(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.MAZE_CIRCUIT ->
-                    drawMazeCircuit(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.ART_DECO ->
-                    drawArtDeco(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.DOT_GRID ->
-                    drawDotGrid(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.SUNBURST_RAYS ->
-                    drawSunburstRays(primary, secondary, tertiary, highlight, alphaScale, isPreview)
-                AppBackgroundWallpaper.LIQUID_MARBLE ->
-                    drawLiquidMarble(primary, secondary, tertiary, highlight, alphaScale, isPreview)
-                AppBackgroundWallpaper.ISOMETRIC_CUBES ->
-                    drawIsometricCubes(primary, secondary, tertiary, highlight, alphaScale, isPreview)
-                AppBackgroundWallpaper.SOUND_SPECTRUM ->
-                    drawSoundSpectrum(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.CELESTIAL_ORBITS ->
-                    drawCelestialOrbits(primary, secondary, tertiary, highlight, alphaScale, isPreview)
-                AppBackgroundWallpaper.SEIGAIHA_WAVES ->
-                    drawSeigaihaWaves(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.TERRAIN_LAYERS ->
-                    drawTerrainLayers(primary, secondary, tertiary, highlight, alphaScale, isPreview)
-                AppBackgroundWallpaper.VORONOI_SHARDS ->
-                    drawVoronoiShards(primary, secondary, tertiary, highlight, alphaScale, isPreview)
-                AppBackgroundWallpaper.FLOW_FIELD ->
-                    drawFlowField(primary, secondary, tertiary, alphaScale, isPreview)
-                AppBackgroundWallpaper.VINYL_GROOVES ->
-                    drawVinylGrooves(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+
+            withTransform({
+                if (shouldAnimate) {
+                    translate(left = driftX, top = driftY)
+                    scale(scaleX = breathScale, scaleY = breathScale, pivot = Offset(size.width * 0.5f, size.height * 0.5f))
+                }
+            }) {
+                when (wallpaper) {
+                    AppBackgroundWallpaper.NONE -> Unit
+                    AppBackgroundWallpaper.AURORA_WAVES ->
+                        drawAuroraWaves(primary, secondary, tertiary, alphaScale)
+                    AppBackgroundWallpaper.SOFT_ORBS ->
+                        drawSoftOrbs(primary, secondary, tertiary, alphaScale)
+                    AppBackgroundWallpaper.GEOMETRIC_MESH ->
+                        drawGeometricMesh(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.TOPOGRAPHIC ->
+                        drawTopographicContours(primary, secondary, tertiary, alphaScale)
+                    AppBackgroundWallpaper.PRISM_RIBBONS ->
+                        drawPrismRibbons(primary, secondary, tertiary, alphaScale)
+                    AppBackgroundWallpaper.STARFIELD_NEBULA ->
+                        drawStarfieldNebula(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.SILK_DUNES ->
+                        drawSilkDunes(primary, secondary, tertiary, alphaScale)
+                    AppBackgroundWallpaper.RADIAL_ECHO ->
+                        drawRadialEcho(primary, secondary, tertiary, alphaScale)
+                    AppBackgroundWallpaper.AURORA_CURTAIN ->
+                        drawAuroraCurtain(primary, secondary, tertiary, alphaScale)
+                    AppBackgroundWallpaper.BOKEH_MIST ->
+                        drawBokehMist(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.HEX_HIVE ->
+                        drawHexHive(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.HALFTONE_GRADIENT ->
+                        drawHalftoneGradient(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.DIAMOND_HALFTONE ->
+                        drawDiamondHalftone(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.MAZE_CIRCUIT ->
+                        drawMazeCircuit(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ART_DECO ->
+                        drawArtDeco(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.DOT_GRID ->
+                        drawDotGrid(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.SUNBURST_RAYS ->
+                        drawSunburstRays(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.LIQUID_MARBLE ->
+                        drawLiquidMarble(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ISOMETRIC_CUBES ->
+                        drawIsometricCubes(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.SOUND_SPECTRUM ->
+                        drawSoundSpectrum(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.CELESTIAL_ORBITS ->
+                        drawCelestialOrbits(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.SEIGAIHA_WAVES ->
+                        drawSeigaihaWaves(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.TERRAIN_LAYERS ->
+                        drawTerrainLayers(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.VORONOI_SHARDS ->
+                        drawVoronoiShards(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.FLOW_FIELD ->
+                        drawFlowField(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.VINYL_GROOVES ->
+                        drawVinylGrooves(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ISLAMIC_RUB_EL_HIZB ->
+                        drawIslamicRubElHizb(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ISLAMIC_GIRIH_STAR ->
+                        drawIslamicGirihStar(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ISLAMIC_ARABESQUE_ARCH ->
+                        drawIslamicArabesqueArch(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ISLAMIC_ZELLIJ_TILE ->
+                        drawIslamicZellijTile(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ISLAMIC_KUFIC_LATTICE ->
+                        drawIslamicKuficLattice(primary, secondary, tertiary, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ISLAMIC_MASHRABIYA ->
+                        drawIslamicMashrabiya(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ISLAMIC_MUQARNAS ->
+                        drawIslamicMuqarnas(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ISLAMIC_CRESCENT_NIGHT ->
+                        drawIslamicCrescentNight(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ISLAMIC_LOTUS_ROSETTE ->
+                        drawIslamicLotusRosette(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                    AppBackgroundWallpaper.ISLAMIC_HEX_ROSETTE ->
+                        drawIslamicHexRosette(primary, secondary, tertiary, highlight, alphaScale, isPreview)
+                }
+            }
+
+            if (shouldAnimate) {
+                val w = size.width
+                val h = size.height
+                val sheenCenter = Offset(
+                    x = w * (0.5f + 0.36f * sin(animPhase)),
+                    y = h * (0.45f + 0.32f * cos(animPhase * 0.7f))
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.14f * alphaScale),
+                            tertiary.copy(alpha = 0.06f * alphaScale),
+                            Color.Transparent
+                        ),
+                        center = sheenCenter,
+                        radius = maxOf(w, h) * 0.48f
+                    ),
+                    radius = maxOf(w, h) * 0.48f,
+                    center = sheenCenter
+                )
+                // Gentle floating luminous motes
+                val moteCount = 10
+                for (i in 0 until moteCount) {
+                    val baseX = ((i * 0.37f) % 1f)
+                    val baseY = ((i * 0.61f) % 1f)
+                    val mx = w * ((baseX + 0.06f * sin(animPhase + i * 1.3f)).coerceIn(0f, 1f))
+                    val my = h * ((baseY - (animPhase / (2f * PI.toFloat())) * 0.28f + 1f) % 1f)
+                    val moteAlpha = (0.14f + 0.16f * (0.5f + 0.5f * sin(animPhase * 2f + i))) * alphaScale
+                    val moteColor = when (i % 3) {
+                        0 -> highlight
+                        1 -> primary
+                        else -> tertiary
+                    }
+                    drawCircle(
+                        color = moteColor.copy(alpha = moteAlpha),
+                        radius = (1.6f + (i % 3) * 0.9f).dp.toPx(),
+                        center = Offset(mx, my)
+                    )
+                }
             }
         }
     }

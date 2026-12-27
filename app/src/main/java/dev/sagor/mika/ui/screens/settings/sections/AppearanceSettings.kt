@@ -59,7 +59,6 @@ import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.ArtworkGestureAction
 import dev.sagor.mika.model.HomeSectionId
 import dev.sagor.mika.model.LibraryFabAction
-import dev.sagor.mika.model.LibraryTabStyle
 import dev.sagor.mika.model.MikaFontOption
 import dev.sagor.mika.model.PlaybackIconStyle
 import dev.sagor.mika.model.PlayingTrackHighlightStyle
@@ -108,7 +107,6 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
     onSetFontScale: (Float) -> Unit,
     onSetAppIconScale: (Float) -> Unit,
     onSetCornerRadiusDp: (Int) -> Unit,
-    onSetLibraryTabStyle: (LibraryTabStyle) -> Unit,
     onSetPlayingTrackHighlightStyle: (PlayingTrackHighlightStyle) -> Unit,
     onSetSongTileStyle: (SongTileStyle) -> Unit,
     onSetPlaybackIconStyle: (PlaybackIconStyle) -> Unit,
@@ -168,14 +166,7 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
             ) {
                 items(AppIconPreset.entries, key = { it.name }) { preset ->
                     val selected = settings.appIconPreset == preset
-                    val previewRes = when (preset) {
-                        AppIconPreset.DEFAULT -> R.drawable.ic_app_preset_default
-                        AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
-                        AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
-                        AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
-                        AppIconPreset.MI -> R.drawable.ic_app_preset_mi
-                        AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
-                    }
+                    val previewRes = dev.sagor.mika.util.AppIconManager.previewDrawableRes(preset)
                     Surface(
                         onClick = { onSetAppIconPreset(preset) },
                         shape = RoundedCornerShape(12.dp),
@@ -460,7 +451,6 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
         settings = settings,
         accent = accent,
         activeHighlightKey = activeHighlightKey,
-        onSetLibraryTabStyle = onSetLibraryTabStyle,
         onSetPlayingTrackHighlightStyle = onSetPlayingTrackHighlightStyle,
         onSetSongTileStyle = onSetSongTileStyle,
         onSetPlaybackIconStyle = onSetPlaybackIconStyle

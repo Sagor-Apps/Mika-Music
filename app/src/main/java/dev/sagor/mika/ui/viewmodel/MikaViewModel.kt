@@ -2750,6 +2750,24 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setAppBackgroundAnimated(animated: Boolean) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateAppBackgroundAnimated(animated)
+        }
+    }
+
+    fun setAppBackgroundAnimationSpeed(speed: Float) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateAppBackgroundAnimationSpeed(speed)
+        }
+    }
+
+    fun updateUserProfile(name: String, bio: String, avatarUri: String) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateUserProfile(name, bio, avatarUri)
+        }
+    }
+
     fun setSort(field: SortField, direction: SortDirection) {
         viewModelScope.launch { repository.settingsDataStore.updateSort(field, direction) }
     }

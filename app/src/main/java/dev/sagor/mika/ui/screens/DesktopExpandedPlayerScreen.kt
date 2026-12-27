@@ -100,7 +100,6 @@ fun DesktopExpandedPlayerScreen(
     onToggleFavorite: (Long) -> Unit,
     onOpenSoundControl: () -> Unit,
     onOpenSleepTimer: () -> Unit,
-    onOpenSpectrumAnalyser: () -> Unit,
     onOpenPlayerSettings: () -> Unit,
     onOpenPlayerBackground: () -> Unit,
     onImportLyrics: () -> Unit,
@@ -377,17 +376,6 @@ fun DesktopExpandedPlayerScreen(
                             modifier = Modifier.size(30.dp)
                         )
                     }
-                    IconButton(
-                        onClick = onOpenSpectrumAnalyser,
-                        modifier = Modifier.testTag("desktop_expanded_spectrum_quick")
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.Waveform,
-                            contentDescription = "Spectrum Analyser",
-                            tint = fgSecondary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
                 }
             }
 
@@ -433,16 +421,6 @@ fun DesktopExpandedPlayerScreen(
                             tint = if (sleepTimerState.isActive) accent else fgSecondary
                         )
                     }
-                    IconButton(
-                        onClick = onOpenSpectrumAnalyser,
-                        modifier = Modifier.testTag("desktop_expanded_spectrum_button")
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.Waveform,
-                            contentDescription = "Spectrum Analyser",
-                            tint = fgSecondary
-                        )
-                    }
                     Box {
                         IconButton(
                             onClick = { showOverflowMenu = true },
@@ -472,14 +450,6 @@ fun DesktopExpandedPlayerScreen(
                                 onClick = {
                                     showOverflowMenu = false
                                     onOpenPlayerBackground()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Spectrum Analyser") },
-                                leadingIcon = { Icon(MikaIcons.Waveform, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onOpenSpectrumAnalyser()
                                 }
                             )
                         }

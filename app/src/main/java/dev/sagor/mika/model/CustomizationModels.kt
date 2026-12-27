@@ -388,7 +388,12 @@ enum class AppIconPreset(val label: String, val subtitle: String) {
     GIRL("Mika Girl", "Anime headphones"),
     BLACK("Mika Dark", "Dark M crest"),
     MI("Ice Line", "Soft ice-blue M"),
-    HEADPHONE_M("Mika Violet", "Neon purple M")
+    HEADPHONE_M("Mika Violet", "Neon purple M"),
+    EMERALD("Emerald Star", "Islamic geometric crest"),
+    SUNSET("Sunset Vinyl", "Coral & plum record"),
+    CYBER("Cyber Pulse", "Neon wave & note"),
+    ROYAL("Royal Gold", "Brushed gold crest"),
+    SAKURA("Sakura Disc", "Blossom melody ring")
 }
 
 enum class HomeSectionId(val label: String) {
@@ -536,6 +541,16 @@ enum class AppBackgroundWallpaper(val label: String, val description: String) {
     TERRAIN_LAYERS("Peaks", "Layered misty mountain ridges beneath a glowing moon"),
     VORONOI_SHARDS("Crystal", "Faceted stained-glass mosaic shards with subtle light sheen"),
     FLOW_FIELD("Currents", "Silky vector-field streamlines drifting across the screen"),
-    VINYL_GROOVES("Vinyl", "Fine concentric record grooves with a sweeping light sheen")
+    VINYL_GROOVES("Vinyl", "Fine concentric record grooves with a sweeping light sheen"),
+    ISLAMIC_RUB_EL_HIZB("Rub el Hizb", "Interlocking eight-point sacred star lattice"),
+    ISLAMIC_GIRIH_STAR("Girih Star", "Ten-point geometric rosette and woven strapwork"),
+    ISLAMIC_ARABESQUE_ARCH("Ogee Arch", "Pointed Moorish arches with delicate tracery"),
+    ISLAMIC_ZELLIJ_TILE("Zellij Tile", "Moroccan diamond and eight-fold star mosaic"),
+    ISLAMIC_KUFIC_LATTICE("Kufic Grid", "Balanced square Kufic geometric weave"),
+    ISLAMIC_MASHRABIYA("Mashrabiya", "Carved latticework screen with glowing voids"),
+    ISLAMIC_MUQARNAS("Muqarnas", "Layered honeycomb dome vault facets"),
+    ISLAMIC_CRESCENT_NIGHT("Crescent Sky", "Slender crescents and twinkling night stars"),
+    ISLAMIC_LOTUS_ROSETTE("Medallion", "Symmetrical scalloped arabesque medallions"),
+    ISLAMIC_HEX_ROSETTE("Six-Fold Star", "Classic Islamic hexagram and hexagon tessellation")
 }
 

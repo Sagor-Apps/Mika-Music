@@ -274,8 +274,8 @@ import dev.sagor.mika.ui.screens.settings.SettingsScreen
 import dev.sagor.mika.ui.screens.SleepTimerSheet
 import dev.sagor.mika.ui.screens.SmartPlaylistBuilderDialog
 import dev.sagor.mika.ui.screens.SmartPlaylistDetailScreen
+import dev.sagor.mika.ui.screens.ProfileDashboardScreen
 import dev.sagor.mika.ui.screens.SoundControlScreen
-import dev.sagor.mika.ui.screens.SpectrumAnalyserScreen
 import dev.sagor.mika.ui.screens.SpeedAndPitchSheet
 import dev.sagor.mika.ui.screens.StatisticsScreen
 import dev.sagor.mika.ui.screens.TrashScreen
@@ -1759,7 +1759,6 @@ fun MikaAppRoot(
     val isOnVideosRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Videos>() == true
     val isOnLyricsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.Lyrics>() == true
     val isOnSoundControlRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.SoundControl>() == true
-    val isOnSpectrumRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.SpectrumAnalyser>() == true
     val isOnWidgetSettingsRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.WidgetSettings>() == true
     val isOnPlayerStyleRoute = navBackStackEntry?.destination?.hasRoute<MikaRoute.MiniPlayerSettings>() == true ||
         navBackStackEntry?.destination?.hasRoute<MikaRoute.PlayerSettings>() == true
@@ -1902,8 +1901,7 @@ fun MikaAppRoot(
             val showBottomNavBarDock = showCompactBottomNav && settings.navBarPosition == NavBarPosition.BOTTOM
             val showDesktopRail = isDesktopMode &&
                 !isOnLyricsRoute &&
-                !isOnSoundControlRoute &&
-                !isOnSpectrumRoute
+                !isOnSoundControlRoute
 
             LaunchedEffect(isDesktopMode) {
                 if (isDesktopMode) {
@@ -1939,7 +1937,6 @@ fun MikaAppRoot(
                 selectedSongIds.isEmpty() &&
                 !isVideoSelectionActive &&
                 !isOnLyricsRoute &&
-                !isOnSpectrumRoute &&
                 showMiniPlayer &&
                 resolvedMiniSource != ActiveMiniMediaSource.NONE
 
@@ -1949,7 +1946,6 @@ fun MikaAppRoot(
                 selectedSongIds.isEmpty() &&
                 !isVideoSelectionActive &&
                 !isOnLyricsRoute &&
-                !isOnSpectrumRoute &&
                 showMiniPlayer &&
                 resolvedMiniSource != ActiveMiniMediaSource.NONE &&
                 !showFullPlayer &&
@@ -2257,6 +2253,9 @@ fun MikaAppRoot(
                         onOpenQueues = { showQueueSheet = true },
                         onOpenLibraryCategory = { mode ->
                             navController.navigate(MikaRoute.LibraryCategory(mode.name))
+                        },
+                        onOpenProfile = {
+                            navController.navigate(MikaRoute.Profile) { launchSingleTop = true }
                         }
                     )
                 }
@@ -2314,6 +2313,8 @@ fun MikaAppRoot(
                                 wallpaper = settings.appBackgroundWallpaper,
                                 blurEnabled = settings.appBackgroundBlurEnabled,
                                 blurIntensity = settings.appBackgroundBlurIntensity,
+                                animated = settings.appBackgroundAnimated,
+                                animationSpeed = settings.appBackgroundAnimationSpeed,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -3041,7 +3042,6 @@ fun MikaAppRoot(
                                 onSetTrackSwipeEnabled = viewModel::setTrackSwipeEnabled,
                                 onSetTrackSwipeActions = viewModel::setTrackSwipeActions,
                                 onSetSwipeToOpenDrawer = viewModel::setSwipeToOpenDrawer,
-                                onSetLibraryTabStyle = viewModel::setLibraryTabStyle,
                                 onSetPlayingTrackHighlightStyle = viewModel::setPlayingTrackHighlightStyle,
                                 onSetSongTileStyle = viewModel::setSongTileStyle,
                                 onSetGeneralFont = viewModel::setGeneralFont,
@@ -3111,7 +3111,9 @@ fun MikaAppRoot(
                                 onSetAppBackgroundWallpaper = viewModel::setAppBackgroundWallpaper,
                                 onSetAppBackgroundApplyTarget = viewModel::setAppBackgroundApplyTarget,
                                 onSetAppBackgroundBlurEnabled = viewModel::setAppBackgroundBlurEnabled,
-                                onSetAppBackgroundBlurIntensity = viewModel::setAppBackgroundBlurIntensity
+                                onSetAppBackgroundBlurIntensity = viewModel::setAppBackgroundBlurIntensity,
+                                onSetAppBackgroundAnimated = viewModel::setAppBackgroundAnimated,
+                                onSetAppBackgroundAnimationSpeed = viewModel::setAppBackgroundAnimationSpeed
                             )
                         }
 
@@ -3876,11 +3878,26 @@ fun MikaAppRoot(
                             )
                         }
 
-                        composable<MikaRoute.SpectrumAnalyser> {
-                            SpectrumAnalyserScreen(
-                                playbackState = playbackState,
-                                onTogglePlayPause = viewModel.playbackController::togglePlayPause,
-                                onBack = { navController.popBackStack() }
+                        composable<MikaRoute.Profile> {
+                            val libraryStats by viewModel.libraryStats.collectAsStateWithLifecycle()
+                            val listeningAnalytics by viewModel.listeningAnalytics.collectAsStateWithLifecycle()
+                            ProfileDashboardScreen(
+                                settings = settings,
+                                stats = libraryStats,
+                                analytics = listeningAnalytics,
+                                videosCount = videos.size,
+                                onBack = { navController.popBackStack() },
+                                onUpdateProfile = viewModel::updateUserProfile,
+                                onPlaySong = { song, queue -> viewModel.playSong(song, queue) },
+                                onOpenStatistics = { navController.navigate(MikaRoute.Statistics) { launchSingleTop = true } },
+                                onOpenPlaylists = { navController.navigate(MikaRoute.Playlists) { launchSingleTop = true } },
+                                onOpenFavorites = { navController.navigate(MikaRoute.Collection(CollectionType.FAVORITES.name)) { launchSingleTop = true } },
+                                onOpenHidden = { navController.navigate(MikaRoute.Hidden) { launchSingleTop = true } },
+                                onOpenTrash = {
+                                    viewModel.refreshTrash()
+                                    navController.navigate(MikaRoute.Trash) { launchSingleTop = true }
+                                },
+                                onOpenSettings = { navController.navigate(MikaRoute.Settings()) { launchSingleTop = true } }
                             )
                         }
 
@@ -4645,11 +4662,6 @@ fun MikaAppRoot(
                                 onOpenPlayerEditing = {
                                     navController.navigate(MikaRoute.PlayerSettings) { launchSingleTop = true }
                                 },
-                                onOpenSpectrumAnalyser = {
-                                    if (!isOnSpectrumRoute) {
-                                        navController.navigate(MikaRoute.SpectrumAnalyser) { launchSingleTop = true }
-                                    }
-                                },
                                 onResetEqualizer = viewModel::resetEqualizer,
                                 onOpenQueue = { showQueueSheet = true },
                                 onOpenSleepTimer = { showSleepTimerSheet = true },
@@ -4804,10 +4816,6 @@ fun MikaAppRoot(
                             onToggleFavorite = viewModel::toggleFavorite,
                             onOpenSoundControl = { showSoundControlFromPlayer = true },
                             onOpenSleepTimer = { showSleepTimerSheet = true },
-                            onOpenSpectrumAnalyser = {
-                                minimizeFullPlayer()
-                                navController.navigate(MikaRoute.SpectrumAnalyser) { launchSingleTop = true }
-                            },
                             onOpenPlayerSettings = {
                                 minimizeFullPlayer()
                                 navController.navigate(MikaRoute.PlayerSettings) { launchSingleTop = true }
@@ -4868,10 +4876,6 @@ fun MikaAppRoot(
                             onOpenPlayerEditing = {
                                 minimizeFullPlayer()
                                 navController.navigate(MikaRoute.PlayerSettings) { launchSingleTop = true }
-                            },
-                            onOpenSpectrumAnalyser = {
-                                minimizeFullPlayer()
-                                navController.navigate(MikaRoute.SpectrumAnalyser) { launchSingleTop = true }
                             },
                             onResetEqualizer = viewModel::resetEqualizer,
                             onOpenQueue = { showQueueSheet = true },

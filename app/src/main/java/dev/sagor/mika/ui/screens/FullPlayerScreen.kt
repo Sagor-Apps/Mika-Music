@@ -251,7 +251,6 @@ fun FullPlayerScreen(
     settings: AppSettings = AppSettings(),
     onOpenPlayerBackground: () -> Unit = {},
     onOpenPlayerEditing: () -> Unit = {},
-    onOpenSpectrumAnalyser: () -> Unit = {},
     onShareSong: (Song) -> Unit = {},
     onOpenSoundControl: () -> Unit = onOpenSpeedPitch,
     onResetSoundControl: (() -> Unit)? = null,
@@ -777,23 +776,6 @@ fun FullPlayerScreen(
                                 onOpenSleepTimer()
                             },
                             modifier = Modifier.testTag("menu_sleep_timer")
-                        )
-
-                        MikaDropdownMenuItem(
-                            leadingIcon = {
-                                Icon(
-                                    MikaIcons.Chart,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            },
-                            text = { Text("Spectrum Analyser", fontWeight = FontWeight.Bold) },
-                            onClick = {
-                                showOverflowMenu = false
-                                onOpenSpectrumAnalyser()
-                            },
-                            modifier = Modifier.testTag("menu_spectrum_analyser")
                         )
 
                         MikaDropdownMenuItem(

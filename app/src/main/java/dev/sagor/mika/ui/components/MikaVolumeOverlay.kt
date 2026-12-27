@@ -1,10 +1,14 @@
 package dev.sagor.mika.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
@@ -14,7 +18,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,22 +27,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -84,7 +92,7 @@ object MikaVolumeBoostMath {
 
 /**
  * Custom in-app volume overlay supporting 0%..200% (0..100% system volume + 101..200% LoudnessEnhancer boost).
- * Replaces the phone's default system volume overlay inside Mika Player.
+ * Features smooth spring fill, interactive mute/unmute toggle, haptic boundary ticks, and clear scale ticks.
  */
 @Composable
 fun MikaVolumeOverlay(
@@ -96,15 +104,38 @@ fun MikaVolumeOverlay(
 ) {
     val clamped = volumePct.coerceIn(0, 200)
     val isBoosted = clamped > 100
+    val isMuted = clamped == 0
     val accent = MaterialTheme.colorScheme.primary
     val boostColor = Color(0xFFFF7A2F)
-    val activeColor = if (isBoosted) boostColor else accent
-    val cornerDp = LocalMikaColors.current.cornerRadiusDp.coerceIn(8, 28).dp
+    val muteColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val targetColor = when {
+        isBoosted -> boostColor
+        isMuted -> muteColor
+        else -> accent
+    }
+    val activeColor by animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "volume_active_color"
+    )
+    val animatedFill by animateFloatAsState(
+        targetValue = (clamped / 200f).coerceIn(0f, 1f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.85f),
+        label = "volume_fill_fraction"
+    )
+    val haptics = LocalHapticFeedback.current
+    var lastNonZeroVolume by remember { mutableIntStateOf(if (clamped > 0) clamped else 60) }
+    var lastHapticMilestone by remember { mutableIntStateOf(-1) }
+    if (clamped > 0) {
+        lastNonZeroVolume = clamped
+    }
+
+    val cornerDp = LocalMikaColors.current.cornerRadiusDp.coerceIn(18, 32).dp
 
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn() + slideInHorizontally(
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.8f),
             initialOffsetX = { it / 2 }
         ),
         exit = fadeOut() + slideOutHorizontally(
@@ -116,62 +147,89 @@ fun MikaVolumeOverlay(
         Surface(
             shape = RoundedCornerShape(cornerDp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-            border = BorderStroke(1.2.dp, activeColor.copy(alpha = if (isBoosted) 0.65f else 0.32f)),
-            tonalElevation = 8.dp,
-            shadowElevation = 10.dp,
+            border = BorderStroke(
+                width = if (isBoosted) 1.5.dp else 1.dp,
+                color = activeColor.copy(alpha = if (isBoosted) 0.65f else 0.30f)
+            ),
+            tonalElevation = 10.dp,
+            shadowElevation = 14.dp,
             modifier = Modifier
-                .width(64.dp)
+                .width(70.dp)
                 .testTag("mika_volume_overlay")
         ) {
             Column(
-                modifier = Modifier
-                    .padding(vertical = 12.dp, horizontal = 10.dp),
+                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "$clamped",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp
-                    ),
-                    color = activeColor,
-                    modifier = Modifier.testTag("mika_volume_overlay_pct")
-                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = activeColor.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = "$clamped%",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp
+                        ),
+                        color = activeColor,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .testTag("mika_volume_overlay_pct")
+                    )
+                }
 
-                if (isBoosted) {
+                AnimatedVisibility(
+                    visible = isBoosted,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = boostColor.copy(alpha = 0.18f)
+                        color = boostColor.copy(alpha = 0.18f),
+                        border = BorderStroke(0.75.dp, boostColor.copy(alpha = 0.45f))
                     ) {
+                        val boostDb = MikaVolumeBoostMath.volumePctToBoostPreAmpDb(clamped)
                         Text(
-                            text = "BOOST",
+                            text = "+${boostDb.roundToInt()}dB",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.5.sp,
+                                fontSize = 9.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.4.sp
+                                letterSpacing = 0.3.sp
                             ),
                             color = boostColor,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
 
-                // Vertical touchable track (0 at bottom, 100% halfway, 200% at top)
+                // Vertical interactive slider track (0% bottom, 100% mid, 200% top)
                 var trackHeightPx by remember { mutableFloatStateOf(1f) }
                 val latestOnChange by rememberUpdatedState(onVolumePctChange)
                 val latestOnInteract by rememberUpdatedState(onInteract)
 
                 fun updateFromY(y: Float) {
                     val frac = 1f - (y / trackHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    val newPct = (frac * 200f).roundToInt().coerceIn(0, 200)
+                    val milestone = when (newPct) {
+                        0 -> 0
+                        in 99..101 -> 100
+                        200 -> 200
+                        else -> -1
+                    }
+                    if (milestone != -1 && milestone != lastHapticMilestone) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    lastHapticMilestone = milestone
                     latestOnInteract()
-                    latestOnChange((frac * 200f).roundToInt().coerceIn(0, 200))
+                    latestOnChange(newPct)
                 }
 
                 Box(
                     modifier = Modifier
-                        .width(36.dp)
-                        .height(176.dp)
+                        .width(48.dp)
+                        .height(188.dp)
                         .onSizeChanged { trackHeightPx = it.height.toFloat() }
                         .pointerInput(Unit) {
                             detectTapGestures { offset -> updateFromY(offset.y) }
@@ -188,47 +246,100 @@ fun MikaVolumeOverlay(
                         .testTag("mika_volume_overlay_track"),
                     contentAlignment = Alignment.BottomCenter
                 ) {
-                    // Track capsule
+                    // Recessed track capsule
                     Box(
                         modifier = Modifier
-                            .width(10.dp)
+                            .width(14.dp)
                             .fillMaxHeight()
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f))
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                     )
-                    // Fill bar
-                    val fillFraction = (clamped / 200f).coerceIn(0f, 1f)
+                    // Subtle 50% and 150% tick guides
                     Box(
                         modifier = Modifier
-                            .width(10.dp)
-                            .fillMaxHeight(fillFraction)
+                            .align(Alignment.TopCenter)
+                            .padding(top = 47.dp)
+                            .width(24.dp)
+                            .height(1.dp)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 47.dp)
+                            .width(24.dp)
+                            .height(1.dp)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f))
+                    )
+                    // Prominent 100% nominal ceiling tick
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .width(30.dp)
+                            .height(2.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
+                    )
+                    // Animated gradient fill bar
+                    Box(
+                        modifier = Modifier
+                            .width(14.dp)
+                            .fillMaxHeight(animatedFill)
                             .clip(CircleShape)
                             .background(
                                 if (isBoosted) {
                                     Brush.verticalGradient(listOf(boostColor, Color(0xFFFFB020), accent))
                                 } else {
-                                    Brush.verticalGradient(listOf(accent, accent.copy(alpha = 0.78f)))
+                                    Brush.verticalGradient(listOf(activeColor, activeColor.copy(alpha = 0.72f)))
                                 }
                             )
                     )
-                    // 100% reference tick notch
+                    // Subtle floating thumb dot aligned to fill edge
+                    val thumbBottomPadding = (animatedFill * 172f).coerceIn(0f, 172f).dp
                     Box(
                         modifier = Modifier
-                            .align(Alignment.Center)
-                            .fillMaxWidth(0.55f)
-                            .height(2.dp)
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = thumbBottomPadding)
+                            .size(16.dp)
+                            .shadow(3.dp, CircleShape)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                            .background(Color.White)
+                            .padding(3.dp)
+                            .clip(CircleShape)
+                            .background(activeColor)
                     )
                 }
 
-                Spacer(Modifier.height(2.dp))
-                Icon(
-                    imageVector = if (clamped == 0) MikaIcons.VolumeMute else MikaIcons.VolumeHigh,
-                    contentDescription = "Volume $clamped percent",
-                    tint = activeColor,
-                    modifier = Modifier.size(22.dp)
-                )
+                // Interactive Mute / Unmute Button (48.dp touch target)
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onInteract()
+                        if (isMuted) {
+                            onVolumePctChange(lastNonZeroVolume.coerceIn(10, 200))
+                        } else {
+                            onVolumePctChange(0)
+                        }
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("mika_volume_overlay_mute_button")
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = activeColor.copy(alpha = 0.14f),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isMuted) MikaIcons.VolumeMute else MikaIcons.VolumeHigh,
+                                contentDescription = if (isMuted) "Unmute volume" else "Mute volume",
+                                tint = activeColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

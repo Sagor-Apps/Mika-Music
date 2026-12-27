@@ -317,7 +317,9 @@ fun SettingsScreen(
     onSetAppBackgroundWallpaper: (AppBackgroundWallpaper) -> Unit = {},
     onSetAppBackgroundApplyTarget: (dev.sagor.mika.model.BackgroundApplyTarget) -> Unit = {},
     onSetAppBackgroundBlurEnabled: (Boolean) -> Unit = {},
-    onSetAppBackgroundBlurIntensity: (Float) -> Unit = {}
+    onSetAppBackgroundBlurIntensity: (Float) -> Unit = {},
+    onSetAppBackgroundAnimated: (Boolean) -> Unit = {},
+    onSetAppBackgroundAnimationSpeed: (Float) -> Unit = {}
 ) {
     val routeCategory = remember(initialCategoryName) {
         resolveSettingsCategory(initialCategoryName)
@@ -1072,17 +1074,16 @@ fun SettingsScreen(
                         SettingsCategory.APPEARANCE -> mapOf(
                             "launcher_icon" to 0,
                             "typography_sizing" to 1,
-                            "library_tab_style" to 2,
-                            "playing_highlight_style" to 3,
-                            "song_tile_style" to 4,
-                            "playback_icons" to 5,
-                            "list_display" to 6,
-                            "track_tile_customization" to 7,
-                            "home_customization" to 8,
-                            "home_sections" to 8,
-                            "statistics_layout" to 9,
-                            "stats_sections" to 9,
-                            "party_mode_and_resume_ui" to 10
+                            "playing_highlight_style" to 2,
+                            "song_tile_style" to 3,
+                            "playback_icons" to 4,
+                            "list_display" to 5,
+                            "track_tile_customization" to 6,
+                            "home_customization" to 7,
+                            "home_sections" to 7,
+                            "statistics_layout" to 8,
+                            "stats_sections" to 8,
+                            "party_mode_and_resume_ui" to 9
                         )
                         SettingsCategory.NAVIGATION -> mapOf(
                             "bottom_destinations" to 0,
@@ -1201,7 +1202,9 @@ fun SettingsScreen(
                                     onSetAppBackgroundWallpaper = onSetAppBackgroundWallpaper,
                                     onSetAppBackgroundApplyTarget = onSetAppBackgroundApplyTarget,
                                     onSetAppBackgroundBlurEnabled = onSetAppBackgroundBlurEnabled,
-                                    onSetAppBackgroundBlurIntensity = onSetAppBackgroundBlurIntensity
+                                    onSetAppBackgroundBlurIntensity = onSetAppBackgroundBlurIntensity,
+                                    onSetAppBackgroundAnimated = onSetAppBackgroundAnimated,
+                                    onSetAppBackgroundAnimationSpeed = onSetAppBackgroundAnimationSpeed
                                 )
                                 SettingsCategory.APPEARANCE -> settingsAppearanceCategoryItems(
                                     settings = settings,
@@ -1215,7 +1218,6 @@ fun SettingsScreen(
                                     onSetFontScale = onSetFontScale,
                                     onSetAppIconScale = onSetAppIconScale,
                                     onSetCornerRadiusDp = onSetCornerRadiusDp,
-                                    onSetLibraryTabStyle = onSetLibraryTabStyle,
                                     onSetPlayingTrackHighlightStyle = onSetPlayingTrackHighlightStyle,
                                     onSetSongTileStyle = onSetSongTileStyle,
                                     onSetPlaybackIconStyle = onSetPlaybackIconStyle,

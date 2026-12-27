@@ -42,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import dev.sagor.mika.model.AppIconPreset
 import dev.sagor.mika.model.AppSettings
 import dev.sagor.mika.model.CollectionType
 import dev.sagor.mika.model.MainTab
@@ -99,7 +98,8 @@ fun MikaNavigationDrawerContent(
     onOpenPlaylists: () -> Unit = {},
     isPlaylistsSelected: Boolean = false,
     onOpenQueues: () -> Unit = {},
-    onOpenLibraryCategory: (LibraryCategoryMode) -> Unit = {}
+    onOpenLibraryCategory: (LibraryCategoryMode) -> Unit = {},
+    onOpenProfile: () -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val mikaColors = LocalMikaColors.current
@@ -155,14 +155,7 @@ fun MikaNavigationDrawerContent(
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.size(42.dp)
                         ) {
-                            val drawerIconRes = when (settings.appIconPreset) {
-                                AppIconPreset.DEFAULT -> R.drawable.ic_app_preset_default
-                                AppIconPreset.BOY -> R.drawable.ic_app_preset_boy
-                                AppIconPreset.GIRL -> R.drawable.ic_app_preset_girl
-                                AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
-                                AppIconPreset.MI -> R.drawable.ic_app_preset_mi
-                                AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
-                            }
+                            val drawerIconRes = dev.sagor.mika.util.AppIconManager.previewDrawableRes(settings.appIconPreset)
                             Image(
                                 painter = painterResource(id = drawerIconRes),
                                 contentDescription = "Mika Player Icon",
@@ -193,7 +186,72 @@ fun MikaNavigationDrawerContent(
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    onClick = {
+                        onCloseDrawer()
+                        onOpenProfile()
+                    },
+                    shape = RoundedCornerShape(cornerDp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("drawer_profile_dashboard_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = accent.copy(alpha = 0.16f),
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            if (settings.userProfileAvatarUri.isNotBlank()) {
+                                coil.compose.AsyncImage(
+                                    model = settings.userProfileAvatarUri,
+                                    contentDescription = "User Profile",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = MikaIcons.User,
+                                    contentDescription = "User Profile",
+                                    tint = accent,
+                                    modifier = Modifier.padding(8.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = settings.userProfileName.ifBlank { "Music Lover" },
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Profile & Dashboard",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = MikaIcons.ArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
