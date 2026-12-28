@@ -18,7 +18,6 @@
     <color name="icon_bg_sakura">#FF451431</color>
     <color name="icon_bg_aurora">#FF071A24</color>
     <color name="icon_bg_nebula">#FF0F0B26</color>
-    <color name="icon_bg_ocean">#FF061E33</color>
     <color name="icon_bg_matcha">#FF16241C</color>
     <color name="icon_bg_obsidian">#FF090B10</color>
 </resources>

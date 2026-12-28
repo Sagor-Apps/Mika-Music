@@ -394,7 +394,6 @@ enum class AppIconPreset(val label: String, val subtitle: String) {
     SAKURA("Sakura Disc", "Blossom melody ring"),
     AURORA("Aurora Prism", "Teal & violet glass"),
     NEBULA("Cosmic Nebula", "Starlight vinyl disc"),
-    OCEAN("Deep Ocean", "Azure wave bars"),
     MATCHA("Soft Matcha", "Calm sage acoustic"),
     OBSIDIAN("Obsidian Halo", "Matte neon ring")
 }

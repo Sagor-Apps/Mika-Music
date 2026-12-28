@@ -818,7 +818,7 @@ class SettingsDataStore(private val context: Context) {
                 when (raw) {
                     "MIKA_GIRL" -> AppIconPreset.GIRL
                     "VIOLET_LINE" -> AppIconPreset.HEADPHONE_M
-                    "BLUE", "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM", "EMERALD", "SUNSET" -> AppIconPreset.DEFAULT
+                    "BLUE", "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM", "EMERALD", "SUNSET", "OCEAN" -> AppIconPreset.DEFAULT
                     else -> runCatching { AppIconPreset.valueOf(raw) }.getOrNull()
                 }
             } ?: AppIconPreset.DEFAULT,

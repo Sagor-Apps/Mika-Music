@@ -20,7 +20,6 @@ object AppIconManager {
         AppIconPreset.SAKURA to "dev.sagor.mika.MainLauncherSakura",
         AppIconPreset.AURORA to "dev.sagor.mika.MainLauncherAurora",
         AppIconPreset.NEBULA to "dev.sagor.mika.MainLauncherNebula",
-        AppIconPreset.OCEAN to "dev.sagor.mika.MainLauncherOcean",
         AppIconPreset.MATCHA to "dev.sagor.mika.MainLauncherMatcha",
         AppIconPreset.OBSIDIAN to "dev.sagor.mika.MainLauncherObsidian"
     )
@@ -37,7 +36,6 @@ object AppIconManager {
         AppIconPreset.SAKURA -> R.drawable.ic_app_preset_sakura
         AppIconPreset.AURORA -> R.drawable.ic_app_preset_aurora
         AppIconPreset.NEBULA -> R.drawable.ic_app_preset_nebula
-        AppIconPreset.OCEAN -> R.drawable.ic_app_preset_ocean
         AppIconPreset.MATCHA -> R.drawable.ic_app_preset_matcha
         AppIconPreset.OBSIDIAN -> R.drawable.ic_app_preset_obsidian
     }
