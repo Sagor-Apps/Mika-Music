@@ -37,10 +37,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import dev.sagor.mika.ui.components.MikaDropdownMenu
+import dev.sagor.mika.ui.components.MikaDropdownMenuItem
+import dev.sagor.mika.ui.components.rememberPersistentLazyGridState
+import dev.sagor.mika.ui.components.rememberPersistentLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -407,7 +409,7 @@ fun VideosSkeletonLoader(
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             userScrollEnabled = false,
-            contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = bottomPadding),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = bottomPadding),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = modifier
@@ -448,7 +450,7 @@ fun VideosSkeletonLoader(
     } else {
         LazyColumn(
             userScrollEnabled = false,
-            contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = bottomPadding),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = modifier
                 .fillMaxSize()
@@ -521,6 +523,7 @@ fun VideoFoldersTabContent(
     onShareVideos: (List<VideoItem>) -> Unit,
     onInfoVideo: (VideoItem) -> Unit,
     onDeleteVideos: (List<VideoItem>) -> Unit,
+    onExcludeFolder: (String) -> Unit = {},
     bottomPadding: Dp,
     scrollToTopTrigger: Int,
     modifier: Modifier = Modifier
@@ -532,10 +535,13 @@ fun VideoFoldersTabContent(
         onSelectFolderPath(null)
     }
 
-    val folderListState = rememberLazyListState()
-    val folderGridState = rememberLazyGridState()
-    val videoListState = rememberLazyListState()
-    val videoGridState = rememberLazyGridState()
+    val folderListState = rememberPersistentLazyListState("video_folders_root_list")
+    val folderGridState = rememberPersistentLazyGridState("video_folders_root_grid")
+    val activeFolderScrollKey = remember(activeFolder?.path) {
+        "video_folder_detail_${activeFolder?.path.orEmpty()}"
+    }
+    val videoListState = rememberPersistentLazyListState("${activeFolderScrollKey}_list")
+    val videoGridState = rememberPersistentLazyGridState("${activeFolderScrollKey}_grid")
 
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {
@@ -550,29 +556,51 @@ fun VideoFoldersTabContent(
     if (activeFolder != null) {
         val folderVideos = activeFolder.videos
         Column(modifier = modifier.fillMaxSize()) {
-            Surface(
-                onClick = { onSelectFolderPath(null) },
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            Row(
                 modifier = Modifier
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                    .testTag("video_folder_back_chip")
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    onClick = { onSelectFolderPath(null) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .testTag("video_folder_back_chip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.ArrowLeft,
+                            contentDescription = "Back to folders",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = activeFolder.displayName,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        onExcludeFolder(activeFolder.path)
+                        onSelectFolderPath(null)
+                    },
+                    modifier = Modifier.testTag("video_folder_detail_exclude_btn")
                 ) {
                     Icon(
-                        imageVector = MikaIcons.ArrowLeft,
-                        contentDescription = "Back to folders",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = activeFolder.displayName,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        imageVector = MikaIcons.EyeSlash,
+                        contentDescription = "Exclude folder",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -735,7 +763,8 @@ fun VideoFoldersTabContent(
                     VideoFolderCard(
                         folder = folder,
                         isGrid = true,
-                        onClick = { onSelectFolderPath(folder.path) }
+                        onClick = { onSelectFolderPath(folder.path) },
+                        onExcludeFolder = { onExcludeFolder(folder.path) }
                     )
                 }
             }
@@ -759,7 +788,8 @@ fun VideoFoldersTabContent(
                     VideoFolderCard(
                         folder = folder,
                         isGrid = false,
-                        onClick = { onSelectFolderPath(folder.path) }
+                        onClick = { onSelectFolderPath(folder.path) },
+                        onExcludeFolder = { onExcludeFolder(folder.path) }
                     )
                 }
             }
@@ -771,11 +801,13 @@ fun VideoFoldersTabContent(
 private fun VideoFolderCard(
     folder: VideoFolderSummary,
     isGrid: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onExcludeFolder: () -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val countLabel = if (folder.videos.size == 1) "1 video" else "${folder.videos.size} videos"
     val sizeLabel = Formatters.formatFileSize(folder.totalSizeBytes)
+    var showFolderMenu by remember { mutableStateOf(false) }
 
     MikaGlassSurface(
         shape = RoundedCornerShape(12.dp),
@@ -787,19 +819,64 @@ private fun VideoFolderCard(
     ) {
         if (isGrid) {
             Column(modifier = Modifier.padding(12.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(accent.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Icon(
-                        imageVector = MikaIcons.Folder,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(accent.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Folder,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Box {
+                        IconButton(
+                            onClick = { showFolderMenu = true },
+                            modifier = Modifier.testTag("video_folder_menu_${folder.displayName}")
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.MoreVert,
+                                contentDescription = "Folder options",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        MikaDropdownMenu(
+                            expanded = showFolderMenu,
+                            onDismissRequest = { showFolderMenu = false }
+                        ) {
+                            MikaDropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = MikaIcons.EyeSlash,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        text = "Exclude folder",
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                onClick = {
+                                    showFolderMenu = false
+                                    onExcludeFolder()
+                                }
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -821,7 +898,7 @@ private fun VideoFolderCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -863,12 +940,45 @@ private fun VideoFolderCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Icon(
-                    imageVector = MikaIcons.ArrowRight,
-                    contentDescription = "Open ${folder.displayName}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box {
+                    IconButton(
+                        onClick = { showFolderMenu = true },
+                        modifier = Modifier.testTag("video_folder_menu_${folder.displayName}")
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.MoreVert,
+                            contentDescription = "Folder options",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    MikaDropdownMenu(
+                        expanded = showFolderMenu,
+                        onDismissRequest = { showFolderMenu = false }
+                    ) {
+                        MikaDropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = MikaIcons.EyeSlash,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = "Exclude folder",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            onClick = {
+                                showFolderMenu = false
+                                onExcludeFolder()
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -895,12 +1005,13 @@ fun VideoFolderTreeTabContent(
     onShareVideos: (List<VideoItem>) -> Unit,
     onInfoVideo: (VideoItem) -> Unit,
     onDeleteVideos: (List<VideoItem>) -> Unit,
+    onExcludeFolder: (String) -> Unit = {},
     bottomPadding: Dp,
     scrollToTopTrigger: Int,
     modifier: Modifier = Modifier
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    val listState = rememberLazyListState()
+    val listState = rememberPersistentLazyListState("video_tree_${selectedTreePath.ifBlank { "root" }}")
     var expandedPaths by remember(rootNode) {
         mutableStateOf<Set<String>>(
             rootNode.children.take(3).mapTo(linkedSetOf()) { it.path }
@@ -1049,7 +1160,8 @@ fun VideoFolderTreeTabContent(
                         onHideVideos = onHideVideos,
                         onShareVideos = onShareVideos,
                         onInfoVideo = onInfoVideo,
-                        onDeleteVideos = onDeleteVideos
+                        onDeleteVideos = onDeleteVideos,
+                        onExcludeFolder = onExcludeFolder
                     )
                 }
                 items(
@@ -1109,7 +1221,8 @@ private fun TreeFolderNodeView(
     onHideVideos: (List<VideoItem>) -> Unit,
     onShareVideos: (List<VideoItem>) -> Unit,
     onInfoVideo: (VideoItem) -> Unit,
-    onDeleteVideos: (List<VideoItem>) -> Unit
+    onDeleteVideos: (List<VideoItem>) -> Unit,
+    onExcludeFolder: (String) -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val isExpanded = node.path in expandedPaths
@@ -1187,8 +1300,7 @@ private fun TreeFolderNodeView(
                 }
                 if (node.children.isNotEmpty()) {
                     IconButton(
-                        onClick = { onFocusFolder(node.path) },
-                        modifier = Modifier.size(40.dp)
+                        onClick = { onFocusFolder(node.path) }
                     ) {
                         Icon(
                             imageVector = MikaIcons.ArrowRight,
@@ -1197,6 +1309,21 @@ private fun TreeFolderNodeView(
                             modifier = Modifier.size(16.dp)
                         )
                     }
+                }
+                IconButton(
+                    onClick = {
+                        val realPath = node.directVideos.firstOrNull()?.folderPath
+                            ?.takeIf { it.isNotBlank() } ?: node.path
+                        onExcludeFolder(realPath)
+                    },
+                    modifier = Modifier.testTag("videos_tree_exclude_${node.path}")
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.EyeSlash,
+                        contentDescription = "Exclude ${node.name}",
+                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                        modifier = Modifier.size(17.dp)
+                    )
                 }
             }
         }
@@ -1229,7 +1356,8 @@ private fun TreeFolderNodeView(
                         onHideVideos = onHideVideos,
                         onShareVideos = onShareVideos,
                         onInfoVideo = onInfoVideo,
-                        onDeleteVideos = onDeleteVideos
+                        onDeleteVideos = onDeleteVideos,
+                        onExcludeFolder = onExcludeFolder
                     )
                 }
                 node.directVideos.forEach { video ->

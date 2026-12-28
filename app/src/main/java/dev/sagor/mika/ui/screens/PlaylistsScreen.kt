@@ -296,7 +296,7 @@ fun PlaylistsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("playlists_screen"),
-            contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = 164.dp + miniInset),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 164.dp + miniInset),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Quick Collections Grid (ALWAYS visible above the tabs across All / Normal / Smart)

@@ -40,10 +40,10 @@ object MediaScanner {
     )
 
     val supportedExtensions = setOf(
-        "mp3", "m4a", "aac", "flac", "wav", "ogg", "oga", "opus",
-        "wma", "alac", "amr", "3gp", "3ga", "mka", "aiff", "aif",
+        "mp3", "mp2", "mp1", "m4a", "aac", "adts", "flac", "wav", "ogg", "oga", "opus",
+        "spx", "wma", "alac", "amr", "3gp", "3ga", "mka", "aiff", "aif", "aifc",
         "ape", "dsf", "dff", "m4b", "m4p", "mp4", "mid", "midi",
-        "webm", "ac3", "eac3", "dts", "caf", "wv", "tta"
+        "webm", "ac3", "eac3", "dts", "caf", "wv", "tta", "mpc", "ofr", "tak", "mlp", "thd", "ra", "rm"
     )
 
     fun requiredAudioPermission(): String {

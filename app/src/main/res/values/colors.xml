@@ -14,8 +14,8 @@
     <color name="icon_bg_mi">#FFE5EFF8</color>
     <color name="icon_bg_headphone">#FF171B3B</color>
     <color name="icon_bg_cyber">#FF05102E</color>
-    <color name="icon_bg_royal">#FF161332</color>
-    <color name="icon_bg_sakura">#FF451431</color>
+    <color name="icon_bg_royal">#FF010101</color>
+    <color name="icon_bg_sakura">#FF020202</color>
     <color name="icon_bg_aurora">#FF071A24</color>
     <color name="icon_bg_nebula">#FF0F0B26</color>
     <color name="icon_bg_matcha">#FF16241C</color>

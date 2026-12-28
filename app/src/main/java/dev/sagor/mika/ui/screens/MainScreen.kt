@@ -1186,7 +1186,7 @@ private fun EmbeddedGenresTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("tab_genres_list"),
-                contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = 172.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 172.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(genres, key = { it.name }) { genre ->
@@ -1292,7 +1292,7 @@ private fun EmbeddedCollectionTab(
             )
         }
     } else {
-        val listState = rememberLazyListState()
+        val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("embedded_tab_${title.lowercase().replace(' ', '_')}")
         LaunchedEffect(scrollToTopTrigger) {
             if (scrollToTopTrigger > 0) {
                 listState.animateScrollToItem(0)
@@ -1321,7 +1321,7 @@ private fun EmbeddedCollectionTab(
                         } else Modifier
                     )
                     .testTag("tab_${title.lowercase().replace(' ', '_')}_list"),
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 172.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 172.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 items(songs, key = { it.id }, contentType = { "song_row" }) { song ->

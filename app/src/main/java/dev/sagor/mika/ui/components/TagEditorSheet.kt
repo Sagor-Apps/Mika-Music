@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,6 +73,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import coil.compose.AsyncImage
 import dev.sagor.mika.media.ArtworkManager
+import dev.sagor.mika.media.AudioTagWriter
 import dev.sagor.mika.model.MoodPresets
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.ui.icons.MikaIcons
@@ -217,6 +219,9 @@ fun TagEditorSheet(
     val extBadge = remember(singleSong.filePath) {
         singleSong.filePath.substringAfterLast('.', "").uppercase().takeIf { it.length in 2..5 }
     }
+    val supportsEmbeddedWrite = remember(singleSong.filePath, singleSong.mimeType) {
+        AudioTagWriter.isSupportedForTagEditing(singleSong.filePath, singleSong.mimeType)
+    }
     val modifiedCount by remember(
         songs, isBatch, singleSong, title, artist, album, genre,
         yearText, trackNumberText, moodModified, ratingModified,
@@ -303,11 +308,15 @@ fun TagEditorSheet(
                             } else {
                                 buildString {
                                     if (extBadge != null) append("$extBadge · ")
-                                    append("Writes directly to file")
+                                    append(if (supportsEmbeddedWrite) "Embedded tags supported" else "Saved to Mika library")
                                 }
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (!isBatch && !supportsEmbeddedWrite) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -317,6 +326,45 @@ fun TagEditorSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    if (modifiedCount > 0) {
+                        IconButton(
+                            onClick = {
+                                title = if (isBatch) "" else singleSong.title
+                                artist = if (isBatch) commonValue { it.artist } else singleSong.artist
+                                album = if (isBatch) commonValue { it.album } else singleSong.album
+                                genre = if (isBatch) commonValue { it.genre } else singleSong.genre
+                                yearText = if (isBatch) {
+                                    val distinctYears = songs.map { it.year }.distinct()
+                                    if (distinctYears.size == 1 && distinctYears.first() > 0) distinctYears.first().toString() else ""
+                                } else {
+                                    if (singleSong.year > 0) singleSong.year.toString() else ""
+                                }
+                                trackNumberText = if (!isBatch && singleSong.trackNumber > 0) singleSong.trackNumber.toString() else ""
+                                mood = initialMood
+                                moodModified = false
+                                rating = initialRating
+                                ratingModified = false
+                                pickedArtworkUri = null
+                                clearCustomArtwork = false
+                            },
+                            modifier = Modifier.testTag("tag_editor_reset_button")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Refresh,
+                                    contentDescription = "Reset changes",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(mikaScaledIcon(19.dp))
+                                )
+                            }
+                        }
+                    }
                     IconButton(
                         onClick = { preserveDateModified = !preserveDateModified },
                         modifier = Modifier.testTag("tag_editor_preserve_date")
@@ -724,6 +772,109 @@ fun TagEditorSheet(
                             color = accent,
                             modifier = Modifier.padding(start = 2.dp, bottom = 2.dp)
                         )
+
+                        if (!isBatch) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val fileStem = remember(singleSong.filePath, singleSong.title) {
+                                    singleSong.filePath
+                                        .substringAfterLast('/')
+                                        .substringBeforeLast('.')
+                                        .ifBlank { singleSong.title }
+                                }
+                                Surface(
+                                    onClick = {
+                                        val cleaned = fileStem.replace('_', ' ').trim()
+                                        val trackPrefixRegex = Regex("""^(\d{1,3})\s*[.\-)]\s*(.+)$""")
+                                        val match = trackPrefixRegex.find(cleaned)
+                                        val body = if (match != null) {
+                                            trackNumberText = match.groupValues[1].trimStart('0').ifBlank { "1" }
+                                            match.groupValues[2].trim()
+                                        } else cleaned
+                                        val sep = listOf(" - ", " – ", " — ").firstOrNull { body.contains(it) }
+                                        if (sep != null) {
+                                            val parts = body.split(sep, limit = 2)
+                                            artist = parts[0].trim()
+                                            title = parts[1].trim()
+                                        } else if (body.isNotBlank()) {
+                                            title = body
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = accent.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("tag_tool_from_filename")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    ) {
+                                        Text(
+                                            text = "From filename",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = accent
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = {
+                                        val prevTitle = title
+                                        title = artist
+                                        artist = prevTitle
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("tag_tool_swap_title_artist")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    ) {
+                                        Text(
+                                            text = "Swap title / artist",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = {
+                                        fun String.toTitleCaseClean(): String =
+                                            trim().split(Regex("\\s+")).joinToString(" ") { word ->
+                                                if (word.isEmpty()) word
+                                                else word.lowercase().replaceFirstChar { it.uppercase() }
+                                            }
+                                        if (title.isNotBlank()) title = title.toTitleCaseClean()
+                                        if (artist.isNotBlank()) artist = artist.toTitleCaseClean()
+                                        if (album.isNotBlank()) album = album.toTitleCaseClean()
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("tag_tool_title_case")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    ) {
+                                        Text(
+                                            text = "Title case",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         if (!isBatch) {
                             OutlinedTextField(

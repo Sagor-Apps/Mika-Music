@@ -29,6 +29,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.TsExtractor
 import dev.sagor.mika.data.repository.MusicRepository
 import dev.sagor.mika.model.ResumedVideoBanner
 import dev.sagor.mika.model.SoundControlSettings
@@ -352,7 +355,13 @@ class VideoPlaybackController(
             .setBackBuffer(10_000, /* retainBackBufferFromKeyframe = */ true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
+        val extractorsFactory = DefaultExtractorsFactory()
+            .setConstantBitrateSeekingEnabled(true)
+            .setConstantBitrateSeekingAlwaysEnabled(true)
+            .setTsExtractorTimestampSearchBytes(1500 * TsExtractor.TS_PACKET_SIZE)
+        val mediaSourceFactory = DefaultMediaSourceFactory(context, extractorsFactory)
         return ExoPlayer.Builder(context, renderersFactory)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(videoAudioAttributes, !cachedAllowSimultaneous)
             .setHandleAudioBecomingNoisy(true)

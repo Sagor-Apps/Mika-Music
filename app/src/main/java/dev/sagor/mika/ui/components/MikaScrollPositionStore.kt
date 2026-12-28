@@ -37,11 +37,16 @@ fun rememberPersistentLazyListState(key: String): LazyListState {
     }
     DisposableEffect(key, state) {
         onDispose {
-            MikaScrollPositionStore.save(
-                key,
-                state.firstVisibleItemIndex,
-                state.firstVisibleItemScrollOffset
-            )
+            if (state.layoutInfo.totalItemsCount > 0 ||
+                state.firstVisibleItemIndex > 0 ||
+                state.firstVisibleItemScrollOffset > 0
+            ) {
+                MikaScrollPositionStore.save(
+                    key,
+                    state.firstVisibleItemIndex,
+                    state.firstVisibleItemScrollOffset
+                )
+            }
         }
     }
     return state
@@ -58,11 +63,16 @@ fun rememberPersistentLazyGridState(key: String): LazyGridState {
     }
     DisposableEffect(key, state) {
         onDispose {
-            MikaScrollPositionStore.save(
-                key,
-                state.firstVisibleItemIndex,
-                state.firstVisibleItemScrollOffset
-            )
+            if (state.layoutInfo.totalItemsCount > 0 ||
+                state.firstVisibleItemIndex > 0 ||
+                state.firstVisibleItemScrollOffset > 0
+            ) {
+                MikaScrollPositionStore.save(
+                    key,
+                    state.firstVisibleItemIndex,
+                    state.firstVisibleItemScrollOffset
+                )
+            }
         }
     }
     return state

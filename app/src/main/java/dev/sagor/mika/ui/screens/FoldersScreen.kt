@@ -379,20 +379,13 @@ fun FoldersScreen(
     }
 
     val totalFolderCount = unifiedRootFolders.size
-    val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("folders_list")
+    val currentScrollKey = remember(browserState.currentPath, selectedVideoFolder) {
+        "folders_path_${browserState.currentPath ?: "root"}_${selectedVideoFolder.orEmpty()}"
+    }
+    val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState(currentScrollKey)
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {
             listState.animateScrollToItem(0)
-        }
-    }
-    var lastObservedFolderKey by remember {
-        mutableStateOf("${browserState.currentPath}|${selectedVideoFolder.orEmpty()}")
-    }
-    LaunchedEffect(browserState.currentPath, selectedVideoFolder) {
-        val currentKey = "${browserState.currentPath}|${selectedVideoFolder.orEmpty()}"
-        if (currentKey != lastObservedFolderKey) {
-            lastObservedFolderKey = currentKey
-            listState.scrollToItem(0)
         }
     }
 
@@ -648,6 +641,40 @@ fun FoldersScreen(
                                 onOpenSettings()
                             }
                         )
+                        val activeExcludablePath = when {
+                            isInsideAudioFolder && !browserState.currentPath.isNullOrBlank() -> browserState.currentPath
+                            selectedVideoFolder != null -> fallbackVideoOnlyItems.firstOrNull()?.folderPath
+                                ?.takeIf { it.isNotBlank() } ?: selectedVideoFolder
+                            else -> null
+                        }
+                        if (!activeExcludablePath.isNullOrBlank()) {
+                            MikaDropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        MikaIcons.EyeSlash,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        text = "Exclude this folder",
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                onClick = {
+                                    showFilterMenu = false
+                                    onExcludeFolder(activeExcludablePath)
+                                    if (selectedVideoFolder != null) {
+                                        selectedVideoFolder = null
+                                    } else {
+                                        onNavigateUp()
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -737,8 +764,8 @@ fun FoldersScreen(
                     .fillMaxSize()
                     .testTag("folders_screen"),
                 contentPadding = PaddingValues(
-                    start = 5.dp,
-                    end = 5.dp,
+                    start = 10.dp,
+                    end = 10.dp,
                     top = 4.dp,
                     bottom = if (bottomNavVisible) 180.dp else 120.dp
                 ),

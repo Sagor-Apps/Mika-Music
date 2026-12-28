@@ -398,8 +398,8 @@ private fun RadioStationListContent(
                     .fillMaxSize()
                     .testTag("radio_station_list"),
                 contentPadding = PaddingValues(
-                    start = 8.dp,
-                    end = 8.dp,
+                    start = 10.dp,
+                    end = 10.dp,
                     top = 6.dp,
                     bottom = bottomClearanceDp.dp
                 ),

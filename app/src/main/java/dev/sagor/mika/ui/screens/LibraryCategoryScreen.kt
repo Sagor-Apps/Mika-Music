@@ -225,7 +225,7 @@ fun LibraryCategoryScreen(
                     )
                 }
             } else {
-                val listState = rememberLazyListState()
+                val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("library_category_${mode.name}")
                 MikaVerticalFastScroller(
                     listState = listState,
                     totalItems = filteredSongs.size + 1,

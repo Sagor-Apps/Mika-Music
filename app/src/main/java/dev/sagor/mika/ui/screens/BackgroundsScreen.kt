@@ -177,8 +177,8 @@ fun BackgroundsScreen(
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 104.dp),
             contentPadding = PaddingValues(
-                start = 8.dp,
-                end = 8.dp,
+                start = 10.dp,
+                end = 10.dp,
                 top = 8.dp,
                 bottom = 32.dp + miniInset
             ),

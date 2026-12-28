@@ -71,8 +71,9 @@ object VideoScanner {
     private const val MAX_DIR_DEPTH = 5
 
     val videoExtensions = setOf(
-        "mp4", "mkv", "webm", "mov", "avi", "flv", "3gp", "3g2",
-        "ts", "m2ts", "mts", "m4v", "wmv", "mpg", "mpeg", "ogv", "vob"
+        "mp4", "mkv", "webm", "mov", "avi", "flv", "f4v", "3gp", "3g2", "3gpp",
+        "ts", "m2ts", "mts", "m4v", "m2v", "wmv", "asf", "mpg", "mpeg", "ogv", "vob",
+        "rmvb", "divx", "xvid", "mxf"
     )
 
     private val thumbMemoryCache = object : LruCache<String, ImageBitmap>(56) {}

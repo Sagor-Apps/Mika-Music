@@ -143,7 +143,7 @@ fun CollectionScreen(
                 )
             }
         } else {
-            val listState = rememberLazyListState()
+            val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("collection_${collectionType.name}")
             MikaVerticalFastScroller(
                 listState = listState,
                 totalItems = songs.size + 1,
@@ -159,7 +159,7 @@ fun CollectionScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("collection_screen"),
-                    contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = 120.dp),
+                    contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 120.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                 item {

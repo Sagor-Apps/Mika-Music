@@ -306,9 +306,7 @@ class VideoPipAndMiniPlayerRobolectricTest {
     }
 
     @Test
-    fun youtubeIconAndUpgradedPlaylistsScreenRenderCleanly() {
-        assertTrue(MikaIcons.Youtube.name.isNotBlank())
-        assertTrue(MikaIcons.YoutubeBold.name.isNotBlank())
+    fun upgradedPlaylistsScreenRendersCleanly() {
 
         val song = Song(
             id = 10L,

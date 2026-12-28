@@ -737,7 +737,7 @@ fun SettingsScreen(
                                     .widthIn(max = 600.dp)
                                     .fillMaxHeight()
                                     .testTag("settings_search_page"),
-                                contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 4.dp, bottom = 28.dp + miniInset),
+                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 28.dp + miniInset),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 item(key = "quick_chips") {
@@ -954,7 +954,7 @@ fun SettingsScreen(
                                     .widthIn(max = 600.dp)
                                     .fillMaxHeight()
                                     .testTag("settings_hub_list"),
-                                contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = 28.dp + miniInset),
+                                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 28.dp + miniInset),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 item(key = "hub_shortcuts_grid") {
@@ -1177,7 +1177,7 @@ fun SettingsScreen(
                                 .widthIn(max = 600.dp)
                                 .fillMaxHeight()
                                 .testTag("settings_category_detail"),
-                            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 28.dp + miniInset),
+                            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 28.dp + miniInset),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             when (activeCategory) {

@@ -444,7 +444,7 @@ fun TrashScreen(
                             .padding(32.dp)
                     )
                 } else {
-                    val listState = rememberLazyListState()
+                    val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("trash_${activeTab.name}")
                     val orderedKeys = remember(visibleEntries) { visibleEntries.map { it.selectionKey } }
 
                     LazyColumn(
@@ -461,7 +461,7 @@ fun TrashScreen(
                                 onSelectionChange = { selectedKeys = it }
                             )
                             .testTag(if (activeTab == TrashTab.VIDEOS) "trash_videos_list" else "trash_screen"),
-                        contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = 140.dp),
+                        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 140.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(

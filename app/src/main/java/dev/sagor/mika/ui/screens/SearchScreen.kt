@@ -573,7 +573,7 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentPadding = PaddingValues(start = 5.dp, end = 5.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (results.songs.isNotEmpty() && (activeFilter == SearchScopeFilter.ALL || activeFilter == SearchScopeFilter.SONGS)) {

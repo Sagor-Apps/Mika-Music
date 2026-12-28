@@ -437,7 +437,7 @@ private fun DesktopNowPlayingEmptyCard(
 ) {
     val mikaColors = LocalMikaColors.current
     val accent = mikaColors.playerAccent
-    val baseDark = if (mikaColors.isDark) Color(0xFF0A0C10) else MaterialTheme.colorScheme.background
+    val baseDark = MaterialTheme.colorScheme.background
     val bgBrush = if (mikaColors.applyGradientToFullPlayer) {
         Brush.verticalGradient(
             colors = listOf(

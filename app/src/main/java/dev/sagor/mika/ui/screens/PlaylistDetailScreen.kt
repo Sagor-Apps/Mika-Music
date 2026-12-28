@@ -248,7 +248,7 @@ fun PlaylistDetailScreen(
                 state = detailListState,
                 userScrollEnabled = reorderState.draggingKey == null,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 5.dp, end = 5.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item(key = "playlist_detail_header") {

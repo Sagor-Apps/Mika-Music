@@ -59,7 +59,7 @@ fun SongsScreen(
     modifier: Modifier = Modifier
 ) {
     val isSelectionMode = selectedSongIds.isNotEmpty()
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 0)
+    val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("songs_list")
     val orderedSongIds = remember(songs) { songs.map { it.id } }
     val prevSongCount = remember { androidx.compose.runtime.mutableIntStateOf(songs.size) }
     val prevFirstSongId = remember { androidx.compose.runtime.mutableLongStateOf(songs.firstOrNull()?.id ?: -1L) }

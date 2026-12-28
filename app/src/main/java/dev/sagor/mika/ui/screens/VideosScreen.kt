@@ -108,7 +108,7 @@ enum class VideoViewMode(val label: String, val isGrid: Boolean) {
     COMPACT_LIST("Compact List", false),
     GRID("Grid", true),
     COMPACT_GRID("Compact Grid", true),
-    YOUTUBE("YouTube Style", false)
+    WIDE_FEED("Wide Feed", false)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -148,6 +148,7 @@ fun VideosScreen(
     hasStoragePermission: Boolean = true,
     onRequestStoragePermission: () -> Unit = {},
     onAddVideosToPlaylist: (List<VideoItem>) -> Unit = {},
+    onExcludeFolder: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -161,7 +162,8 @@ fun VideosScreen(
     var showOverflowMenu by remember { mutableStateOf(false) }
     val resolvedViewMode = remember(persistedViewMode, isGridView) {
         persistedViewMode?.let { raw ->
-            runCatching { VideoViewMode.valueOf(raw) }.getOrNull()
+            if (raw == "YOUTUBE") VideoViewMode.WIDE_FEED
+            else runCatching { VideoViewMode.valueOf(raw) }.getOrNull()
         } ?: if (isGridView) VideoViewMode.GRID else VideoViewMode.LIST
     }
     var viewMode by rememberSaveable(persistedViewMode, isGridView) {
@@ -479,7 +481,7 @@ fun VideosScreen(
                                     Icon(
                                         imageVector = when (mode) {
                                             VideoViewMode.GRID, VideoViewMode.COMPACT_GRID -> MikaIcons.GridView
-                                            VideoViewMode.YOUTUBE -> MikaIcons.VideoLinear
+                                            VideoViewMode.WIDE_FEED -> MikaIcons.VideoLinear
                                             else -> MikaIcons.ListView
                                         },
                                         contentDescription = null,
@@ -691,8 +693,8 @@ fun VideosScreen(
                                             columns = GridCells.Fixed(2),
                                             modifier = Modifier.fillMaxSize(),
                                             contentPadding = PaddingValues(
-                                                start = 8.dp,
-                                                end = 8.dp,
+                                                start = 10.dp,
+                                                end = 10.dp,
                                                 top = 8.dp,
                                                 bottom = bottomContentPadding
                                             ),
@@ -740,8 +742,8 @@ fun VideosScreen(
                                             columns = GridCells.Fixed(3),
                                             modifier = Modifier.fillMaxSize(),
                                             contentPadding = PaddingValues(
-                                                start = 8.dp,
-                                                end = 8.dp,
+                                                start = 10.dp,
+                                                end = 10.dp,
                                                 top = 8.dp,
                                                 bottom = bottomContentPadding
                                             ),
@@ -807,8 +809,8 @@ fun VideosScreen(
                                                         onSelectionChange = { selectedVideoUris = it }
                                                     ),
                                                 contentPadding = PaddingValues(
-                                                    start = 8.dp,
-                                                    end = 8.dp,
+                                                    start = 10.dp,
+                                                    end = 10.dp,
                                                     top = 8.dp,
                                                     bottom = bottomContentPadding
                                                 ),
@@ -874,8 +876,8 @@ fun VideosScreen(
                                                         onSelectionChange = { selectedVideoUris = it }
                                                     ),
                                                 contentPadding = PaddingValues(
-                                                    start = 8.dp,
-                                                    end = 8.dp,
+                                                    start = 10.dp,
+                                                    end = 10.dp,
                                                     top = 8.dp,
                                                     bottom = bottomContentPadding
                                                 ),
@@ -917,7 +919,7 @@ fun VideosScreen(
                                             }
                                         }
                                     }
-                                    VideoViewMode.YOUTUBE -> {
+                                    VideoViewMode.WIDE_FEED -> {
                                         val orderedUris = remember(filteredVideos) { filteredVideos.map { it.contentUri } }
                                         MikaVerticalFastScroller(
                                             listState = listState,
@@ -941,8 +943,8 @@ fun VideosScreen(
                                                         onSelectionChange = { selectedVideoUris = it }
                                                     ),
                                                 contentPadding = PaddingValues(
-                                                    start = 8.dp,
-                                                    end = 8.dp,
+                                                    start = 10.dp,
+                                                    end = 10.dp,
                                                     top = 8.dp,
                                                     bottom = bottomContentPadding
                                                 ),
@@ -951,11 +953,11 @@ fun VideosScreen(
                                                 items(
                                                     items = filteredVideos,
                                                     key = { "${it.id}_${it.contentUri}" },
-                                                    contentType = { "video_youtube_card" }
+                                                    contentType = { "video_wide_feed_card" }
                                                 ) { video ->
                                                     val isActive = video.id == currentVideoId
                                                     val isSelected = video.contentUri in selectedVideoUris
-                                                    VideoYouTubeCard(
+                                                    VideoWideFeedCard(
                                                         video = video,
                                                         isActive = isActive,
                                                         isPlaying = isActive && isPlaying,
@@ -1011,6 +1013,7 @@ fun VideosScreen(
                                 onShareVideos = onShareVideos,
                                 onInfoVideo = { infoVideo = it },
                                 onDeleteVideos = ::deleteTargetVideos,
+                                onExcludeFolder = onExcludeFolder,
                                 bottomPadding = bottomContentPadding,
                                 scrollToTopTrigger = if (pagerState.currentPage == 1) scrollToTopTrigger else 0
                             )
@@ -1036,6 +1039,7 @@ fun VideosScreen(
                                 onShareVideos = onShareVideos,
                                 onInfoVideo = { infoVideo = it },
                                 onDeleteVideos = ::deleteTargetVideos,
+                                onExcludeFolder = onExcludeFolder,
                                 bottomPadding = bottomContentPadding,
                                 scrollToTopTrigger = if (pagerState.currentPage == 2) scrollToTopTrigger else 0
                             )
@@ -2004,7 +2008,7 @@ fun VideoItemDropdownMenu(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun VideoYouTubeCard(
+internal fun VideoWideFeedCard(
     video: VideoItem,
     isActive: Boolean,
     isPlaying: Boolean,
@@ -2036,7 +2040,7 @@ internal fun VideoYouTubeCard(
         border = if (isSelected) BorderStroke(1.5.dp, accent) else null,
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("video_youtube_card_${video.id}")
+            .testTag("video_wide_feed_card_${video.id}")
     ) {
         Column(
             modifier = Modifier
@@ -2139,7 +2143,7 @@ internal fun VideoYouTubeCard(
                             onClick = { showMenu = true },
                             modifier = Modifier
                                 .size(48.dp)
-                                .testTag("video_youtube_more_${video.id}")
+                                .testTag("video_wide_feed_more_${video.id}")
                         ) {
                             Icon(
                                 imageVector = MikaIcons.MoreVert,

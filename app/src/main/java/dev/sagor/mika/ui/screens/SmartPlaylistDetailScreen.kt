@@ -299,7 +299,7 @@ fun SmartPlaylistDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("smart_playlist_detail_screen"),
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {

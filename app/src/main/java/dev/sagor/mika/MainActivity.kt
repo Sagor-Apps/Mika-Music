@@ -3743,7 +3743,8 @@ fun MikaAppRoot(
                                     if (ids.isNotEmpty()) {
                                         playlistSongIdsToAdd = ids
                                     }
-                                }
+                                },
+                                onExcludeFolder = viewModel::toggleExcludedFolder
                             )
                         }
                         composable<MikaRoute.Radio> {

@@ -119,10 +119,10 @@ val LocalMikaColors = compositionLocalOf {
         surfaceDeep = MikaDeepBlack,
         surfaceCard = MikaCharcoalDark,
         surfaceElevated = MikaCharcoalElevated,
-        glassSurface = Color(0xFF171C28).copy(alpha = 0.72f),
+        glassSurface = Color(0xFF242B3A).copy(alpha = 0.80f),
         glassBorder = Color.White.copy(alpha = 0.14f),
-        gradientStart = Color(0xFF0B162C),
-        gradientEnd = Color(0xFF1A3A6E),
+        gradientStart = Color(0xFF162238),
+        gradientEnd = Color(0xFF243B64),
         gradientStyle = GradientStyle.AURORA_DUAL,
         applyGradientToMiniPlayer = true,
         applyGradientToFullPlayer = true,
@@ -298,10 +298,10 @@ fun MikaTheme(
         effectiveGradEnd = harmonicShades.gradientEnd
     }
 
-    val darkBg = if (settings.usePitchBlack) Color.Black else MikaDeepBlack
-    val darkSurface = if (settings.usePitchBlack) Color(0xFF0B0D12) else lerp(MikaCharcoalDark, harmonicShades.primary, 0.03f)
-    val darkElevated = if (settings.usePitchBlack) Color(0xFF141720) else lerp(MikaCharcoalElevated, harmonicShades.primary, 0.045f)
-    val darkHigh = if (settings.usePitchBlack) Color(0xFF1E222E) else lerp(MikaCharcoalHigh, harmonicShades.primary, 0.06f)
+    val darkBg = if (settings.usePitchBlack) Color.Black else lerp(MikaDeepBlack, harmonicShades.primary, 0.025f)
+    val darkSurface = if (settings.usePitchBlack) Color(0xFF0B0D12) else lerp(MikaCharcoalDark, harmonicShades.primary, 0.04f)
+    val darkElevated = if (settings.usePitchBlack) Color(0xFF141720) else lerp(MikaCharcoalElevated, harmonicShades.primary, 0.055f)
+    val darkHigh = if (settings.usePitchBlack) Color(0xFF1E222E) else lerp(MikaCharcoalHigh, harmonicShades.primary, 0.075f)
 
     val colorScheme = if (isDark) {
         darkColorScheme(
@@ -324,7 +324,7 @@ fun MikaTheme(
             surfaceContainer = darkElevated,
             surfaceContainerHigh = darkHigh,
             outline = if (settings.usePitchBlack) Color(0xFF313748) else MikaOutlineDark,
-            outlineVariant = if (settings.usePitchBlack) Color(0xFF202533) else lerp(Color(0xFF2A3142), harmonicShades.primary, 0.08f),
+            outlineVariant = if (settings.usePitchBlack) Color(0xFF202533) else lerp(Color(0xFF354057), harmonicShades.primary, 0.10f),
             error = Color(0xFFF87171),
             onError = Color(0xFF0A0F1A)
         )
@@ -375,7 +375,11 @@ fun MikaTheme(
         surfaceCard = if (isDark) darkSurface else MikaSurfaceLight,
         surfaceElevated = if (isDark) darkElevated else MikaSurfaceElevatedLight,
         glassSurface = if (isDark) {
-            lerp(darkSurface, harmonicShades.gradientEnd, 0.25f).copy(alpha = 0.78f)
+            if (settings.usePitchBlack) {
+                lerp(darkSurface, harmonicShades.gradientEnd, 0.22f).copy(alpha = 0.80f)
+            } else {
+                lerp(darkElevated, harmonicShades.gradientEnd, 0.26f).copy(alpha = 0.84f)
+            }
         } else {
             lerp(Color.White, harmonicShades.container, 0.30f).copy(alpha = 0.88f)
         },
@@ -526,3 +530,4 @@ fun MikaTheme(
 
 val LocalMikaMiniPlayerBottomInset = compositionLocalOf { 0.dp }
 val LocalMikaAppIconPreset = compositionLocalOf { AppIconPreset.DEFAULT }
+val MikaPageSideMargin: Dp = 10.dp

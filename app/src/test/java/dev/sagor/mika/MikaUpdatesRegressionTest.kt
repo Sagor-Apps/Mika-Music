@@ -195,9 +195,6 @@ class MikaUpdatesRegressionTest {
             linearPaths.all { it.fill == null }
         )
         assertNotEquals(MikaIcons.HeartBold, MikaIcons.HeartLinear)
-
-        assertTrue(MikaIcons.Youtube.root.collectPaths().isNotEmpty())
-        assertTrue(MikaIcons.YoutubeBold.root.collectPaths().isNotEmpty())
     }
 
     @Test
