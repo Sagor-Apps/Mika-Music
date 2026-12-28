@@ -130,6 +130,7 @@ data class BackupSettingsDto(
     val obeyNoMedia: Boolean = true,
     val autoScanOnStartup: Boolean = true,
     val extensionBlacklist: List<String> = emptyList(),
+    val extensionBlacklistEnabled: Boolean? = null,
     val groupArtworkByAlbum: Boolean = false,
     val enableArtworkCache: Boolean = true,
     val uniqueArtworkHash: Boolean = true,
@@ -174,6 +175,7 @@ data class BackupSettingsDto(
     val autoScanVideo: Boolean = true,
     val includeVideosInLibrary: Boolean = false,
     val videoGridView: Boolean = false,
+    val videoViewMode: String? = null,
     val videoSortField: String = VideoSortField.DATE_ADDED.name,
     val videoSortDirection: String = SortDirection.DESCENDING.name,
     val rememberVideoPosition: Boolean = true,
@@ -977,6 +979,7 @@ object BackupManager {
         obeyNoMedia = obeyNoMedia,
         autoScanOnStartup = autoScanOnStartup,
         extensionBlacklist = extensionBlacklist.toList(),
+        extensionBlacklistEnabled = extensionBlacklistEnabled,
         groupArtworkByAlbum = groupArtworkByAlbum,
         enableArtworkCache = enableArtworkCache,
         uniqueArtworkHash = uniqueArtworkHash,
@@ -1021,6 +1024,7 @@ object BackupManager {
         autoScanVideo = autoScanVideo,
         includeVideosInLibrary = includeVideosInLibrary,
         videoGridView = videoGridView,
+        videoViewMode = videoViewMode,
         videoSortField = videoSortField.name,
         videoSortDirection = videoSortDirection.name,
         rememberVideoPosition = rememberVideoPosition,
@@ -1194,6 +1198,7 @@ object BackupManager {
             obeyNoMedia = obeyNoMedia,
             autoScanOnStartup = autoScanOnStartup,
             extensionBlacklist = extensionBlacklist.toSet(),
+            extensionBlacklistEnabled = extensionBlacklistEnabled ?: extensionBlacklist.isNotEmpty(),
             groupArtworkByAlbum = groupArtworkByAlbum,
             enableArtworkCache = enableArtworkCache,
             uniqueArtworkHash = uniqueArtworkHash,
@@ -1246,6 +1251,7 @@ object BackupManager {
             autoScanVideo = autoScanVideo,
             includeVideosInLibrary = includeVideosInLibrary,
             videoGridView = videoGridView,
+            videoViewMode = videoViewMode ?: if (videoGridView) "GRID" else "LIST",
             videoSortField = runCatching { VideoSortField.valueOf(videoSortField) }
                 .getOrDefault(VideoSortField.DATE_ADDED),
             videoSortDirection = runCatching { SortDirection.valueOf(videoSortDirection) }
@@ -1350,7 +1356,7 @@ object BackupManager {
             appIconPreset = when (appIconPreset) {
                 "MIKA_GIRL" -> AppIconPreset.GIRL
                 "VIOLET_LINE" -> AppIconPreset.HEADPHONE_M
-                "BLUE", "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM" -> AppIconPreset.BOY
+                "BLUE", "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM", "EMERALD", "SUNSET" -> AppIconPreset.DEFAULT
                 else -> runCatching { AppIconPreset.valueOf(appIconPreset) }.getOrDefault(AppIconPreset.BOY)
             },
             widgetConfig = widgetConfig.sanitized(),

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Layered soundwave bars inside pearl circle -->
+    <path
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z"
+        android:strokeWidth="2.8"
+        android:strokeAlpha="0.88">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="24"
+                android:startY="24"
+                android:endX="84"
+                android:endY="84">
+                <item android:color="#FF7DD3FC" android:offset="0.0" />
+                <item android:color="#FF0EA5E9" android:offset="0.55" />
+                <item android:color="#FF22D3EE" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Harmonic wave bars -->
+    <path android:pathData="M37,50 L37,58" android:strokeWidth="4.6" android:strokeColor="#FF7DD3FC" android:strokeLineCap="round" />
+    <path android:pathData="M45.5,41 L45.5,67" android:strokeWidth="4.6" android:strokeColor="#FF38BDF8" android:strokeLineCap="round" />
+    <path android:pathData="M54,34 L54,74" android:strokeWidth="5.0" android:strokeColor="#FFE0F2FE" android:strokeLineCap="round" />
+    <path android:pathData="M62.5,43 L62.5,65" android:strokeWidth="4.6" android:strokeColor="#FF22D3EE" android:strokeLineCap="round" />
+    <path android:pathData="M71,49 L71,59" android:strokeWidth="4.6" android:strokeColor="#FF67E8F9" android:strokeLineCap="round" />
+</vector>

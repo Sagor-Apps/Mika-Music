@@ -386,10 +386,10 @@ fun MainLibraryScreen(
         if (pagerState.currentPage != targetIndex) {
             programmaticTargetIndex = targetIndex
             try {
-                if (abs(pagerState.currentPage - targetIndex) <= 2) {
+                if (abs(pagerState.currentPage - targetIndex) <= 3) {
                     pagerState.animateScrollToPage(
                         page = targetIndex,
-                        animationSpec = MikaMotion.PagerScrollSpec
+                        animationSpec = tween(durationMillis = 260, easing = MikaMotion.SoftDecelerate)
                     )
                 } else {
                     pagerState.scrollToPage(targetIndex)
@@ -766,8 +766,8 @@ fun MainLibraryScreen(
                                 val pageOffsetSigned = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                                     .coerceIn(-1f, 1f)
                                 val pageOffset = pageOffsetSigned.absoluteValue
-                                alpha = lerp(0.86f, 1f, 1f - pageOffset)
-                                translationX = pageOffsetSigned * size.width * 0.024f
+                                alpha = lerp(0.12f, 1f, 1f - pageOffset)
+                                translationX = pageOffsetSigned * size.width * 0.015f
                             }
                     ) {
                         when (tabForPage) {

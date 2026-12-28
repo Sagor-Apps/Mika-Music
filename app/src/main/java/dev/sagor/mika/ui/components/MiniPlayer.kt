@@ -649,6 +649,7 @@ fun MiniPlayer(
 
                         MiniPlayerPlayButton(
                             isPlaying = playbackState.isPlaying,
+                            isBuffering = playbackState.isBuffering && song.isLiveStream,
                             progressFlow = progressFlow,
                             fallbackDurationMs = song.durationMs,
                             isScrubbing = isScrubbing,
@@ -781,6 +782,7 @@ internal fun MiniPlayerCircularRing(
 @Composable
 private fun MiniPlayerPlayButton(
     isPlaying: Boolean,
+    isBuffering: Boolean = false,
     progressFlow: StateFlow<PlaybackProgressState>,
     fallbackDurationMs: Long,
     isScrubbing: Boolean,
@@ -800,7 +802,16 @@ private fun MiniPlayerPlayButton(
                 .clickable(onClick = onTogglePlayPause)
                 .testTag("mini_player_play_pause")
         ) {
-            if (showRing) {
+            if (isBuffering) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    color = accentColor,
+                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                    strokeWidth = 2.8.dp,
+                    modifier = Modifier
+                        .size(50.dp)
+                        .testTag("mini_player_buffering_ring")
+                )
+            } else if (showRing) {
                 MiniPlayerCircularRing(
                     progressFlow = progressFlow,
                     fallbackDurationMs = fallbackDurationMs,

@@ -112,10 +112,14 @@ fun Modifier.mikaGlass(
         frostedAlpha = frostedAlpha
     )
     val border = mikaGlassBorderBrush(accentTint = tintColor)
-    return this
+    val base = this
         .clip(shape)
         .background(fill, shape)
-        .border(BorderStroke(borderWidth, border), shape)
+    return if (borderWidth > 0.dp) {
+        base.border(BorderStroke(borderWidth, border), shape)
+    } else {
+        base
+    }
 }
 
 @Composable
@@ -136,7 +140,11 @@ fun MikaGlassSurface(
     )
     val border = mikaGlassBorderBrush(accentTint = tintColor)
     Surface(
-        modifier = modifier.border(BorderStroke(borderWidth, border), shape),
+        modifier = if (borderWidth > 0.dp) {
+            modifier.border(BorderStroke(borderWidth, border), shape)
+        } else {
+            modifier
+        },
         shape = shape,
         color = Color.Transparent,
         tonalElevation = tonalElevation

@@ -299,15 +299,15 @@ fun MikaTheme(
     }
 
     val darkBg = if (settings.usePitchBlack) Color.Black else MikaDeepBlack
-    val darkSurface = if (settings.usePitchBlack) Color(0xFF090A0D) else MikaCharcoalDark
-    val darkElevated = if (settings.usePitchBlack) Color(0xFF12141A) else MikaCharcoalElevated
-    val darkHigh = if (settings.usePitchBlack) Color(0xFF1A1D25) else MikaCharcoalHigh
+    val darkSurface = if (settings.usePitchBlack) Color(0xFF0B0D12) else lerp(MikaCharcoalDark, harmonicShades.primary, 0.03f)
+    val darkElevated = if (settings.usePitchBlack) Color(0xFF141720) else lerp(MikaCharcoalElevated, harmonicShades.primary, 0.045f)
+    val darkHigh = if (settings.usePitchBlack) Color(0xFF1E222E) else lerp(MikaCharcoalHigh, harmonicShades.primary, 0.06f)
 
     val colorScheme = if (isDark) {
         darkColorScheme(
             primary = harmonicShades.primary,
             onPrimary = onPrimaryContrast,
-            primaryContainer = lerp(darkElevated, harmonicShades.container, 0.65f),
+            primaryContainer = lerp(darkElevated, harmonicShades.container, 0.68f),
             onPrimaryContainer = MikaTextPrimaryDark,
             secondary = harmonicShades.secondary,
             onSecondary = if (harmonicShades.secondary.luminance() > 0.56f) Color(0xFF0A0F1A) else Color.White,
@@ -323,8 +323,8 @@ fun MikaTheme(
             surfaceContainerLow = darkSurface,
             surfaceContainer = darkElevated,
             surfaceContainerHigh = darkHigh,
-            outline = MikaOutlineDark,
-            outlineVariant = if (settings.usePitchBlack) Color(0xFF262B38) else Color(0xFF2D3344),
+            outline = if (settings.usePitchBlack) Color(0xFF313748) else MikaOutlineDark,
+            outlineVariant = if (settings.usePitchBlack) Color(0xFF202533) else lerp(Color(0xFF2A3142), harmonicShades.primary, 0.08f),
             error = Color(0xFFF87171),
             onError = Color(0xFF0A0F1A)
         )

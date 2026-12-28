@@ -15,11 +15,14 @@ object AppIconManager {
         AppIconPreset.BLACK to "dev.sagor.mika.MainLauncherBlack",
         AppIconPreset.MI to "dev.sagor.mika.MainLauncherMi",
         AppIconPreset.HEADPHONE_M to "dev.sagor.mika.MainLauncherHeadphone",
-        AppIconPreset.EMERALD to "dev.sagor.mika.MainLauncherEmerald",
-        AppIconPreset.SUNSET to "dev.sagor.mika.MainLauncherSunset",
         AppIconPreset.CYBER to "dev.sagor.mika.MainLauncherCyber",
         AppIconPreset.ROYAL to "dev.sagor.mika.MainLauncherRoyal",
-        AppIconPreset.SAKURA to "dev.sagor.mika.MainLauncherSakura"
+        AppIconPreset.SAKURA to "dev.sagor.mika.MainLauncherSakura",
+        AppIconPreset.AURORA to "dev.sagor.mika.MainLauncherAurora",
+        AppIconPreset.NEBULA to "dev.sagor.mika.MainLauncherNebula",
+        AppIconPreset.OCEAN to "dev.sagor.mika.MainLauncherOcean",
+        AppIconPreset.MATCHA to "dev.sagor.mika.MainLauncherMatcha",
+        AppIconPreset.OBSIDIAN to "dev.sagor.mika.MainLauncherObsidian"
     )
 
     fun previewDrawableRes(preset: AppIconPreset): Int = when (preset) {
@@ -29,11 +32,14 @@ object AppIconManager {
         AppIconPreset.BLACK -> R.drawable.ic_app_preset_black
         AppIconPreset.MI -> R.drawable.ic_app_preset_mi
         AppIconPreset.HEADPHONE_M -> R.drawable.ic_app_preset_headphone
-        AppIconPreset.EMERALD -> R.drawable.ic_app_preset_emerald
-        AppIconPreset.SUNSET -> R.drawable.ic_app_preset_sunset
         AppIconPreset.CYBER -> R.drawable.ic_app_preset_cyber
         AppIconPreset.ROYAL -> R.drawable.ic_app_preset_royal
         AppIconPreset.SAKURA -> R.drawable.ic_app_preset_sakura
+        AppIconPreset.AURORA -> R.drawable.ic_app_preset_aurora
+        AppIconPreset.NEBULA -> R.drawable.ic_app_preset_nebula
+        AppIconPreset.OCEAN -> R.drawable.ic_app_preset_ocean
+        AppIconPreset.MATCHA -> R.drawable.ic_app_preset_matcha
+        AppIconPreset.OBSIDIAN -> R.drawable.ic_app_preset_obsidian
     }
 
     fun applyLauncherPreset(context: Context, preset: AppIconPreset): Boolean {

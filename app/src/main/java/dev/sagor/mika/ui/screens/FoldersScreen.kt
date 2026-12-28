@@ -356,15 +356,15 @@ fun FoldersScreen(
             matchesFilter && matchesQuery
         }
         val baseComparator = when (folderSortField) {
-            FolderSortField.NAME -> compareBy<FolderItem, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
+            FolderSortField.NAME -> compareBy<FolderItem, String>(dev.sagor.mika.util.NaturalSort) { it.name }
             FolderSortField.TRACK_COUNT -> compareBy<FolderItem> { it.countForFilter(mediaFilter) }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.name }
             FolderSortField.SUBFOLDER_COUNT -> compareBy<FolderItem> { it.subfolderCount }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.name }
             FolderSortField.SIZE -> compareBy<FolderItem> { it.totalSizeBytes }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.name }
             FolderSortField.DURATION -> compareBy<FolderItem> { it.totalDurationMs }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.name }
         }
         val directionalComparator = if (folderSortDirection == SortDirection.DESCENDING) {
             baseComparator.reversed()

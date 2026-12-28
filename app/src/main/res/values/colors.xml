@@ -13,9 +13,12 @@
     <color name="icon_bg_blue">#FF5BB3FB</color>
     <color name="icon_bg_mi">#FFE5EFF8</color>
     <color name="icon_bg_headphone">#FF171B3B</color>
-    <color name="icon_bg_emerald">#FF0A4435</color>
-    <color name="icon_bg_sunset">#FF2B101F</color>
     <color name="icon_bg_cyber">#FF05102E</color>
     <color name="icon_bg_royal">#FF161332</color>
     <color name="icon_bg_sakura">#FF451431</color>
+    <color name="icon_bg_aurora">#FF071A24</color>
+    <color name="icon_bg_nebula">#FF0F0B26</color>
+    <color name="icon_bg_ocean">#FF061E33</color>
+    <color name="icon_bg_matcha">#FF16241C</color>
+    <color name="icon_bg_obsidian">#FF090B10</color>
 </resources>

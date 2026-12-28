@@ -98,7 +98,8 @@ fun AboutScreen(
     settings: AppSettings = AppSettings(),
     onBack: () -> Unit,
     onOpenBackup: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenProfile: () -> Unit = {}
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val secondaryAccent = LocalMikaColors.current.accentSecondary
@@ -572,7 +573,7 @@ fun AboutScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("about_screen"),
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 120.dp),
+                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 120.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Hero Card with Overlapping Centered Circular Icon + Inline Developer Row
@@ -664,6 +665,69 @@ fun AboutScreen(
                                     Icon(
                                         imageVector = MikaIcons.ArrowRight,
                                         contentDescription = "Open developer profile",
+                                        tint = accent,
+                                        modifier = Modifier.size(mikaScaledIcon(18.dp))
+                                    )
+                                }
+
+                                Spacer(Modifier.height(8.dp))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                Spacer(Modifier.height(8.dp))
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable(onClick = onOpenProfile)
+                                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                                        .testTag("about_user_profile_row"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = accent.copy(alpha = 0.16f),
+                                        border = BorderStroke(1.5.dp, accent.copy(alpha = 0.45f)),
+                                        modifier = Modifier.size(46.dp)
+                                    ) {
+                                        if (settings.userProfileAvatarUri.isNotBlank()) {
+                                            coil.compose.AsyncImage(
+                                                model = settings.userProfileAvatarUri,
+                                                contentDescription = "User profile avatar",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = MikaIcons.User,
+                                                    contentDescription = "User profile",
+                                                    tint = accent,
+                                                    modifier = Modifier.size(mikaScaledIcon(22.dp))
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = settings.userProfileName.ifBlank { "Music Lover" },
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Profile & Dashboard · Tap to open",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = MikaIcons.ArrowRight,
+                                        contentDescription = "Open user profile",
                                         tint = accent,
                                         modifier = Modifier.size(mikaScaledIcon(18.dp))
                                     )

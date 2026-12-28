@@ -182,7 +182,7 @@ fun HomeScreen(
     val mikaColors = LocalMikaColors.current
     val accent = MaterialTheme.colorScheme.primary
     val secondary = mikaColors.accentSecondary
-    val listState = rememberLazyListState()
+    val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("home_screen")
     val nowMs = remember(allSongs.size, playHistory.size, recentlyPlayed.size) { System.currentTimeMillis() }
 
     LaunchedEffect(scrollToTopTrigger) {
@@ -1272,7 +1272,7 @@ private fun HomeIconSectionHeader(
                         shape = RoundedCornerShape(13.dp),
                         tintColor = primary,
                         tintStrength = if (isDark) 0.26f else 0.18f,
-                        borderWidth = 0.75.dp
+                        borderWidth = 0.dp
                     ),
                 contentAlignment = Alignment.Center
             ) {

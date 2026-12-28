@@ -256,8 +256,8 @@ fun StatisticsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .testTag("statistics_screen"),
-            contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 4.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             orderedSections.forEach { sectionId ->
                 when (sectionId) {

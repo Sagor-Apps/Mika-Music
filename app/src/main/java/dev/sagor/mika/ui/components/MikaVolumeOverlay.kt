@@ -226,6 +226,18 @@ fun MikaVolumeOverlay(
                     latestOnChange(newPct)
                 }
 
+                val baseFillFraction by animateFloatAsState(
+                    targetValue = (clamped.coerceIn(0, 100) / 100f),
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.85f),
+                    label = "volume_base_fill_fraction"
+                )
+                val boostFillFraction by animateFloatAsState(
+                    targetValue = ((clamped - 100).coerceIn(0, 100) / 100f),
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.85f),
+                    label = "volume_boost_fill_fraction"
+                )
+                val activeThumbFraction = if (isBoosted) boostFillFraction else baseFillFraction
+
                 Box(
                     modifier = Modifier
                         .width(48.dp)
@@ -246,7 +258,7 @@ fun MikaVolumeOverlay(
                         .testTag("mika_volume_overlay_track"),
                     contentAlignment = Alignment.BottomCenter
                 ) {
-                    // Recessed track capsule
+                    // Recessed single-bar track capsule
                     Box(
                         modifier = Modifier
                             .width(14.dp)
@@ -254,48 +266,34 @@ fun MikaVolumeOverlay(
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                     )
-                    // Subtle 50% and 150% tick guides
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 47.dp)
-                            .width(24.dp)
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 47.dp)
-                            .width(24.dp)
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f))
-                    )
-                    // Prominent 100% nominal ceiling tick
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .width(30.dp)
-                            .height(2.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
-                    )
-                    // Animated gradient fill bar
+                    // Pass 1: 0%..100% fills the full bar in base color
                     Box(
                         modifier = Modifier
                             .width(14.dp)
-                            .fillMaxHeight(animatedFill)
+                            .fillMaxHeight(baseFillFraction.coerceIn(0f, 1f))
                             .clip(CircleShape)
                             .background(
-                                if (isBoosted) {
-                                    Brush.verticalGradient(listOf(boostColor, Color(0xFFFFB020), accent))
-                                } else {
-                                    Brush.verticalGradient(listOf(activeColor, activeColor.copy(alpha = 0.72f)))
-                                }
+                                Brush.verticalGradient(
+                                    listOf(accent, accent.copy(alpha = 0.72f))
+                                )
                             )
                     )
-                    // Subtle floating thumb dot aligned to fill edge
-                    val thumbBottomPadding = (animatedFill * 172f).coerceIn(0f, 172f).dp
+                    // Pass 2: 100%..200% fills the same bar length again from bottom in boost color
+                    if (boostFillFraction > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .width(14.dp)
+                                .fillMaxHeight(boostFillFraction.coerceIn(0f, 1f))
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(boostColor, Color(0xFFFFB020))
+                                    )
+                                )
+                        )
+                    }
+                    // Subtle floating thumb dot aligned to active pass edge
+                    val thumbBottomPadding = (activeThumbFraction * 172f).coerceIn(0f, 172f).dp
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)

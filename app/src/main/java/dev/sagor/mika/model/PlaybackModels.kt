@@ -62,6 +62,7 @@ data class PlaybackUiState(
     val queue: List<Song> = emptyList(),
     val currentIndex: Int = -1,
     val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val remainingTrackRepeats: Int = 0,

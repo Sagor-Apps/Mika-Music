@@ -2,14 +2,14 @@ package dev.sagor.mika.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Deep black & dark charcoal surfaces inspired by premium audio players
-val MikaDeepBlack = Color(0xFF07080B)
-val MikaCharcoalDark = Color(0xFF111319)
-val MikaCharcoalElevated = Color(0xFF1A1D26)
-val MikaCharcoalHigh = Color(0xFF232734)
-val MikaTextPrimaryDark = Color(0xFFF6F8FC)
-val MikaTextSecondaryDark = Color(0xFFAEBAD0)
-val MikaOutlineDark = Color(0xFF343B4D)
+// Deep obsidian & layered slate-charcoal surfaces for rich Dark & AMOLED contrast
+val MikaDeepBlack = Color(0xFF0A0C12)
+val MikaCharcoalDark = Color(0xFF131620)
+val MikaCharcoalElevated = Color(0xFF1C212E)
+val MikaCharcoalHigh = Color(0xFF262C3C)
+val MikaTextPrimaryDark = Color(0xFFF5F7FB)
+val MikaTextSecondaryDark = Color(0xFFB3C0D6)
+val MikaOutlineDark = Color(0xFF394257)
 
 // Crisp Light Mode surfaces
 val MikaAlabasterLight = Color(0xFFF6F8FC)

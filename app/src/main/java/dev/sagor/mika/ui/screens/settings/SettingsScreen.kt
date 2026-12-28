@@ -167,6 +167,7 @@ fun SettingsScreen(
     onSetObeyNoMedia: (Boolean) -> Unit = {},
     onSetAutoScanOnStartup: (Boolean) -> Unit = {},
     onUpdateExtensionBlacklist: (Set<String>) -> Unit = {},
+    onSetExtensionBlacklistEnabled: (Boolean) -> Unit = {},
     onSetGroupArtworkByAlbum: (Boolean) -> Unit = {},
     onScanDuplicates: () -> Unit = {},
     onDeleteDuplicateSong: (Song, Boolean) -> Unit = { _, _ -> },
@@ -319,7 +320,8 @@ fun SettingsScreen(
     onSetAppBackgroundBlurEnabled: (Boolean) -> Unit = {},
     onSetAppBackgroundBlurIntensity: (Float) -> Unit = {},
     onSetAppBackgroundAnimated: (Boolean) -> Unit = {},
-    onSetAppBackgroundAnimationSpeed: (Float) -> Unit = {}
+    onSetAppBackgroundAnimationSpeed: (Float) -> Unit = {},
+    onOpenBackgrounds: () -> Unit = {}
 ) {
     val routeCategory = remember(initialCategoryName) {
         resolveSettingsCategory(initialCategoryName)
@@ -1175,7 +1177,7 @@ fun SettingsScreen(
                                 .widthIn(max = 600.dp)
                                 .fillMaxHeight()
                                 .testTag("settings_category_detail"),
-                            contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 8.dp, bottom = 28.dp + miniInset),
+                            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 28.dp + miniInset),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             when (activeCategory) {
@@ -1204,7 +1206,8 @@ fun SettingsScreen(
                                     onSetAppBackgroundBlurEnabled = onSetAppBackgroundBlurEnabled,
                                     onSetAppBackgroundBlurIntensity = onSetAppBackgroundBlurIntensity,
                                     onSetAppBackgroundAnimated = onSetAppBackgroundAnimated,
-                                    onSetAppBackgroundAnimationSpeed = onSetAppBackgroundAnimationSpeed
+                                    onSetAppBackgroundAnimationSpeed = onSetAppBackgroundAnimationSpeed,
+                                    onOpenBackgrounds = onOpenBackgrounds
                                 )
                                 SettingsCategory.APPEARANCE -> settingsAppearanceCategoryItems(
                                     settings = settings,
@@ -1336,6 +1339,7 @@ fun SettingsScreen(
                                         showExcludedFoldersSheet = true
                                     },
                                     onUpdateExtensionBlacklist = onUpdateExtensionBlacklist,
+                                    onSetExtensionBlacklistEnabled = onSetExtensionBlacklistEnabled,
                                     onSetMinDurationSec = onSetMinDurationSec,
                                     onSetMinFileSizeKb = onSetMinFileSizeKb,
                                     onSetShowLyricsBadges = onSetShowLyricsBadges,

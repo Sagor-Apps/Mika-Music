@@ -2980,6 +2980,7 @@ fun MikaAppRoot(
                                 onSetObeyNoMedia = viewModel::setObeyNoMedia,
                                 onSetAutoScanOnStartup = viewModel::setAutoScanOnStartup,
                                 onUpdateExtensionBlacklist = viewModel::updateExtensionBlacklist,
+                                onSetExtensionBlacklistEnabled = viewModel::setExtensionBlacklistEnabled,
                                 onSetGroupArtworkByAlbum = viewModel::setGroupArtworkByAlbum,
                                 onScanDuplicates = viewModel::scanDuplicates,
                                 onDeleteDuplicateSong = viewModel::deleteDuplicateSong,
@@ -3116,7 +3117,12 @@ fun MikaAppRoot(
                                 onSetAppBackgroundBlurEnabled = viewModel::setAppBackgroundBlurEnabled,
                                 onSetAppBackgroundBlurIntensity = viewModel::setAppBackgroundBlurIntensity,
                                 onSetAppBackgroundAnimated = viewModel::setAppBackgroundAnimated,
-                                onSetAppBackgroundAnimationSpeed = viewModel::setAppBackgroundAnimationSpeed
+                                onSetAppBackgroundAnimationSpeed = viewModel::setAppBackgroundAnimationSpeed,
+                                onOpenBackgrounds = {
+                                    navController.navigate(MikaRoute.Backgrounds) {
+                                        launchSingleTop = true
+                                    }
+                                }
                             )
                         }
 
@@ -3239,6 +3245,11 @@ fun MikaAppRoot(
                                         navController.navigate(MikaRoute.Settings()) {
                                             launchSingleTop = true
                                         }
+                                    }
+                                },
+                                onOpenProfile = {
+                                    navController.navigate(MikaRoute.Profile) {
+                                        launchSingleTop = true
                                     }
                                 }
                             )
@@ -3698,6 +3709,8 @@ fun MikaAppRoot(
                                 },
                                 isGridView = settings.videoGridView,
                                 onToggleGridView = viewModel::setVideoGridView,
+                                persistedViewMode = settings.videoViewMode,
+                                onSelectViewMode = viewModel::setVideoViewMode,
                                 onCopyVideos = { list ->
                                     viewModel.refreshVideoFolders()
                                     folderTransferInitialMove = false
@@ -3742,6 +3755,7 @@ fun MikaAppRoot(
                                     currentStationUuid = playbackState.currentSong?.takeIf { it.isLiveStream }?.radioStationUuid,
                                     currentStreamUrl = playbackState.currentSong?.takeIf { it.isLiveStream }?.contentUri,
                                     isPlaying = playbackState.isPlaying,
+                                    isBuffering = playbackState.isBuffering,
                                     liveStreamMetadata = liveStreamMetadata,
                                     bottomClearanceDp = bottomInsetDp,
                                     onBack = { navController.popBackStack() }
@@ -3902,6 +3916,19 @@ fun MikaAppRoot(
                                     navController.navigate(MikaRoute.Trash) { launchSingleTop = true }
                                 },
                                 onOpenSettings = { navController.navigate(MikaRoute.Settings()) { launchSingleTop = true } }
+                            )
+                        }
+
+                        composable<MikaRoute.Backgrounds> {
+                            dev.sagor.mika.ui.screens.BackgroundsScreen(
+                                settings = settings,
+                                onBack = { navController.popBackStack() },
+                                onSelectWallpaper = viewModel::setAppBackgroundWallpaper,
+                                onSetApplyTarget = viewModel::setAppBackgroundApplyTarget,
+                                onSetBlurEnabled = viewModel::setAppBackgroundBlurEnabled,
+                                onSetBlurIntensity = viewModel::setAppBackgroundBlurIntensity,
+                                onSetAnimated = viewModel::setAppBackgroundAnimated,
+                                onSetAnimationSpeed = viewModel::setAppBackgroundAnimationSpeed
                             )
                         }
 
@@ -5164,7 +5191,6 @@ fun MikaAppRoot(
                     onClearFeedback = { songActionViewModel.clearInDialogFeedback() },
                     onDismiss = { songActionViewModel.dismissMainDialog() },
                     onOpenSongInfo = {
-                        songActionViewModel.dismissMainDialog()
                         infoSong = primarySong
                     },
                     onGoToAlbum = {
@@ -5212,7 +5238,6 @@ fun MikaAppRoot(
                         songActionViewModel.showInDialogFeedback("$addedCount songs added to queue")
                     },
                     onEditTags = {
-                        songActionViewModel.dismissMainDialog()
                         tagEditorSongs = listOf(primarySong)
                     },
                     onOpenLyricsEditor = {
@@ -5223,7 +5248,6 @@ fun MikaAppRoot(
                     },
                     onAddToPlaylist = {
                         val ids = liveActionTargets.map { it.id }
-                        songActionViewModel.dismissMainDialog()
                         if (liveActionTargets.size > 1) {
                             viewModel.clearSelection()
                         }
@@ -5242,7 +5266,6 @@ fun MikaAppRoot(
                         }
                     },
                     onOpenMoodAndRating = {
-                        songActionViewModel.dismissMainDialog()
                         rateMoodSong = primarySong
                     },
                     onPlayNext = {

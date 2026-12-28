@@ -265,6 +265,7 @@ class SettingsDataStore(private val context: Context) {
         val OBEY_NO_MEDIA = booleanPreferencesKey("obey_nomedia")
         val AUTO_SCAN_STARTUP = booleanPreferencesKey("auto_scan_startup")
         val EXTENSION_BLACKLIST = stringSetPreferencesKey("extension_blacklist")
+        val EXTENSION_BLACKLIST_ENABLED = booleanPreferencesKey("extension_blacklist_enabled")
         val GROUP_ARTWORK_BY_ALBUM = booleanPreferencesKey("group_artwork_by_album")
         val ENABLE_ARTWORK_CACHE = booleanPreferencesKey("enable_artwork_cache")
         val UNIQUE_ARTWORK_HASH = booleanPreferencesKey("unique_artwork_hash")
@@ -299,6 +300,7 @@ class SettingsDataStore(private val context: Context) {
         val AUTO_SCAN_VIDEO = booleanPreferencesKey("auto_scan_video")
         val INCLUDE_VIDEOS_IN_LIBRARY = booleanPreferencesKey("include_videos_in_library")
         val VIDEO_GRID_VIEW = booleanPreferencesKey("video_grid_view")
+        val VIDEO_VIEW_MODE = stringPreferencesKey("video_view_mode")
         val VIDEO_SORT_FIELD = stringPreferencesKey("video_sort_field")
         val VIDEO_SORT_DIRECTION = stringPreferencesKey("video_sort_direction")
         val REMEMBER_VIDEO_POSITION = booleanPreferencesKey("remember_video_position")
@@ -663,6 +665,8 @@ class SettingsDataStore(private val context: Context) {
             obeyNoMedia = prefs[Keys.OBEY_NO_MEDIA] ?: true,
             autoScanOnStartup = prefs[Keys.AUTO_SCAN_STARTUP] ?: true,
             extensionBlacklist = prefs[Keys.EXTENSION_BLACKLIST] ?: emptySet(),
+            extensionBlacklistEnabled = prefs[Keys.EXTENSION_BLACKLIST_ENABLED]
+                ?: ((prefs[Keys.EXTENSION_BLACKLIST] ?: emptySet()).isNotEmpty()),
             groupArtworkByAlbum = prefs[Keys.GROUP_ARTWORK_BY_ALBUM] ?: false,
             enableArtworkCache = prefs[Keys.ENABLE_ARTWORK_CACHE] ?: true,
             uniqueArtworkHash = prefs[Keys.UNIQUE_ARTWORK_HASH] ?: true,
@@ -703,6 +707,8 @@ class SettingsDataStore(private val context: Context) {
             autoScanVideo = prefs[Keys.AUTO_SCAN_VIDEO] ?: true,
             includeVideosInLibrary = prefs[Keys.INCLUDE_VIDEOS_IN_LIBRARY] ?: false,
             videoGridView = prefs[Keys.VIDEO_GRID_VIEW] ?: false,
+            videoViewMode = prefs[Keys.VIDEO_VIEW_MODE]
+                ?: if (prefs[Keys.VIDEO_GRID_VIEW] == true) "GRID" else "LIST",
             videoSortField = prefs[Keys.VIDEO_SORT_FIELD]?.let {
                 runCatching { VideoSortField.valueOf(it) }.getOrNull()
             } ?: VideoSortField.DATE_ADDED,
@@ -812,7 +818,7 @@ class SettingsDataStore(private val context: Context) {
                 when (raw) {
                     "MIKA_GIRL" -> AppIconPreset.GIRL
                     "VIOLET_LINE" -> AppIconPreset.HEADPHONE_M
-                    "BLUE", "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM" -> AppIconPreset.DEFAULT
+                    "BLUE", "CLASSIC", "PRISM_PULSE", "AURORA_GLASS", "MONO_OUTLINE", "CUSTOM", "EMERALD", "SUNSET" -> AppIconPreset.DEFAULT
                     else -> runCatching { AppIconPreset.valueOf(raw) }.getOrNull()
                 }
             } ?: AppIconPreset.DEFAULT,
@@ -1395,6 +1401,14 @@ class SettingsDataStore(private val context: Context) {
     suspend fun updateVideoGridView(grid: Boolean) {
         context.mikaDataStore.edit {
             it[Keys.VIDEO_GRID_VIEW] = grid
+            it[Keys.VIDEO_VIEW_MODE] = if (grid) "GRID" else "LIST"
+        }
+    }
+
+    suspend fun updateVideoViewMode(mode: String) {
+        context.mikaDataStore.edit {
+            it[Keys.VIDEO_VIEW_MODE] = mode
+            it[Keys.VIDEO_GRID_VIEW] = mode == "GRID" || mode == "COMPACT_GRID"
         }
     }
 
@@ -1522,6 +1536,12 @@ class SettingsDataStore(private val context: Context) {
                 .map { it.trim().trimStart('.').lowercase() }
                 .filter { it.isNotBlank() }
                 .toSet()
+        }
+    }
+
+    suspend fun updateExtensionBlacklistEnabled(enabled: Boolean) {
+        context.mikaDataStore.edit { prefs ->
+            prefs[Keys.EXTENSION_BLACKLIST_ENABLED] = enabled
         }
     }
 
@@ -2095,6 +2115,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.OBEY_NO_MEDIA] = restored.obeyNoMedia
             it[Keys.AUTO_SCAN_STARTUP] = restored.autoScanOnStartup
             it[Keys.EXTENSION_BLACKLIST] = restored.extensionBlacklist
+            it[Keys.EXTENSION_BLACKLIST_ENABLED] = restored.extensionBlacklistEnabled
             it[Keys.GROUP_ARTWORK_BY_ALBUM] = restored.groupArtworkByAlbum
             it[Keys.ENABLE_ARTWORK_CACHE] = restored.enableArtworkCache
             it[Keys.UNIQUE_ARTWORK_HASH] = restored.uniqueArtworkHash
@@ -2124,6 +2145,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.AUTO_SCAN_VIDEO] = restored.autoScanVideo
             it[Keys.INCLUDE_VIDEOS_IN_LIBRARY] = restored.includeVideosInLibrary
             it[Keys.VIDEO_GRID_VIEW] = restored.videoGridView
+            it[Keys.VIDEO_VIEW_MODE] = restored.videoViewMode
             it[Keys.VIDEO_SORT_FIELD] = restored.videoSortField.name
             it[Keys.VIDEO_SORT_DIRECTION] = restored.videoSortDirection.name
             it[Keys.REMEMBER_VIDEO_POSITION] = restored.rememberVideoPosition

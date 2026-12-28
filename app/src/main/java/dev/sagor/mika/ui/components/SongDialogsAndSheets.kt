@@ -51,8 +51,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.widget.Toast
+import dev.sagor.mika.media.ArtworkManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -384,6 +388,8 @@ fun MediaInfoDialog(
     val clipboard = LocalClipboardManager.current
     var copiedPath by remember(target) { mutableStateOf(false) }
     var techInfo by remember(target) { mutableStateOf<ExtractedMediaTechInfo?>(null) }
+    var showFullscreenArtwork by remember(target) { mutableStateOf(false) }
+    val artworkScope = rememberCoroutineScope()
 
     val isVideo = target is MediaInfoTarget.Video
     val dialogTag = if (isVideo) "video_info_dialog" else "song_info_dialog"
@@ -545,7 +551,11 @@ fun MediaInfoDialog(
                                     song = song,
                                     cornerRadius = 14.dp,
                                     bitmapSizePx = 220,
-                                    modifier = Modifier.size(68.dp)
+                                    modifier = Modifier
+                                        .size(68.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { showFullscreenArtwork = true }
+                                        .testTag("media_info_artwork_tap")
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
@@ -830,6 +840,26 @@ fun MediaInfoDialog(
                 }
             }
         }
+    }
+
+    if (showFullscreenArtwork && target is MediaInfoTarget.Audio) {
+        FullscreenArtworkViewer(
+            song = target.song,
+            onSaveArtwork = { song ->
+                artworkScope.launch {
+                    val res = ArtworkManager.saveArtworkToMikaFolder(context, song)
+                    val msg = res.fold(
+                        onSuccess = { "Saved artwork to $it" },
+                        onFailure = { it.message ?: "Could not save artwork" }
+                    )
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onInspectArtworkDetails = { song ->
+                runCatching { ArtworkManager.inspectArtworkDetails(context, song) }.getOrNull()
+            },
+            onDismiss = { showFullscreenArtwork = false }
+        )
     }
 }
 

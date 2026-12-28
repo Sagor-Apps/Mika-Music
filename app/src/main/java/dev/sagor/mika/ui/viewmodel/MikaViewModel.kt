@@ -476,14 +476,14 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     ) { list, hiddenUris, field, dir ->
         val visible = if (hiddenUris.isEmpty()) list else list.filterNot { it.contentUri in hiddenUris }
         val cmp: Comparator<VideoItem> = when (field) {
-            VideoSortField.TITLE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-            VideoSortField.DURATION -> compareBy<VideoItem> { it.durationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-            VideoSortField.DATE_ADDED -> compareBy<VideoItem> { it.dateAddedSec }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-            VideoSortField.SIZE -> compareBy<VideoItem> { it.sizeBytes }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-            VideoSortField.FOLDER -> compareBy<VideoItem, String>(String.CASE_INSENSITIVE_ORDER) { it.folderName }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            VideoSortField.TITLE -> compareBy(dev.sagor.mika.util.NaturalSort) { it.title }
+            VideoSortField.DURATION -> compareBy<VideoItem> { it.durationMs }.thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
+            VideoSortField.DATE_ADDED -> compareBy<VideoItem> { it.dateAddedSec }.thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
+            VideoSortField.SIZE -> compareBy<VideoItem> { it.sizeBytes }.thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
+            VideoSortField.FOLDER -> compareBy<VideoItem, String>(dev.sagor.mika.util.NaturalSort) { it.folderName }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
             VideoSortField.RESOLUTION -> compareBy<VideoItem> { it.width.toLong() * it.height.toLong() }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
         }
         val sorted = visible.sortedWith(cmp)
         if (dir == SortDirection.DESCENDING) sorted.reversed() else sorted
@@ -2017,7 +2017,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             all.filter { it.album.equals(song.album, ignoreCase = true) }
         }
         return matched.ifEmpty { listOf(song) }.sortedWith(
-            compareBy<Song> { it.trackNumber }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            compareBy<Song> { it.trackNumber }.thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
         )
     }
 
@@ -2028,9 +2028,9 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             all.filter { it.artist.equals(song.artist, ignoreCase = true) }
         }
         return matched.ifEmpty { listOf(song) }.sortedWith(
-            compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.album }
+            compareBy<Song, String>(dev.sagor.mika.util.NaturalSort) { it.album }
                 .thenBy { it.trackNumber }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
         )
     }
 
@@ -2038,7 +2038,7 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         val all = librarySongs.value.ifEmpty { rawSongs.value }
         val matched = all.filter { it.folderPath == song.folderPath }
         return matched.ifEmpty { listOf(song) }.sortedWith(
-            compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            compareBy(dev.sagor.mika.util.NaturalSort) { it.title }
         )
     }
 
@@ -2891,6 +2891,10 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.settingsDataStore.updateVideoGridView(grid) }
     }
 
+    fun setVideoViewMode(mode: String) {
+        viewModelScope.launch { repository.settingsDataStore.updateVideoViewMode(mode) }
+    }
+
     fun setRememberVideoPosition(remember: Boolean) {
         viewModelScope.launch { repository.settingsDataStore.updateRememberVideoPosition(remember) }
     }
@@ -3428,6 +3432,14 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
     fun updateExtensionBlacklist(extensions: Set<String>) {
         viewModelScope.launch {
             repository.settingsDataStore.updateExtensionBlacklist(extensions)
+            scheduleDebouncedRescan()
+            refreshVideos()
+        }
+    }
+
+    fun setExtensionBlacklistEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsDataStore.updateExtensionBlacklistEnabled(enabled)
             scheduleDebouncedRescan()
             refreshVideos()
         }
@@ -4599,21 +4611,22 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         direction: SortDirection
     ): List<Song> {
         val comparator: Comparator<Song> = when (field) {
-            SortField.TITLE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-            SortField.ARTIST -> compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.artist }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-            SortField.ALBUM -> compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.album }
+            SortField.TITLE -> compareBy(dev.sagor.mika.util.NaturalSort) { it.title }
+            SortField.ARTIST -> compareBy<Song, String>(dev.sagor.mika.util.NaturalSort) { it.artist }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
+            SortField.ALBUM -> compareBy<Song, String>(dev.sagor.mika.util.NaturalSort) { it.album }
                 .thenBy { it.trackNumber }
-            SortField.GENRE -> compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.genre.ifBlank { "\uFFFF" } }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
+            SortField.GENRE -> compareBy<Song, String>(dev.sagor.mika.util.NaturalSort) { it.genre.ifBlank { "\uFFFF" } }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
             SortField.DURATION -> compareBy<Song> { it.durationMs }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
             SortField.YEAR -> compareBy<Song> { it.year }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
             SortField.TRACK_NUMBER -> compareBy<Song> { if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
             SortField.FILE_SIZE -> compareBy<Song> { it.sizeBytes }
-                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+                .thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
             SortField.DATE_ADDED -> compareBy { it.dateAddedSec }
             SortField.DATE_MODIFIED -> compareBy<Song> { it.dateModifiedSec }
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
@@ -4828,11 +4841,11 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         sortDir: SortDirection
     ): List<VideoItem> {
         val cmp: Comparator<VideoItem> = when (sortField) {
-            SortField.TITLE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-            SortField.DURATION -> compareBy<VideoItem> { it.durationMs }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-            SortField.DATE_ADDED, SortField.DATE_MODIFIED -> compareBy<VideoItem> { it.dateAddedSec }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-            SortField.FILE_SIZE -> compareBy<VideoItem> { it.sizeBytes }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-            else -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            SortField.TITLE -> compareBy(dev.sagor.mika.util.NaturalSort) { it.title }
+            SortField.DURATION -> compareBy<VideoItem> { it.durationMs }.thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
+            SortField.DATE_ADDED, SortField.DATE_MODIFIED -> compareBy<VideoItem> { it.dateAddedSec }.thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
+            SortField.FILE_SIZE -> compareBy<VideoItem> { it.sizeBytes }.thenBy(dev.sagor.mika.util.NaturalSort) { it.title }
+            else -> compareBy(dev.sagor.mika.util.NaturalSort) { it.title }
         }
         val sorted = videos.sortedWith(cmp)
         return if (sortDir == SortDirection.DESCENDING) sorted.reversed() else sorted

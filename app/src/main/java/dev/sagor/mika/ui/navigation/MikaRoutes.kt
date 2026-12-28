@@ -20,6 +20,7 @@ sealed interface MikaRoute {
     @Serializable data object Playlists : MikaRoute
     @Serializable data object SoundControl : MikaRoute
     @Serializable data object Profile : MikaRoute
+    @Serializable data object Backgrounds : MikaRoute
     @Serializable data object WidgetSettings : MikaRoute
     @Serializable data object MiniPlayerSettings : MikaRoute
     @Serializable data object PlayerSettings : MikaRoute

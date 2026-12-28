@@ -254,10 +254,14 @@ object VideoLibrarySync {
         val existingByUri = existing.associateBy { it.contentUri }
         val trashedUris = sourceProvider.loadTrashedUris(context)
 
-        val normalizedBlacklist = settings.extensionBlacklist
-            .map { it.trim().trimStart('.').lowercase() }
-            .filter { it.isNotEmpty() }
-            .toSet()
+        val normalizedBlacklist = if (settings.extensionBlacklistEnabled) {
+            settings.extensionBlacklist
+                .map { it.trim().trimStart('.').lowercase() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        } else {
+            emptySet()
+        }
         val excludedFolders = settings.excludedFolders
         val excludedFolderNames = excludedFolders
             .map { it.trimEnd('/').substringAfterLast('/').lowercase() }

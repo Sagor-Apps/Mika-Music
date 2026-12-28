@@ -389,11 +389,14 @@ enum class AppIconPreset(val label: String, val subtitle: String) {
     BLACK("Mika Dark", "Dark M crest"),
     MI("Ice Line", "Soft ice-blue M"),
     HEADPHONE_M("Mika Violet", "Neon purple M"),
-    EMERALD("Emerald Star", "Islamic geometric crest"),
-    SUNSET("Sunset Vinyl", "Coral & plum record"),
     CYBER("Cyber Pulse", "Neon wave & note"),
     ROYAL("Royal Gold", "Brushed gold crest"),
-    SAKURA("Sakura Disc", "Blossom melody ring")
+    SAKURA("Sakura Disc", "Blossom melody ring"),
+    AURORA("Aurora Prism", "Teal & violet glass"),
+    NEBULA("Cosmic Nebula", "Starlight vinyl disc"),
+    OCEAN("Deep Ocean", "Azure wave bars"),
+    MATCHA("Soft Matcha", "Calm sage acoustic"),
+    OBSIDIAN("Obsidian Halo", "Matte neon ring")
 }
 
 enum class HomeSectionId(val label: String) {
@@ -416,7 +419,7 @@ data class FullPlayerConfig(
     val immersiveArtworkBackdrop: Boolean = false,
     val visualizerStyle: VisualizerStyle = VisualizerStyle.WAVEFORM,
     val seekBarStyle: SeekBarStyle = SeekBarStyle.REAL_WAVEFORM,
-    val showSimpleLyricsInVisualizer: Boolean = false,
+    val showSimpleLyricsInVisualizer: Boolean = true,
     val artworkCornerDp: Int = 12,
     val artworkBorderDp: Int = 2,
     val artworkScale: Float = 1.10f,

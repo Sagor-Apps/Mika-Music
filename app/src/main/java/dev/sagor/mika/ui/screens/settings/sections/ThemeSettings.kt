@@ -85,7 +85,8 @@ internal fun LazyListScope.settingsThemeCategoryItems(
     onSetAppBackgroundBlurEnabled: (Boolean) -> Unit,
     onSetAppBackgroundBlurIntensity: (Float) -> Unit,
     onSetAppBackgroundAnimated: (Boolean) -> Unit = {},
-    onSetAppBackgroundAnimationSpeed: (Float) -> Unit = {}
+    onSetAppBackgroundAnimationSpeed: (Float) -> Unit = {},
+    onOpenBackgrounds: () -> Unit = {}
 ) {
     item {
         SettingsSectionCard(
@@ -424,6 +425,47 @@ internal fun LazyListScope.settingsThemeCategoryItems(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Surface(
+                onClick = onOpenBackgrounds,
+                shape = RoundedCornerShape(12.dp),
+                color = accent.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("open_backgrounds_grid_button")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.GridView,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(mikaScaledIcon(18.dp))
+                        )
+                        Text(
+                            text = "Browse All Backgrounds",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = accent
+                        )
+                    }
+                    Icon(
+                        imageVector = MikaIcons.ArrowRight,
+                        contentDescription = "Open Backgrounds page",
+                        tint = accent,
+                        modifier = Modifier.size(mikaScaledIcon(18.dp))
+                    )
+                }
+            }
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),

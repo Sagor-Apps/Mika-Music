@@ -2713,6 +2713,7 @@ class PlaybackController(
             currentIndex = if (keepPendingSong) _playbackState.value.currentIndex else resolvedIdx,
             currentSong = if (keepPendingSong) _playbackState.value.currentSong else (resolvedSong ?: _playbackState.value.currentSong),
             isPlaying = player.isPlaying,
+            isBuffering = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady,
             shuffleEnabled = player.shuffleModeEnabled,
             repeatMode = player.repeatMode.toDomainRepeat(),
             playbackSpeed = player.playbackParameters.speed,

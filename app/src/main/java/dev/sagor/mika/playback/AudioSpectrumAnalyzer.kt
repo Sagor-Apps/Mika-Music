@@ -89,7 +89,7 @@ object AudioSpectrumAnalyzer {
             smoothedBeat += (beatTarget - smoothedBeat) * beatCoeff
             beatOut = smoothedBeat
 
-            val sampleAmp = ((energySum / BAND_COUNT) * 0.65f + beatOut * 0.55f).coerceIn(0.06f, 1f)
+            val sampleAmp = ((energySum / BAND_COUNT) * 0.65f + beatOut * 0.55f).coerceIn(0f, 1f)
             System.arraycopy(historyRing, 1, historyRing, 0, HISTORY_BARS - 1)
             historyRing[HISTORY_BARS - 1] = sampleAmp
             if (historyOut != null) {
@@ -228,7 +228,7 @@ class AudioSpectrumProcessor : BaseAudioProcessor() {
         }
 
         val rms = sqrt(energySum / fftSize)
-        if (rms < 0.0004f) {
+        if (rms < 0.0025f) {
             rawBands.fill(0f)
             AudioSpectrumAnalyzer.publishSpectrum(rawBands, 0f)
             return

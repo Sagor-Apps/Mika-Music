@@ -69,6 +69,7 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
     onRescanLibrary: () -> Unit,
     onOpenExcludedFolders: () -> Unit,
     onUpdateExtensionBlacklist: (Set<String>) -> Unit,
+    onSetExtensionBlacklistEnabled: (Boolean) -> Unit = {},
     onSetMinDurationSec: (Int) -> Unit,
     onSetMinFileSizeKb: (Int) -> Unit,
     onSetShowLyricsBadges: (Boolean) -> Unit,
@@ -206,8 +207,8 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             var blacklistInput by remember { mutableStateOf("") }
-            var blacklistEnabled by remember { mutableStateOf(settings.extensionBlacklist.isNotEmpty()) }
-            val isBlacklistExpanded = blacklistEnabled || settings.extensionBlacklist.isNotEmpty() || activeHighlightKey == "extension_blacklist"
+            val blacklistEnabled = settings.extensionBlacklistEnabled
+            val isBlacklistExpanded = blacklistEnabled || activeHighlightKey == "extension_blacklist"
             val suggestedExts = remember { listOf("amr", "3gp", "mid", "wma", "ogg") }
             SettingsHighlightableRow(highlighted = activeHighlightKey == "extension_blacklist") {
                 Column(
@@ -216,19 +217,21 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
                 ) {
                     SettingsSwitchRowWithSubtitle(
                         title = "Extension Blacklist",
-                        subtitle = if (settings.extensionBlacklist.isEmpty()) {
-                            "Off · Exclude specific audio extensions"
-                        } else {
-                            "${settings.extensionBlacklist.size} blocked"
+                        subtitle = when {
+                            !blacklistEnabled && settings.extensionBlacklist.isNotEmpty() ->
+                                "Off · ${settings.extensionBlacklist.size} saved"
+                            !blacklistEnabled ->
+                                "Off · Exclude specific audio extensions"
+                            settings.extensionBlacklist.isEmpty() ->
+                                "On · Add extensions to exclude"
+                            else ->
+                                "${settings.extensionBlacklist.size} blocked"
                         },
-                        checked = isBlacklistExpanded,
+                        checked = blacklistEnabled,
                         onCheckedChange = { enabled ->
-                            blacklistEnabled = enabled
+                            onSetExtensionBlacklistEnabled(enabled)
                             if (!enabled) {
                                 blacklistInput = ""
-                                if (settings.extensionBlacklist.isNotEmpty()) {
-                                    onUpdateExtensionBlacklist(emptySet())
-                                }
                             }
                         },
                         modifier = Modifier.testTag("extension_blacklist_toggle")
@@ -341,90 +344,63 @@ internal fun LazyListScope.settingsLibraryCategoryItems(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-            val isMinDurationExpanded = settings.minDurationSec > 0 || activeHighlightKey == "min_track_duration"
             SettingsHighlightableRow(highlighted = activeHighlightKey == "min_track_duration") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SettingsSwitchRowWithSubtitle(
+                val showMinDurDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                    title = "Minimum Track Duration",
+                    valueText = if (settings.minDurationSec == 0) "Off" else "${settings.minDurationSec}s",
+                    accentColor = accent,
+                    onClick = { showMinDurDialog.value = true },
+                    modifier = Modifier.testTag("min_duration_row")
+                )
+                if (showMinDurDialog.value) {
+                    dev.sagor.mika.ui.components.MikaSliderSettingDialog(
                         title = "Minimum Track Duration",
-                        subtitle = if (settings.minDurationSec == 0) "Off · Skip short clips and alerts" else "Skip tracks shorter than ${settings.minDurationSec}s",
-                        checked = settings.minDurationSec > 0,
-                        onCheckedChange = { enabled ->
-                            onSetMinDurationSec(if (enabled) 30 else 0)
+                        subtitle = "Skip short clips and alerts below threshold (0 = Off)",
+                        value = settings.minDurationSec.toFloat(),
+                        valueRange = 0f..180f,
+                        defaultValue = 0f,
+                        formatValue = { v -> if (v.toInt() == 0) "Off" else "${v.toInt()}s" },
+                        presets = listOf(0, 10, 30, 60, 120, 180).map { sec ->
+                            val lbl = when (sec) { 0 -> "Off"; 120 -> "2m"; 180 -> "3m"; else -> "${sec}s" }
+                            dev.sagor.mika.ui.components.SliderPresetOption(lbl, sec.toFloat())
                         },
-                        modifier = Modifier.testTag("min_duration_toggle")
+                        accentColor = accent,
+                        onConfirm = { onSetMinDurationSec(it.toInt()) },
+                        onDismiss = { showMinDurDialog.value = false },
+                        testTagPrefix = "min_duration_dialog"
                     )
-                    AnimatedVisibility(visible = isMinDurationExpanded) {
-                        val showMinDurDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-                        dev.sagor.mika.ui.components.MikaSliderSettingRow(
-                            title = "Duration threshold",
-                            valueText = if (settings.minDurationSec == 0) "Off" else "${settings.minDurationSec}s",
-                            accentColor = accent,
-                            onClick = { showMinDurDialog.value = true },
-                            modifier = Modifier.testTag("min_duration_row")
-                        )
-                        if (showMinDurDialog.value) {
-                            dev.sagor.mika.ui.components.MikaSliderSettingDialog(
-                                title = "Minimum Track Duration",
-                                subtitle = "Skip short clips and alerts below threshold",
-                                value = settings.minDurationSec.toFloat(),
-                                valueRange = 0f..180f,
-                                defaultValue = 0f,
-                                formatValue = { v -> if (v.toInt() == 0) "Off" else "${v.toInt()}s" },
-                                presets = listOf(10, 30, 60, 120, 180).map { sec ->
-                                    val lbl = when (sec) { 120 -> "2m"; 180 -> "3m"; else -> "${sec}s" }
-                                    dev.sagor.mika.ui.components.SliderPresetOption(lbl, sec.toFloat())
-                                },
-                                accentColor = accent,
-                                onConfirm = { onSetMinDurationSec(it.toInt()) },
-                                onDismiss = { showMinDurDialog.value = false },
-                                testTagPrefix = "min_duration_dialog"
-                            )
-                        }
-                    }
                 }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-            val isMinFileSizeExpanded = settings.minFileSizeKb > 0 || activeHighlightKey == "min_file_size"
             SettingsHighlightableRow(highlighted = activeHighlightKey == "min_file_size") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SettingsSwitchRowWithSubtitle(
+                val showMinSizeDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                dev.sagor.mika.ui.components.MikaSliderSettingRow(
+                    title = "Minimum File Size",
+                    valueText = if (settings.minFileSizeKb == 0) "Off" else formatSizeFilterLabel(settings.minFileSizeKb),
+                    accentColor = accent,
+                    onClick = { showMinSizeDialog.value = true },
+                    modifier = Modifier.testTag("min_filesize_row")
+                )
+                if (showMinSizeDialog.value) {
+                    dev.sagor.mika.ui.components.MikaSliderSettingDialog(
                         title = "Minimum File Size",
-                        subtitle = if (settings.minFileSizeKb == 0) "Off · Skip tiny audio files" else "Skip files smaller than ${formatSizeFilterLabel(settings.minFileSizeKb)}",
-                        checked = settings.minFileSizeKb > 0,
-                        onCheckedChange = { enabled ->
-                            onSetMinFileSizeKb(if (enabled) 500 else 0)
+                        subtitle = "Skip tiny audio files below threshold (0 = Off)",
+                        value = settings.minFileSizeKb.toFloat(),
+                        valueRange = 0f..5120f,
+                        defaultValue = 0f,
+                        formatValue = { v -> if (v.toInt() == 0) "Off" else formatSizeFilterLabel(v.toInt()) },
+                        presets = listOf(0, 100, 500, 1024, 2048, 5120).map { kb ->
+                            val lbl = if (kb == 0) "Off" else formatSizeFilterLabel(kb)
+                            dev.sagor.mika.ui.components.SliderPresetOption(lbl, kb.toFloat())
                         },
-                        modifier = Modifier.testTag("min_filesize_toggle")
+                        accentColor = accent,
+                        onConfirm = { onSetMinFileSizeKb((it / 50f).toInt() * 50) },
+                        onDismiss = { showMinSizeDialog.value = false },
+                        testTagPrefix = "min_filesize_dialog"
                     )
-                    AnimatedVisibility(visible = isMinFileSizeExpanded) {
-                        val showMinSizeDialog = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-                        dev.sagor.mika.ui.components.MikaSliderSettingRow(
-                            title = "File size threshold",
-                            valueText = if (settings.minFileSizeKb == 0) "Off" else formatSizeFilterLabel(settings.minFileSizeKb),
-                            accentColor = accent,
-                            onClick = { showMinSizeDialog.value = true },
-                            modifier = Modifier.testTag("min_filesize_row")
-                        )
-                        if (showMinSizeDialog.value) {
-                            dev.sagor.mika.ui.components.MikaSliderSettingDialog(
-                                title = "Minimum File Size",
-                                subtitle = "Skip tiny audio files below threshold",
-                                value = settings.minFileSizeKb.toFloat(),
-                                valueRange = 0f..5120f,
-                                defaultValue = 0f,
-                                formatValue = { v -> if (v.toInt() == 0) "Off" else formatSizeFilterLabel(v.toInt()) },
-                                presets = listOf(100, 500, 1024, 2048, 5120).map { kb ->
-                                    dev.sagor.mika.ui.components.SliderPresetOption(formatSizeFilterLabel(kb), kb.toFloat())
-                                },
-                                accentColor = accent,
-                                onConfirm = { onSetMinFileSizeKb((it / 50f).toInt() * 50) },
-                                onDismiss = { showMinSizeDialog.value = false },
-                                testTagPrefix = "min_filesize_dialog"
-                            )
-                        }
-                    }
                 }
             }
 

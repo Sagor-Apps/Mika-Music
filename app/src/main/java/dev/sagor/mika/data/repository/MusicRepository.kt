@@ -522,7 +522,7 @@ class MusicRepository(
             minDurationMs = maxOf(1000L, settings.minDurationSec * 1000L),
             minSizeBytes = settings.minFileSizeKb * 1024L,
             obeyNoMedia = settings.obeyNoMedia,
-            extensionBlacklist = settings.extensionBlacklist
+            extensionBlacklist = if (settings.extensionBlacklistEnabled) settings.extensionBlacklist else emptySet()
         )
         val existing = dao.getAllSongsOnce()
         val existingById = existing.associateBy { it.id }

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer neon obsidian halo -->
+    <path
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z"
+        android:strokeWidth="4.2">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="23"
+                android:startY="23"
+                android:endX="85"
+                android:endY="85">
+                <item android:color="#FFF43F5E" android:offset="0.0" />
+                <item android:color="#FFFB923C" android:offset="0.5" />
+                <item android:color="#FFFACC15" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Inner dark glass disc -->
+    <path
+        android:pathData="M54,28 A26,26 0 1,1 53.99,28 Z"
+        android:fillColor="#FF11131A" />
+    <!-- Crisp geometric M monogram -->
+    <path
+        android:pathData="M37,67 L37,41 L43.5,41 L54,56 L64.5,41 L71,41 L71,67 L64.5,67 L64.5,51.5 L54,65.5 L43.5,51.5 L43.5,67 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="37"
+                android:startY="41"
+                android:endX="71"
+                android:endY="67">
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFFECDD3" android:offset="0.65" />
+                <item android:color="#FFFDE68A" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

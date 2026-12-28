@@ -73,17 +73,18 @@ fun StatsGlassCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    MikaGlassSurface(
-        shape = RoundedCornerShape(12.dp),
+    MikaClaySurface(
+        cornerRadius = 18.dp,
         tintColor = accent,
-        tintStrength = 0.06f,
+        tintStrength = 0.09f,
+        elevationDp = 6.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(11.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

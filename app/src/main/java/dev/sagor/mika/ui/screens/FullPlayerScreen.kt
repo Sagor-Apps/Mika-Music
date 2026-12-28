@@ -986,6 +986,47 @@ fun FullPlayerScreen(
                             isCircle = isVinylMode
                         )
 
+                        val queueSize = playbackState.queue.size
+                        val curIdx = playbackState.currentIndex
+                        val prevSongForSwipe = if (queueSize > 1 && curIdx in 0 until queueSize) {
+                            playbackState.queue.getOrNull(if (curIdx > 0) curIdx - 1 else queueSize - 1)
+                        } else null
+                        val nextSongForSwipe = if (queueSize > 1 && curIdx in 0 until queueSize) {
+                            playbackState.queue.getOrNull(if (curIdx < queueSize - 1) curIdx + 1 else 0)
+                        } else null
+                        val peekSong = when {
+                            animatedDragX < -4f -> nextSongForSwipe
+                            animatedDragX > 4f -> prevSongForSwipe
+                            else -> null
+                        }
+                        if (peekSong != null && peekSong.id != song.id && settings.playerArtworkSwipeAction != ArtworkGestureAction.NONE) {
+                            val dragFrac = (abs(animatedDragX) / 220f).coerceIn(0f, 1f)
+                            val peekDirection = if (animatedDragX < 0f) 1f else -1f
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(maxSquareSize)
+                                    .aspectRatio(1f)
+                                    .graphicsLayer {
+                                        val fullShift = size.width * 0.92f
+                                        translationX = peekDirection * fullShift * (1f - dragFrac * 0.92f)
+                                        val s = 0.84f + 0.16f * dragFrac
+                                        scaleX = s
+                                        scaleY = s
+                                        alpha = (dragFrac * 1.15f).coerceIn(0f, 0.96f)
+                                    }
+                                    .clip(RoundedCornerShape(artCorner))
+                            ) {
+                                TrackArtwork(
+                                    song = peekSong,
+                                    cornerRadius = artCorner,
+                                    crossfade = false,
+                                    bitmapSizePx = 512,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+
                         AnimatedContent(
                             targetState = song,
                             contentKey = { it.id },
@@ -2284,6 +2325,16 @@ fun FullPlayerScreen(
                                 )
                             }
                         }
+                        if (playbackState.isBuffering && song.isLiveStream) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                color = fgPrimary,
+                                trackColor = fgPrimary.copy(alpha = 0.18f),
+                                strokeWidth = 3.dp,
+                                modifier = Modifier
+                                    .size(playButtonSize + 10.dp)
+                                    .testTag("full_player_radio_buffering_ring")
+                            )
+                        }
                     }
                 }
 
@@ -2405,7 +2456,8 @@ fun FullPlayerScreen(
                                     isPlaying = playbackState.isPlaying && isAppForeground,
                                     playbackSpeed = playbackState.playbackSpeed,
                                     visualizerStyle = fpConfig.visualizerStyle,
-                                    showSimpleLyrics = fpConfig.showSimpleLyricsInVisualizer,
+                                    showSimpleLyrics = fpConfig.showSimpleLyricsInVisualizer &&
+                                        lyrics != null && lyrics.lines.isNotEmpty(),
                                     lyrics = lyrics,
                                     progressFlow = progressFlow,
                                     showLyricsMode = showLyricsMode,
@@ -3020,9 +3072,8 @@ private fun FullPlayerVisualizerCanvas(
                             (0.14f + realVal * 0.86f).coerceIn(0.14f, 1.0f)
                         }
                         else -> {
-                            val s1 = sin(phase + i * 0.48f)
-                            val s2 = sin(phase * 1.55f - i * 0.30f + barSeeds[i] * PI.toFloat())
-                            (0.22f + 0.58f * ((s1 * 0.5f + s2 * 0.5f + 1f) * 0.5f))
+                            // Keep visualizer completely still during silent portions of playback.
+                            0.10f
                         }
                     }
 

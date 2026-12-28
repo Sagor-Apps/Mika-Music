@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -68,6 +69,7 @@ fun RadioScreen(
     currentStationUuid: String?,
     currentStreamUrl: String? = null,
     isPlaying: Boolean,
+    isBuffering: Boolean = false,
     liveStreamMetadata: String?,
     bottomClearanceDp: Int = 96,
     onBack: () -> Unit
@@ -173,6 +175,7 @@ fun RadioScreen(
                     currentStationUuid = currentStationUuid,
                     currentStreamUrl = currentStreamUrl,
                     isPlaying = isPlaying,
+                    isBuffering = isBuffering,
                     liveStreamMetadata = liveStreamMetadata,
                     bottomClearanceDp = bottomClearanceDp,
                     onRetry = { viewModel.refreshBrowse() },
@@ -254,6 +257,7 @@ fun RadioScreen(
                     currentStationUuid = currentStationUuid,
                     currentStreamUrl = currentStreamUrl,
                     isPlaying = isPlaying,
+                    isBuffering = isBuffering,
                     liveStreamMetadata = liveStreamMetadata,
                     bottomClearanceDp = bottomClearanceDp,
                     onRetry = { viewModel.executeSearchNow() },
@@ -273,6 +277,7 @@ fun RadioScreen(
                     currentStationUuid = currentStationUuid,
                     currentStreamUrl = currentStreamUrl,
                     isPlaying = isPlaying,
+                    isBuffering = isBuffering,
                     liveStreamMetadata = liveStreamMetadata,
                     bottomClearanceDp = bottomClearanceDp,
                     onRetry = {},
@@ -295,6 +300,7 @@ private fun RadioStationListContent(
     currentStationUuid: String?,
     currentStreamUrl: String? = null,
     isPlaying: Boolean,
+    isBuffering: Boolean = false,
     liveStreamMetadata: String?,
     bottomClearanceDp: Int,
     onRetry: () -> Unit,
@@ -392,8 +398,8 @@ private fun RadioStationListContent(
                     .fillMaxSize()
                     .testTag("radio_station_list"),
                 contentPadding = PaddingValues(
-                    start = 5.dp,
-                    end = 5.dp,
+                    start = 8.dp,
+                    end = 8.dp,
                     top = 6.dp,
                     bottom = bottomClearanceDp.dp
                 ),
@@ -408,6 +414,7 @@ private fun RadioStationListContent(
                         isFavorite = station.stationUuid in favoriteIds,
                         isCurrent = isCurrent,
                         isPlaying = isCurrent && isPlaying,
+                        isBuffering = isCurrent && isBuffering,
                         nowPlayingHint = if (isCurrent) liveStreamMetadata else null,
                         onClick = { onStationClick(station) },
                         onToggleFavorite = { onToggleFavorite(station) }
@@ -424,6 +431,7 @@ private fun RadioStationRow(
     isFavorite: Boolean,
     isCurrent: Boolean,
     isPlaying: Boolean,
+    isBuffering: Boolean = false,
     nowPlayingHint: String?,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit
@@ -485,6 +493,23 @@ private fun RadioStationRow(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+                if (isCurrent && isBuffering) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.42f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            trackColor = Color.White.copy(alpha = 0.25f),
+                            strokeWidth = 2.6.dp,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .testTag("radio_station_buffering_${station.stationUuid}")
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.width(12.dp))
@@ -508,19 +533,23 @@ private fun RadioStationRow(
                     if (isCurrent) {
                         Surface(
                             shape = CircleShape,
-                            color = if (isPlaying) {
-                                MaterialTheme.colorScheme.error.copy(alpha = 0.9f)
-                            } else {
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            color = when {
+                                isBuffering -> accent.copy(alpha = 0.9f)
+                                isPlaying -> MaterialTheme.colorScheme.error.copy(alpha = 0.9f)
+                                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
                             }
                         ) {
                             Text(
-                                text = if (isPlaying) "LIVE" else "PAUSED",
+                                text = when {
+                                    isBuffering -> "LOADING"
+                                    isPlaying -> "LIVE"
+                                    else -> "PAUSED"
+                                },
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (isPlaying) {
-                                    MaterialTheme.colorScheme.onError
-                                } else {
-                                    MaterialTheme.colorScheme.surface
+                                color = when {
+                                    isBuffering -> MaterialTheme.colorScheme.onPrimary
+                                    isPlaying -> MaterialTheme.colorScheme.onError
+                                    else -> MaterialTheme.colorScheme.surface
                                 },
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                             )

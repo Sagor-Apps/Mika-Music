@@ -98,10 +98,8 @@ object MikaMotion {
         if (dir != null) {
             if (dir == 0) return EnterTransition.None
             return fadeIn(
-                animationSpec = tween(durationMillis = 360, delayMillis = 20, easing = SoftDecelerate)
-            ) + slideInHorizontally(
-                animationSpec = tween(durationMillis = 380, easing = SoftDecelerate)
-            ) { (it * 0.032f * dir).roundToInt() }
+                animationSpec = tween(durationMillis = 240, easing = SoftDecelerate)
+            )
         }
         if (isVerticalSheetRoute(scope.targetState.destination)) {
             return slideInVertically(
@@ -125,10 +123,8 @@ object MikaMotion {
         if (dir != null) {
             if (dir == 0) return ExitTransition.None
             return fadeOut(
-                animationSpec = tween(durationMillis = 250, easing = SoftStandard)
-            ) + slideOutHorizontally(
-                animationSpec = tween(durationMillis = 300, easing = SoftDecelerate)
-            ) { (-it * 0.022f * dir).roundToInt() }
+                animationSpec = tween(durationMillis = 180, easing = SoftStandard)
+            )
         }
         if (isVerticalSheetRoute(scope.targetState.destination)) {
             return fadeOut(
@@ -150,10 +146,8 @@ object MikaMotion {
         if (dir != null) {
             if (dir == 0) return EnterTransition.None
             return fadeIn(
-                animationSpec = tween(durationMillis = 360, delayMillis = 20, easing = SoftDecelerate)
-            ) + slideInHorizontally(
-                animationSpec = tween(durationMillis = 380, easing = SoftDecelerate)
-            ) { (it * 0.032f * dir).roundToInt() }
+                animationSpec = tween(durationMillis = 240, easing = SoftDecelerate)
+            )
         }
         if (isVerticalSheetRoute(scope.initialState.destination)) {
             return fadeIn(
@@ -175,10 +169,8 @@ object MikaMotion {
         if (dir != null) {
             if (dir == 0) return ExitTransition.None
             return fadeOut(
-                animationSpec = tween(durationMillis = 250, easing = SoftStandard)
-            ) + slideOutHorizontally(
-                animationSpec = tween(durationMillis = 300, easing = SoftDecelerate)
-            ) { (-it * 0.022f * dir).roundToInt() }
+                animationSpec = tween(durationMillis = 180, easing = SoftStandard)
+            )
         }
         if (isVerticalSheetRoute(scope.initialState.destination)) {
             return slideOutVertically(
