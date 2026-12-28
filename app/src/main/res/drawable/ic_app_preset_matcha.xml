@@ -1,5 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/icon_bg_matcha" />
-    <item android:drawable="@drawable/ic_launcher_fg_matcha" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Full background fill -->
+    <path
+        android:pathData="M0,0 L108,0 L108,108 L0,108 Z"
+        android:fillColor="#FF16241C" />
+    <!-- Subtle radial glow -->
+    <path
+        android:pathData="M54,4 A50,50 0 1,1 53.99,4 Z"
+        android:fillAlpha="0.18">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="54"
+                android:gradientRadius="50">
+                <item android:color="#FF86EFAC" android:offset="0.0" />
+                <item android:color="#0016241C" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.24"
+        android:scaleY="1.24">
+        <!-- Soft sage ceramic disc -->
+        <path
+            android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="24"
+                    android:startY="24"
+                    android:endX="84"
+                    android:endY="84">
+                    <item android:color="#FFD9F99D" android:offset="0.0" />
+                    <item android:color="#FF86EFAC" android:offset="0.5" />
+                    <item android:color="#FF34D399" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Inner calm acoustic ring -->
+        <path
+            android:pathData="M54,32 A22,22 0 1,1 53.99,32 Z"
+            android:strokeWidth="2.0"
+            android:strokeColor="#FF16241C"
+            android:strokeAlpha="0.24" />
+        <!-- Elegant musical note -->
+        <path
+            android:pathData="M56,37 L56,60.5 C54.5,59.5 52.5,59.1 50.4,59.6 C46.4,60.5 43.8,63.7 44.6,66.8 C45.4,69.9 49.3,71.7 53.3,70.7 C56.9,69.8 59.4,67.1 59.4,64.2 L59.4,44.5 L68.5,41.8 L68.5,34.5 Z"
+            android:fillColor="#FF12261B" />
+        <!-- Soft leaf highlight -->
+        <path
+            android:pathData="M59.4,40.5 L68.5,37.8"
+            android:strokeWidth="1.6"
+            android:strokeColor="#FFA7F3D0"
+            android:strokeAlpha="0.65"
+            android:strokeLineCap="round" />
+    </group>
+</vector>
