@@ -267,6 +267,18 @@ class RadioBrowserApi(
         )
     }
 
+    suspend fun fetchStationByUuid(
+        stationUuid: String,
+        forceRefresh: Boolean = true
+    ): Result<RadioStation?> {
+        val clean = stationUuid.trim()
+        if (clean.isEmpty()) return Result.success(null)
+        return fetchPath(
+            path = "/json/stations/byuuid/${encodeSegment(clean)}",
+            forceRefresh = forceRefresh
+        ).map { list -> list.firstOrNull() }
+    }
+
     suspend fun searchStations(
         query: String,
         mode: RadioSearchMode,

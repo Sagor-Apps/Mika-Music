@@ -203,6 +203,15 @@ fun EqualizerStudioTab(
     var limiterEnabled by remember { mutableStateOf(initialState.third.second) }
     var customPresets by remember { mutableStateOf(ParametricEqStorage.loadCustomPresets(context)) }
     var selectedTemplateName by remember { mutableStateOf(ParametricEqStorage.loadSelectedTemplateName(context)) }
+    var isSlotB by remember { mutableStateOf(false) }
+    var slotABands by remember { mutableStateOf(initialState.first) }
+    var slotBBands by remember {
+        mutableStateOf(
+            EqBiquadMath.defaultBandsFromEqualizer(
+                equalizerState.copy(bandLevelsMb = List(equalizerState.bandLevelsMb.size) { 0 })
+            )
+        )
+    }
 
     var showSaveDialog by remember { mutableStateOf(false) }
     var showTemplatesDialog by remember { mutableStateOf(false) }
@@ -431,6 +440,44 @@ fun EqualizerStudioTab(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        // A/B compare toggle
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (isSlotB) {
+                                    slotBBands = bands
+                                    isSlotB = false
+                                    syncBandsToHardwareAndPrefs(slotABands, templateName = "Slot A")
+                                    feedbackMessage = "Switched to Curve A"
+                                } else {
+                                    slotABands = bands
+                                    isSlotB = true
+                                    syncBandsToHardwareAndPrefs(slotBBands, templateName = "Slot B")
+                                    feedbackMessage = "Switched to Curve B"
+                                }
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = if (isSlotB) secondary.copy(alpha = 0.2f) else accent.copy(alpha = 0.14f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSlotB) secondary.copy(alpha = 0.55f) else accent.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 48.dp)
+                                .testTag("sound_control_eq_ab_button")
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isSlotB) "B" else "A",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = if (isSlotB) secondary else accent
+                                )
+                            }
+                        }
                         Surface(
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -560,9 +607,22 @@ fun EqualizerStudioTab(
                                     pushHardware = true
                                 )
                             },
+                            onBandResetGain = { idx ->
+                                if (idx !in bands.indices) return@ParametricEqCurveCanvas
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val updated = bands.toMutableList()
+                                updated[idx] = updated[idx].copy(gainDb = 0f)
+                                selectedBandIndex = idx
+                                syncBandsToHardwareAndPrefs(
+                                    nextBands = updated,
+                                    templateName = null,
+                                    pushHardware = true
+                                )
+                                feedbackMessage = "Band ${idx + 1} reset to 0 dB"
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(196.dp)
+                                .height(240.dp)
                                 .padding(horizontal = 6.dp)
                                 .testTag("sound_control_eq_preview")
                         )
@@ -1291,12 +1351,13 @@ private fun ParametricEqCurveCanvas(
     onSelectBand: (Int) -> Unit,
     onDragStateChange: (Int) -> Unit,
     onBandMove: (Int, Float, Float) -> Unit,
+    onBandResetGain: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val mikaColors = LocalMikaColors.current
-    val gridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (mikaColors.isDark) 0.08f else 0.07f)
-    val zeroLineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (mikaColors.isDark) 0.28f else 0.22f)
-    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    val gridColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (mikaColors.isDark) 0.08f else 0.14f)
+    val zeroLineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (mikaColors.isDark) 0.28f else 0.36f)
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
     val activeAccent = if (enabled) accent else inactiveColor
     val activeSecondary = if (enabled) secondary else inactiveColor
 
@@ -1305,6 +1366,7 @@ private fun ParametricEqCurveCanvas(
     val latestOnSelect by rememberUpdatedState(onSelectBand)
     val latestOnDragState by rememberUpdatedState(onDragStateChange)
     val latestOnMove by rememberUpdatedState(onBandMove)
+    val latestOnResetGain by rememberUpdatedState(onBandResetGain)
     var canvasSize by remember { mutableStateOf(Size.Zero) }
     var activeDragIdx by remember { mutableIntStateOf(-1) }
 
@@ -1341,14 +1403,23 @@ private fun ParametricEqCurveCanvas(
         modifier = modifier
             .onSizeChanged { canvasSize = Size(it.width.toFloat(), it.height.toFloat()) }
             .pointerInput(Unit) {
-                detectTapGestures { pos ->
-                    if (!latestEnabled || latestBands.isEmpty()) return@detectTapGestures
-                    val idx = nearestBandIndex(pos)
-                    if (idx >= 0) {
-                        latestOnSelect(idx)
-                        applyBandDrag(idx, pos)
+                detectTapGestures(
+                    onTap = { pos ->
+                        if (!latestEnabled || latestBands.isEmpty()) return@detectTapGestures
+                        val idx = nearestBandIndex(pos)
+                        if (idx >= 0) {
+                            latestOnSelect(idx)
+                            applyBandDrag(idx, pos)
+                        }
+                    },
+                    onDoubleTap = { pos ->
+                        if (!latestEnabled || latestBands.isEmpty()) return@detectTapGestures
+                        val idx = nearestBandIndex(pos)
+                        if (idx >= 0) {
+                            latestOnResetGain(idx)
+                        }
                     }
-                }
+                )
             }
             .pointerInput(Unit) {
                 detectDragGestures(

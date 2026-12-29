@@ -86,6 +86,7 @@ fun RadioScreen(
     val searchError by viewModel.searchError.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
+    val playbackError by viewModel.playbackError.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -267,6 +268,40 @@ fun RadioScreen(
             }
 
             RadioTab.FAVORITES -> {
+                if (!playbackError.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = playbackError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MikaTooltipIconButton(
+                                description = "Dismiss error",
+                                onClick = { viewModel.clearPlaybackError() },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = MikaIcons.Close,
+                                    contentDescription = "Dismiss error",
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
                 RadioStationListContent(
                     stations = favorites,
                     favoriteIds = favoriteIds,
@@ -280,7 +315,9 @@ fun RadioScreen(
                     isBuffering = isBuffering,
                     liveStreamMetadata = liveStreamMetadata,
                     bottomClearanceDp = bottomClearanceDp,
-                    onRetry = {},
+                    onRetry = {
+                        favorites.firstOrNull()?.let { viewModel.refreshAndPlayFavorite(it) }
+                    },
                     onStationClick = { station -> viewModel.playStation(station, favorites) },
                     onToggleFavorite = viewModel::toggleFavorite
                 )
@@ -405,10 +442,12 @@ private fun RadioStationListContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(items = stations, key = { "${it.stationUuid}_${it.streamUrl}" }) { station ->
-                    val isCurrent = currentStationUuid != null &&
-                        station.stationUuid == currentStationUuid &&
-                        (currentStreamUrl.isNullOrBlank() || station.streamUrl == currentStreamUrl)
+                items(items = stations, key = { "${it.stationUuid.trim()}_${it.streamUrl.trim()}" }) { station ->
+                    val cleanCurrentUuid = currentStationUuid?.trim()
+                    val cleanCurrentUrl = currentStreamUrl?.trim()
+                    val isCurrent = !cleanCurrentUuid.isNullOrBlank() &&
+                        station.stationUuid.trim() == cleanCurrentUuid &&
+                        (cleanCurrentUrl.isNullOrBlank() || station.streamUrl.trim() == cleanCurrentUrl)
                     RadioStationRow(
                         station = station,
                         isFavorite = station.stationUuid in favoriteIds,

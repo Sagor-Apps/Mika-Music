@@ -128,6 +128,7 @@ fun SearchScreen(
     onHideVideo: (VideoItem) -> Unit = {},
     onShareVideo: (VideoItem) -> Unit = {},
     onDeleteVideo: (VideoItem) -> Unit = {},
+    onVideoMoreClick: ((VideoItem) -> Unit)? = null,
     showLikeButton: Boolean = false,
     swipeLeftAction: TrackSwipeAction = TrackSwipeAction.NONE,
     swipeRightAction: TrackSwipeAction = TrackSwipeAction.NONE,
@@ -884,7 +885,9 @@ fun SearchScreen(
                                 }
                                 Box {
                                     IconButton(
-                                        onClick = { showVideoMenu = true },
+                                        onClick = {
+                                            if (onVideoMoreClick != null) onVideoMoreClick(video) else showVideoMenu = true
+                                        },
                                         modifier = Modifier
                                             .size(48.dp)
                                             .testTag("search_video_more_${video.id}")
@@ -896,23 +899,25 @@ fun SearchScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
-                                    VideoItemDropdownMenu(
-                                        expanded = showVideoMenu,
-                                        onDismiss = { showVideoMenu = false },
-                                        onPlay = {
-                                            onCommitQuery(query)
-                                            onPlayVideo(video)
-                                        },
-                                        isFavorite = video.isFavorite,
-                                        onToggleFavorite = { onToggleVideoFavorite(video) },
-                                        onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
-                                        onCopy = { onCopyVideo(video) },
-                                        onMove = { onMoveVideo(video) },
-                                        onHide = { onHideVideo(video) },
-                                        onShare = { onShareVideo(video) },
-                                        onInfo = { infoVideo = video },
-                                        onRemove = { onDeleteVideo(video) }
-                                    )
+                                    if (onVideoMoreClick == null) {
+                                        VideoItemDropdownMenu(
+                                            expanded = showVideoMenu,
+                                            onDismiss = { showVideoMenu = false },
+                                            onPlay = {
+                                                onCommitQuery(query)
+                                                onPlayVideo(video)
+                                            },
+                                            isFavorite = video.isFavorite,
+                                            onToggleFavorite = { onToggleVideoFavorite(video) },
+                                            onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                            onCopy = { onCopyVideo(video) },
+                                            onMove = { onMoveVideo(video) },
+                                            onHide = { onHideVideo(video) },
+                                            onShare = { onShareVideo(video) },
+                                            onInfo = { infoVideo = video },
+                                            onRemove = { onDeleteVideo(video) }
+                                        )
+                                    }
                                 }
                             }
                         }

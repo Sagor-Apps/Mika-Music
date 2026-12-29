@@ -400,17 +400,6 @@ fun MikaNavigationDrawerContent(
                     testTag = "drawer_moods_item"
                 )
                 DrawerMenuRow(
-                    label = "Tags",
-                    icon = MikaIcons.TagEdit,
-                    selected = false,
-                    badgeText = null,
-                    onClick = {
-                        onCloseDrawer()
-                        onOpenLibraryCategory(LibraryCategoryMode.TAGS)
-                    },
-                    testTag = "drawer_tags_item"
-                )
-                DrawerMenuRow(
                     label = "Rating",
                     icon = MikaIcons.Star,
                     selected = false,
@@ -461,17 +450,6 @@ fun MikaNavigationDrawerContent(
                         onOpenStatistics()
                     },
                     testTag = "drawer_stats_item"
-                )
-                DrawerMenuRow(
-                    label = "Equalizer",
-                    icon = MikaIcons.Equalizer,
-                    selected = false,
-                    badgeText = null,
-                    onClick = {
-                        onCloseDrawer()
-                        onOpenEqualizer()
-                    },
-                    testTag = "drawer_eq_item"
                 )
                 DrawerMenuRow(
                     label = "Mini Player",

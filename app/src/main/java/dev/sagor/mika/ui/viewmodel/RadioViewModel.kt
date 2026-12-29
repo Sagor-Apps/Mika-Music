@@ -78,10 +78,13 @@ class RadioViewModel(application: Application) : AndroidViewModel(application) {
     val searchError: StateFlow<String?> = _searchError.asStateFlow()
 
     val favorites: StateFlow<List<RadioStation>> = radioRepository.favoritesFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val favoriteIds: StateFlow<Set<String>> = radioRepository.favoriteIdsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    private val _playbackError = MutableStateFlow<String?>(null)
+    val playbackError: StateFlow<String?> = _playbackError.asStateFlow()
 
     private val browseCache = mutableMapOf<String, List<RadioStation>>()
     private var browseJob: Job? = null
@@ -187,27 +190,78 @@ class RadioViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun playStation(station: RadioStation, contextList: List<RadioStation>) {
+    fun clearPlaybackError() {
+        _playbackError.value = null
+    }
+
+    private fun isDeadOrPlaylistUrl(url: String): Boolean {
+        val clean = url.trim()
+        if (clean.isEmpty()) return true
+        if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) return true
+        val pathOnly = clean.substringBefore('?').substringBefore('#').lowercase()
+        return listOf(".pls", ".asx", ".wax", ".wpl", ".ram", ".m3u", ".mpd").any { pathOnly.endsWith(it) }
+    }
+
+    fun playStation(station: RadioStation, contextList: List<RadioStation>, refreshIfStale: Boolean = true) {
+        _playbackError.value = null
+        val cleanStationUuid = station.stationUuid.trim()
+        val cleanStreamUrl = station.streamUrl.trim()
         val current = app.playbackController.playbackState.value.currentSong
         val isSameStation = current != null &&
             current.isLiveStream &&
             (
-                (current.radioStationUuid.isNotBlank() && current.radioStationUuid == station.stationUuid) ||
-                    (current.contentUri.isNotBlank() && current.contentUri == station.streamUrl)
+                (current.radioStationUuid.isNotBlank() && current.radioStationUuid.trim() == cleanStationUuid) ||
+                    (current.contentUri.isNotBlank() && current.contentUri.trim() == cleanStreamUrl)
                 )
         if (isSameStation) {
             app.playbackController.togglePlayPause()
             return
         }
-        val sourceList = if (contextList.any { it.stationUuid == station.stationUuid && it.streamUrl == station.streamUrl }) {
-            contextList
+        if (refreshIfStale && isDeadOrPlaylistUrl(cleanStreamUrl) && cleanStationUuid.isNotEmpty()) {
+            viewModelScope.launch {
+                val refreshed = radioRepository.refreshFavoriteByUuid(cleanStationUuid).getOrNull()
+                if (refreshed != null && !isDeadOrPlaylistUrl(refreshed.streamUrl)) {
+                    val updatedList = contextList.map {
+                        if (it.stationUuid.trim() == cleanStationUuid) refreshed else it
+                    }
+                    playStation(refreshed, updatedList, refreshIfStale = false)
+                } else {
+                    _playbackError.value = "Stream link is unavailable. Try searching this station again."
+                }
+            }
+            return
+        }
+        val normalizedStation = station.copy(stationUuid = cleanStationUuid, streamUrl = cleanStreamUrl)
+        val normalizedList = contextList.map {
+            it.copy(stationUuid = it.stationUuid.trim(), streamUrl = it.streamUrl.trim())
+        }
+        val sourceList = if (normalizedList.any { it.stationUuid == cleanStationUuid && it.streamUrl == cleanStreamUrl }) {
+            normalizedList
         } else {
-            listOf(station) + contextList.filterNot { it.stationUuid == station.stationUuid }
+            listOf(normalizedStation) + normalizedList.filterNot { it.stationUuid == cleanStationUuid }
         }
         val queue = sourceList.map { it.toLiveSong() }
         val target = queue.firstOrNull {
-            it.radioStationUuid == station.stationUuid && it.contentUri == station.streamUrl
-        } ?: station.toLiveSong()
+            it.radioStationUuid == cleanStationUuid && it.contentUri == cleanStreamUrl
+        } ?: normalizedStation.toLiveSong()
         app.playbackController.playSong(target, queue)
+    }
+
+    fun refreshAndPlayFavorite(station: RadioStation) {
+        val cleanUuid = station.stationUuid.trim()
+        if (cleanUuid.isEmpty()) {
+            playStation(station, favorites.value, refreshIfStale = false)
+            return
+        }
+        viewModelScope.launch {
+            _playbackError.value = null
+            val refreshed = radioRepository.refreshFavoriteByUuid(cleanUuid).getOrNull()
+            if (refreshed != null && !isDeadOrPlaylistUrl(refreshed.streamUrl)) {
+                val updated = favorites.value.map { if (it.stationUuid.trim() == cleanUuid) refreshed else it }
+                playStation(refreshed, updated, refreshIfStale = false)
+            } else {
+                playStation(station, favorites.value, refreshIfStale = false)
+            }
+        }
     }
 }

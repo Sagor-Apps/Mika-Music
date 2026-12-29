@@ -887,8 +887,14 @@ class MikaPlaybackService : MediaSessionService() {
                         resolvePlayableMediaItem(item)
                     }
                     val safeIndex = if (startIndex in resolved.indices) startIndex else 0
+                    val targetItem = resolved.getOrNull(safeIndex)
+                    val targetUri = targetItem?.localConfiguration?.uri ?: targetItem?.requestMetadata?.mediaUri
+                    val isLiveTarget = targetItem?.liveConfiguration != MediaItem.LiveConfiguration.UNSET ||
+                        targetUri?.scheme.equals("http", ignoreCase = true) ||
+                        targetUri?.scheme.equals("https", ignoreCase = true)
+                    val effectiveStartPos = if (isLiveTarget) C.TIME_UNSET else startPositionMs
                     return Futures.immediateFuture(
-                        MediaSession.MediaItemsWithStartPosition(resolved, safeIndex, startPositionMs)
+                        MediaSession.MediaItemsWithStartPosition(resolved, safeIndex, effectiveStartPos)
                     )
                 }
 
@@ -900,15 +906,33 @@ class MikaPlaybackService : MediaSessionService() {
                 ): ListenableFuture<SessionResult> {
                     when (customCommand.customAction) {
                         ACTION_TOGGLE_FAVORITE -> {
-                            val songId = player.currentMediaItem?.mediaId?.toLongOrNull()
-                            if (songId != null && songId != -1L) {
+                            val currentItem = player.currentMediaItem
+                            val songId = currentItem?.mediaId?.toLongOrNull()
+                            val currentSong = app.playbackController.playbackState.value.currentSong
+                            if (currentSong?.isLiveStream == true && currentSong.radioStationUuid.isNotBlank()) {
+                                val station = dev.sagor.mika.model.RadioStation(
+                                    stationUuid = currentSong.radioStationUuid.trim(),
+                                    name = currentSong.title,
+                                    streamUrl = currentSong.contentUri.trim(),
+                                    country = currentSong.artist,
+                                    tags = currentSong.genre,
+                                    faviconUrl = currentSong.streamLogoUrl,
+                                    bitrate = currentSong.bitrate
+                                )
+                                serviceScope.launch(Dispatchers.IO) {
+                                    val nowFav = app.radioRepository.toggleFavorite(station)
+                                    app.serviceFeedbackMessages.tryEmit(
+                                        if (nowFav) "Added to favorite stations" else "Removed from favorite stations"
+                                    )
+                                }
+                            } else if (songId != null && songId > 0L) {
                                 val nextFav = songId !in currentFavoriteIds
                                 currentFavoriteIds = if (nextFav) {
                                     currentFavoriteIds + songId
                                 } else {
                                     currentFavoriteIds - songId
                                 }
-                                mediaSession?.setCustomLayout(buildCustomLayout(player.currentMediaItem))
+                                mediaSession?.setCustomLayout(buildCustomLayout(currentItem))
                                 app.playbackController.updateSongFavoriteInQueue(songId, nextFav)
                                 serviceScope.launch(Dispatchers.IO) {
                                     app.repository.setFavorite(songId, nextFav)
@@ -1034,10 +1058,17 @@ class MikaPlaybackService : MediaSessionService() {
     private fun resolvePlayableMediaItem(item: MediaItem): MediaItem {
         val localUri = item.localConfiguration?.uri
         val requestUri = item.requestMetadata.mediaUri
-        val uri = localUri ?: requestUri ?: return item
+        val rawUri = localUri ?: requestUri ?: return item
+        val uriStr = rawUri.toString().trim()
+        val uri = if (uriStr != rawUri.toString()) android.net.Uri.parse(uriStr) else rawUri
         val isHttpStream = uri.scheme.equals("http", ignoreCase = true) ||
             uri.scheme.equals("https", ignoreCase = true)
-        if (localUri != null && (!isHttpStream || item.liveConfiguration != MediaItem.LiveConfiguration.UNSET)) {
+        val cleanPath = uriStr.substringBefore('?').substringBefore('#').lowercase()
+        val isHls = isHttpStream && cleanPath.endsWith(".m3u8")
+        if (localUri != null && uriStr == localUri.toString() &&
+            (!isHttpStream || (item.liveConfiguration != MediaItem.LiveConfiguration.UNSET &&
+                (!isHls || item.localConfiguration?.mimeType == androidx.media3.common.MimeTypes.APPLICATION_M3U8)))
+        ) {
             return item
         }
         val builder = item.buildUpon()
@@ -1045,8 +1076,12 @@ class MikaPlaybackService : MediaSessionService() {
         if (isHttpStream) {
             builder.setLiveConfiguration(MediaItem.LiveConfiguration.Builder().build())
         }
-        item.localConfiguration?.mimeType?.takeIf { it.isNotBlank() && !isHttpStream }?.let {
-            builder.setMimeType(it)
+        if (isHls) {
+            builder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+        } else {
+            item.localConfiguration?.mimeType?.takeIf { it.isNotBlank() && !isHttpStream }?.let {
+                builder.setMimeType(it)
+            }
         }
         return builder.build()
     }

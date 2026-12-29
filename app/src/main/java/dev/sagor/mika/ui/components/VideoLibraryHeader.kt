@@ -122,12 +122,12 @@ fun MikaSecondaryTabRow(
 
 /**
  * Reusable header for the video library view:
- * - Equal-width tabs ("Video", "Folder", "Folder Tree") with a 3dp animated sliding indicator.
+ * - Equal-width tabs ("Video", "Folder") with a 3dp animated sliding indicator.
  * - Live item count row on the left + baseline-aligned >=48dp view-mode & sort icon actions on the right.
  */
 @Composable
 fun VideoLibraryHeader(
-    tabs: List<String> = listOf("Video", "Folder", "Folder Tree"),
+    tabs: List<String> = listOf("Video", "Folder"),
     selectedTabIndex: Int,
     tabScrollProgress: Float,
     onSelectTab: (Int) -> Unit,

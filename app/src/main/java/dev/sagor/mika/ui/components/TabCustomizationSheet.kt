@@ -468,7 +468,6 @@ fun BottomNavCustomizationSheet(
                             BottomNavDest.HISTORY -> MikaIcons.Clock
                             BottomNavDest.MOST_PLAYED -> MikaIcons.TrendUp
                             BottomNavDest.MOODS -> MikaIcons.Mood
-                            BottomNavDest.TAGS -> MikaIcons.TagEdit
                             BottomNavDest.RATING -> MikaIcons.Star
                             BottomNavDest.STATISTICS -> MikaIcons.Chart
                         }
@@ -556,7 +555,6 @@ fun BottomNavCustomizationSheet(
                                             BottomNavDest.HISTORY -> "Recently played listening log"
                                             BottomNavDest.MOST_PLAYED -> "Your top repeat tracks"
                                             BottomNavDest.MOODS -> "Browse tracks by mood"
-                                            BottomNavDest.TAGS -> "Browse tracks by metadata tags"
                                             BottomNavDest.RATING -> "Browse tracks by star rating"
                                             BottomNavDest.STATISTICS -> "Listening stats & insights"
                                         },

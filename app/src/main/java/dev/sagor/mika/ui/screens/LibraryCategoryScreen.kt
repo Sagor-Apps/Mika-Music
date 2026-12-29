@@ -43,7 +43,6 @@ import dev.sagor.mika.ui.theme.LocalMikaMiniPlayerBottomInset
 
 enum class LibraryCategoryMode(val title: String, val emptyHint: String) {
     MOODS("Moods", "Assign moods to tracks from the player or song menu to group them here."),
-    TAGS("Tags", "Tracks organized by genre, mood, and metadata tags appear here."),
     RATING("Rating", "Rate your tracks from 1 to 5 stars to browse them here."),
     COMPOSERS("Composers", "Tracks with composer metadata will appear grouped here."),
     YEARS("Years", "Tracks with release year metadata will appear grouped here.")
@@ -78,15 +77,6 @@ fun LibraryCategoryScreen(
                     .sorted()
                 listOf("All") + moods
             }
-            LibraryCategoryMode.TAGS -> {
-                val tags = buildSet {
-                    allSongs.forEach { song ->
-                        song.genre.trim().takeIf { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }?.let(::add)
-                        song.mood.trim().takeIf { it.isNotEmpty() }?.let(::add)
-                    }
-                }.sorted()
-                listOf("All") + tags
-            }
             LibraryCategoryMode.RATING -> {
                 listOf("All Rated", "5 ★", "4+ ★", "3+ ★", "2+ ★", "1+ ★")
             }
@@ -118,16 +108,6 @@ fun LibraryCategoryScreen(
                 if (selectedChip == "All") tagged
                 else tagged.filter { it.mood.trim().equals(selectedChip, ignoreCase = true) }
             }
-            LibraryCategoryMode.TAGS -> {
-                val tagged = allSongs.filter {
-                    (it.genre.isNotBlank() && !it.genre.equals("<unknown>", ignoreCase = true)) || it.mood.isNotBlank()
-                }
-                if (selectedChip == "All") tagged
-                else tagged.filter {
-                    it.genre.trim().equals(selectedChip, ignoreCase = true) ||
-                        it.mood.trim().equals(selectedChip, ignoreCase = true)
-                }
-            }
             LibraryCategoryMode.RATING -> {
                 val minStars = when (selectedChip) {
                     "5 ★" -> 5
@@ -155,7 +135,6 @@ fun LibraryCategoryScreen(
 
     val emptyIcon = when (mode) {
         LibraryCategoryMode.MOODS -> MikaIcons.Mood
-        LibraryCategoryMode.TAGS -> MikaIcons.TagEdit
         LibraryCategoryMode.RATING -> MikaIcons.Star
         LibraryCategoryMode.COMPOSERS -> MikaIcons.Edit
         LibraryCategoryMode.YEARS -> MikaIcons.Calendar

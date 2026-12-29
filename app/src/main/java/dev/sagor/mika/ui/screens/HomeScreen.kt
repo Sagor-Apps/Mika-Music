@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +97,7 @@ import dev.sagor.mika.ui.components.rememberMikaAutoHideHeaderState
 import dev.sagor.mika.ui.icons.MikaIcons
 import dev.sagor.mika.ui.theme.LocalMikaHeadingFontFamily
 import dev.sagor.mika.ui.theme.LocalMikaColors
+import dev.sagor.mika.ui.theme.mikaRoundedShape
 import dev.sagor.mika.ui.theme.mikaScaledIcon
 import dev.sagor.mika.util.Formatters
 import java.util.Calendar
@@ -204,19 +207,19 @@ fun HomeScreen(
     }
 
     val randomSongs = remember(allSongs, randomSeed) {
-        computeRandomSongs(allSongs, seed = randomSeed, limit = 18)
+        computeRandomSongs(allSongs, seed = randomSeed, limit = 50)
     }
 
     val unplayedSongs = remember(allSongs) {
-        computeUnplayedSongs(allSongs, limit = 18)
+        computeUnplayedSongs(allSongs, limit = 50)
     }
 
     val mixes = remember(allSongs, favorites, mostPlayed, recentlyAdded, randomSongs, unplayedSongs, accent, secondary) {
         buildList {
             if (allSongs.isNotEmpty()) {
-                val recSongs = (mostPlayed.take(6) + favorites.take(4) + randomSongs)
+                val recSongs = (mostPlayed.take(20) + favorites.take(15) + randomSongs)
                     .distinctBy { it.id }
-                    .take(15)
+                    .take(50)
                 add(
                     HomeMixDeck(
                         id = "recommended",
@@ -244,7 +247,7 @@ fun HomeScreen(
                         id = "favorites_mix",
                         title = "Favorites Mix",
                         subtitle = favorites.take(3).joinToString(" · ") { it.artist.ifBlank { it.title } },
-                        songs = favorites.take(18),
+                        songs = favorites.take(60),
                         accent = Color(0xFFF43F5E)
                     )
                 )
@@ -266,7 +269,7 @@ fun HomeScreen(
                         id = "heavy_rotation",
                         title = "On Repeat",
                         subtitle = mostPlayed.take(3).joinToString(" · ") { it.title },
-                        songs = mostPlayed.take(18),
+                        songs = mostPlayed.take(50),
                         accent = secondary
                     )
                 )
@@ -277,7 +280,7 @@ fun HomeScreen(
                         id = "fresh_finds",
                         title = "Fresh Additions",
                         subtitle = recentlyAdded.take(3).joinToString(" · ") { it.title },
-                        songs = recentlyAdded.take(18),
+                        songs = recentlyAdded.take(50),
                         accent = Color(0xFF10B981)
                     )
                 )
@@ -1554,27 +1557,78 @@ private fun HomeMixDetailDialog(
     onShufflePlay: () -> Unit
 ) {
     val leadSong = mix.songs.firstOrNull()
+    val collageSongs = remember(mix.songs) { mix.songs.take(4) }
+    val totalDurationMs = remember(mix.songs) { mix.songs.sumOf { it.durationMs.coerceAtLeast(0L) } }
+    val isDark = LocalMikaColors.current.isDark
+    val dialogShape = mikaRoundedShape(1.4f)
+    val rowShape = mikaRoundedShape(0.8f)
+    val btnShape = mikaRoundedShape(0.9f)
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = dialogShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+            ),
+            shadowElevation = if (isDark) 16.dp else 8.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 28.dp)
-                .heightIn(max = 620.dp)
+                .padding(horizontal = 14.dp, vertical = 24.dp)
+                .heightIn(max = 660.dp)
                 .testTag("home_mix_detail_dialog")
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
+                // Hero banner with 2x2 mosaic collage & accent wash
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(210.dp)
-                        .background(mix.accent.copy(alpha = 0.25f))
+                        .height(228.dp)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    mix.accent.copy(alpha = if (isDark) 0.55f else 0.42f),
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                )
+                            )
+                        )
                 ) {
-                    if (leadSong != null) {
+                    if (collageSongs.size >= 4) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                TrackArtwork(
+                                    song = collageSongs[0],
+                                    cornerRadius = 0.dp,
+                                    bitmapSizePx = 320,
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
+                                TrackArtwork(
+                                    song = collageSongs[1],
+                                    cornerRadius = 0.dp,
+                                    bitmapSizePx = 320,
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
+                            }
+                            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                TrackArtwork(
+                                    song = collageSongs[2],
+                                    cornerRadius = 0.dp,
+                                    bitmapSizePx = 320,
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
+                                TrackArtwork(
+                                    song = collageSongs[3],
+                                    cornerRadius = 0.dp,
+                                    bitmapSizePx = 320,
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
+                                )
+                            }
+                        }
+                    } else if (leadSong != null) {
                         TrackArtwork(
                             song = leadSong,
                             cornerRadius = 0.dp,
@@ -1587,31 +1641,62 @@ private fun HomeMixDetailDialog(
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(
-                                        Color.Black.copy(alpha = 0.15f),
-                                        Color.Black.copy(alpha = 0.72f)
+                                    colorStops = arrayOf(
+                                        0.0f to Color.Black.copy(alpha = 0.22f),
+                                        0.45f to mix.accent.copy(alpha = 0.20f),
+                                        1.0f to Color.Black.copy(alpha = 0.84f)
                                     )
                                 )
                             )
                     )
+                    // Curated pill badge
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = mix.accent.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 14.dp, top = 14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = MikaIcons.MusicNoteBold,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "SMART MIX",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.8.sp,
+                                    fontSize = 10.sp
+                                ),
+                                color = Color.White
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
+                            .padding(6.dp)
                             .size(48.dp)
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.55f),
-                            modifier = Modifier.size(36.dp)
+                            color = Color.Black.copy(alpha = 0.52f),
+                            modifier = Modifier.size(34.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = MikaIcons.Close,
                                     contentDescription = "Close mix",
                                     tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(17.dp)
                                 )
                             }
                         }
@@ -1619,97 +1704,172 @@ private fun HomeMixDetailDialog(
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = mix.title,
-                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = "${mix.songs.size} tracks · ${mix.subtitle}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.White.copy(alpha = 0.2f)
+                            ) {
+                                Text(
+                                    text = "${mix.songs.size} tracks",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                            if (totalDurationMs > 0L) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = Formatters.formatDuration(totalDurationMs),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color.White.copy(alpha = 0.94f),
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (mix.subtitle.isNotBlank()) {
+                            Text(
+                                text = mix.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
+
+                // Action bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
                         onClick = { leadSong?.let(onPlayTrack) },
                         enabled = leadSong != null,
+                        shape = btnShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = mix.accent,
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
                         Icon(MikaIcons.PlayBold, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Play", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(7.dp))
+                        Text("Play All", fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = onShufflePlay,
                         enabled = mix.songs.isNotEmpty(),
+                        shape = btnShape,
+                        border = BorderStroke(1.dp, mix.accent.copy(alpha = 0.5f)),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
-                        Icon(MikaIcons.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Shuffle", fontWeight = FontWeight.Bold)
+                        Icon(
+                            MikaIcons.Shuffle,
+                            contentDescription = null,
+                            tint = mix.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text("Shuffle", fontWeight = FontWeight.Bold, color = mix.accent)
                     }
                 }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.padding(horizontal = 14.dp)
+                )
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false),
-                    contentPadding = PaddingValues(start = 5.dp, end = 5.dp, bottom = 14.dp),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    itemsIndexed(mix.songs, key = { idx, song -> "mix_${mix.id}_${song.id}_$idx" }) { _, song ->
+                    itemsIndexed(mix.songs, key = { idx, song -> "mix_${mix.id}_${song.id}_$idx" }) { idx, song ->
                         val isCurrent = song.id == currentSongId
-                        Row(
+                        Surface(
+                            shape = rowShape,
+                            color = if (isCurrent) {
+                                mix.accent.copy(alpha = if (isDark) 0.16f else 0.12f)
+                            } else {
+                                Color.Transparent
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(rowShape)
                                 .clickable { onPlayTrack(song) }
-                                .padding(horizontal = 8.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            TrackArtwork(
-                                song = song,
-                                cornerRadius = 8.dp,
-                                isCurrentTrack = isCurrent,
-                                isPlaying = isPlaying,
-                                bitmapSizePx = 128,
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 Text(
-                                    text = song.title,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = (idx + 1).toString().padStart(2, '0'),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        fontSize = 11.sp
+                                    ),
+                                    color = if (isCurrent) mix.accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+                                    modifier = Modifier.width(20.dp)
                                 )
-                                Text(
-                                    text = song.artist.ifBlank { "Unknown" },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                TrackArtwork(
+                                    song = song,
+                                    cornerRadius = 8.dp,
+                                    isCurrentTrack = isCurrent,
+                                    isPlaying = isPlaying,
+                                    bitmapSizePx = 128,
+                                    modifier = Modifier.size(44.dp)
                                 )
-                            }
-                            if (song.durationMs > 0L) {
-                                Text(
-                                    text = Formatters.formatDuration(song.durationMs),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = song.title,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold
+                                        ),
+                                        color = if (isCurrent) mix.accent else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = song.artist.ifBlank { "Unknown" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (song.durationMs > 0L) {
+                                    Text(
+                                        text = Formatters.formatDuration(song.durationMs),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                        color = if (isCurrent) mix.accent else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

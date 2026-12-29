@@ -269,7 +269,6 @@ class MikaNavigationAndPolishRobolectricTest {
             "drawer_history_item",
             "drawer_most_played_item",
             "drawer_moods_item",
-            "drawer_tags_item",
             "drawer_rating_item",
             "drawer_stats_item"
         )
@@ -279,12 +278,11 @@ class MikaNavigationAndPolishRobolectricTest {
 
         composeRule.onNodeWithTag("drawer_queues_item").performScrollTo().performClick()
         composeRule.onNodeWithTag("drawer_moods_item").performScrollTo().performClick()
-        composeRule.onNodeWithTag("drawer_tags_item").performScrollTo().performClick()
         composeRule.onNodeWithTag("drawer_rating_item").performScrollTo().performClick()
 
         assertTrue(queuesOpened)
         assertEquals(
-            listOf(LibraryCategoryMode.MOODS, LibraryCategoryMode.TAGS, LibraryCategoryMode.RATING),
+            listOf(LibraryCategoryMode.MOODS, LibraryCategoryMode.RATING),
             categoriesOpened
         )
         assertFalse(categoriesOpened.isEmpty())

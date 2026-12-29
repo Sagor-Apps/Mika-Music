@@ -73,7 +73,6 @@ import dev.sagor.mika.ui.screens.QueueSheet
 import dev.sagor.mika.ui.screens.SearchScreen
 import dev.sagor.mika.ui.screens.settings.SettingsScreen
 import dev.sagor.mika.ui.screens.SleepTimerSheet
-import dev.sagor.mika.ui.screens.SpeedAndPitchSheet
 import dev.sagor.mika.ui.screens.TrashScreen
 import dev.sagor.mika.ui.screens.VideosScreen
 import dev.sagor.mika.ui.screens.WidgetSettingsScreen
@@ -822,12 +821,6 @@ class CrashAndWidgetAuditRobolectricTest {
                     onSetEndOfTrack = {},
                     onToggleFadeOut = {},
                     onCancelTimer = {},
-                    onDismiss = {}
-                )
-                SpeedAndPitchSheet(
-                    currentSpeed = 1.0f,
-                    currentPitch = 1.0f,
-                    onApply = { _, _ -> },
                     onDismiss = {}
                 )
             }

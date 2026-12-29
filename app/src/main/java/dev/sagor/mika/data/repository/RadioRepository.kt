@@ -53,4 +53,13 @@ class RadioRepository(
 
     suspend fun searchStations(query: String, mode: RadioSearchMode): Result<List<RadioStation>> =
         api.searchStations(query, mode)
+
+    suspend fun refreshFavoriteByUuid(stationUuid: String): Result<RadioStation?> {
+        val res = api.fetchStationByUuid(stationUuid, forceRefresh = true)
+        val fresh = res.getOrNull()
+        if (fresh != null && dao.isFavorite(stationUuid.trim())) {
+            dao.upsert(fresh.toFavoriteEntity())
+        }
+        return res
+    }
 }

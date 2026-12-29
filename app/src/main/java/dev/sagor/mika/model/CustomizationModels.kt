@@ -78,7 +78,6 @@ enum class BottomNavDest(val label: String) {
     HISTORY("History"),
     MOST_PLAYED("Most Played"),
     MOODS("Moods"),
-    TAGS("Tags"),
     RATING("Rating"),
     STATISTICS("Statistics")
 }
@@ -92,7 +91,6 @@ val defaultHiddenBottomNavItems: Set<BottomNavDest> = setOf(
     BottomNavDest.HISTORY,
     BottomNavDest.MOST_PLAYED,
     BottomNavDest.MOODS,
-    BottomNavDest.TAGS,
     BottomNavDest.RATING,
     BottomNavDest.STATISTICS
 )

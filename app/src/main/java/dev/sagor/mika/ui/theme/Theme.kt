@@ -329,27 +329,36 @@ fun MikaTheme(
             onError = Color(0xFF0A0F1A)
         )
     } else {
+        val lightBg = lerp(MikaAlabasterLight, harmonicShades.primary, 0.035f)
+        val lightSurfaceLowest = lerp(MikaSurfaceLight, harmonicShades.primary, 0.015f)
+        val lightSurfaceLow = lerp(Color(0xFFF0F4FA), harmonicShades.primary, 0.04f)
+        val lightSurface = lerp(MikaSurfaceElevatedLight, harmonicShades.primary, 0.055f)
+        val lightSurfaceHigh = lerp(MikaSurfaceHighLight, harmonicShades.primary, 0.075f)
+        val lightSurfaceHighest = lerp(Color(0xFFCAD4E4), harmonicShades.primary, 0.09f)
+        val lightOutline = lerp(MikaOutlineLight, harmonicShades.primary, 0.14f)
+        val lightOutlineVariant = lerp(Color(0xFFD6DEE9), harmonicShades.primary, 0.10f)
         lightColorScheme(
             primary = harmonicShades.primary,
             onPrimary = onPrimaryContrast,
-            primaryContainer = lerp(Color.White, harmonicShades.container, 0.72f),
+            primaryContainer = lerp(lightSurfaceLow, harmonicShades.container, 0.56f),
             onPrimaryContainer = MikaTextPrimaryLight,
             secondary = harmonicShades.secondary,
             onSecondary = if (harmonicShades.secondary.luminance() > 0.56f) Color(0xFF0A0F1A) else Color.White,
-            secondaryContainer = MikaSurfaceElevatedLight,
+            secondaryContainer = lerp(lightSurface, harmonicShades.secondary, 0.12f),
             onSecondaryContainer = MikaTextPrimaryLight,
-            background = MikaAlabasterLight,
+            background = lightBg,
             onBackground = MikaTextPrimaryLight,
-            surface = MikaSurfaceLight,
+            surface = lightSurfaceLowest,
             onSurface = MikaTextPrimaryLight,
-            surfaceVariant = MikaSurfaceElevatedLight,
+            surfaceVariant = lightSurface,
             onSurfaceVariant = MikaTextSecondaryLight,
-            surfaceContainerLowest = MikaSurfaceLight,
-            surfaceContainerLow = MikaAlabasterLight,
-            surfaceContainer = MikaSurfaceElevatedLight,
-            surfaceContainerHigh = MikaSurfaceHighLight,
-            outline = MikaOutlineLight,
-            outlineVariant = Color(0xFFE6ECF5),
+            surfaceContainerLowest = lightSurfaceLowest,
+            surfaceContainerLow = lightSurfaceLow,
+            surfaceContainer = lightSurface,
+            surfaceContainerHigh = lightSurfaceHigh,
+            surfaceContainerHighest = lightSurfaceHighest,
+            outline = lightOutline,
+            outlineVariant = lightOutlineVariant,
             error = Color(0xFFDC2626),
             onError = Color.White
         )
@@ -366,14 +375,17 @@ fun MikaTheme(
         )
     }
 
+    val lightBgResolved = lerp(MikaAlabasterLight, harmonicShades.primary, 0.035f)
+    val lightCardResolved = lerp(Color(0xFFF3F6FB), harmonicShades.primary, 0.025f)
+    val lightElevatedResolved = lerp(MikaSurfaceElevatedLight, harmonicShades.primary, 0.055f)
     val extended = MikaExtendedColors(
         isDark = isDark,
         usePitchBlack = settings.usePitchBlack && isDark,
         accent = harmonicShades.primary,
         accentSecondary = harmonicShades.secondary,
-        surfaceDeep = if (isDark) darkBg else MikaAlabasterLight,
-        surfaceCard = if (isDark) darkSurface else MikaSurfaceLight,
-        surfaceElevated = if (isDark) darkElevated else MikaSurfaceElevatedLight,
+        surfaceDeep = if (isDark) darkBg else lightBgResolved,
+        surfaceCard = if (isDark) darkSurface else lightCardResolved,
+        surfaceElevated = if (isDark) darkElevated else lightElevatedResolved,
         glassSurface = if (isDark) {
             if (settings.usePitchBlack) {
                 lerp(darkSurface, harmonicShades.gradientEnd, 0.22f).copy(alpha = 0.80f)
@@ -381,12 +393,12 @@ fun MikaTheme(
                 lerp(darkElevated, harmonicShades.gradientEnd, 0.26f).copy(alpha = 0.84f)
             }
         } else {
-            lerp(Color.White, harmonicShades.container, 0.30f).copy(alpha = 0.88f)
+            lerp(Color(0xFFF4F7FC), harmonicShades.container, 0.22f).copy(alpha = 0.92f)
         },
         glassBorder = if (isDark) {
             Color.White.copy(alpha = 0.14f)
         } else {
-            harmonicShades.primary.copy(alpha = 0.18f)
+            lerp(Color(0xFFC5CFE0), harmonicShades.primary, 0.24f).copy(alpha = 0.65f)
         },
         gradientStart = effectiveGradStart,
         gradientEnd = effectiveGradEnd,
@@ -402,12 +414,12 @@ fun MikaTheme(
         actionDialogSurface = when {
             isDark && settings.usePitchBlack -> lerp(Color(0xFF0A0B0F), harmonicShades.primary, 0.09f)
             isDark -> lerp(darkSurface, harmonicShades.gradientEnd, 0.28f)
-            else -> lerp(MikaSurfaceLight, harmonicShades.container, 0.42f)
+            else -> lerp(Color(0xFFE7ECF4), harmonicShades.container, 0.24f)
         },
         actionDialogBorder = when {
             isDark && settings.usePitchBlack -> lerp(Color(0xFF1F2430), harmonicShades.primary, 0.34f)
             isDark -> harmonicShades.primary.copy(alpha = 0.28f)
-            else -> harmonicShades.primary.copy(alpha = 0.24f)
+            else -> lerp(Color(0xFFBCC7D9), harmonicShades.primary, 0.32f).copy(alpha = 0.80f)
         }
     )
 

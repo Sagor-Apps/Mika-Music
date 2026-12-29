@@ -1008,10 +1008,12 @@ class PlaybackController(
     fun playSong(song: Song, contextList: List<Song> = listOf(song), playlistId: Long? = null) {
         val list = if (contextList.isEmpty()) listOf(song) else contextList
         val startIndex = if (song.isLiveStream) {
+            val targetUuid = song.radioStationUuid.trim()
+            val targetUri = song.contentUri.trim()
             list.indexOfFirst {
                 it.isLiveStream &&
-                    ((song.radioStationUuid.isNotBlank() && it.radioStationUuid == song.radioStationUuid) ||
-                        it.contentUri == song.contentUri)
+                    ((targetUuid.isNotBlank() && it.radioStationUuid.trim() == targetUuid) ||
+                        it.contentUri.trim() == targetUri)
             }.takeIf { it >= 0 } ?: list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
         } else {
             list.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
@@ -1216,7 +1218,7 @@ class PlaybackController(
                     "Radio",
                     "Switching live queue to '${startSong.title}' (index=$startIndex, count=${mediaItems.size}, uri=${startSong.contentUri}, play=$playWhenReady)"
                 )
-                player.setMediaItems(mediaItems, startIndex, 0L)
+                player.setMediaItems(mediaItems, startIndex, androidx.media3.common.C.TIME_UNSET)
             } else {
                 player.setMediaItems(mediaItems, startIndex, startPositionMs)
             }
@@ -2727,16 +2729,18 @@ class PlaybackController(
         cachedFileNames: Set<String>? = null
     ): MediaItem {
         if (isLiveStream) {
-            val streamUri = Uri.parse(contentUri)
+            val cleanUrl = contentUri.trim()
+            val streamUri = Uri.parse(cleanUrl)
+            val cleanPath = cleanUrl.substringBefore('?').substringBefore('#').lowercase()
             val metadataBuilder = MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist.ifBlank { "Live Radio" })
                 .setAlbumTitle(album.ifBlank { "LIVE" })
                 .setIsPlayable(true)
             if (streamLogoUrl.isNotBlank()) {
-                runCatching { metadataBuilder.setArtworkUri(Uri.parse(streamLogoUrl)) }
+                runCatching { metadataBuilder.setArtworkUri(Uri.parse(streamLogoUrl.trim())) }
             }
-            return MediaItem.Builder()
+            val itemBuilder = MediaItem.Builder()
                 .setMediaId(id.toString())
                 .setUri(streamUri)
                 .setRequestMetadata(
@@ -2746,7 +2750,10 @@ class PlaybackController(
                 )
                 .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().build())
                 .setMediaMetadata(metadataBuilder.build())
-                .build()
+            if (cleanPath.endsWith(".m3u8")) {
+                itemBuilder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+            }
+            return itemBuilder.build()
         }
         val trackKey = resolvedTrackKey()
         val cachedFile = if (isVideoTrack()) {

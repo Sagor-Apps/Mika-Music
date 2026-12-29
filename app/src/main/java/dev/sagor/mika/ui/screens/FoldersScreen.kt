@@ -136,6 +136,7 @@ fun FoldersScreen(
     onHideVideos: (List<VideoItem>) -> Unit = {},
     onShareVideos: (List<VideoItem>) -> Unit = {},
     onDeleteVideos: (List<VideoItem>) -> Unit = {},
+    onVideoMoreClick: ((VideoItem) -> Unit)? = null,
     onExcludeFolder: (String) -> Unit = {},
     pinnedFolders: Set<String> = emptySet(),
     onTogglePinFolder: (String) -> Unit = {},
@@ -860,6 +861,7 @@ fun FoldersScreen(
                                 onShare = { onShareVideos(listOf(video)) },
                                 onInfo = { infoVideo = video },
                                 onRemove = { onDeleteVideos(listOf(video)) },
+                                onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } },
                                 modifier = Modifier.testTag("folder_video_row_${video.id}")
                             )
                         }
@@ -1282,6 +1284,7 @@ fun FoldersScreen(
                                 onShare = { onShareVideos(listOf(video)) },
                                 onInfo = { infoVideo = video },
                                 onRemove = { onDeleteVideos(listOf(video)) },
+                                onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } },
                                 modifier = Modifier.testTag("folder_video_row_${video.id}")
                             )
                         }
@@ -1306,6 +1309,7 @@ private fun FolderVideoItemRow(
     onShare: () -> Unit,
     onInfo: () -> Unit,
     onRemove: () -> Unit,
+    onMoreClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var showVideoMenu by remember(video.contentUri) { mutableStateOf(false) }
@@ -1375,7 +1379,9 @@ private fun FolderVideoItemRow(
             }
             Box {
                 IconButton(
-                    onClick = { showVideoMenu = true },
+                    onClick = {
+                        if (onMoreClick != null) onMoreClick() else showVideoMenu = true
+                    },
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("video_folder_more_${video.id}")
@@ -1387,20 +1393,22 @@ private fun FolderVideoItemRow(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                VideoItemDropdownMenu(
-                    expanded = showVideoMenu,
-                    onDismiss = { showVideoMenu = false },
-                    onPlay = onPlay,
-                    isFavorite = video.isFavorite,
-                    onToggleFavorite = onToggleFavorite,
-                    onRateAndMood = onRateAndMood,
-                    onCopy = onCopy,
-                    onMove = onMove,
-                    onHide = onHide,
-                    onShare = onShare,
-                    onInfo = onInfo,
-                    onRemove = onRemove
-                )
+                if (onMoreClick == null) {
+                    VideoItemDropdownMenu(
+                        expanded = showVideoMenu,
+                        onDismiss = { showVideoMenu = false },
+                        onPlay = onPlay,
+                        isFavorite = video.isFavorite,
+                        onToggleFavorite = onToggleFavorite,
+                        onRateAndMood = onRateAndMood,
+                        onCopy = onCopy,
+                        onMove = onMove,
+                        onHide = onHide,
+                        onShare = onShare,
+                        onInfo = onInfo,
+                        onRemove = onRemove
+                    )
+                }
             }
         }
     }

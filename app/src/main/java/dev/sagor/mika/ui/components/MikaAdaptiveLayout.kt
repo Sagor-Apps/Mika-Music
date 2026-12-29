@@ -99,6 +99,9 @@ fun MikaDesktopNavigationRail(
     isOnLibraryRoute: Boolean,
     isOnPlaylistsRoute: Boolean,
     isOnVideosRoute: Boolean,
+    isOnAlbumsRoute: Boolean = false,
+    isOnArtistsRoute: Boolean = false,
+    isOnGenresRoute: Boolean = false,
     onSelectDest: (BottomNavDest) -> Unit,
     onSelectLibraryTab: (MainTab) -> Unit,
     onOpenCustomizer: () -> Unit,
@@ -149,18 +152,17 @@ fun MikaDesktopNavigationRail(
                     val isSelected = when (dest) {
                         BottomNavDest.HOME -> isOnHomeRoute
                         BottomNavDest.FOLDERS -> isOnFoldersRoute
-                        BottomNavDest.LIBRARY -> isOnLibraryRoute && selectedTab == MainTab.SONGS
+                        BottomNavDest.LIBRARY -> isOnLibraryRoute
                         BottomNavDest.PLAYLISTS -> isOnPlaylistsRoute
                         BottomNavDest.VIDEOS -> isOnVideosRoute
-                        BottomNavDest.ALBUMS -> isOnLibraryRoute && selectedTab == MainTab.ALBUMS
-                        BottomNavDest.ARTISTS -> isOnLibraryRoute && selectedTab == MainTab.ARTISTS
-                        BottomNavDest.GENRES -> isOnLibraryRoute && selectedTab == MainTab.GENRES
+                        BottomNavDest.ALBUMS -> isOnAlbumsRoute
+                        BottomNavDest.ARTISTS -> isOnArtistsRoute
+                        BottomNavDest.GENRES -> isOnGenresRoute
                         BottomNavDest.QUEUES,
                         BottomNavDest.FAVOURITES,
                         BottomNavDest.HISTORY,
                         BottomNavDest.MOST_PLAYED,
                         BottomNavDest.MOODS,
-                        BottomNavDest.TAGS,
                         BottomNavDest.RATING,
                         BottomNavDest.STATISTICS -> false
                     }
@@ -178,7 +180,6 @@ fun MikaDesktopNavigationRail(
                         BottomNavDest.HISTORY -> MikaIcons.Clock
                         BottomNavDest.MOST_PLAYED -> MikaIcons.TrendUp
                         BottomNavDest.MOODS -> MikaIcons.Mood
-                        BottomNavDest.TAGS -> MikaIcons.TagEdit
                         BottomNavDest.RATING -> if (isSelected) MikaIcons.StarFilled else MikaIcons.Star
                         BottomNavDest.STATISTICS -> MikaIcons.Chart
                     }

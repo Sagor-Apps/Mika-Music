@@ -149,12 +149,13 @@ fun VideosScreen(
     onRequestStoragePermission: () -> Unit = {},
     onAddVideosToPlaylist: (List<VideoItem>) -> Unit = {},
     onExcludeFolder: (String) -> Unit = {},
+    onVideoMoreClick: ((VideoItem) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val mikaColors = LocalMikaColors.current
     val coroutineScope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("videos_list")
     val gridState = dev.sagor.mika.ui.components.rememberPersistentLazyGridState("videos_grid")
     var showSortMenu by remember { mutableStateOf(false) }
@@ -166,19 +167,14 @@ fun VideosScreen(
             else runCatching { VideoViewMode.valueOf(raw) }.getOrNull()
         } ?: if (isGridView) VideoViewMode.GRID else VideoViewMode.LIST
     }
-    var viewMode by rememberSaveable(persistedViewMode, isGridView) {
-        mutableStateOf(resolvedViewMode)
-    }
+    var viewMode by remember { mutableStateOf(resolvedViewMode) }
     LaunchedEffect(resolvedViewMode) {
-        if (viewMode != resolvedViewMode) {
-            viewMode = resolvedViewMode
-        }
+        viewMode = resolvedViewMode
     }
     var pullRefreshing by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var selectedFolderPath by remember { mutableStateOf<String?>(null) }
-    var selectedTreePath by remember { mutableStateOf("") }
     var selectedVideoUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var dragSelectActive by remember { mutableStateOf(false) }
     var infoVideo by remember { mutableStateOf<VideoItem?>(null) }
@@ -250,29 +246,13 @@ fun VideosScreen(
         selectedFolderPath?.let { path -> folderSummaries.firstOrNull { it.path == path } }
     }
 
-    val videoTreeRoot = remember(filteredVideos) {
-        buildVideoFolderTree(filteredVideos)
-    }
-
-    LaunchedEffect(videoTreeRoot) {
-        if (selectedTreePath.isNotEmpty() && findTreeNode(videoTreeRoot, selectedTreePath) == null) {
-            selectedTreePath = ""
-        }
-    }
-
-    val focusedTreeNode = remember(videoTreeRoot, selectedTreePath) {
-        findTreeNode(videoTreeRoot, selectedTreePath) ?: videoTreeRoot
-    }
-
     val activeVisibleVideos = remember(
         pagerState.currentPage,
         filteredVideos,
-        activeFolderSummary,
-        focusedTreeNode
+        activeFolderSummary
     ) {
         when (pagerState.currentPage) {
             1 -> activeFolderSummary?.videos ?: filteredVideos
-            2 -> collectTreeVideos(focusedTreeNode)
             else -> filteredVideos
         }
     }
@@ -290,7 +270,6 @@ fun VideosScreen(
                 formatFolderCountLabel(folderSummaries.size)
             }
         }
-        2 -> formatVideoCountLabel(focusedTreeNode.totalVideoCount)
         else -> formatVideoCountLabel(filteredVideos.size)
     }
 
@@ -458,7 +437,7 @@ fun VideosScreen(
 
             VideoLibraryHeader(
                 selectedTabIndex = pagerState.currentPage,
-                tabScrollProgress = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f),
+                tabScrollProgress = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f),
                 onSelectTab = { targetPage ->
                     coroutineScope.launch {
                         pagerState.animateScrollToPage(targetPage)
@@ -508,9 +487,6 @@ fun VideosScreen(
                                     showViewModeMenu = false
                                     viewMode = mode
                                     onSelectViewMode(mode.name)
-                                    if (mode.isGrid != isGridView) {
-                                        onToggleGridView(mode.isGrid)
-                                    }
                                 },
                                 modifier = Modifier.testTag("videos_view_mode_${mode.name.lowercase()}")
                             )
@@ -731,7 +707,8 @@ fun VideosScreen(
                                                     onHide = { onHideVideos(listOf(video)) },
                                                     onShare = { onShareVideos(listOf(video)) },
                                                     onInfo = { infoVideo = video },
-                                                    onRemove = { deleteTargetVideos(listOf(video)) }
+                                                    onRemove = { deleteTargetVideos(listOf(video)) },
+                                                    onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } }
                                                 )
                                             }
                                         }
@@ -780,7 +757,8 @@ fun VideosScreen(
                                                     onHide = { onHideVideos(listOf(video)) },
                                                     onShare = { onShareVideos(listOf(video)) },
                                                     onInfo = { infoVideo = video },
-                                                    onRemove = { deleteTargetVideos(listOf(video)) }
+                                                    onRemove = { deleteTargetVideos(listOf(video)) },
+                                                    onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } }
                                                 )
                                             }
                                         }
@@ -846,7 +824,8 @@ fun VideosScreen(
                                                         onHide = { onHideVideos(listOf(video)) },
                                                         onShare = { onShareVideos(listOf(video)) },
                                                         onInfo = { infoVideo = video },
-                                                        onRemove = { deleteTargetVideos(listOf(video)) }
+                                                        onRemove = { deleteTargetVideos(listOf(video)) },
+                                                        onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } }
                                                     )
                                                 }
                                             }
@@ -913,7 +892,8 @@ fun VideosScreen(
                                                         onHide = { onHideVideos(listOf(video)) },
                                                         onShare = { onShareVideos(listOf(video)) },
                                                         onInfo = { infoVideo = video },
-                                                        onRemove = { deleteTargetVideos(listOf(video)) }
+                                                        onRemove = { deleteTargetVideos(listOf(video)) },
+                                                        onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } }
                                                     )
                                                 }
                                             }
@@ -980,7 +960,8 @@ fun VideosScreen(
                                                         onHide = { onHideVideos(listOf(video)) },
                                                         onShare = { onShareVideos(listOf(video)) },
                                                         onInfo = { infoVideo = video },
-                                                        onRemove = { deleteTargetVideos(listOf(video)) }
+                                                        onRemove = { deleteTargetVideos(listOf(video)) },
+                                                        onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } }
                                                     )
                                                 }
                                             }
@@ -989,12 +970,12 @@ fun VideosScreen(
                                 }
                             }
                         }
-                        page == 1 -> {
+                        else -> {
                             VideoFoldersTabContent(
                                 folders = folderSummaries,
                                 selectedFolderPath = selectedFolderPath,
                                 onSelectFolderPath = { selectedFolderPath = it },
-                                isGridView = isGridView,
+                                isGridView = viewMode.isGrid,
                                 currentVideoId = currentVideoId,
                                 isPlaying = isPlaying,
                                 isSelectionMode = isSelectionMode,
@@ -1015,33 +996,8 @@ fun VideosScreen(
                                 onDeleteVideos = ::deleteTargetVideos,
                                 onExcludeFolder = onExcludeFolder,
                                 bottomPadding = bottomContentPadding,
-                                scrollToTopTrigger = if (pagerState.currentPage == 1) scrollToTopTrigger else 0
-                            )
-                        }
-                        else -> {
-                            VideoFolderTreeTabContent(
-                                rootNode = videoTreeRoot,
-                                selectedTreePath = selectedTreePath,
-                                onSelectTreePath = { selectedTreePath = it },
-                                currentVideoId = currentVideoId,
-                                isPlaying = isPlaying,
-                                isSelectionMode = isSelectionMode,
-                                selectedVideoUris = selectedVideoUris,
-                                onToggleVideoSelection = ::toggleVideoSelection,
-                                onPlayVideo = onPlayVideo,
-                                onToggleVideoFavorite = onToggleVideoFavorite,
-                                onRateAndMoodVideo = onRateAndMoodVideo,
-                                onEditVideoTags = { video -> onEditVideoTags(listOf(video)) },
-                                onAddToPlaylist = { video -> onAddVideosToPlaylist(listOf(video)) },
-                                onCopyVideos = onCopyVideos,
-                                onMoveVideos = onMoveVideos,
-                                onHideVideos = onHideVideos,
-                                onShareVideos = onShareVideos,
-                                onInfoVideo = { infoVideo = it },
-                                onDeleteVideos = ::deleteTargetVideos,
-                                onExcludeFolder = onExcludeFolder,
-                                bottomPadding = bottomContentPadding,
-                                scrollToTopTrigger = if (pagerState.currentPage == 2) scrollToTopTrigger else 0
+                                scrollToTopTrigger = if (pagerState.currentPage == 1) scrollToTopTrigger else 0,
+                                onVideoMoreClick = onVideoMoreClick
                             )
                         }
                     }
@@ -1165,11 +1121,6 @@ private fun formatVideoCountLabel(count: Int): String =
 
 private fun formatFolderCountLabel(count: Int): String =
     if (count == 1) "1 Folder" else "$count Folders"
-
-private fun collectTreeVideos(node: VideoTreeNode): List<VideoItem> = buildList {
-    addAll(node.directVideos)
-    node.children.forEach { addAll(collectTreeVideos(it)) }
-}
 
 @Composable
 private fun VideosMissingPermissionState(
@@ -1339,7 +1290,8 @@ internal fun VideoGridCard(
     onShare: () -> Unit,
     onInfo: () -> Unit,
     onRemove: () -> Unit,
-    onEditTags: (() -> Unit)? = null
+    onEditTags: (() -> Unit)? = null,
+    onMoreClick: (() -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     var showMenu by remember { mutableStateOf(false) }
@@ -1422,7 +1374,7 @@ internal fun VideoGridCard(
                 if (!isSelectionMode) {
                     Box {
                         IconButton(
-                            onClick = { showMenu = true },
+                            onClick = { if (onMoreClick != null) onMoreClick() else showMenu = true },
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("video_more_${video.id}")
@@ -1471,7 +1423,8 @@ internal fun VideoListCard(
     onShare: () -> Unit,
     onInfo: () -> Unit,
     onRemove: () -> Unit,
-    onEditTags: (() -> Unit)? = null
+    onEditTags: (() -> Unit)? = null,
+    onMoreClick: (() -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     var showMenu by remember { mutableStateOf(false) }
@@ -1584,7 +1537,7 @@ internal fun VideoListCard(
             if (!isSelectionMode) {
                 Box {
                     IconButton(
-                        onClick = { showMenu = true },
+                        onClick = { if (onMoreClick != null) onMoreClick() else showMenu = true },
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("video_more_${video.id}")
@@ -1637,7 +1590,8 @@ internal fun VideoCompactGridCard(
     onShare: () -> Unit,
     onInfo: () -> Unit,
     onRemove: () -> Unit,
-    onEditTags: (() -> Unit)? = null
+    onEditTags: (() -> Unit)? = null,
+    onMoreClick: (() -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     var showMenu by remember { mutableStateOf(false) }
@@ -1677,7 +1631,7 @@ internal fun VideoCompactGridCard(
                 if (!isSelectionMode) {
                     Box(modifier = Modifier.align(Alignment.TopEnd)) {
                         IconButton(
-                            onClick = { showMenu = true },
+                            onClick = { if (onMoreClick != null) onMoreClick() else showMenu = true },
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("video_compact_more_${video.id}")
@@ -1763,7 +1717,8 @@ internal fun VideoCompactListCard(
     onShare: () -> Unit,
     onInfo: () -> Unit,
     onRemove: () -> Unit,
-    onEditTags: (() -> Unit)? = null
+    onEditTags: (() -> Unit)? = null,
+    onMoreClick: (() -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     var showMenu by remember { mutableStateOf(false) }
@@ -1851,7 +1806,7 @@ internal fun VideoCompactListCard(
             if (!isSelectionMode) {
                 Box {
                     IconButton(
-                        onClick = { showMenu = true },
+                        onClick = { if (onMoreClick != null) onMoreClick() else showMenu = true },
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("video_compact_list_more_${video.id}")
@@ -2025,7 +1980,8 @@ internal fun VideoWideFeedCard(
     onShare: () -> Unit,
     onInfo: () -> Unit,
     onRemove: () -> Unit,
-    onEditTags: (() -> Unit)? = null
+    onEditTags: (() -> Unit)? = null,
+    onMoreClick: (() -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     var showMenu by remember { mutableStateOf(false) }
@@ -2140,7 +2096,7 @@ internal fun VideoWideFeedCard(
                 if (!isSelectionMode) {
                     Box {
                         IconButton(
-                            onClick = { showMenu = true },
+                            onClick = { if (onMoreClick != null) onMoreClick() else showMenu = true },
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("video_wide_feed_more_${video.id}")

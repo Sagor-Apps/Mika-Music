@@ -103,7 +103,8 @@ fun HiddenSongsScreen(
     onCopySongs: (List<Song>) -> Unit = {},
     onMoveSongs: (List<Song>) -> Unit = {},
     onShareVideos: (List<VideoItem>) -> Unit = {},
-    onShowSongInfo: (Song) -> Unit = {}
+    onShowSongInfo: (Song) -> Unit = {},
+    onVideoMoreClick: ((VideoItem) -> Unit)? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val dangerColor = MaterialTheme.colorScheme.error
@@ -520,7 +521,8 @@ fun HiddenSongsScreen(
                                     onMove = { onMoveVideos(listOf(video)) },
                                     onShare = { onShareVideos(listOf(video)) },
                                     onShowInfo = { infoVideo = video },
-                                    onMoveToTrash = { pendingTrashMixed = emptyList<Song>() to listOf(video) }
+                                    onMoveToTrash = { pendingTrashMixed = emptyList<Song>() to listOf(video) },
+                                    onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } }
                                 )
                             }
                         }
@@ -736,7 +738,8 @@ private fun HiddenVideoRowCard(
     onMove: () -> Unit,
     onShare: () -> Unit,
     onShowInfo: () -> Unit,
-    onMoveToTrash: () -> Unit
+    onMoveToTrash: () -> Unit,
+    onMoreClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
@@ -854,7 +857,9 @@ private fun HiddenVideoRowCard(
                 Box {
                     MikaTooltipIconButton(
                         description = "Video options",
-                        onClick = { menuExpanded = true },
+                        onClick = {
+                            if (onMoreClick != null) onMoreClick() else menuExpanded = true
+                        },
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("hidden_video_more_${video.id}")
@@ -865,21 +870,23 @@ private fun HiddenVideoRowCard(
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    VideoItemDropdownMenu(
-                        expanded = menuExpanded,
-                        onDismiss = { menuExpanded = false },
-                        onPlay = onClick,
-                        isFavorite = video.isFavorite,
-                        onToggleFavorite = onToggleFavorite,
-                        onRateAndMood = onRateAndMood,
-                        onCopy = onCopy,
-                        onMove = onMove,
-                        onHide = onUnhide,
-                        hideLabel = "Unhide",
-                        onShare = onShare,
-                        onInfo = onShowInfo,
-                        onRemove = onMoveToTrash
-                    )
+                    if (onMoreClick == null) {
+                        VideoItemDropdownMenu(
+                            expanded = menuExpanded,
+                            onDismiss = { menuExpanded = false },
+                            onPlay = onClick,
+                            isFavorite = video.isFavorite,
+                            onToggleFavorite = onToggleFavorite,
+                            onRateAndMood = onRateAndMood,
+                            onCopy = onCopy,
+                            onMove = onMove,
+                            onHide = onUnhide,
+                            hideLabel = "Unhide",
+                            onShare = onShare,
+                            onInfo = onShowInfo,
+                            onRemove = onMoveToTrash
+                        )
+                    }
                 }
             }
         }

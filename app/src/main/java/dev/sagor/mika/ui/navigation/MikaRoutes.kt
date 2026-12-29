@@ -13,6 +13,8 @@ sealed interface MikaRoute {
     @Serializable data object Hidden : MikaRoute
     @Serializable data object About : MikaRoute
     @Serializable data object Backup : MikaRoute
+    @Serializable data object Albums : MikaRoute
+    @Serializable data object Artists : MikaRoute
     @Serializable data object Genres : MikaRoute
     @Serializable data object Lyrics : MikaRoute
     @Serializable data object Videos : MikaRoute
