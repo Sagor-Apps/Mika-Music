@@ -201,4 +201,23 @@ class MikaDec24RadioAndPolishTest {
             RadioBrowserApi.filterByCountryName(stations, "united", exact = false).map { it.stationUuid }
         )
     }
+
+    @Test
+    fun radioBrowserApi_parseClickResolveJson_handlesValidUnavailableAndPlaylistUrls() {
+        assertEquals(
+            "https://stream.example.com/live.mp3",
+            RadioBrowserApi.parseClickResolveJson(
+                """{"ok":true,"message":"retrieved station url","stationuuid":"u1","url":"https://stream.example.com/live.mp3"}"""
+            )
+        )
+        assertEquals(
+            "http://stream.example.com/aac",
+            RadioBrowserApi.parseClickResolveJson("""{"ok":"true","url":"http://stream.example.com/aac"}""")
+        )
+        assertEquals(null, RadioBrowserApi.parseClickResolveJson("""{"ok":false,"message":"not found","url":"https://x.com/a.mp3"}"""))
+        assertEquals(null, RadioBrowserApi.parseClickResolveJson("""{"ok":true,"url":""}"""))
+        assertEquals(null, RadioBrowserApi.parseClickResolveJson("""{"ok":true,"url":"https://x.com/playlist.pls"}"""))
+        assertEquals(null, RadioBrowserApi.parseClickResolveJson("""{"ok":true,"url":"https://x.com/live.m3u8"}"""))
+        assertEquals(null, RadioBrowserApi.parseClickResolveJson("not json"))
+    }
 }

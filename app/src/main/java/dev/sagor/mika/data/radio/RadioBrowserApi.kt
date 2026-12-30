@@ -7,6 +7,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -200,6 +201,29 @@ class RadioBrowserApi(
             }
             return result
         }
+
+        internal fun parseClickResolveJson(json: String): String? {
+            val trimmed = json.trim()
+            if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
+            val obj = runCatching { JSONObject(trimmed) }.getOrNull() ?: return null
+            if (obj.has("ok")) {
+                val okRaw = obj.opt("ok")
+                val isOk = when (okRaw) {
+                    is Boolean -> okRaw
+                    is String -> okRaw.equals("true", ignoreCase = true) || okRaw == "1"
+                    is Number -> okRaw.toInt() != 0
+                    else -> false
+                }
+                if (!isOk) return null
+            }
+            val resolvedUrl = obj.optString("url").trim()
+            if (resolvedUrl.isEmpty()) return null
+            if (!resolvedUrl.startsWith("http://", ignoreCase = true) &&
+                !resolvedUrl.startsWith("https://", ignoreCase = true)
+            ) return null
+            if (isUnsupportedPlaylistUrl(resolvedUrl)) return null
+            return resolvedUrl
+        }
     }
 
     suspend fun fetchTopStations(
@@ -277,6 +301,54 @@ class RadioBrowserApi(
             path = "/json/stations/byuuid/${encodeSegment(clean)}",
             forceRefresh = forceRefresh
         ).map { list -> list.firstOrNull() }
+    }
+
+    /**
+     * Calls Radio-Browser's click/resolve endpoint (`GET {host}/json/url/{stationuuid}`),
+     * registering the play and returning the freshest resolved stream URL.
+     *
+     * Returns `Result.success(null)` when the server explicitly responds without a valid stream URL
+     * (station removed/unavailable), or `Result.failure(...)` if all hosts fail due to network/HTTP errors.
+     */
+    suspend fun resolveStationClickUrl(
+        stationUuid: String
+    ): Result<String?> = withContext(Dispatchers.IO) {
+        val clean = stationUuid.trim()
+        if (clean.isEmpty()) return@withContext Result.success(null)
+        val path = "/json/url/${encodeSegment(clean)}"
+        var lastError: Throwable? = null
+        for (hostIdx in orderedHostIndices()) {
+            val host = hosts[hostIdx]
+            val result = runCatching {
+                val url = URL("$host$path")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    useCaches = false
+                    setRequestProperty("User-Agent", USER_AGENT)
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Connection", "keep-alive")
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        error("Radio resolve API HTTP $code")
+                    }
+                    BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8), 8 * 1024).use { reader ->
+                        parseClickResolveJson(reader.readText())
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            }
+            if (result.isSuccess) {
+                preferredHostIndex = hostIdx
+                return@withContext result
+            }
+            lastError = result.exceptionOrNull()
+        }
+        Result.failure(lastError ?: IllegalStateException("Unable to reach Radio Browser API"))
     }
 
     suspend fun searchStations(

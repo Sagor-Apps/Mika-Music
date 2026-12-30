@@ -20,6 +20,9 @@ interface RadioStationDao {
     @Query("DELETE FROM favorite_radio_stations WHERE stationUuid = :stationUuid")
     suspend fun deleteById(stationUuid: String)
 
+    @Query("SELECT * FROM favorite_radio_stations WHERE stationUuid = :stationUuid LIMIT 1")
+    suspend fun getById(stationUuid: String): FavoriteRadioStationEntity?
+
     @Query("SELECT EXISTS(SELECT 1 FROM favorite_radio_stations WHERE stationUuid = :stationUuid)")
     suspend fun isFavorite(stationUuid: String): Boolean
 }

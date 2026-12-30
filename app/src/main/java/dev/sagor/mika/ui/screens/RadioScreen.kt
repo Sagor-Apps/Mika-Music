@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,6 +88,11 @@ fun RadioScreen(
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val playbackError by viewModel.playbackError.collectAsStateWithLifecycle()
+    val unavailableErrorStation by viewModel.unavailableErrorStation.collectAsStateWithLifecycle()
+    val unavailableFavoriteIds by viewModel.unavailableFavoriteIds.collectAsStateWithLifecycle()
+    val orderedFavorites = remember(favorites, unavailableFavoriteIds) {
+        favorites.sortedBy { if (it.stationUuid.trim() in unavailableFavoriteIds) 1 else 0 }
+    }
 
     Column(
         modifier = Modifier
@@ -141,6 +147,54 @@ fun RadioScreen(
                     },
                     modifier = Modifier.testTag("radio_tab_${tab.name.lowercase()}")
                 )
+            }
+        }
+
+        if (!playbackError.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("radio_playback_error_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = playbackError.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    unavailableErrorStation?.let { deadStation ->
+                        TextButton(
+                            onClick = { viewModel.removeFavoriteAndClearError(deadStation) },
+                            modifier = Modifier.testTag("radio_remove_unavailable_button")
+                        ) {
+                            Text(
+                                text = "Remove",
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    MikaTooltipIconButton(
+                        description = "Dismiss error",
+                        onClick = { viewModel.clearPlaybackError() },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = MikaIcons.Close,
+                            contentDescription = "Dismiss error",
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
             }
         }
 
@@ -268,43 +322,10 @@ fun RadioScreen(
             }
 
             RadioTab.FAVORITES -> {
-                if (!playbackError.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = playbackError.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.weight(1f)
-                            )
-                            MikaTooltipIconButton(
-                                description = "Dismiss error",
-                                onClick = { viewModel.clearPlaybackError() },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = MikaIcons.Close,
-                                    contentDescription = "Dismiss error",
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
                 RadioStationListContent(
-                    stations = favorites,
+                    stations = orderedFavorites,
                     favoriteIds = favoriteIds,
+                    unavailableIds = unavailableFavoriteIds,
                     isLoading = false,
                     errorMessage = null,
                     emptyTitle = "No favorite stations yet",
@@ -316,9 +337,9 @@ fun RadioScreen(
                     liveStreamMetadata = liveStreamMetadata,
                     bottomClearanceDp = bottomClearanceDp,
                     onRetry = {
-                        favorites.firstOrNull()?.let { viewModel.refreshAndPlayFavorite(it) }
+                        orderedFavorites.firstOrNull()?.let { viewModel.refreshAndPlayFavorite(it) }
                     },
-                    onStationClick = { station -> viewModel.playStation(station, favorites) },
+                    onStationClick = { station -> viewModel.refreshAndPlayFavorite(station) },
                     onToggleFavorite = viewModel::toggleFavorite
                 )
             }
@@ -330,6 +351,7 @@ fun RadioScreen(
 private fun RadioStationListContent(
     stations: List<RadioStation>,
     favoriteIds: Set<String>,
+    unavailableIds: Set<String> = emptySet(),
     isLoading: Boolean,
     errorMessage: String?,
     emptyTitle: String,
@@ -448,9 +470,11 @@ private fun RadioStationListContent(
                     val isCurrent = !cleanCurrentUuid.isNullOrBlank() &&
                         station.stationUuid.trim() == cleanCurrentUuid &&
                         (cleanCurrentUrl.isNullOrBlank() || station.streamUrl.trim() == cleanCurrentUrl)
+                    val isUnavailable = station.stationUuid.trim() in unavailableIds
                     RadioStationRow(
                         station = station,
                         isFavorite = station.stationUuid in favoriteIds,
+                        isUnavailable = isUnavailable,
                         isCurrent = isCurrent,
                         isPlaying = isCurrent && isPlaying,
                         isBuffering = isCurrent && isBuffering,
@@ -468,6 +492,7 @@ private fun RadioStationListContent(
 private fun RadioStationRow(
     station: RadioStation,
     isFavorite: Boolean,
+    isUnavailable: Boolean = false,
     isCurrent: Boolean,
     isPlaying: Boolean,
     isBuffering: Boolean = false,
@@ -564,12 +589,28 @@ private fun RadioStationRow(
                     Text(
                         text = station.name,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (isCurrent) accent else MaterialTheme.colorScheme.onSurface,
+                        color = when {
+                            isCurrent -> accent
+                            isUnavailable -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (isCurrent) {
+                    if (isUnavailable && !isCurrent) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.errorContainer
+                        ) {
+                            Text(
+                                text = "UNAVAILABLE",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    } else if (isCurrent) {
                         Surface(
                             shape = CircleShape,
                             color = when {
@@ -596,9 +637,17 @@ private fun RadioStationRow(
                     }
                 }
                 Text(
-                    text = nowPlayingHint?.takeIf { it.isNotBlank() } ?: station.formattedSubtitle,
+                    text = when {
+                        !nowPlayingHint.isNullOrBlank() -> nowPlayingHint
+                        isUnavailable -> "Station unavailable · Tap heart to remove"
+                        else -> station.formattedSubtitle
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (!nowPlayingHint.isNullOrBlank()) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = when {
+                        !nowPlayingHint.isNullOrBlank() -> accent
+                        isUnavailable -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

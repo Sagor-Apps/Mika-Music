@@ -90,6 +90,20 @@ class PlaybackController(
     private val _liveStreamMetadata = MutableStateFlow<String?>(null)
     val liveStreamMetadata: StateFlow<String?> = _liveStreamMetadata.asStateFlow()
 
+    data class RadioPlaybackFailure(
+        val stationUuid: String,
+        val stationName: String,
+        val message: String,
+        val timestampMs: Long = System.currentTimeMillis()
+    )
+
+    private val _liveStreamError = MutableStateFlow<RadioPlaybackFailure?>(null)
+    val liveStreamError: StateFlow<RadioPlaybackFailure?> = _liveStreamError.asStateFlow()
+
+    fun clearLiveStreamError() {
+        _liveStreamError.value = null
+    }
+
     fun updateLiveStreamMetadata(title: String?) {
         _liveStreamMetadata.value = title?.trim()?.takeIf { it.isNotEmpty() }
     }
@@ -690,6 +704,9 @@ class PlaybackController(
                 if (isApplyingQueue) return
                 if (playbackState == Player.STATE_READY) {
                     radioReconnectAttempts = 0
+                    if (_playbackState.value.currentSong?.isLiveStream == true) {
+                        _liveStreamError.value = null
+                    }
                 }
                 syncStateFromPlayer()
             }
@@ -792,10 +809,20 @@ class PlaybackController(
                 radioReconnectJob?.cancel()
                 AudioSpectrumAnalyzer.reset()
                 stopPositionTicker()
+                val errorMsg = error.localizedMessage ?: "Unable to play this audio file"
                 _playbackState.value = _playbackState.value.copy(
                     isPlaying = false,
-                    errorMessage = error.localizedMessage ?: "Unable to play this audio file"
+                    isBuffering = false,
+                    errorMessage = errorMsg
                 )
+                if (currentSong?.isLiveStream == true) {
+                    val stationName = currentSong.title.ifBlank { "Live Radio" }
+                    _liveStreamError.value = RadioPlaybackFailure(
+                        stationUuid = currentSong.radioStationUuid.trim(),
+                        stationName = stationName,
+                        message = "Unable to play \"$stationName\". The stream may be offline or unavailable."
+                    )
+                }
                 MikaMusicWidgetProvider.requestWidgetUpdate(context)
             }
         })
@@ -1212,6 +1239,7 @@ class PlaybackController(
         try {
             if (startSong?.isLiveStream == true) {
                 _liveStreamMetadata.value = null
+                _liveStreamError.value = null
                 radioReconnectJob?.cancel()
                 radioReconnectAttempts = 0
                 MikaLogManager.log(
@@ -1220,6 +1248,7 @@ class PlaybackController(
                 )
                 player.setMediaItems(mediaItems, startIndex, androidx.media3.common.C.TIME_UNSET)
             } else {
+                _liveStreamError.value = null
                 player.setMediaItems(mediaItems, startIndex, startPositionMs)
             }
             player.volume = targetPlayerVolume()
@@ -1231,6 +1260,8 @@ class PlaybackController(
         } finally {
             isApplyingQueue = false
         }
+        // Re-sync unconditionally so any STATE_BUFFERING fired while isApplyingQueue was true is reflected.
+        syncStateFromPlayer()
         val actualCurId = player.currentMediaItem?.mediaId?.toLongOrNull()
         if (actualCurId != null && actualCurId == startSong?.id) {
             pendingTargetSongId = null

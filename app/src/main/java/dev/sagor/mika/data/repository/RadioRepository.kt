@@ -62,4 +62,25 @@ class RadioRepository(
         }
         return res
     }
+
+    suspend fun resolveFavoriteStreamUrl(stationUuid: String): Result<String?> {
+        val cleanUuid = stationUuid.trim()
+        if (cleanUuid.isEmpty()) return Result.success(null)
+        val res = api.resolveStationClickUrl(cleanUuid)
+        val freshUrl = res.getOrNull()
+        if (!freshUrl.isNullOrBlank()) {
+            val existing = dao.getById(cleanUuid)
+            if (existing != null && existing.streamUrl != freshUrl) {
+                dao.upsert(existing.copy(streamUrl = freshUrl))
+            }
+        }
+        return res
+    }
+
+    suspend fun removeFavoriteById(stationUuid: String) {
+        val cleanUuid = stationUuid.trim()
+        if (cleanUuid.isNotEmpty()) {
+            dao.deleteById(cleanUuid)
+        }
+    }
 }

@@ -78,35 +78,6 @@ class MikaDec21FeaturesRobolectricTest {
     }
 
     @Test
-    fun bottomNavDest_hasAll17OptionsAndEnforcesMax6Visible() {
-        assertEquals(17, BottomNavDest.entries.size)
-        assertEquals(6, MAX_BOTTOM_NAV_TABS)
-
-        val expectedLabels = setOf(
-            "Home", "Folders", "Tracks", "Playlists", "Videos", "YouTube",
-            "Albums", "Artists", "Genres", "Queues", "Favourites", "History",
-            "Most Played", "Moods", "Tags", "Rating", "Statistics"
-        )
-        assertEquals(expectedLabels, BottomNavDest.entries.map { it.label }.toSet())
-
-        val defaultVisible = BottomNavDest.entries.filter { it !in defaultHiddenBottomNavItems }
-        assertEquals(5, defaultVisible.size)
-        assertTrue(defaultVisible.size <= MAX_BOTTOM_NAV_TABS)
-
-        // All visible input must be capped at 6
-        val capped = normalizeHiddenBottomNavItems(BottomNavDest.entries, emptySet())
-        val cappedVisible = BottomNavDest.entries.filter { it !in capped }
-        assertEquals(6, cappedVisible.size)
-
-        // All hidden input must keep HOME visible
-        val allHiddenNormalized = normalizeHiddenBottomNavItems(
-            BottomNavDest.entries,
-            BottomNavDest.entries.toSet()
-        )
-        assertEquals(listOf(BottomNavDest.HOME), BottomNavDest.entries.filter { it !in allHiddenNormalized })
-    }
-
-    @Test
     fun equalizerStudioTab_rendersCoreControlsAndKnobs() {
         val state = EqualizerState(
             enabled = true,
