@@ -14,7 +14,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -158,20 +157,21 @@ class PlayerAndQueueRobolectricTest {
     }
 
     @Test
-    fun `seek bar styles cover all 5 presets without tick ruler or live flow bars and with distinct labels`() {
+    fun `seek bar styles cover all 6 presets without tick ruler or live flow bars and with distinct labels`() {
         val styles = dev.sagor.mika.model.SeekBarStyle.entries
-        assertEquals(5, styles.size)
+        assertEquals(6, styles.size)
         assertEquals(
             setOf(
                 "SLEEK_CAPSULE",
                 "WAVEFORM_BARS",
                 "REAL_WAVEFORM",
                 "WAVY_PULSE",
-                "MINIMAL_GLOW"
+                "MINIMAL_GLOW",
+                "FLAT_CAPSULE"
             ),
             styles.map { it.name }.toSet()
         )
-        assertEquals(5, styles.map { it.label }.toSet().size)
+        assertEquals(6, styles.map { it.label }.toSet().size)
     }
 
     @Test
@@ -398,7 +398,9 @@ class PlayerAndQueueRobolectricTest {
             composeTestRule.onNodeWithTag("queue_bottom_dock").assertDoesNotExist()
             composeTestRule.onNodeWithTag("queue_locate_current_btn").assertIsDisplayed()
             composeTestRule.onNodeWithContentDescription("Filter queue").assertIsDisplayed()
-            composeTestRule.onNodeWithContentDescription("Queue options").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("queue_add_tracks_button").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("queue_clear_button").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("queue_collapse_button").assertIsDisplayed()
         }
     }
 
@@ -1076,8 +1078,9 @@ class PlayerAndQueueRobolectricTest {
             waitForTag("full_player_more_menu")
             composeTestRule.onNodeWithTag("full_player_quick_eq").assertDoesNotExist()
             composeTestRule.onNodeWithTag("full_player_quick_speed").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("full_player_quick_lyrics_toggle").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("full_player_quick_sleep_timer").assertIsDisplayed()
             composeTestRule.onNodeWithTag("full_player_quick_sound_control").assertIsDisplayed()
-            composeTestRule.onNodeWithTag("full_player_quick_lyrics_toggle").assertIsDisplayed()
             composeTestRule.onNodeWithTag("full_player_favorite").assertIsDisplayed()
             composeTestRule.onNodeWithTag("full_player_more_menu").assertIsDisplayed().performClick()
             waitForTag("menu_sleep_timer")
@@ -1125,10 +1128,8 @@ class PlayerAndQueueRobolectricTest {
             waitForTag("queue_locate_current_btn")
             composeTestRule.onNodeWithTag("queue_bottom_dock").assertDoesNotExist()
             composeTestRule.onNodeWithTag("queue_locate_current_btn").assertIsDisplayed()
-            composeTestRule.onNodeWithContentDescription("Queue options").assertIsDisplayed()
-            composeTestRule.onNodeWithContentDescription("Queue options").performClick()
-            waitForTag("queue_menu_clear_button")
-            composeTestRule.onNodeWithTag("queue_menu_clear_button").performClick()
+            composeTestRule.onNodeWithTag("queue_clear_button").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("queue_clear_button").performClick()
             waitForTag("queue_clear_all_option")
             composeTestRule.onNodeWithTag("queue_clear_all_option").performClick()
             waitForTag("queue_clear_confirm_dialog")
