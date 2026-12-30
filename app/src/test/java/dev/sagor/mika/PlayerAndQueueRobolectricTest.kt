@@ -13,6 +13,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -116,6 +118,26 @@ class PlayerAndQueueRobolectricTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    private fun withManualClock(block: () -> Unit) {
+        composeTestRule.mainClock.autoAdvance = false
+        try {
+            block()
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
+    }
+
+    private fun advanceClock(ms: Long = 500L) {
+        composeTestRule.mainClock.advanceTimeBy(ms)
+    }
+
+    private fun waitForTag(tag: String, timeoutMs: Long = 5_000L) {
+        advanceClock(250L)
+        composeTestRule.waitUntil(timeoutMillis = timeoutMs) {
+            composeTestRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
 
     @Test
     fun `audio spectrum analyzer maintains 28 bands and resets cleanly`() {
@@ -356,26 +378,28 @@ class PlayerAndQueueRobolectricTest {
             isPlaying = false
         )
 
-        composeTestRule.setContent {
-            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
-                dev.sagor.mika.ui.screens.QueueSheet(
-                    playbackState = playbackState,
-                    onSelectIndex = {},
-                    onRemoveIndex = {},
-                    onMoveItem = { _, _ -> },
-                    onClearQueue = {},
-                    onDismiss = {},
-                    allSongs = listOf(trackA, trackB)
-                )
+        withManualClock {
+            composeTestRule.setContent {
+                dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                    dev.sagor.mika.ui.screens.QueueSheet(
+                        playbackState = playbackState,
+                        onSelectIndex = {},
+                        onRemoveIndex = {},
+                        onMoveItem = { _, _ -> },
+                        onClearQueue = {},
+                        onDismiss = {},
+                        allSongs = listOf(trackA, trackB)
+                    )
+                }
             }
-        }
-        composeTestRule.waitForIdle()
+            waitForTag("queue_locate_current_btn")
 
-        composeTestRule.onNodeWithText("1/2 • 6m").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("queue_bottom_dock").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("queue_locate_current_btn").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Filter queue").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Queue options").assertIsDisplayed()
+            composeTestRule.onNodeWithText("1/2 • 6m").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("queue_bottom_dock").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("queue_locate_current_btn").assertIsDisplayed()
+            composeTestRule.onNodeWithContentDescription("Filter queue").assertIsDisplayed()
+            composeTestRule.onNodeWithContentDescription("Queue options").assertIsDisplayed()
+        }
     }
 
     @Test
@@ -436,30 +460,32 @@ class PlayerAndQueueRobolectricTest {
             rating = 0
         )
         val progressFlow = MutableStateFlow(PlaybackProgressState(positionMs = 30_000L, durationMs = 120_000L))
-        composeTestRule.setContent {
-            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
-                dev.sagor.mika.ui.components.MiniPlayer(
-                    playbackState = PlaybackUiState(currentSong = song, isPlaying = false),
-                    progressFlow = progressFlow,
-                    artworkAccentPair = null,
-                    onOpenFullPlayer = {},
-                    onDragExpansionDelta = {},
-                    onDragExpansionEnd = {},
-                    onTogglePlayPause = {},
-                    onSkipNext = {},
-                    onSkipPrevious = {},
-                    miniPlayerConfig = MiniPlayerConfig(
-                        enableMicroMiniPlayer = true,
-                        microStyle = MicroMiniPlayerStyle.FLOATING_CAPSULE
+        withManualClock {
+            composeTestRule.setContent {
+                dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                    dev.sagor.mika.ui.components.MiniPlayer(
+                        playbackState = PlaybackUiState(currentSong = song, isPlaying = false),
+                        progressFlow = progressFlow,
+                        artworkAccentPair = null,
+                        onOpenFullPlayer = {},
+                        onDragExpansionDelta = {},
+                        onDragExpansionEnd = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = {},
+                        onSkipPrevious = {},
+                        miniPlayerConfig = MiniPlayerConfig(
+                            enableMicroMiniPlayer = true,
+                            microStyle = MicroMiniPlayerStyle.FLOATING_CAPSULE
+                        )
                     )
-                )
+                }
             }
+            waitForTag("micro_mini_player")
+            composeTestRule.onNodeWithTag("micro_mini_player").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("mini_player_play_pause").assertIsDisplayed()
+            composeTestRule.onNodeWithText("Hidden Title In Micro").assertDoesNotExist()
+            composeTestRule.onNodeWithText("Hidden Artist").assertDoesNotExist()
         }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("micro_mini_player").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("mini_player_play_pause").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Hidden Title In Micro").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Hidden Artist").assertDoesNotExist()
     }
 
     @Test
@@ -479,57 +505,59 @@ class PlayerAndQueueRobolectricTest {
         )
         val progressFlow = MutableStateFlow(PlaybackProgressState(positionMs = 10_000L, durationMs = 180_000L))
         var repeatMorePicked: Int? = null
-        composeTestRule.setContent {
-            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
-                dev.sagor.mika.ui.screens.FullPlayerScreen(
-                    playbackState = PlaybackUiState(currentSong = song, isPlaying = false),
-                    isFavorite = false,
-                    progressFlow = progressFlow,
-                    lyrics = null,
-                    artworkAccentPair = null,
-                    sleepTimerState = SleepTimerState(),
-                    skipIntervalSec = 10,
-                    onMinimize = {},
-                    onDragExpansionDelta = {},
-                    onDragExpansionEnd = {},
-                    onTogglePlayPause = {},
-                    onSkipNext = {},
-                    onSkipPrevious = {},
-                    onSeekTo = {},
-                    onSeekRelative = {},
-                    onToggleShuffle = {},
-                    onCycleRepeat = {},
-                    onSetRepeatForMoreTimes = { repeatMorePicked = it },
-                    onToggleFavorite = {},
-                    onOpenSpeedPitch = {},
-                    onOpenEqualizer = {},
-                    onOpenQueue = {},
-                    onOpenSleepTimer = {},
-                    onOpenFullLyrics = {},
-                    onImportLyrics = {},
-                    onEditTags = {},
-                    onShowSongInfo = {},
-                    onMoreClick = {}
-                )
+        withManualClock {
+            composeTestRule.setContent {
+                dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                    dev.sagor.mika.ui.screens.FullPlayerScreen(
+                        playbackState = PlaybackUiState(currentSong = song, isPlaying = false),
+                        isFavorite = false,
+                        progressFlow = progressFlow,
+                        lyrics = null,
+                        artworkAccentPair = null,
+                        sleepTimerState = SleepTimerState(),
+                        skipIntervalSec = 10,
+                        onMinimize = {},
+                        onDragExpansionDelta = {},
+                        onDragExpansionEnd = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = {},
+                        onSkipPrevious = {},
+                        onSeekTo = {},
+                        onSeekRelative = {},
+                        onToggleShuffle = {},
+                        onCycleRepeat = {},
+                        onSetRepeatForMoreTimes = { repeatMorePicked = it },
+                        onToggleFavorite = {},
+                        onOpenSpeedPitch = {},
+                        onOpenEqualizer = {},
+                        onOpenQueue = {},
+                        onOpenSleepTimer = {},
+                        onOpenFullLyrics = {},
+                        onImportLyrics = {},
+                        onEditTags = {},
+                        onShowSongInfo = {},
+                        onMoreClick = {}
+                    )
+                }
             }
+            waitForTag("full_player_play_mode")
+            composeTestRule.onNodeWithTag("full_player_play_mode").performTouchInput { longClick() }
+            waitForTag("repeat_popup_menu")
+
+            composeTestRule.onNodeWithTag("repeat_popup_menu").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("repeat_option_stop_last").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("repeat_option_current_track").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("repeat_option_all_queue").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("repeat_option_all_shuffle").assertIsDisplayed()
+
+            composeTestRule.onNodeWithTag("repeat_more_increment").performClick()
+            advanceClock(250L)
+            composeTestRule.onNodeWithTag("repeat_popup_menu").assertIsDisplayed()
+            composeTestRule.onNodeWithText("Repeat 2×", useUnmergedTree = true).assertIsDisplayed()
+            composeTestRule.onNodeWithTag("repeat_option_more_times").performClick()
+            composeTestRule.waitUntil(timeoutMillis = 5_000L) { repeatMorePicked == 2 }
+            assertEquals(2, repeatMorePicked)
         }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("full_player_play_mode").performTouchInput { longClick() }
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("repeat_popup_menu").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("repeat_option_stop_last").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("repeat_option_current_track").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("repeat_option_all_queue").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("repeat_option_all_shuffle").assertIsDisplayed()
-
-        composeTestRule.onNodeWithTag("repeat_more_increment").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("repeat_popup_menu").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Repeat 2×", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("repeat_option_more_times").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(2, repeatMorePicked)
     }
 
     @Test
@@ -628,99 +656,101 @@ class PlayerAndQueueRobolectricTest {
         var showPlayMode by mutableStateOf(true)
         var playbackState by mutableStateOf(PlaybackUiState(currentSong = song, isPlaying = false))
 
-        composeTestRule.setContent {
-            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
-                dev.sagor.mika.ui.screens.FullPlayerScreen(
-                    playbackState = playbackState,
-                    isFavorite = false,
-                    progressFlow = progressFlow,
-                    lyrics = null,
-                    artworkAccentPair = null,
-                    sleepTimerState = SleepTimerState(),
-                    skipIntervalSec = 10,
-                    onMinimize = {},
-                    onDragExpansionDelta = {},
-                    onDragExpansionEnd = {},
-                    onTogglePlayPause = {},
-                    onSkipNext = {},
-                    onSkipPrevious = {},
-                    onSeekTo = {},
-                    onSeekRelative = {},
-                    onSetRepeatStopOnLastTrack = {
-                        playbackState = playbackState.copy(repeatMode = RepeatMode.OFF, shuffleEnabled = false)
-                    },
-                    onSetRepeatCurrentTrack = {
-                        playbackState = playbackState.copy(repeatMode = RepeatMode.ONE, shuffleEnabled = false)
-                    },
-                    onSetRepeatAllQueue = { shuffle ->
-                        playbackState = playbackState.copy(repeatMode = RepeatMode.ALL, shuffleEnabled = shuffle)
-                    },
-                    onToggleFavorite = {},
-                    onOpenSpeedPitch = {},
-                    onOpenEqualizer = {},
-                    onOpenQueue = {},
-                    onOpenSleepTimer = {},
-                    onOpenFullLyrics = {},
-                    onImportLyrics = {},
-                    onEditTags = {},
-                    onShowSongInfo = {},
-                    onMoreClick = {},
-                    settings = AppSettings(
-                        fullPlayerConfig = FullPlayerConfig(
-                            showSkipChips = showSkipChips,
-                            showShuffleRepeat = showPlayMode
+        withManualClock {
+            composeTestRule.setContent {
+                dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                    dev.sagor.mika.ui.screens.FullPlayerScreen(
+                        playbackState = playbackState,
+                        isFavorite = false,
+                        progressFlow = progressFlow,
+                        lyrics = null,
+                        artworkAccentPair = null,
+                        sleepTimerState = SleepTimerState(),
+                        skipIntervalSec = 10,
+                        onMinimize = {},
+                        onDragExpansionDelta = {},
+                        onDragExpansionEnd = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = {},
+                        onSkipPrevious = {},
+                        onSeekTo = {},
+                        onSeekRelative = {},
+                        onSetRepeatStopOnLastTrack = {
+                            playbackState = playbackState.copy(repeatMode = RepeatMode.OFF, shuffleEnabled = false)
+                        },
+                        onSetRepeatCurrentTrack = {
+                            playbackState = playbackState.copy(repeatMode = RepeatMode.ONE, shuffleEnabled = false)
+                        },
+                        onSetRepeatAllQueue = { shuffle ->
+                            playbackState = playbackState.copy(repeatMode = RepeatMode.ALL, shuffleEnabled = shuffle)
+                        },
+                        onToggleFavorite = {},
+                        onOpenSpeedPitch = {},
+                        onOpenEqualizer = {},
+                        onOpenQueue = {},
+                        onOpenSleepTimer = {},
+                        onOpenFullLyrics = {},
+                        onImportLyrics = {},
+                        onEditTags = {},
+                        onShowSongInfo = {},
+                        onMoreClick = {},
+                        settings = AppSettings(
+                            fullPlayerConfig = FullPlayerConfig(
+                                showSkipChips = showSkipChips,
+                                showShuffleRepeat = showPlayMode
+                            )
                         )
                     )
-                )
+                }
             }
+            waitForTag("full_player_play_mode")
+
+            // Sleep timer removed from quick actions, Play Mode present, old shuffle/repeat removed from transport row
+            composeTestRule.onNodeWithTag("full_player_quick_sleep").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("full_player_shuffle").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("full_player_repeat").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("full_player_play_mode").assertIsDisplayed()
+
+            // 5 items in Transport Row when showSkipChips = true
+            composeTestRule.onNodeWithTag("full_player_skip_back").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("full_player_prev").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("full_player_play_pause").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("full_player_next").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("full_player_skip_forward").assertIsDisplayed()
+
+            // Tap Play Mode cycles through all 4 modes
+            composeTestRule.onNodeWithTag("full_player_play_mode").performClick()
+            advanceClock(250L)
+            assertEquals(PlayMode.REPEAT_ALL_QUEUE, playbackState.resolvedPlayMode())
+
+            composeTestRule.onNodeWithTag("full_player_play_mode").performClick()
+            advanceClock(250L)
+            assertEquals(PlayMode.REPEAT_ALL_SHUFFLE, playbackState.resolvedPlayMode())
+
+            composeTestRule.onNodeWithTag("full_player_play_mode").performClick()
+            advanceClock(250L)
+            assertEquals(PlayMode.REPEAT_CURRENT_TRACK, playbackState.resolvedPlayMode())
+
+            composeTestRule.onNodeWithTag("full_player_play_mode").performClick()
+            advanceClock(250L)
+            assertEquals(PlayMode.STOP_ON_LAST_TRACK, playbackState.resolvedPlayMode())
+
+            // Toggling showSkipChips OFF hides Duration buttons, keeping 3 centered transport buttons
+            showSkipChips = false
+            showPlayMode = false
+            advanceClock(250L)
+            composeTestRule.onNodeWithTag("full_player_skip_back").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("full_player_skip_forward").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("full_player_play_mode").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("full_player_prev").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("full_player_play_pause").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("full_player_next").assertIsDisplayed()
+
+            // Sleep timer remains accessible in top bar overflow menu
+            composeTestRule.onNodeWithTag("full_player_more_menu").performClick()
+            waitForTag("menu_sleep_timer")
+            composeTestRule.onNodeWithTag("menu_sleep_timer").assertIsDisplayed()
         }
-        composeTestRule.waitForIdle()
-
-        // Sleep timer removed from quick actions, Play Mode present, old shuffle/repeat removed from transport row
-        composeTestRule.onNodeWithTag("full_player_quick_sleep").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("full_player_shuffle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("full_player_repeat").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("full_player_play_mode").assertIsDisplayed()
-
-        // 5 items in Transport Row when showSkipChips = true
-        composeTestRule.onNodeWithTag("full_player_skip_back").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("full_player_prev").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("full_player_play_pause").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("full_player_next").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("full_player_skip_forward").assertIsDisplayed()
-
-        // Tap Play Mode cycles through all 4 modes
-        composeTestRule.onNodeWithTag("full_player_play_mode").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(PlayMode.REPEAT_ALL_QUEUE, playbackState.resolvedPlayMode())
-
-        composeTestRule.onNodeWithTag("full_player_play_mode").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(PlayMode.REPEAT_ALL_SHUFFLE, playbackState.resolvedPlayMode())
-
-        composeTestRule.onNodeWithTag("full_player_play_mode").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(PlayMode.REPEAT_CURRENT_TRACK, playbackState.resolvedPlayMode())
-
-        composeTestRule.onNodeWithTag("full_player_play_mode").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(PlayMode.STOP_ON_LAST_TRACK, playbackState.resolvedPlayMode())
-
-        // Toggling showSkipChips OFF hides Duration buttons, keeping 3 centered transport buttons
-        showSkipChips = false
-        showPlayMode = false
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("full_player_skip_back").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("full_player_skip_forward").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("full_player_play_mode").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("full_player_prev").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("full_player_play_pause").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("full_player_next").assertIsDisplayed()
-
-        // Sleep timer remains accessible in top bar overflow menu
-        composeTestRule.onNodeWithTag("full_player_more_menu").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("menu_sleep_timer").assertIsDisplayed()
     }
 
     @Test
@@ -748,92 +778,94 @@ class PlayerAndQueueRobolectricTest {
         var rewindStepCount = 0
         var rewindEndCount = 0
 
-        composeTestRule.setContent {
-            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
-                dev.sagor.mika.ui.screens.FullPlayerScreen(
-                    playbackState = PlaybackUiState(currentSong = song, isPlaying = false),
-                    isFavorite = false,
-                    progressFlow = progressFlow,
-                    lyrics = null,
-                    artworkAccentPair = null,
-                    sleepTimerState = SleepTimerState(),
-                    skipIntervalSec = 10,
-                    onMinimize = {},
-                    onDragExpansionDelta = {},
-                    onDragExpansionEnd = {},
-                    onTogglePlayPause = {},
-                    onSkipNext = { nextTapCount++ },
-                    onSkipPrevious = { prevTapCount++ },
-                    onSeekTo = {},
-                    onSeekRelative = { seekDeltas += it },
-                    onBeginHoldFastForward = { ffBeginCount++ },
-                    onEndHoldFastForward = { ffEndCount++ },
-                    onBeginHoldRewind = { rewindBeginCount++ },
-                    onStepHoldRewind = { rewindStepCount++ },
-                    onEndHoldRewind = { rewindEndCount++ },
-                    onToggleFavorite = {},
-                    onOpenSpeedPitch = {},
-                    onOpenEqualizer = {},
-                    onOpenQueue = {},
-                    onOpenSleepTimer = {},
-                    onOpenFullLyrics = {},
-                    onImportLyrics = {},
-                    onEditTags = {},
-                    onShowSongInfo = {},
-                    onMoreClick = {}
-                )
+        withManualClock {
+            composeTestRule.setContent {
+                dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                    dev.sagor.mika.ui.screens.FullPlayerScreen(
+                        playbackState = PlaybackUiState(currentSong = song, isPlaying = false),
+                        isFavorite = false,
+                        progressFlow = progressFlow,
+                        lyrics = null,
+                        artworkAccentPair = null,
+                        sleepTimerState = SleepTimerState(),
+                        skipIntervalSec = 10,
+                        onMinimize = {},
+                        onDragExpansionDelta = {},
+                        onDragExpansionEnd = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = { nextTapCount++ },
+                        onSkipPrevious = { prevTapCount++ },
+                        onSeekTo = {},
+                        onSeekRelative = { seekDeltas += it },
+                        onBeginHoldFastForward = { ffBeginCount++ },
+                        onEndHoldFastForward = { ffEndCount++ },
+                        onBeginHoldRewind = { rewindBeginCount++ },
+                        onStepHoldRewind = { rewindStepCount++ },
+                        onEndHoldRewind = { rewindEndCount++ },
+                        onToggleFavorite = {},
+                        onOpenSpeedPitch = {},
+                        onOpenEqualizer = {},
+                        onOpenQueue = {},
+                        onOpenSleepTimer = {},
+                        onOpenFullLyrics = {},
+                        onImportLyrics = {},
+                        onEditTags = {},
+                        onShowSongInfo = {},
+                        onMoreClick = {}
+                    )
+                }
             }
+            waitForTag("full_player_skip_forward")
+
+            // Tap forward/backward chips seek once by skipIntervalSec (10s)
+            composeTestRule.onNodeWithTag("full_player_skip_forward").performClick()
+            composeTestRule.onNodeWithTag("full_player_skip_back").performClick()
+            advanceClock(250L)
+            assertEquals(listOf(10_000L, -10_000L), seekDeltas)
+
+            // Hold forward chip produces multiple continuous seeks without triggering 10s tap on release
+            seekDeltas.clear()
+            composeTestRule.onNodeWithTag("full_player_skip_forward").performTouchInput {
+                down(center)
+                advanceEventTime(900L)
+                up()
+            }
+            advanceClock(1_000L)
+            assertTrue("Expected repeated continuous seeks during hold, got $seekDeltas", seekDeltas.size >= 2)
+            assertTrue("Long press must not fire 10s tap seek on release", seekDeltas.none { it == 10_000L })
+
+            // Tap Next / Prev fires tap without hold
+            composeTestRule.onNodeWithTag("full_player_next").performClick()
+            composeTestRule.onNodeWithTag("full_player_prev").performClick()
+            advanceClock(250L)
+            assertEquals(1, nextTapCount)
+            assertEquals(1, prevTapCount)
+            assertEquals(0, ffBeginCount)
+            assertEquals(0, rewindBeginCount)
+
+            // Hold Next triggers fast-forward start & end without firing tap on release
+            composeTestRule.onNodeWithTag("full_player_next").performTouchInput {
+                down(center)
+                advanceEventTime(700L)
+                up()
+            }
+            advanceClock(800L)
+            assertEquals(1, ffBeginCount)
+            assertEquals(1, ffEndCount)
+            assertEquals(1, nextTapCount)
+
+            // Hold Previous triggers rewind start, steps, and end without firing tap on release
+            composeTestRule.onNodeWithTag("full_player_prev").performTouchInput {
+                down(center)
+                advanceEventTime(750L)
+                up()
+            }
+            advanceClock(850L)
+            assertEquals(1, rewindBeginCount)
+            assertTrue("Expected multiple rewind ticks during hold", rewindStepCount >= 2)
+            assertEquals(1, rewindEndCount)
+            assertEquals(1, prevTapCount)
         }
-        composeTestRule.waitForIdle()
-
-        // Tap forward/backward chips seek once by skipIntervalSec (10s)
-        composeTestRule.onNodeWithTag("full_player_skip_forward").performClick()
-        composeTestRule.onNodeWithTag("full_player_skip_back").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(listOf(10_000L, -10_000L), seekDeltas)
-
-        // Hold forward chip produces multiple continuous seeks without triggering 10s tap on release
-        seekDeltas.clear()
-        composeTestRule.onNodeWithTag("full_player_skip_forward").performTouchInput {
-            down(center)
-            advanceEventTime(900L)
-            up()
-        }
-        composeTestRule.waitForIdle()
-        assertTrue("Expected repeated continuous seeks during hold, got $seekDeltas", seekDeltas.size >= 2)
-        assertTrue("Long press must not fire 10s tap seek on release", seekDeltas.none { it == 10_000L })
-
-        // Tap Next / Prev fires tap without hold
-        composeTestRule.onNodeWithTag("full_player_next").performClick()
-        composeTestRule.onNodeWithTag("full_player_prev").performClick()
-        composeTestRule.waitForIdle()
-        assertEquals(1, nextTapCount)
-        assertEquals(1, prevTapCount)
-        assertEquals(0, ffBeginCount)
-        assertEquals(0, rewindBeginCount)
-
-        // Hold Next triggers fast-forward start & end without firing tap on release
-        composeTestRule.onNodeWithTag("full_player_next").performTouchInput {
-            down(center)
-            advanceEventTime(700L)
-            up()
-        }
-        composeTestRule.waitForIdle()
-        assertEquals(1, ffBeginCount)
-        assertEquals(1, ffEndCount)
-        assertEquals(1, nextTapCount)
-
-        // Hold Previous triggers rewind start, steps, and end without firing tap on release
-        composeTestRule.onNodeWithTag("full_player_prev").performTouchInput {
-            down(center)
-            advanceEventTime(750L)
-            up()
-        }
-        composeTestRule.waitForIdle()
-        assertEquals(1, rewindBeginCount)
-        assertTrue("Expected multiple rewind ticks during hold", rewindStepCount >= 2)
-        assertEquals(1, rewindEndCount)
-        assertEquals(1, prevTapCount)
     }
 
     @Test
@@ -897,63 +929,65 @@ class PlayerAndQueueRobolectricTest {
             rating = 0
         )
         val progressFlow = MutableStateFlow(PlaybackProgressState(positionMs = 30_000L, durationMs = 200_000L))
-        composeTestRule.setContent {
-            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
-                dev.sagor.mika.ui.screens.FullPlayerScreen(
-                    playbackState = PlaybackUiState(currentSong = song, isPlaying = false),
-                    isFavorite = false,
-                    progressFlow = progressFlow,
-                    lyrics = null,
-                    artworkAccentPair = null,
-                    sleepTimerState = SleepTimerState(),
-                    skipIntervalSec = 10,
-                    onMinimize = {},
-                    onDragExpansionDelta = {},
-                    onDragExpansionEnd = {},
-                    onTogglePlayPause = {},
-                    onSkipNext = {},
-                    onSkipPrevious = {},
-                    onSeekTo = {},
-                    onSeekRelative = {},
-                    onToggleFavorite = {},
-                    onOpenSpeedPitch = {},
-                    onOpenEqualizer = {},
-                    onOpenQueue = {},
-                    onOpenSleepTimer = {},
-                    onOpenFullLyrics = {},
-                    onImportLyrics = {},
-                    onEditTags = {},
-                    onShowSongInfo = {},
-                    onMoreClick = {},
-                    settings = AppSettings(
-                        seekBarStyle = dev.sagor.mika.model.SeekBarStyle.WAVEFORM_BARS,
-                        fullPlayerConfig = FullPlayerConfig(waveformBarCount = 120)
+        withManualClock {
+            composeTestRule.setContent {
+                dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                    dev.sagor.mika.ui.screens.FullPlayerScreen(
+                        playbackState = PlaybackUiState(currentSong = song, isPlaying = false),
+                        isFavorite = false,
+                        progressFlow = progressFlow,
+                        lyrics = null,
+                        artworkAccentPair = null,
+                        sleepTimerState = SleepTimerState(),
+                        skipIntervalSec = 10,
+                        onMinimize = {},
+                        onDragExpansionDelta = {},
+                        onDragExpansionEnd = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = {},
+                        onSkipPrevious = {},
+                        onSeekTo = {},
+                        onSeekRelative = {},
+                        onToggleFavorite = {},
+                        onOpenSpeedPitch = {},
+                        onOpenEqualizer = {},
+                        onOpenQueue = {},
+                        onOpenSleepTimer = {},
+                        onOpenFullLyrics = {},
+                        onImportLyrics = {},
+                        onEditTags = {},
+                        onShowSongInfo = {},
+                        onMoreClick = {},
+                        settings = AppSettings(
+                            seekBarStyle = dev.sagor.mika.model.SeekBarStyle.WAVEFORM_BARS,
+                            fullPlayerConfig = FullPlayerConfig(waveformBarCount = 120)
+                        )
                     )
-                )
+                }
             }
+            waitForTag("full_player_slider")
+
+            val quickBounds = composeTestRule.onNodeWithTag("full_player_quick_actions").fetchSemanticsNode().boundsInRoot
+            val sliderBounds = composeTestRule.onNodeWithTag("full_player_slider").fetchSemanticsNode().boundsInRoot
+            val transportBounds = composeTestRule.onNodeWithTag("full_player_transport_row").fetchSemanticsNode().boundsInRoot
+
+            assertTrue(
+                "Expected progress bar (${sliderBounds.width}) to be wider than transport row (${transportBounds.width})",
+                sliderBounds.width > transportBounds.width
+            )
+            assertTrue(
+                "Expected progress bar (${sliderBounds.width}) to be wider than quick actions (${quickBounds.width})",
+                sliderBounds.width > quickBounds.width
+            )
+            assertTrue(
+                "Expected vertical gap between quick actions (${quickBounds.bottom}) and progress bar (${sliderBounds.top})",
+                sliderBounds.top - quickBounds.bottom >= 10f
+            )
+            assertTrue(
+                "Expected vertical gap between progress bar (${sliderBounds.bottom}) and transport row (${transportBounds.top})",
+                transportBounds.top - sliderBounds.bottom >= 12f
+            )
         }
-        composeTestRule.waitForIdle()
-
-        val quickBounds = composeTestRule.onNodeWithTag("full_player_quick_actions").fetchSemanticsNode().boundsInRoot
-        val sliderBounds = composeTestRule.onNodeWithTag("full_player_slider").fetchSemanticsNode().boundsInRoot
-        val transportBounds = composeTestRule.onNodeWithTag("full_player_transport_row").fetchSemanticsNode().boundsInRoot
-
-        assertTrue(
-            "Expected progress bar (${sliderBounds.width}) to be wider than transport row (${transportBounds.width})",
-            sliderBounds.width > transportBounds.width
-        )
-        assertTrue(
-            "Expected progress bar (${sliderBounds.width}) to be wider than quick actions (${quickBounds.width})",
-            sliderBounds.width > quickBounds.width
-        )
-        assertTrue(
-            "Expected vertical gap between quick actions (${quickBounds.bottom}) and progress bar (${sliderBounds.top})",
-            sliderBounds.top - quickBounds.bottom >= 10f
-        )
-        assertTrue(
-            "Expected vertical gap between progress bar (${sliderBounds.bottom}) and transport row (${transportBounds.top})",
-            transportBounds.top - sliderBounds.bottom >= 12f
-        )
     }
 
     @Test
@@ -1005,51 +1039,53 @@ class PlayerAndQueueRobolectricTest {
         var sleepClicked = false
         var queueCleared = false
 
-        composeTestRule.setContent {
-            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
-                dev.sagor.mika.ui.screens.FullPlayerScreen(
-                    playbackState = PlaybackUiState(queue = listOf(song), currentIndex = 0, currentSong = song, isPlaying = false),
-                    isFavorite = false,
-                    progressFlow = progressFlow,
-                    lyrics = null,
-                    artworkAccentPair = null,
-                    sleepTimerState = SleepTimerState(isActive = true, remainingMs = 120_000L),
-                    skipIntervalSec = 10,
-                    onMinimize = {},
-                    onDragExpansionDelta = {},
-                    onDragExpansionEnd = {},
-                    onTogglePlayPause = {},
-                    onSkipNext = {},
-                    onSkipPrevious = {},
-                    onSeekTo = {},
-                    onSeekRelative = {},
-                    onToggleShuffle = {},
-                    onCycleRepeat = {},
-                    onToggleFavorite = {},
-                    onOpenSpeedPitch = {},
-                    onOpenEqualizer = {},
-                    onOpenQueue = {},
-                    onOpenSleepTimer = { sleepClicked = true },
-                    onOpenFullLyrics = {},
-                    onImportLyrics = {},
-                    onEditTags = {},
-                    onShowSongInfo = {},
-                    onMoreClick = {}
-                )
+        withManualClock {
+            composeTestRule.setContent {
+                dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                    dev.sagor.mika.ui.screens.FullPlayerScreen(
+                        playbackState = PlaybackUiState(queue = listOf(song), currentIndex = 0, currentSong = song, isPlaying = false),
+                        isFavorite = false,
+                        progressFlow = progressFlow,
+                        lyrics = null,
+                        artworkAccentPair = null,
+                        sleepTimerState = SleepTimerState(isActive = true, remainingMs = 120_000L),
+                        skipIntervalSec = 10,
+                        onMinimize = {},
+                        onDragExpansionDelta = {},
+                        onDragExpansionEnd = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = {},
+                        onSkipPrevious = {},
+                        onSeekTo = {},
+                        onSeekRelative = {},
+                        onToggleShuffle = {},
+                        onCycleRepeat = {},
+                        onToggleFavorite = {},
+                        onOpenSpeedPitch = {},
+                        onOpenEqualizer = {},
+                        onOpenQueue = {},
+                        onOpenSleepTimer = { sleepClicked = true },
+                        onOpenFullLyrics = {},
+                        onImportLyrics = {},
+                        onEditTags = {},
+                        onShowSongInfo = {},
+                        onMoreClick = {}
+                    )
+                }
             }
+            waitForTag("full_player_more_menu")
+            composeTestRule.onNodeWithTag("full_player_quick_eq").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("full_player_quick_speed").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("full_player_quick_sound_control").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("full_player_quick_lyrics_toggle").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("full_player_favorite").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("full_player_more_menu").assertIsDisplayed().performClick()
+            waitForTag("menu_sleep_timer")
+            composeTestRule.onNodeWithTag("menu_sleep_timer").assertIsDisplayed().performClick()
+            advanceClock(500L)
+            composeTestRule.waitUntil(timeoutMillis = 5_000L) { sleepClicked }
+            assertTrue(sleepClicked)
         }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("full_player_quick_eq").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("full_player_quick_speed").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("full_player_quick_sound_control").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("full_player_quick_lyrics_toggle").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("full_player_favorite").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("full_player_more_menu").assertIsDisplayed().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("menu_sleep_timer").assertIsDisplayed().performClick()
-        composeTestRule.mainClock.advanceTimeBy(450L)
-        composeTestRule.waitForIdle()
-        assertTrue(sleepClicked)
     }
 
     @Test
@@ -1068,38 +1104,40 @@ class PlayerAndQueueRobolectricTest {
             rating = 0
         )
         var cleared = false
-        composeTestRule.setContent {
-            dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
-                dev.sagor.mika.ui.screens.QueueSheet(
-                    playbackState = PlaybackUiState(queue = listOf(song), currentIndex = 0, currentSong = song, isPlaying = false),
-                    allSongs = listOf(song),
-                    onSelectIndex = {},
-                    onMoveItem = { _, _ -> },
-                    onRemoveIndex = {},
-                    onClearQueue = { cleared = true },
-                    onTogglePlayPause = {},
-                    onToggleShuffle = {},
-                    onToggleFavorite = {},
-                    onAddSongsToQueue = {},
-                    onDismiss = {}
-                )
+        withManualClock {
+            composeTestRule.setContent {
+                dev.sagor.mika.ui.theme.MikaTheme(settings = AppSettings()) {
+                    dev.sagor.mika.ui.screens.QueueSheet(
+                        playbackState = PlaybackUiState(queue = listOf(song), currentIndex = 0, currentSong = song, isPlaying = false),
+                        allSongs = listOf(song),
+                        onSelectIndex = {},
+                        onMoveItem = { _, _ -> },
+                        onRemoveIndex = {},
+                        onClearQueue = { cleared = true },
+                        onTogglePlayPause = {},
+                        onToggleShuffle = {},
+                        onToggleFavorite = {},
+                        onAddSongsToQueue = {},
+                        onDismiss = {}
+                    )
+                }
             }
+            waitForTag("queue_locate_current_btn")
+            composeTestRule.onNodeWithTag("queue_bottom_dock").assertDoesNotExist()
+            composeTestRule.onNodeWithTag("queue_locate_current_btn").assertIsDisplayed()
+            composeTestRule.onNodeWithContentDescription("Queue options").assertIsDisplayed()
+            composeTestRule.onNodeWithContentDescription("Queue options").performClick()
+            waitForTag("queue_menu_clear_button")
+            composeTestRule.onNodeWithTag("queue_menu_clear_button").performClick()
+            waitForTag("queue_clear_all_option")
+            composeTestRule.onNodeWithTag("queue_clear_all_option").performClick()
+            waitForTag("queue_clear_confirm_dialog")
+            assertFalse(cleared)
+            composeTestRule.onNodeWithTag("queue_clear_confirm_dialog").assertIsDisplayed()
+            composeTestRule.onNodeWithTag("queue_clear_confirm_button").performClick()
+            composeTestRule.waitUntil(timeoutMillis = 5_000L) { cleared }
+            assertTrue(cleared)
         }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("queue_bottom_dock").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("queue_locate_current_btn").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Queue options").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Queue options").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("queue_menu_clear_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("queue_clear_all_option").performClick()
-        composeTestRule.waitForIdle()
-        assertFalse(cleared)
-        composeTestRule.onNodeWithTag("queue_clear_confirm_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("queue_clear_confirm_button").performClick()
-        composeTestRule.waitForIdle()
-        assertTrue(cleared)
     }
 
     @Test
