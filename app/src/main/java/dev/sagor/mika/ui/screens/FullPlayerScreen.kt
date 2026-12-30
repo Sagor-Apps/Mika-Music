@@ -657,10 +657,11 @@ fun FullPlayerScreen(
                         }
                     }
                     if (sleepTimerState.isActive) {
-                        val label = if (sleepTimerState.stopAtEndOfTrack) {
-                            "Sleep: End of track"
-                        } else {
-                            "Sleep: ${Formatters.formatDuration(sleepTimerState.remainingMs)}"
+                        val label = when {
+                            sleepTimerState.stopAtEndOfTrack -> "Sleep: End of track"
+                            sleepTimerState.remainingTracks > 0 ->
+                                "Sleep: ${sleepTimerState.remainingTracks} ${if (sleepTimerState.remainingTracks == 1) "song" else "songs"}"
+                            else -> "Sleep: ${Formatters.formatDuration(sleepTimerState.remainingMs)}"
                         }
                         Text(
                             text = label,
@@ -760,10 +761,11 @@ fun FullPlayerScreen(
                                     )
                                     if (sleepTimerState.isActive) {
                                         Text(
-                                            text = if (sleepTimerState.stopAtEndOfTrack) {
-                                                "End of track"
-                                            } else {
-                                                Formatters.formatDuration(sleepTimerState.remainingMs)
+                                            text = when {
+                                                sleepTimerState.stopAtEndOfTrack -> "End of track"
+                                                sleepTimerState.remainingTracks > 0 ->
+                                                    "${sleepTimerState.remainingTracks} ${if (sleepTimerState.remainingTracks == 1) "song" else "songs"} left"
+                                                else -> Formatters.formatDuration(sleepTimerState.remainingMs)
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = accent
@@ -2277,10 +2279,29 @@ fun FullPlayerScreen(
                 MikaIconTooltip(description = if (playbackState.isPlaying) "Pause" else "Play") {
                     val haloSize = playButtonSize + if (isDesktopPane) 28.dp else 36.dp
                     val haloAlpha by animateFloatAsState(
-                        targetValue = if (playbackState.isPlaying) 0.52f else 0.30f,
+                        targetValue = if (playbackState.isPlaying) 0.56f else 0.30f,
                         animationSpec = tween(durationMillis = 360),
                         label = "play_halo_alpha"
                     )
+                    val waveMorph by animateFloatAsState(
+                        targetValue = if (playbackState.isPlaying) 1f else 0f,
+                        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                        label = "play_halo_wave_morph"
+                    )
+                    val waveRotation = if (playbackState.isPlaying || waveMorph > 0.01f) {
+                        val infiniteTransition = rememberInfiniteTransition(label = "play_halo_spin")
+                        val angle by infiniteTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 360f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 12000, easing = LinearEasing)
+                            ),
+                            label = "play_halo_rotation"
+                        )
+                        angle
+                    } else {
+                        0f
+                    }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.size(haloSize)
@@ -2289,22 +2310,53 @@ fun FullPlayerScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .scale(playButtonScale)
+                                .graphicsLayer { rotationZ = waveRotation }
                         ) {
-                            val r = size.minDimension / 2f
-                            drawCircle(
+                            val outerR = size.minDimension / 2f
+                            val lobes = 10
+                            val waveAmp = outerR * 0.085f * waveMorph
+                            val baseR = outerR - waveAmp
+                            val path = Path()
+                            val steps = 120
+                            for (i in 0..steps) {
+                                val theta = (i.toDouble() / steps.toDouble()) * (2.0 * kotlin.math.PI)
+                                val r = baseR + waveAmp * kotlin.math.cos(lobes * theta).toFloat()
+                                val x = center.x + r * kotlin.math.cos(theta).toFloat()
+                                val y = center.y + r * kotlin.math.sin(theta).toFloat()
+                                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                            }
+                            path.close()
+                            drawPath(
+                                path = path,
                                 brush = Brush.radialGradient(
                                     colorStops = arrayOf(
                                         0.0f to accent.copy(alpha = haloAlpha),
-                                        0.48f to accent.copy(alpha = haloAlpha * 0.62f),
-                                        0.76f to accent.copy(alpha = haloAlpha * 0.22f),
+                                        0.52f to accent.copy(alpha = haloAlpha * 0.68f),
+                                        0.84f to accent.copy(alpha = haloAlpha * 0.28f),
                                         1.0f to Color.Transparent
                                     ),
                                     center = center,
-                                    radius = r
-                                ),
-                                radius = r,
-                                center = center
+                                    radius = outerR
+                                )
                             )
+                            if (waveMorph > 0.02f) {
+                                val ringR = (playButtonSize.toPx() / 2f) + (outerR - playButtonSize.toPx() / 2f) * 0.42f
+                                val ringAmp = (outerR * 0.06f) * waveMorph
+                                val ringPath = Path()
+                                for (i in 0..steps) {
+                                    val theta = (i.toDouble() / steps.toDouble()) * (2.0 * kotlin.math.PI)
+                                    val r = ringR + ringAmp * kotlin.math.cos(lobes * theta).toFloat()
+                                    val x = center.x + r * kotlin.math.cos(theta).toFloat()
+                                    val y = center.y + r * kotlin.math.sin(theta).toFloat()
+                                    if (i == 0) ringPath.moveTo(x, y) else ringPath.lineTo(x, y)
+                                }
+                                ringPath.close()
+                                drawPath(
+                                    path = ringPath,
+                                    color = accent.copy(alpha = 0.55f * waveMorph),
+                                    style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                            }
                         }
                         Surface(
                             onClick = onTogglePlayPause,

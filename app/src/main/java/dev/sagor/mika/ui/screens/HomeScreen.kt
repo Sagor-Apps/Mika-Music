@@ -80,6 +80,7 @@ import dev.sagor.mika.model.HomeSectionId
 import dev.sagor.mika.model.Playlist
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.VideoItem
+import dev.sagor.mika.model.toLibrarySong
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import dev.sagor.mika.ui.components.HomeLibraryStatsSection
 import dev.sagor.mika.ui.components.MikaAutoHideHeaderContainer
@@ -202,22 +203,36 @@ fun HomeScreen(
     var selectedMoodFilter by remember { mutableStateOf("All") }
     var selectedMinRating by remember { mutableIntStateOf(1) }
     var activeMixPopup by remember { mutableStateOf<HomeMixDeck?>(null) }
-    var randomSeed by remember(allSongs.size) {
-        mutableLongStateOf(allSongs.size.toLong() * 31L + (allSongs.firstOrNull()?.id ?: 7L))
+    val videoLibrarySongs = remember(videos) { videos.map { it.toLibrarySong() } }
+    val combinedMedia = remember(allSongs, videoLibrarySongs) {
+        (allSongs + videoLibrarySongs).distinctBy { it.contentUri.ifBlank { it.id.toString() } }
+    }
+    val combinedFavorites = remember(favorites, videoLibrarySongs) {
+        (favorites + videoLibrarySongs.filter { it.isFavorite })
+            .distinctBy { it.contentUri.ifBlank { it.id.toString() } }
+    }
+    val combinedRecentlyAdded = remember(recentlyAdded, videoLibrarySongs) {
+        (recentlyAdded + videoLibrarySongs)
+            .distinctBy { it.contentUri.ifBlank { it.id.toString() } }
+            .sortedByDescending { it.dateAddedSec }
     }
 
-    val randomSongs = remember(allSongs, randomSeed) {
-        computeRandomSongs(allSongs, seed = randomSeed, limit = 50)
+    var randomSeed by remember(combinedMedia.size) {
+        mutableLongStateOf(combinedMedia.size.toLong() * 31L + (combinedMedia.firstOrNull()?.id ?: 7L))
     }
 
-    val unplayedSongs = remember(allSongs) {
-        computeUnplayedSongs(allSongs, limit = 50)
+    val randomSongs = remember(combinedMedia, randomSeed) {
+        computeRandomSongs(combinedMedia, seed = randomSeed, limit = 50)
     }
 
-    val mixes = remember(allSongs, favorites, mostPlayed, recentlyAdded, randomSongs, unplayedSongs, accent, secondary) {
+    val unplayedSongs = remember(combinedMedia) {
+        computeUnplayedSongs(combinedMedia, limit = 50)
+    }
+
+    val mixes = remember(combinedMedia, combinedFavorites, mostPlayed, combinedRecentlyAdded, randomSongs, unplayedSongs, accent, secondary) {
         buildList {
-            if (allSongs.isNotEmpty()) {
-                val recSongs = (mostPlayed.take(20) + favorites.take(15) + randomSongs)
+            if (combinedMedia.isNotEmpty()) {
+                val recSongs = (mostPlayed.take(20) + combinedFavorites.take(15) + randomSongs)
                     .distinctBy { it.id }
                     .take(50)
                 add(
@@ -241,13 +256,13 @@ fun HomeScreen(
                     )
                 )
             }
-            if (favorites.isNotEmpty()) {
+            if (combinedFavorites.isNotEmpty()) {
                 add(
                     HomeMixDeck(
                         id = "favorites_mix",
                         title = "Favorites Mix",
-                        subtitle = favorites.take(3).joinToString(" · ") { it.artist.ifBlank { it.title } },
-                        songs = favorites.take(60),
+                        subtitle = combinedFavorites.take(3).joinToString(" · ") { it.artist.ifBlank { it.title } },
+                        songs = combinedFavorites.take(60),
                         accent = Color(0xFFF43F5E)
                     )
                 )
@@ -274,13 +289,13 @@ fun HomeScreen(
                     )
                 )
             }
-            if (recentlyAdded.isNotEmpty()) {
+            if (combinedRecentlyAdded.isNotEmpty()) {
                 add(
                     HomeMixDeck(
                         id = "fresh_finds",
                         title = "Fresh Additions",
-                        subtitle = recentlyAdded.take(3).joinToString(" · ") { it.title },
-                        songs = recentlyAdded.take(50),
+                        subtitle = combinedRecentlyAdded.take(3).joinToString(" · ") { it.title },
+                        songs = combinedRecentlyAdded.take(50),
                         accent = Color(0xFF10B981)
                     )
                 )
@@ -288,9 +303,9 @@ fun HomeScreen(
         }
     }
 
-    val mostPlayedWindowSongs = remember(allSongs, playHistory, mostPlayed, selectedMostPlayedDays, nowMs) {
+    val mostPlayedWindowSongs = remember(combinedMedia, playHistory, mostPlayed, selectedMostPlayedDays, nowMs) {
         computeMostPlayedSongs(
-            allSongs = allSongs,
+            allSongs = combinedMedia,
             playHistory = playHistory,
             mostPlayedFallback = mostPlayed,
             dayWindow = selectedMostPlayedDays,
@@ -307,21 +322,21 @@ fun HomeScreen(
         computeTopAlbums(albums = albums, allSongs = allSongs, playHistory = playHistory, limit = 15)
     }
 
-    val moodTagsAvailable = remember(allSongs) {
-        val explicitMoods = allSongs.mapNotNull { it.mood.trim().takeIf(String::isNotEmpty) }.distinct()
+    val moodTagsAvailable = remember(combinedMedia) {
+        val explicitMoods = combinedMedia.mapNotNull { it.mood.trim().takeIf(String::isNotEmpty) }.distinct()
         listOf("All") + explicitMoods.take(10)
     }
 
-    val moodSongs = remember(allSongs, selectedMoodFilter) {
-        computeMoodSongs(allSongs = allSongs, selectedMood = selectedMoodFilter, limit = 18)
+    val moodSongs = remember(combinedMedia, selectedMoodFilter) {
+        computeMoodSongs(allSongs = combinedMedia, selectedMood = selectedMoodFilter, limit = 18)
     }
 
-    val allRatedAvailable = remember(allSongs) {
-        computeRatedSongs(allSongs = allSongs, minRating = 1, limit = 18)
+    val allRatedAvailable = remember(combinedMedia) {
+        computeRatedSongs(allSongs = combinedMedia, minRating = 1, limit = 18)
     }
 
-    val ratedSongs = remember(allSongs, selectedMinRating) {
-        computeRatedSongs(allSongs = allSongs, minRating = selectedMinRating, limit = 18)
+    val ratedSongs = remember(combinedMedia, selectedMinRating) {
+        computeRatedSongs(allSongs = combinedMedia, minRating = selectedMinRating, limit = 18)
     }
 
     val handleSongTap: (Song, List<Song>) -> Unit = { song, list ->
@@ -351,15 +366,7 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        mikaColors.gradientStart.copy(alpha = if (mikaColors.isDark) 0.40f else 0.24f),
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    )
-                )
-            )
+            .background(Color.Transparent)
     ) {
         Column(
             modifier = Modifier
@@ -416,48 +423,11 @@ fun HomeScreen(
                 }
             }
 
-            val ambientTertiary = MaterialTheme.colorScheme.tertiary
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
             ) {
-                // Soft ambient radial backdrop orbs so frosted glass cards have luminous depth
-                androidx.compose.foundation.Canvas(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .mikaFrostedBlur(radius = 28.dp)
-                ) {
-                    val orbAlpha = if (mikaColors.isDark) 0.22f else 0.16f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(accent.copy(alpha = orbAlpha), Color.Transparent),
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.16f, size.height * 0.10f),
-                            radius = size.minDimension * 0.62f
-                        ),
-                        radius = size.minDimension * 0.62f,
-                        center = androidx.compose.ui.geometry.Offset(size.width * 0.16f, size.height * 0.10f)
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(secondary.copy(alpha = orbAlpha * 0.9f), Color.Transparent),
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.88f, size.height * 0.28f),
-                            radius = size.minDimension * 0.56f
-                        ),
-                        radius = size.minDimension * 0.56f,
-                        center = androidx.compose.ui.geometry.Offset(size.width * 0.88f, size.height * 0.28f)
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(ambientTertiary.copy(alpha = orbAlpha * 0.72f), Color.Transparent),
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.34f, size.height * 0.68f),
-                            radius = size.minDimension * 0.58f
-                        ),
-                        radius = size.minDimension * 0.58f,
-                        center = androidx.compose.ui.geometry.Offset(size.width * 0.34f, size.height * 0.68f)
-                    )
-                }
-
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val fourUpGap = 8.dp
                     val fourUpTileSize = ((maxWidth - 20.dp - fourUpGap * 3) / 4f).coerceIn(72.dp, 96.dp)
@@ -556,8 +526,8 @@ fun HomeScreen(
 
                 // Library Stats asymmetric 3-card summary section
                 item(key = "home_library_stats_cards") {
-                    val totalDurationMs = remember(allSongs) {
-                        allSongs.sumOf { it.durationMs.coerceAtLeast(0L) }
+                    val totalDurationMs = remember(combinedMedia) {
+                        combinedMedia.sumOf { it.durationMs.coerceAtLeast(0L) }
                     }
                     val effectiveAlbumsCount = remember(albums, allSongs) {
                         if (albums.isNotEmpty()) albums.size
@@ -568,7 +538,7 @@ fun HomeScreen(
                         else allSongs.mapNotNull { it.artist.trim().takeIf(String::isNotEmpty) }.distinct().size
                     }
                     HomeLibraryStatsSection(
-                        songsCount = allSongs.size,
+                        songsCount = combinedMedia.size,
                         totalDurationMs = totalDurationMs,
                         albumsCount = effectiveAlbumsCount,
                         artistsCount = effectiveArtistsCount,
@@ -769,7 +739,7 @@ fun HomeScreen(
                         }
 
                         HomeSectionId.RECENTLY_ADDED -> {
-                            if (recentlyAdded.isNotEmpty()) {
+                            if (combinedRecentlyAdded.isNotEmpty()) {
                                 item(key = "home_recently_added") {
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         HomeIconSectionHeader(
@@ -779,7 +749,7 @@ fun HomeScreen(
                                             onActionClick = { onOpenCollection(CollectionType.RECENTLY_ADDED) }
                                         )
                                         HomeThreeRowHorizontalList(
-                                            songs = recentlyAdded.take(18),
+                                            songs = combinedRecentlyAdded.take(18),
                                             pageWidth = listPageWidth,
                                             currentSongId = currentSong?.id,
                                             isPlayingAudio = isPlayingAudio,
@@ -789,7 +759,7 @@ fun HomeScreen(
                                                 val addedAgoMs = (nowMs - song.dateAddedSec * 1000L).coerceAtLeast(0L)
                                                 formatDaysAgoBadge(addedAgoMs)
                                             },
-                                            onSongClick = { song -> handleSongTap(song, recentlyAdded) },
+                                            onSongClick = { song -> handleSongTap(song, combinedRecentlyAdded) },
                                             onSongLongClick = handleSongLongPress
                                         )
                                     }

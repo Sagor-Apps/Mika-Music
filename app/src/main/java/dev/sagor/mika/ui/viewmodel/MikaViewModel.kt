@@ -369,7 +369,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         val rating: Int?,
         val uris: List<Uri>,
         val recoverable: android.app.RecoverableSecurityException?,
-        val videoUris: List<String> = emptyList()
+        val videoUris: List<String> = emptyList(),
+        val extraTags: dev.sagor.mika.media.AudioTagWriter.ExtendedTagMetadata? = null
     )
 
     private val _pendingTagWriteRequest = MutableStateFlow<PendingTagWriteRequest?>(null)
@@ -3105,7 +3106,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         clearArtwork: Boolean = false,
         preserveDateModified: Boolean = false,
         mood: String? = null,
-        rating: Int? = null
+        rating: Int? = null,
+        extraTags: dev.sagor.mika.media.AudioTagWriter.ExtendedTagMetadata? = null
     ) {
         if (songIds.isEmpty()) return
         viewModelScope.launch {
@@ -3119,7 +3121,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 trackNumber = trackNumber,
                 artworkUri = artworkUri,
                 clearArtwork = clearArtwork,
-                preserveDateModified = preserveDateModified
+                preserveDateModified = preserveDateModified,
+                extraTags = extraTags
             )
             val updated = outcome.updatedSongs
             if (updated.isNotEmpty()) {
@@ -3158,7 +3161,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                     mood = mood,
                     rating = rating,
                     uris = outcome.permissionNeededUris,
-                    recoverable = outcome.firstRecoverable
+                    recoverable = outcome.firstRecoverable,
+                    extraTags = extraTags
                 )
                 return@launch
             }
@@ -3192,7 +3196,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
         clearArtwork: Boolean = false,
         preserveDateModified: Boolean = false,
         mood: String? = null,
-        rating: Int? = null
+        rating: Int? = null,
+        extraTags: dev.sagor.mika.media.AudioTagWriter.ExtendedTagMetadata? = null
     ) {
         if (videoUris.isEmpty()) return
         viewModelScope.launch {
@@ -3206,7 +3211,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 trackNumber = trackNumber,
                 artworkUri = artworkUri,
                 clearArtwork = clearArtwork,
-                preserveDateModified = preserveDateModified
+                preserveDateModified = preserveDateModified,
+                extraTags = extraTags
             )
             if (mood != null) {
                 val trimmed = mood.trim()
@@ -3241,7 +3247,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                     rating = rating,
                     uris = outcome.permissionNeededUris,
                     recoverable = outcome.firstRecoverable,
-                    videoUris = videoUris
+                    videoUris = videoUris,
+                    extraTags = extraTags
                 )
                 return@launch
             }
@@ -3281,7 +3288,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
                 clearArtwork = pending.clearArtwork,
                 preserveDateModified = pending.preserveDateModified,
                 mood = pending.mood,
-                rating = pending.rating
+                rating = pending.rating,
+                extraTags = pending.extraTags
             )
             return
         }
@@ -3297,7 +3305,8 @@ class MikaViewModel(application: Application) : AndroidViewModel(application) {
             clearArtwork = pending.clearArtwork,
             preserveDateModified = pending.preserveDateModified,
             mood = pending.mood,
-            rating = pending.rating
+            rating = pending.rating,
+            extraTags = pending.extraTags
         )
     }
 

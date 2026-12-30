@@ -78,7 +78,7 @@ fun MikaSelectionTopBar(
     totalVisibleCount: Int? = null,
     dragSelectActive: Boolean = false,
     onToggleDragSelect: (() -> Unit)? = null,
-    showQuickActionsInTopBar: Boolean = true,
+    showQuickActionsInTopBar: Boolean = false,
     applyStatusBarsPadding: Boolean = false,
     modifier: Modifier = Modifier
 ) {

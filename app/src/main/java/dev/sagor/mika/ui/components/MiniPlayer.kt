@@ -2,18 +2,19 @@ package dev.sagor.mika.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -179,27 +180,11 @@ fun MiniPlayer(
     val latestProgressFlow by rememberUpdatedState(progressFlow)
     val latestFallbackDurationMs by rememberUpdatedState(song.durationMs)
 
-    val dismissThresholdPx = with(density) { 36.dp.toPx() }
-    val dismissExitPx = with(density) { 220.dp.toPx() }
-    var isDismissDragging by remember(song.id) { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val dismissThresholdPx = with(density) { 48.dp.toPx() }
+    val dismissExitPx = with(density) { 240.dp.toPx() }
+    val dismissOffsetAnim = remember(song.id) { Animatable(0f) }
     var isDismissingOut by remember(song.id) { mutableStateOf(false) }
-    var dismissTargetPx by remember(song.id) { mutableFloatStateOf(0f) }
-    val dismissVisualOffsetY by animateFloatAsState(
-        targetValue = dismissTargetPx,
-        animationSpec = when {
-            isDismissDragging -> snap()
-            isDismissingOut -> tween(durationMillis = 220)
-            else -> spring()
-        },
-        label = "mini_dismiss_y"
-    )
-    androidx.compose.runtime.LaunchedEffect(isDismissingOut) {
-        if (isDismissingOut) {
-            dismissTargetPx = dismissExitPx
-            kotlinx.coroutines.delay(220L)
-            latestDismissMiniplayer()
-        }
-    }
 
     var isScrubbing by remember(song.id) { mutableStateOf(false) }
     var scrubFraction by remember(song.id) { mutableFloatStateOf(0f) }
@@ -308,9 +293,10 @@ fun MiniPlayer(
                 } else Modifier
             )
             .graphicsLayer {
-                translationY = dismissVisualOffsetY
-                val fadeDistance = if (isDismissingOut) dismissExitPx * 0.85f else dismissExitPx
-                alpha = (1f - dismissVisualOffsetY / fadeDistance.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val y = dismissOffsetAnim.value
+                translationY = y
+                val fadeDistance = if (isDismissingOut) dismissExitPx * 0.90f else dismissExitPx * 1.15f
+                alpha = (1f - y / fadeDistance.coerceAtLeast(1f)).coerceIn(0f, 1f)
             }
     ) {
         Surface(
@@ -353,8 +339,9 @@ fun MiniPlayer(
                                         axisLocked = if (abs(totalY) >= abs(totalX) * 0.9f && abs(totalY) > verticalSlop) 2 else 1
                                         if (axisLocked == 2 && totalY > 0f && latestDismissible) {
                                             dismissingDrag = true
-                                            isDismissDragging = true
-                                            dismissTargetPx = totalY.coerceAtLeast(0f)
+                                            coroutineScope.launch {
+                                                dismissOffsetAnim.snapTo(totalY.coerceAtLeast(0f))
+                                            }
                                         }
                                         break
                                     }
@@ -388,20 +375,34 @@ fun MiniPlayer(
                                     } else if (axisLocked == 2) {
                                         val rawVy = velocityTracker.calculateVelocity().y
                                         if (dismissingDrag) {
+                                            val currentY = dismissOffsetAnim.value
                                             val shouldDismiss = shouldDismissMiniplayerOnRelease(
                                                 dismissible = latestDismissible,
-                                                dragOffsetPx = dismissTargetPx,
+                                                dragOffsetPx = currentY,
                                                 thresholdPx = dismissThresholdPx,
                                                 velocityY = rawVy
                                             )
                                             dismissingDrag = false
-                                            isDismissDragging = false
                                             if (shouldDismiss) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 isDismissingOut = true
-                                                dismissTargetPx = dismissExitPx
+                                                coroutineScope.launch {
+                                                    dismissOffsetAnim.animateTo(
+                                                        targetValue = dismissExitPx,
+                                                        animationSpec = tween(durationMillis = 220)
+                                                    )
+                                                    latestDismissMiniplayer()
+                                                }
                                             } else {
-                                                dismissTargetPx = 0f
+                                                coroutineScope.launch {
+                                                    dismissOffsetAnim.animateTo(
+                                                        targetValue = 0f,
+                                                        animationSpec = spring(
+                                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                                        )
+                                                    )
+                                                }
                                             }
                                         } else {
                                             latestDragEnd(rawVy)
@@ -425,18 +426,18 @@ fun MiniPlayer(
                                         axisLocked = if (abs(totalX) > abs(totalY) * 1.3f) 1 else 2
                                         if (axisLocked == 2 && totalY > 0f && latestDismissible) {
                                             dismissingDrag = true
-                                            isDismissDragging = true
-                                            dismissTargetPx = totalY.coerceAtLeast(0f)
+                                            coroutineScope.launch {
+                                                dismissOffsetAnim.snapTo(totalY.coerceAtLeast(0f))
+                                            }
                                         }
                                     }
                                     if (axisLocked == 2) {
                                         change.consume()
                                         if (dismissingDrag) {
-                                            val nextY = (dismissTargetPx + delta.y).coerceAtLeast(0f)
-                                            dismissTargetPx = nextY
+                                            val nextY = (dismissOffsetAnim.value + delta.y).coerceAtLeast(0f)
+                                            coroutineScope.launch { dismissOffsetAnim.snapTo(nextY) }
                                             if (nextY <= 0f && delta.y < 0f) {
                                                 dismissingDrag = false
-                                                isDismissDragging = false
                                                 latestDragDelta(delta.y)
                                             }
                                         } else if (totalY < 0f || !latestDismissible) {
@@ -451,9 +452,16 @@ fun MiniPlayer(
                             }
                         } finally {
                             isScrubbing = false
-                            isDismissDragging = false
-                            if (!isDismissingOut) {
-                                dismissTargetPx = 0f
+                            if (!isDismissingOut && dismissOffsetAnim.value > 0f) {
+                                coroutineScope.launch {
+                                    dismissOffsetAnim.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                        )
+                                    )
+                                }
                             }
                         }
                     }

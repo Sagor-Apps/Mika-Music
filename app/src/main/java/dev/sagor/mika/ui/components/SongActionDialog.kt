@@ -98,10 +98,7 @@ fun SongActionDialog(
     onPlayLast: () -> Unit,
     // Multi-selection specific callbacks
     onHideSongs: () -> Unit,
-    onShareSongs: () -> Unit,
-    // Optional Lyrics View toggle for 3-dot menus
-    isLyricsViewEnabled: Boolean? = null,
-    onToggleLyricsView: (() -> Unit)? = null
+    onShareSongs: () -> Unit
 ) {
     if (songs.isEmpty()) return
     val mikaColors = LocalMikaColors.current
@@ -200,103 +197,118 @@ fun SongActionDialog(
                 if (songs.size == 1) {
                     val song = songs.first()
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        // HEADER: tonal inset card with artwork, metadata + duration pill, and chevron badge
+                        // HEADER: cohesive elevated song showcase with artwork, metadata, duration pill, and chevron
                         val extLabel = remember(song.filePath) {
                             song.filePath.substringAfterLast('.', "").uppercase().takeIf { it.length in 2..5 }
                         }
                         Surface(
                             onClick = { closeWithAnimation(onOpenSongInfo) },
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = if (mikaColors.isDark) 0.42f else 0.72f),
-                            border = BorderStroke(0.8.dp, mikaColors.actionDialogBorder.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = if (mikaColors.isDark) 0.56f else 0.86f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = if (mikaColors.isDark) 0.28f else 0.20f)),
+                            shadowElevation = 2.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)
+                                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp)
                                 .testTag("song_action_header")
                         ) {
-                            Row(
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .background(
+                                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            listOf(
+                                                accent.copy(alpha = if (mikaColors.isDark) 0.14f else 0.08f),
+                                                Color.Transparent
+                                            )
+                                        )
+                                    )
                             ) {
-                                TrackArtwork(
-                                    song = song,
-                                    cornerRadius = 14.dp,
-                                    bitmapSizePx = 168,
-                                    modifier = Modifier.size(56.dp)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = song.title,
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.5.sp
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                    TrackArtwork(
+                                        song = song,
+                                        cornerRadius = 14.dp,
+                                        bitmapSizePx = 192,
+                                        modifier = Modifier.size(60.dp)
                                     )
-                                    Text(
-                                        text = song.artist.ifBlank { "Unknown Artist" },
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.5.sp
-                                        ),
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
                                         Text(
-                                            text = song.album.ifBlank { "Unknown Album" },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                            text = song.title,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 16.sp,
+                                                lineHeight = 20.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = accent.copy(alpha = 0.14f)
+                                        Text(
+                                            text = song.artist.ifBlank { "Unknown Artist" },
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 12.5.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = buildString {
-                                                    append(Formatters.formatDuration(song.durationMs))
-                                                    if (extLabel != null) append(" · $extLabel")
-                                                },
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                color = accent,
+                                                text = song.album.ifBlank { "Unknown Album" },
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                                                 maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
                                             )
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = accent.copy(alpha = 0.16f)
+                                            ) {
+                                                Text(
+                                                    text = buildString {
+                                                        append(Formatters.formatDuration(song.durationMs))
+                                                        if (extLabel != null) append(" · $extLabel")
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    ),
+                                                    color = accent,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                )
+                                            }
                                         }
                                     }
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Surface(
-                                    shape = CircleShape,
-                                    color = accent.copy(alpha = 0.12f),
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = MikaIcons.ArrowRight,
-                                            contentDescription = "Song info",
-                                            tint = accent,
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                    Spacer(Modifier.width(8.dp))
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = accent.copy(alpha = 0.15f),
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = MikaIcons.ArrowRight,
+                                                contentDescription = "Song info",
+                                                tint = accent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -353,19 +365,6 @@ fun SongActionDialog(
                                 onTrailingClick = { closeWithAnimation(onOpenLyricsEditor) },
                                 modifier = Modifier.testTag("song_action_edit_tags")
                             )
-                            if (onToggleLyricsView != null && isLyricsViewEnabled != null) {
-                                SongActionMenuRow(
-                                    icon = MikaIcons.Lyrics,
-                                    title = "Lyrics View",
-                                    subtitle = if (isLyricsViewEnabled) "Showing lyrics on player" else "Tap to show lyrics on player",
-                                    onRowClick = onToggleLyricsView,
-                                    trailingIcon = if (isLyricsViewEnabled) MikaIcons.Check else MikaIcons.Close,
-                                    trailingContentDescription = if (isLyricsViewEnabled) "Turn off Lyrics View" else "Turn on Lyrics View",
-                                    trailingTestTag = "song_action_lyrics_view_switch",
-                                    onTrailingClick = onToggleLyricsView,
-                                    modifier = Modifier.testTag("song_action_toggle_lyrics_view")
-                                )
-                            }
                             SongActionMenuRow(
                                 icon = MikaIcons.StyleTune,
                                 title = "Advanced",
@@ -375,89 +374,100 @@ fun SongActionDialog(
                             )
                         }
 
-                        // QUICK ACTION CAPSULE ROW (5 evenly spaced icon-only buttons)
+                        // BOTTOM DOCK: unified surface pairing the 5 quick actions with Play Next | Play Last
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = if (mikaColors.isDark) 0.42f else 0.72f),
-                            border = BorderStroke(0.8.dp, mikaColors.actionDialogBorder.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = if (mikaColors.isDark) 0.50f else 0.80f),
+                            border = BorderStroke(0.9.dp, mikaColors.actionDialogBorder.copy(alpha = 0.65f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp)
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                QuickActionIconButton(
-                                    icon = MikaIcons.PlaylistAdd,
-                                    contentDescription = "Add to playlist",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    onClick = { closeWithAnimation(onAddToPlaylist) },
-                                    modifier = Modifier.testTag("quick_action_playlist")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    QuickActionIconButton(
+                                        icon = MikaIcons.PlaylistAdd,
+                                        contentDescription = "Add to playlist",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                        onClick = { closeWithAnimation(onAddToPlaylist) },
+                                        modifier = Modifier.testTag("quick_action_playlist")
+                                    )
+                                    QuickActionIconButton(
+                                        icon = MikaIcons.PlayLinear,
+                                        contentDescription = "Play",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                        onClick = { closeWithAnimation(onPlayNow) },
+                                        modifier = Modifier.testTag("quick_action_play")
+                                    )
+                                    QuickActionIconButton(
+                                        icon = if (isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
+                                        contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                                        tint = if (isFavorite) accent else MaterialTheme.colorScheme.onSurface,
+                                        containerColor = if (isFavorite) accent.copy(alpha = 0.18f)
+                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                        onClick = onToggleFavorite,
+                                        modifier = Modifier.testTag("quick_action_favorite")
+                                    )
+                                    QuickActionIconButton(
+                                        icon = MikaIcons.Trash,
+                                        contentDescription = "Delete to trash",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                        onClick = { closeWithAnimation(onSoftDelete) },
+                                        modifier = Modifier.testTag("quick_action_delete")
+                                    )
+                                    QuickActionIconButton(
+                                        icon = MikaIcons.Mood,
+                                        contentDescription = "Mood and rating",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                        onClick = { closeWithAnimation(onOpenMoodAndRating) },
+                                        modifier = Modifier.testTag("quick_action_mood")
+                                    )
+                                }
+                                HorizontalDivider(
+                                    thickness = 0.75.dp,
+                                    color = mikaColors.actionDialogBorder.copy(alpha = 0.55f),
+                                    modifier = Modifier.padding(horizontal = 4.dp)
                                 )
-                                QuickActionIconButton(
-                                    icon = MikaIcons.PlayLinear,
-                                    contentDescription = "Play",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    onClick = { closeWithAnimation(onPlayNow) },
-                                    modifier = Modifier.testTag("quick_action_play")
-                                )
-                                QuickActionIconButton(
-                                    icon = if (isFavorite) MikaIcons.HeartBold else MikaIcons.HeartLinear,
-                                    contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                                    tint = if (isFavorite) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    containerColor = if (isFavorite) accent.copy(alpha = 0.16f) else Color.Transparent,
-                                    onClick = onToggleFavorite,
-                                    modifier = Modifier.testTag("quick_action_favorite")
-                                )
-                                QuickActionIconButton(
-                                    icon = MikaIcons.Trash,
-                                    contentDescription = "Delete to trash",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    onClick = { closeWithAnimation(onSoftDelete) },
-                                    modifier = Modifier.testTag("quick_action_delete")
-                                )
-                                QuickActionIconButton(
-                                    icon = MikaIcons.Mood,
-                                    contentDescription = "Mood and rating",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    onClick = { closeWithAnimation(onOpenMoodAndRating) },
-                                    modifier = Modifier.testTag("quick_action_mood")
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    BottomHalfAction(
+                                        icon = MikaIcons.PlayNext,
+                                        label = "Play Next",
+                                        containerColor = accent,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        onClick = { closeWithAnimation(onPlayNext) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("song_action_play_next")
+                                    )
+                                    BottomHalfAction(
+                                        icon = MikaIcons.Queue,
+                                        label = "Play Last",
+                                        containerColor = accent.copy(alpha = 0.14f),
+                                        contentColor = accent,
+                                        onClick = { closeWithAnimation(onPlayLast) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("song_action_play_last")
+                                    )
+                                }
                             }
-                        }
-
-                        // BOTTOM BAR: Play Next | Play Last
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            BottomHalfAction(
-                                icon = MikaIcons.PlayNext,
-                                label = "Play Next",
-                                containerColor = accent.copy(alpha = 0.16f),
-                                contentColor = accent,
-                                onClick = { closeWithAnimation(onPlayNext) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("song_action_play_next")
-                            )
-                            BottomHalfAction(
-                                icon = MikaIcons.Queue,
-                                label = "Play Last",
-                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (mikaColors.isDark) 0.48f else 0.78f),
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                onClick = { closeWithAnimation(onPlayLast) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("song_action_play_last")
-                            )
                         }
                     }
                 } else {

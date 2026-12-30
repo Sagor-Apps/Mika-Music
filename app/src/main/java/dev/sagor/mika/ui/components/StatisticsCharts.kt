@@ -332,6 +332,138 @@ fun MonthsBarChart(
 }
 
 @Composable
+fun HourlyBarChart(
+    hourCounts: IntArray,
+    accent: Color,
+    secondaryAccent: Color,
+    progress: Float
+) {
+    val maxVal = (hourCounts.maxOrNull() ?: 0).coerceAtLeast(1)
+    val trackBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val axisLabels = listOf(0 to "12a", 6 to "6a", 12 to "12p", 18 to "6p", 23 to "11p")
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(112.dp)
+        ) {
+            val count = 24
+            val slotW = size.width / count
+            val barW = (slotW * 0.62f).coerceIn(4.dp.toPx(), 12.dp.toPx())
+            for (i in 0 until count) {
+                val x = i * slotW + (slotW - barW) / 2f
+                drawRoundRect(
+                    color = trackBg,
+                    topLeft = Offset(x, 4.dp.toPx()),
+                    size = Size(barW, size.height - 4.dp.toPx()),
+                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                )
+                val valCount = hourCounts.getOrElse(i) { 0 }
+                if (valCount > 0) {
+                    val ratio = (valCount.toFloat() / maxVal.toFloat()).coerceIn(0.08f, 1f) * progress
+                    val barH = ((size.height - 4.dp.toPx()) * ratio).coerceAtLeast(6.dp.toPx())
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(listOf(secondaryAccent, accent)),
+                        topLeft = Offset(x, size.height - barH),
+                        size = Size(barW, barH),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            axisLabels.forEach { (_, label) ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun WeeklyPulseBarChart(
+    dayLabels: List<String>,
+    dayCounts: IntArray,
+    accent: Color,
+    secondaryAccent: Color,
+    progress: Float
+) {
+    val safeLabels = if (dayLabels.size == 7) dayLabels else listOf("S", "M", "T", "W", "T", "F", "S")
+    val maxVal = (dayCounts.maxOrNull() ?: 0).coerceAtLeast(1)
+    val trackBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            for (i in 0 until 7) {
+                val c = dayCounts.getOrElse(i) { 0 }
+                Text(
+                    text = if (c > 0) "$c" else "·",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (c > 0) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+        ) {
+            val slotW = size.width / 7f
+            val barW = (slotW * 0.48f).coerceIn(12.dp.toPx(), 26.dp.toPx())
+            for (i in 0 until 7) {
+                val x = i * slotW + (slotW - barW) / 2f
+                drawRoundRect(
+                    color = trackBg,
+                    topLeft = Offset(x, 2.dp.toPx()),
+                    size = Size(barW, size.height - 2.dp.toPx()),
+                    cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                )
+                val valCount = dayCounts.getOrElse(i) { 0 }
+                if (valCount > 0) {
+                    val ratio = (valCount.toFloat() / maxVal.toFloat()).coerceIn(0.10f, 1f) * progress
+                    val barH = ((size.height - 2.dp.toPx()) * ratio).coerceAtLeast(8.dp.toPx())
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(listOf(accent, secondaryAccent.copy(alpha = 0.78f))),
+                        topLeft = Offset(x, size.height - barH),
+                        size = Size(barW, barH),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            safeLabels.forEach { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun TotalListensAreaChart(
     points: List<Float>,
     startLabel: String,
@@ -493,7 +625,7 @@ fun ListeningClockRadialChart(
     val outerRingColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
     val innerHoleColor = MaterialTheme.colorScheme.surfaceContainerLow
     val slateTint = lerp(accent, MaterialTheme.colorScheme.onSurfaceVariant, 0.42f)
-    val peakTealTint = lerp(secondaryAccent, Color(0xFF4CA6B5), 0.38f)
+    val peakTealTint = lerp(secondaryAccent, MaterialTheme.colorScheme.tertiary, 0.38f)
 
     Column(
         modifier = Modifier

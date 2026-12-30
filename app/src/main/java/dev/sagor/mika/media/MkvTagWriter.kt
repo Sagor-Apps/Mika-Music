@@ -131,6 +131,19 @@ object MkvTagWriter {
                 .toList().forEach { mergedTags.remove(it) }
             if (request.trackNumber > 0) mergedTags["PART_NUMBER"] = request.trackNumber.toString()
         }
+        applyField("ALBUM_ARTIST", request.albumArtist)
+        applyField("COMPOSER", request.composer)
+        if (request.discNumber != null) {
+            mergedTags.keys.filter { it.equals("DISC_NUMBER", true) }.toList().forEach { mergedTags.remove(it) }
+            if (request.discNumber > 0) mergedTags["DISC_NUMBER"] = request.discNumber.toString()
+        }
+        applyField("COMMENT", request.comment)
+        if (request.bpm != null) {
+            mergedTags.keys.filter { it.equals("BPM", true) }.toList().forEach { mergedTags.remove(it) }
+            if (request.bpm > 0) mergedTags["BPM"] = request.bpm.toString()
+        }
+        applyField("PUBLISHER", request.publisher)
+        applyField("COPYRIGHT", request.copyright)
 
         val newTagsElement = if (mergedTags.isNotEmpty()) buildTagsElement(mergedTags) else ByteArray(0)
 

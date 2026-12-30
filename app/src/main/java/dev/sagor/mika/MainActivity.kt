@@ -1650,22 +1650,44 @@ fun MikaAppRoot(
     }
 
     val executeTrackOrQueueSwipe: (Song, TrackSwipeAction, Boolean, Int) -> Unit = { song, action, isQueueContext, queueIndex ->
+        val matchedVideo = if (song.isVideoTrack()) {
+            videos.firstOrNull { it.contentUri == song.contentUri }
+                ?: hiddenVideos.firstOrNull { it.contentUri == song.contentUri }
+        } else null
         when (action) {
             TrackSwipeAction.NONE -> Unit
             TrackSwipeAction.PLAY_NEXT -> viewModel.playNext(song)
             TrackSwipeAction.ADD_TO_QUEUE -> viewModel.addToQueue(listOf(song))
-            TrackSwipeAction.ADD_TO_PLAYLIST -> playlistSongIdsToAdd = listOf(song.id)
-            TrackSwipeAction.FAVORITE -> viewModel.toggleFavorite(song.id)
-            TrackSwipeAction.SHARE -> viewModel.shareSong(context, song)
+            TrackSwipeAction.ADD_TO_PLAYLIST -> {
+                if (matchedVideo != null) {
+                    val ids = viewModel.playlistSongIdsForVideos(listOf(matchedVideo))
+                    if (ids.isNotEmpty()) playlistSongIdsToAdd = ids
+                } else {
+                    playlistSongIdsToAdd = listOf(song.id)
+                }
+            }
+            TrackSwipeAction.FAVORITE -> {
+                if (matchedVideo != null) viewModel.toggleVideoFavorite(matchedVideo)
+                else viewModel.toggleFavorite(song.id)
+            }
+            TrackSwipeAction.SHARE -> {
+                if (matchedVideo != null) viewModel.shareVideos(context, listOf(matchedVideo))
+                else viewModel.shareSong(context, song)
+            }
             TrackSwipeAction.TRASH -> {
                 if (isQueueContext && queueIndex >= 0) {
                     viewModel.playbackController.removeFromQueue(queueIndex)
+                } else if (matchedVideo != null) {
+                    viewModel.requestMoveVideosToTrash(listOf(matchedVideo))
                 } else {
                     viewModel.moveSongToTrash(song)
                 }
             }
             TrackSwipeAction.SONG_INFO -> infoSong = song
-            TrackSwipeAction.EDIT_TAGS -> tagEditorSongs = listOf(song)
+            TrackSwipeAction.EDIT_TAGS -> {
+                if (matchedVideo != null) tagEditorVideos = listOf(matchedVideo)
+                else tagEditorSongs = listOf(song)
+            }
             TrackSwipeAction.SET_AS_RINGTONE -> {
                 viewModel.setAsRingtone(song = song, onNeedWritePermission = openWriteSettingsForRingtone)
             }
@@ -1673,7 +1695,13 @@ fun MikaAppRoot(
                 if (isQueueContext && queueIndex >= 0) {
                     viewModel.playbackController.removeFromQueue(queueIndex)
                 }
-                viewModel.hideSongs(listOf(song.id))
+                if (matchedVideo != null) {
+                    val isHidden = hiddenVideos.any { it.contentUri == matchedVideo.contentUri }
+                    if (isHidden) viewModel.unhideVideos(setOf(matchedVideo.contentUri))
+                    else viewModel.hideVideos(listOf(matchedVideo))
+                } else {
+                    viewModel.hideSongs(listOf(song.id))
+                }
             }
             TrackSwipeAction.GO_TO_ALBUM -> {
                 showQueueSheet = false
@@ -1695,11 +1723,20 @@ fun MikaAppRoot(
                     launchSingleTop = true
                 }
             }
-            TrackSwipeAction.RATE_MOOD -> rateMoodSong = song
+            TrackSwipeAction.RATE_MOOD -> {
+                if (matchedVideo != null) rateMoodVideo = matchedVideo
+                else rateMoodSong = song
+            }
             TrackSwipeAction.COPY_OR_MOVE -> {
-                viewModel.refreshDeviceFolders()
-                folderTransferInitialMove = false
-                folderTransferSongs = listOf(song)
+                if (matchedVideo != null) {
+                    viewModel.refreshVideoFolders()
+                    folderTransferInitialMove = false
+                    folderTransferVideos = listOf(matchedVideo)
+                } else {
+                    viewModel.refreshDeviceFolders()
+                    folderTransferInitialMove = false
+                    folderTransferSongs = listOf(song)
+                }
             }
             TrackSwipeAction.SLEEP_TIMER -> showSleepTimerSheet = true
             TrackSwipeAction.SPEED_PITCH -> {
@@ -2175,6 +2212,40 @@ fun MikaAppRoot(
                     val tabs = if (settings.enabledTabs.isEmpty()) MainTab.entries else settings.enabledTabs
                     val moodCount = remember(allSongs) { allSongs.count { it.mood.isNotBlank() } }
                     val ratingCount = remember(allSongs) { allSongs.count { it.rating > 0 } }
+                    val dest = navBackStackEntry?.destination
+                    val activeDrawerKey: String? = when {
+                        isOnHomeRoute -> "home"
+                        isOnFoldersRoute -> "folders"
+                        isOnVideosRoute -> "videos"
+                        dest?.hasRoute<MikaRoute.Radio>() == true -> "radio"
+                        isOnLibraryRoute -> when (selectedTab) {
+                            MainTab.SONGS -> "tracks"
+                            MainTab.ALBUMS -> "albums"
+                            MainTab.ARTISTS -> "artists"
+                            MainTab.GENRES -> "genres"
+                        }
+                        isOnAlbumsRoute -> "albums"
+                        isOnArtistsRoute -> "artists"
+                        isOnGenresRoute -> "genres"
+                        isOnPlaylistsRoute -> "playlists"
+                        dest?.hasRoute<MikaRoute.Collection>() == true -> {
+                            val typeArg = navBackStackEntry?.arguments?.getString("type")
+                            typeArg?.let { "collection_$it" }
+                        }
+                        dest?.hasRoute<MikaRoute.LibraryCategory>() == true -> {
+                            val modeArg = navBackStackEntry?.arguments?.getString("mode")
+                            modeArg?.let { "category_$it" }
+                        }
+                        isOnHiddenRoute -> "hidden"
+                        isOnStatisticsRoute -> "stats"
+                        dest?.hasRoute<MikaRoute.MiniPlayerSettings>() == true -> "mini_player"
+                        dest?.hasRoute<MikaRoute.PlayerSettings>() == true -> "player"
+                        isOnTrashRoute -> "trash"
+                        isOnBackupRoute -> "backup"
+                        isOnSettingsRoute -> "settings"
+                        isOnAboutRoute -> "about"
+                        else -> null
+                    }
                     MikaNavigationDrawerContent(
                         tabs = tabs,
                         selectedTab = selectedTab,
@@ -2206,6 +2277,12 @@ fun MikaAppRoot(
                             }
                             viewModel.selectTab(tab)
                         },
+                        onOpenAlbums = {
+                            navController.navigate(MikaRoute.Albums) { launchSingleTop = true }
+                        },
+                        onOpenArtists = {
+                            navController.navigate(MikaRoute.Artists) { launchSingleTop = true }
+                        },
                         onOpenHome = {
                             navController.navigate(MikaRoute.Home) {
                                 popUpTo(navController.graph.startDestinationId) { inclusive = false }
@@ -2230,7 +2307,7 @@ fun MikaAppRoot(
                                 launchSingleTop = true
                             }
                         },
-                        onOpenGenres = { navController.navigate(MikaRoute.Genres) },
+                        onOpenGenres = { navController.navigate(MikaRoute.Genres) { launchSingleTop = true } },
                         onOpenCollection = { type -> navController.navigate(MikaRoute.Collection(type.name)) },
                         onOpenStatistics = { navController.navigate(MikaRoute.Statistics) },
                         onOpenEqualizer = {
@@ -2267,7 +2344,8 @@ fun MikaAppRoot(
                         },
                         onOpenProfile = {
                             navController.navigate(MikaRoute.Profile) { launchSingleTop = true }
-                        }
+                        },
+                        activeDrawerKey = activeDrawerKey
                     )
                 }
             ) {
@@ -3238,7 +3316,10 @@ fun MikaAppRoot(
                                 },
                                 onShareVideos = { list -> viewModel.shareVideos(context, list) },
                                 onShowSongInfo = { infoSong = it },
-                                onVideoMoreClick = openVideoActionWindow
+                                onVideoMoreClick = openVideoActionWindow,
+                                swipeLeftAction = settings.swipeLeftAction,
+                                swipeRightAction = settings.swipeRightAction,
+                                onExecuteSwipeAction = executeSwipeAction
                             )
                         }
 
@@ -3758,6 +3839,9 @@ fun MikaAppRoot(
                                 onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
                                 onOpenSettings = {
                                     navController.navigate(MikaRoute.Settings()) { launchSingleTop = true }
+                                },
+                                onOpenSearch = {
+                                    navController.navigate(MikaRoute.Search) { launchSingleTop = true }
                                 },
                                 onPickVideos = {
                                     pickVideosLauncher.launch(
@@ -5373,16 +5457,6 @@ fun MikaAppRoot(
                             viewModel.clearSelection()
                         }
                     },
-                    isLyricsViewEnabled = settings.fullPlayerConfig.showSimpleLyricsInVisualizer,
-                    onToggleLyricsView = {
-                        val updated = settings.fullPlayerConfig.copy(
-                            showSimpleLyricsInVisualizer = !settings.fullPlayerConfig.showSimpleLyricsInVisualizer
-                        )
-                        viewModel.saveFullPlayerConfig(updated)
-                        songActionViewModel.showInDialogFeedback(
-                            if (updated.showSimpleLyricsInVisualizer) "Lyrics View turned On" else "Lyrics View turned Off"
-                        )
-                    },
                     onHideSongs = {
                         if (primaryActionVideo != null) {
                             val isHidden = hiddenVideos.any { it.contentUri == primaryActionVideo.contentUri }
@@ -5618,8 +5692,12 @@ fun MikaAppRoot(
             }
 
             tagEditorSongs?.let { targets ->
+                var pendingExtraTags by remember(targets) {
+                    mutableStateOf<dev.sagor.mika.media.AudioTagWriter.ExtendedTagMetadata?>(null)
+                }
                 TagEditorSheet(
                     songs = targets,
+                    onExtraTagsSave = { pendingExtraTags = it },
                     onSave = { title, artist, album, genre, year, trackNumber, artworkUri, clearArtwork ->
                         viewModel.updateSongTagsAndArtwork(
                             songIds = targets.map { it.id },
@@ -5630,7 +5708,8 @@ fun MikaAppRoot(
                             year = year,
                             trackNumber = trackNumber,
                             artworkUri = artworkUri,
-                            clearArtwork = clearArtwork
+                            clearArtwork = clearArtwork,
+                            extraTags = pendingExtraTags
                         )
                     },
                     onRenameFile = if (targets.size == 1) {
@@ -5649,7 +5728,8 @@ fun MikaAppRoot(
                             clearArtwork = clearArtwork,
                             preserveDateModified = preserveDateModified,
                             mood = mood,
-                            rating = rating
+                            rating = rating,
+                            extraTags = pendingExtraTags
                         )
                     },
                     onDismiss = { tagEditorSongs = null }
@@ -5732,10 +5812,14 @@ fun MikaAppRoot(
                     if (thumbFile != null && thumbFile.exists()) thumbFile else first.contentUri
                 }
                 loadedVideoSongs?.let { songsForVideos ->
+                    var pendingVideoExtraTags by remember(targets) {
+                        mutableStateOf<dev.sagor.mika.media.AudioTagWriter.ExtendedTagMetadata?>(null)
+                    }
                     TagEditorSheet(
                         songs = songsForVideos,
                         isVideoMode = true,
                         videoThumbnailModel = thumbModel,
+                        onExtraTagsSave = { pendingVideoExtraTags = it },
                         onSave = { title, artist, album, genre, year, trackNumber, artworkUri, clearArtwork ->
                             viewModel.updateVideoTagsAndArtwork(
                                 videoUris = targets.map { it.contentUri },
@@ -5746,7 +5830,8 @@ fun MikaAppRoot(
                                 year = year,
                                 trackNumber = trackNumber,
                                 artworkUri = artworkUri,
-                                clearArtwork = clearArtwork
+                                clearArtwork = clearArtwork,
+                                extraTags = pendingVideoExtraTags
                             )
                         },
                         onSaveWithExtras = { title, artist, album, genre, year, trackNumber, artworkUri, clearArtwork, preserveDateModified, mood, rating ->
@@ -5762,7 +5847,8 @@ fun MikaAppRoot(
                                 clearArtwork = clearArtwork,
                                 preserveDateModified = preserveDateModified,
                                 mood = mood,
-                                rating = rating
+                                rating = rating,
+                                extraTags = pendingVideoExtraTags
                             )
                         },
                         onDismiss = { tagEditorVideos = null }
@@ -6035,6 +6121,7 @@ fun MikaAppRoot(
                     onSetEndOfTrack = viewModel.playbackController::setSleepAtEndOfTrack,
                     onToggleFadeOut = viewModel.playbackController::setSleepTimerFadeOut,
                     onCancelTimer = viewModel.playbackController::cancelSleepTimer,
+                    onStartAfterTracks = viewModel.playbackController::setSleepAfterTracks,
                     onDismiss = { showSleepTimerSheet = false }
                 )
             }

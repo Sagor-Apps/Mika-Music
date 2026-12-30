@@ -453,6 +453,9 @@ interface MikaDao {
         dateModifiedSec: Long
     )
 
+    @Query("UPDATE songs SET albumArtist = :albumArtist WHERE id = :songId")
+    suspend fun updateSongAlbumArtist(songId: Long, albumArtist: String)
+
     @Query(
         "UPDATE songs SET filePath = :filePath, contentUri = :contentUri, " +
             "folderPath = :folderPath, folderName = :folderName, dateModifiedSec = :dateModifiedSec WHERE id = :songId"

@@ -31,6 +31,16 @@ object AudioTagWriter {
     private const val MAX_TAG_ARTWORK_DIM_PX = 1200
     private const val TAG_ARTWORK_JPEG_QUALITY = 90
 
+    data class ExtendedTagMetadata(
+        val albumArtist: String = "",
+        val composer: String = "",
+        val discNumber: Int = 0,
+        val comment: String = "",
+        val bpm: Int = 0,
+        val publisher: String = "",
+        val copyright: String = ""
+    )
+
     data class TagWriteRequest(
         val title: String? = null,
         val artist: String? = null,
@@ -39,8 +49,171 @@ object AudioTagWriter {
         val year: Int? = null,
         val trackNumber: Int? = null,
         val artworkJpegBytes: ByteArray? = null,
-        val removeArtwork: Boolean = false
+        val removeArtwork: Boolean = false,
+        val albumArtist: String? = null,
+        val composer: String? = null,
+        val discNumber: Int? = null,
+        val comment: String? = null,
+        val bpm: Int? = null,
+        val publisher: String? = null,
+        val copyright: String? = null
     )
+
+    fun readExtendedTags(
+        context: Context,
+        filePath: String,
+        contentUri: String,
+        mimeType: String
+    ): ExtendedTagMetadata {
+        val format = detectFormat(filePath, mimeType)
+        val localFile = filePath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isFile && it.canRead() }
+        val uri = contentUri.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+
+        var albumArtist = ""
+        var composer = ""
+        var discNumber = 0
+        var comment = ""
+        var bpm = 0
+        var publisher = ""
+        var copyright = ""
+
+        // Try reading ID3v2 frames directly for MP3
+        if (format == SupportedFormat.MP3 && localFile != null) {
+            runCatching {
+                FileInputStream(localFile).use { fis ->
+                    val hdr = ByteArray(10)
+                    if (fis.read(hdr) == 10 &&
+                        hdr[0] == 'I'.code.toByte() &&
+                        hdr[1] == 'D'.code.toByte() &&
+                        hdr[2] == '3'.code.toByte()
+                    ) {
+                        val major = hdr[3].toInt() and 0xFF
+                        val flags = hdr[5].toInt() and 0xFF
+                        val payloadSize = decodeSynchsafeInt(hdr, 6)
+                        if (payloadSize in 1..(16 * 1024 * 1024) && major in 3..4) {
+                            val tagBytes = ByteArray(payloadSize)
+                            var readTotal = 0
+                            while (readTotal < payloadSize) {
+                                val r = fis.read(tagBytes, readTotal, payloadSize - readTotal)
+                                if (r <= 0) break
+                                readTotal += r
+                            }
+                            val frames = parseId3v2Frames(tagBytes, readTotal, major, flags)
+                            for ((id, payload) in frames) {
+                                when (id) {
+                                    "TPE2" -> albumArtist = decodeId3TextPayload(payload)
+                                    "TCOM" -> composer = decodeId3TextPayload(payload)
+                                    "TPOS" -> discNumber = decodeId3TextPayload(payload).substringBefore('/').trim().toIntOrNull() ?: 0
+                                    "COMM" -> comment = decodeId3CommPayload(payload)
+                                    "TBPM" -> bpm = decodeId3TextPayload(payload).trim().toFloatOrNull()?.toInt() ?: 0
+                                    "TPUB" -> publisher = decodeId3TextPayload(payload)
+                                    "TCOP" -> copyright = decodeId3TextPayload(payload)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Fill any missing fields from MediaMetadataRetriever (handles MP4/FLAC/M4A/etc.)
+        if (albumArtist.isBlank() || composer.isBlank() || discNumber == 0) {
+            runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    if (uri != null && uri.scheme == "content") {
+                        retriever.setDataSource(context, uri)
+                    } else if (localFile != null) {
+                        retriever.setDataSource(localFile.absolutePath)
+                    }
+                    if (albumArtist.isBlank()) {
+                        albumArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)?.trim().orEmpty()
+                    }
+                    if (composer.isBlank()) {
+                        composer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)?.trim().orEmpty()
+                    }
+                    if (discNumber == 0) {
+                        discNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)
+                            ?.substringBefore('/')?.trim()?.toIntOrNull() ?: 0
+                    }
+                } finally {
+                    runCatching { retriever.release() }
+                }
+            }
+        }
+
+        return ExtendedTagMetadata(
+            albumArtist = albumArtist,
+            composer = composer,
+            discNumber = discNumber,
+            comment = comment,
+            bpm = bpm,
+            publisher = publisher,
+            copyright = copyright
+        )
+    }
+
+    private fun decodeId3TextPayload(payload: ByteArray): String {
+        if (payload.isEmpty()) return ""
+        val encoding = payload[0].toInt() and 0xFF
+        val body = payload.copyOfRange(1, payload.size)
+        val raw = when (encoding) {
+            0 -> String(body, StandardCharsets.ISO_8859_1)
+            1 -> String(body, StandardCharsets.UTF_16)
+            2 -> String(body, StandardCharsets.UTF_16BE)
+            3 -> String(body, StandardCharsets.UTF_8)
+            else -> String(body, StandardCharsets.UTF_8)
+        }
+        return raw.trim('\u0000', ' ', '\r', '\n')
+    }
+
+    private fun decodeId3CommPayload(payload: ByteArray): String {
+        if (payload.size < 4) return ""
+        val encoding = payload[0].toInt() and 0xFF
+        val isWide = encoding == 1 || encoding == 2
+        var pos = 4 // skip encoding + 3-byte language
+        if (isWide) {
+            while (pos + 1 < payload.size) {
+                if (payload[pos] == 0.toByte() && payload[pos + 1] == 0.toByte()) {
+                    pos += 2
+                    break
+                }
+                pos += 2
+            }
+        } else {
+            while (pos < payload.size) {
+                if (payload[pos] == 0.toByte()) {
+                    pos += 1
+                    break
+                }
+                pos += 1
+            }
+        }
+        if (pos >= payload.size) return ""
+        val body = payload.copyOfRange(pos, payload.size)
+        val raw = when (encoding) {
+            0 -> String(body, StandardCharsets.ISO_8859_1)
+            1 -> String(body, StandardCharsets.UTF_16)
+            2 -> String(body, StandardCharsets.UTF_16BE)
+            3 -> String(body, StandardCharsets.UTF_8)
+            else -> String(body, StandardCharsets.UTF_8)
+        }
+        return raw.trim('\u0000', ' ', '\r', '\n')
+    }
+
+    private fun encodeId3v23CommPayload(comment: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(0x01) // UTF-16
+        out.write("eng".toByteArray(StandardCharsets.US_ASCII))
+        out.write(0xFF)
+        out.write(0xFE)
+        out.write(0x00)
+        out.write(0x00) // empty description null terminator
+        out.write(0xFF)
+        out.write(0xFE)
+        out.write(comment.toByteArray(StandardCharsets.UTF_16LE))
+        return out.toByteArray()
+    }
 
     sealed class WriteResult {
         data object Success : WriteResult()
@@ -408,6 +581,13 @@ object AudioTagWriter {
             updatedIds += "TDRC"
         }
         if (request.trackNumber != null) updatedIds += "TRCK"
+        if (request.albumArtist != null) updatedIds += "TPE2"
+        if (request.composer != null) updatedIds += "TCOM"
+        if (request.discNumber != null) updatedIds += "TPOS"
+        if (request.comment != null) updatedIds += "COMM"
+        if (request.bpm != null) updatedIds += "TBPM"
+        if (request.publisher != null) updatedIds += "TPUB"
+        if (request.copyright != null) updatedIds += "TCOP"
         if (request.removeArtwork || request.artworkJpegBytes != null) updatedIds += "APIC"
 
         val framesOut = ByteArrayOutputStream()
@@ -423,6 +603,13 @@ object AudioTagWriter {
         request.genre?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TCON", encodeUtf16TextPayload(it)) }
         request.year?.takeIf { it > 0 }?.let { writeId3v23Frame(framesOut, "TYER", encodeUtf16TextPayload(it.toString())) }
         request.trackNumber?.takeIf { it > 0 }?.let { writeId3v23Frame(framesOut, "TRCK", encodeUtf16TextPayload(it.toString())) }
+        request.albumArtist?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TPE2", encodeUtf16TextPayload(it)) }
+        request.composer?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TCOM", encodeUtf16TextPayload(it)) }
+        request.discNumber?.takeIf { it > 0 }?.let { writeId3v23Frame(framesOut, "TPOS", encodeUtf16TextPayload(it.toString())) }
+        request.comment?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "COMM", encodeId3v23CommPayload(it)) }
+        request.bpm?.takeIf { it > 0 }?.let { writeId3v23Frame(framesOut, "TBPM", encodeUtf16TextPayload(it.toString())) }
+        request.publisher?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TPUB", encodeUtf16TextPayload(it)) }
+        request.copyright?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TCOP", encodeUtf16TextPayload(it)) }
         request.artworkJpegBytes?.takeIf { it.isNotEmpty() }?.let { jpeg ->
             writeId3v23Frame(framesOut, "APIC", encodeApicJpegPayload(jpeg))
         }
@@ -592,6 +779,13 @@ object AudioTagWriter {
             updatedIds += "TDRC"
         }
         if (request.trackNumber != null) updatedIds += "TRCK"
+        if (request.albumArtist != null) updatedIds += "TPE2"
+        if (request.composer != null) updatedIds += "TCOM"
+        if (request.discNumber != null) updatedIds += "TPOS"
+        if (request.comment != null) updatedIds += "COMM"
+        if (request.bpm != null) updatedIds += "TBPM"
+        if (request.publisher != null) updatedIds += "TPUB"
+        if (request.copyright != null) updatedIds += "TCOP"
         if (request.removeArtwork || request.artworkJpegBytes != null) updatedIds += "APIC"
 
         val framesOut = ByteArrayOutputStream()
@@ -606,6 +800,13 @@ object AudioTagWriter {
         request.genre?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TCON", encodeUtf16TextPayload(it)) }
         request.year?.takeIf { it > 0 }?.let { writeId3v23Frame(framesOut, "TYER", encodeUtf16TextPayload(it.toString())) }
         request.trackNumber?.takeIf { it > 0 }?.let { writeId3v23Frame(framesOut, "TRCK", encodeUtf16TextPayload(it.toString())) }
+        request.albumArtist?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TPE2", encodeUtf16TextPayload(it)) }
+        request.composer?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TCOM", encodeUtf16TextPayload(it)) }
+        request.discNumber?.takeIf { it > 0 }?.let { writeId3v23Frame(framesOut, "TPOS", encodeUtf16TextPayload(it.toString())) }
+        request.comment?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "COMM", encodeId3v23CommPayload(it)) }
+        request.bpm?.takeIf { it > 0 }?.let { writeId3v23Frame(framesOut, "TBPM", encodeUtf16TextPayload(it.toString())) }
+        request.publisher?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TPUB", encodeUtf16TextPayload(it)) }
+        request.copyright?.takeIf { it.isNotBlank() }?.let { writeId3v23Frame(framesOut, "TCOP", encodeUtf16TextPayload(it)) }
         request.artworkJpegBytes?.takeIf { it.isNotEmpty() }?.let { jpeg ->
             writeId3v23Frame(framesOut, "APIC", encodeApicJpegPayload(jpeg))
         }

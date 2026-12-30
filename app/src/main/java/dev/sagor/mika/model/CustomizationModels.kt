@@ -551,6 +551,16 @@ enum class AppBackgroundWallpaper(val label: String, val description: String) {
     ISLAMIC_MUQARNAS("Muqarnas", "Layered honeycomb dome vault facets"),
     ISLAMIC_CRESCENT_NIGHT("Crescent Sky", "Slender crescents and twinkling night stars"),
     ISLAMIC_LOTUS_ROSETTE("Medallion", "Symmetrical scalloped arabesque medallions"),
-    ISLAMIC_HEX_ROSETTE("Six-Fold Star", "Classic Islamic hexagram and hexagon tessellation")
+    ISLAMIC_HEX_ROSETTE("Six-Fold Star", "Classic Islamic hexagram and hexagon tessellation"),
+    GRADIENT_DAWN_MIST("Dawn Mist", "Soft blush peach melting into serene lavender sky"),
+    GRADIENT_OCEAN_BREEZE("Ocean Breeze", "Calm aqua seafoam blending into deep coastal teal"),
+    GRADIENT_LAVENDER_HAZE("Lavender Haze", "Dreamy lilac cloud drifting into dusty periwinkle"),
+    GRADIENT_PEACH_VELVET("Peach Velvet", "Warm apricot silk fading smoothly into rose cream"),
+    GRADIENT_SAGE_DEW("Sage Dew", "Fresh botanical sage easing into soft eucalyptus mist"),
+    GRADIENT_TWILIGHT_SILK("Twilight Silk", "Indigo dusk dissolving into plum and soft violet"),
+    GRADIENT_ROSE_QUARTZ("Rose Quartz", "Delicate blush petal tinted with cool pearl shimmer"),
+    GRADIENT_ARCTIC_SKY("Arctic Sky", "Crisp glacier blue melting into airy silver frost"),
+    GRADIENT_AMBER_GLOW("Amber Glow", "Golden honey horizon softening into warm sand"),
+    GRADIENT_MINT_CLOUD("Mint Cloud", "Breezy spearmint wash fading into pale sky blue")
 }
 

@@ -550,10 +550,9 @@ class MikaPlaybackService : MediaSessionService() {
                 val controller = app.playbackController
                 controller.updateLiveStreamMetadata(null)
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
-                    controller.sleepTimerState.value.stopAtEndOfTrack
+                    controller.consumeTrackSleepTimerOnAutoTransition()
                 ) {
                     player.pause()
-                    controller.cancelSleepTimer()
                     return
                 }
 

@@ -72,12 +72,14 @@ import dev.sagor.mika.model.SortDirection
 import dev.sagor.mika.model.SortField
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoItem
+import dev.sagor.mika.model.toLibrarySong
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import dev.sagor.mika.ui.components.MikaAutoHideHeaderContainer
 import dev.sagor.mika.ui.components.MikaGlassSurface
 import dev.sagor.mika.ui.components.MikaGlobalHeader
 import dev.sagor.mika.ui.components.MikaSecondaryTabRow
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
+import dev.sagor.mika.ui.components.MikaSwipeableRow
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.MikaVerticalFastScroller
 import dev.sagor.mika.ui.components.SongRow
@@ -480,7 +482,7 @@ fun FoldersScreen(
                             browserState.currentPath != null -> {
                                 onNavigateUp()
                             }
-                            else -> searchExpanded = !searchExpanded
+                            else -> Unit
                         }
                     },
                     shape = RoundedCornerShape(12.dp),
@@ -591,163 +593,6 @@ fun FoldersScreen(
                         onSelect = onUpdateFolderSort
                     )
                 }
-
-                // Filter & Actions Button
-                Box {
-                    MikaTooltipIconButton(
-                        description = "Filter & actions",
-                        onClick = { showFilterMenu = true },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("folders_filter_btn")
-                    ) {
-                        Icon(
-                            imageVector = MikaIcons.Filter,
-                            contentDescription = "Filter folders",
-                            tint = if (mediaFilter != FolderMediaFilter.ALL || searchExpanded) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    MikaDropdownMenu(
-                        expanded = showFilterMenu,
-                        onDismissRequest = { showFilterMenu = false }
-                    ) {
-                        MikaDropdownMenuItem(
-                            leadingIcon = { Icon(MikaIcons.Search, null, modifier = Modifier.size(18.dp)) },
-                            text = { Text(if (searchExpanded) "Hide filter bar" else "Search folders") },
-                            onClick = {
-                                showFilterMenu = false
-                                if (searchExpanded) {
-                                    searchExpanded = false
-                                    folderQuery = ""
-                                } else {
-                                    searchExpanded = true
-                                }
-                            }
-                        )
-                        MikaDropdownMenuItem(
-                            leadingIcon = { Icon(MikaIcons.Refresh, null, modifier = Modifier.size(18.dp)) },
-                            text = { Text("Rescan media") },
-                            onClick = {
-                                showFilterMenu = false
-                                onRefreshLibrary()
-                            }
-                        )
-                        MikaDropdownMenuItem(
-                            leadingIcon = { Icon(MikaIcons.Settings, null, modifier = Modifier.size(18.dp)) },
-                            text = { Text("Folder settings") },
-                            onClick = {
-                                showFilterMenu = false
-                                onOpenSettings()
-                            }
-                        )
-                        val activeExcludablePath = when {
-                            isInsideAudioFolder && !browserState.currentPath.isNullOrBlank() -> browserState.currentPath
-                            selectedVideoFolder != null -> fallbackVideoOnlyItems.firstOrNull()?.folderPath
-                                ?.takeIf { it.isNotBlank() } ?: selectedVideoFolder
-                            else -> null
-                        }
-                        if (!activeExcludablePath.isNullOrBlank()) {
-                            MikaDropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        MikaIcons.EyeSlash,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                text = {
-                                    Text(
-                                        text = "Exclude this folder",
-                                        color = MaterialTheme.colorScheme.error,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                },
-                                onClick = {
-                                    showFilterMenu = false
-                                    onExcludeFolder(activeExcludablePath)
-                                    if (selectedVideoFolder != null) {
-                                        selectedVideoFolder = null
-                                    } else {
-                                        onNavigateUp()
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        AnimatedVisibility(visible = searchExpanded) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                    .height(42.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = MikaIcons.Search,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (folderQuery.isEmpty()) {
-                            Text(
-                                text = "Filter audio & video folders...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        val folderSearchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-                        val folderKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-                        LaunchedEffect(Unit) {
-                            runCatching { folderSearchFocus.requestFocus() }
-                            folderKeyboard?.show()
-                        }
-                        BasicTextField(
-                            value = folderQuery,
-                            onValueChange = { folderQuery = it },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(accent),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(folderSearchFocus)
-                                .testTag("folders_search_input")
-                        )
-                    }
-                    if (folderQuery.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .clickable { folderQuery = "" },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.Close,
-                                contentDescription = "Clear filter",
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                }
             }
         }
 
@@ -848,22 +693,32 @@ fun FoldersScreen(
                             key = { "v_${it.id}_${it.contentUri}" },
                             contentType = { "video_item" }
                         ) { video ->
-                            FolderVideoItemRow(
-                                video = video,
-                                accent = accent,
-                                showLikeButton = showLikeButton,
-                                onPlay = { onPlayVideo(video) },
-                                onToggleFavorite = { onToggleVideoFavorite(video) },
-                                onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
-                                onCopy = { onCopyVideos(listOf(video)) },
-                                onMove = { onMoveVideos(listOf(video)) },
-                                onHide = { onHideVideos(listOf(video)) },
-                                onShare = { onShareVideos(listOf(video)) },
-                                onInfo = { infoVideo = video },
-                                onRemove = { onDeleteVideos(listOf(video)) },
-                                onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } },
-                                modifier = Modifier.testTag("folder_video_row_${video.id}")
-                            )
+                            MikaSwipeableRow(
+                                key = "fv_swipe_${video.id}_${video.contentUri}",
+                                isFavorite = video.isFavorite,
+                                swipeLeftAction = swipeLeftAction,
+                                swipeRightAction = swipeRightAction,
+                                onExecuteSwipeAction = { action ->
+                                    onExecuteSwipeAction(video.toLibrarySong(), action)
+                                }
+                            ) {
+                                FolderVideoItemRow(
+                                    video = video,
+                                    accent = accent,
+                                    showLikeButton = showLikeButton,
+                                    onPlay = { onPlayVideo(video) },
+                                    onToggleFavorite = { onToggleVideoFavorite(video) },
+                                    onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                    onCopy = { onCopyVideos(listOf(video)) },
+                                    onMove = { onMoveVideos(listOf(video)) },
+                                    onHide = { onHideVideos(listOf(video)) },
+                                    onShare = { onShareVideos(listOf(video)) },
+                                    onInfo = { infoVideo = video },
+                                    onRemove = { onDeleteVideos(listOf(video)) },
+                                    onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } },
+                                    modifier = Modifier.testTag("folder_video_row_${video.id}")
+                                )
+                            }
                         }
                     }
                 } else if (isAtRoot) {
@@ -1271,22 +1126,32 @@ fun FoldersScreen(
                             key = { "fv_${it.id}_${it.contentUri}" },
                             contentType = { "folder_video" }
                         ) { video ->
-                            FolderVideoItemRow(
-                                video = video,
-                                accent = accent,
-                                showLikeButton = showLikeButton,
-                                onPlay = { onPlayVideo(video) },
-                                onToggleFavorite = { onToggleVideoFavorite(video) },
-                                onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
-                                onCopy = { onCopyVideos(listOf(video)) },
-                                onMove = { onMoveVideos(listOf(video)) },
-                                onHide = { onHideVideos(listOf(video)) },
-                                onShare = { onShareVideos(listOf(video)) },
-                                onInfo = { infoVideo = video },
-                                onRemove = { onDeleteVideos(listOf(video)) },
-                                onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } },
-                                modifier = Modifier.testTag("folder_video_row_${video.id}")
-                            )
+                            MikaSwipeableRow(
+                                key = "fv_sub_swipe_${video.id}_${video.contentUri}",
+                                isFavorite = video.isFavorite,
+                                swipeLeftAction = swipeLeftAction,
+                                swipeRightAction = swipeRightAction,
+                                onExecuteSwipeAction = { action ->
+                                    onExecuteSwipeAction(video.toLibrarySong(), action)
+                                }
+                            ) {
+                                FolderVideoItemRow(
+                                    video = video,
+                                    accent = accent,
+                                    showLikeButton = showLikeButton,
+                                    onPlay = { onPlayVideo(video) },
+                                    onToggleFavorite = { onToggleVideoFavorite(video) },
+                                    onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                    onCopy = { onCopyVideos(listOf(video)) },
+                                    onMove = { onMoveVideos(listOf(video)) },
+                                    onHide = { onHideVideos(listOf(video)) },
+                                    onShare = { onShareVideos(listOf(video)) },
+                                    onInfo = { infoVideo = video },
+                                    onRemove = { onDeleteVideos(listOf(video)) },
+                                    onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } },
+                                    modifier = Modifier.testTag("folder_video_row_${video.id}")
+                                )
+                            }
                         }
                     }
                 }

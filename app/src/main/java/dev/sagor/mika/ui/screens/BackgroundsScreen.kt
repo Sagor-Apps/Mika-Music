@@ -61,12 +61,24 @@ import java.util.Locale
 
 private enum class BackgroundFilterCategory(val label: String) {
     ALL("All"),
+    GRADIENT("Gradient"),
     AMBIENT("Ambient"),
     GEOMETRIC("Geometric"),
     ISLAMIC("Islamic")
 }
 
 private fun classifyBackground(option: AppBackgroundWallpaper): BackgroundFilterCategory = when (option) {
+    AppBackgroundWallpaper.GRADIENT_DAWN_MIST,
+    AppBackgroundWallpaper.GRADIENT_OCEAN_BREEZE,
+    AppBackgroundWallpaper.GRADIENT_LAVENDER_HAZE,
+    AppBackgroundWallpaper.GRADIENT_PEACH_VELVET,
+    AppBackgroundWallpaper.GRADIENT_SAGE_DEW,
+    AppBackgroundWallpaper.GRADIENT_TWILIGHT_SILK,
+    AppBackgroundWallpaper.GRADIENT_ROSE_QUARTZ,
+    AppBackgroundWallpaper.GRADIENT_ARCTIC_SKY,
+    AppBackgroundWallpaper.GRADIENT_AMBER_GLOW,
+    AppBackgroundWallpaper.GRADIENT_MINT_CLOUD -> BackgroundFilterCategory.GRADIENT
+
     AppBackgroundWallpaper.ISLAMIC_RUB_EL_HIZB,
     AppBackgroundWallpaper.ISLAMIC_GIRIH_STAR,
     AppBackgroundWallpaper.ISLAMIC_ARABESQUE_ARCH,

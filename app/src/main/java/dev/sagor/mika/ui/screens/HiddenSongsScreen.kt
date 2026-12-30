@@ -52,7 +52,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sagor.mika.media.VideoScanner
 import dev.sagor.mika.model.Song
+import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoItem
+import dev.sagor.mika.model.toLibrarySong
 import dev.sagor.mika.ui.components.MikaDropdownDivider
 import dev.sagor.mika.ui.components.MikaDropdownMenu
 import dev.sagor.mika.ui.components.MikaDropdownMenuItem
@@ -61,6 +63,7 @@ import dev.sagor.mika.ui.components.MikaScreenHeader
 import dev.sagor.mika.ui.components.MikaSelectionAction
 import dev.sagor.mika.ui.components.MikaSelectionBottomBar
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
+import dev.sagor.mika.ui.components.MikaSwipeableRow
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.TrackArtwork
 import dev.sagor.mika.ui.components.mikaDragSelectVertical
@@ -104,7 +107,10 @@ fun HiddenSongsScreen(
     onMoveSongs: (List<Song>) -> Unit = {},
     onShareVideos: (List<VideoItem>) -> Unit = {},
     onShowSongInfo: (Song) -> Unit = {},
-    onVideoMoreClick: ((VideoItem) -> Unit)? = null
+    onVideoMoreClick: ((VideoItem) -> Unit)? = null,
+    swipeLeftAction: TrackSwipeAction = TrackSwipeAction.NONE,
+    swipeRightAction: TrackSwipeAction = TrackSwipeAction.NONE,
+    onExecuteSwipeAction: (Song, TrackSwipeAction) -> Unit = { _, _ -> }
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val dangerColor = MaterialTheme.colorScheme.error
@@ -498,32 +504,42 @@ fun HiddenSongsScreen(
                                 val video = entry.video
                                 val isSelected = entry.selectionKey in selectedKeys
                                 val isCurrent = video.contentUri == currentVideoUri
-                                HiddenVideoRowCard(
-                                    video = video,
-                                    isCurrent = isCurrent,
-                                    isPlaying = isCurrent && isPlayingVideo,
-                                    isSelectionMode = isSelectionMode,
-                                    isSelected = isSelected,
-                                    accent = accent,
-                                    dangerColor = dangerColor,
-                                    onClick = {
-                                        if (isSelectionMode) toggleKey(entry.selectionKey)
-                                        else onPlayHiddenVideo(video, hiddenVideos)
-                                    },
-                                    onLongClick = { toggleKey(entry.selectionKey) },
-                                    onToggleChecked = { checked ->
-                                        selectedKeys = if (checked) selectedKeys + entry.selectionKey else selectedKeys - entry.selectionKey
-                                    },
-                                    onUnhide = { onUnhideVideos(setOf(video.contentUri)) },
-                                    onToggleFavorite = { onToggleVideoFavorite(video) },
-                                    onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
-                                    onCopy = { onCopyVideos(listOf(video)) },
-                                    onMove = { onMoveVideos(listOf(video)) },
-                                    onShare = { onShareVideos(listOf(video)) },
-                                    onShowInfo = { infoVideo = video },
-                                    onMoveToTrash = { pendingTrashMixed = emptyList<Song>() to listOf(video) },
-                                    onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } }
-                                )
+                                MikaSwipeableRow(
+                                    key = "hidden_vd_swipe_${video.id}_${video.contentUri}",
+                                    isFavorite = video.isFavorite,
+                                    swipeLeftAction = swipeLeftAction,
+                                    swipeRightAction = swipeRightAction,
+                                    onExecuteSwipeAction = { action ->
+                                        onExecuteSwipeAction(video.toLibrarySong(), action)
+                                    }
+                                ) {
+                                    HiddenVideoRowCard(
+                                        video = video,
+                                        isCurrent = isCurrent,
+                                        isPlaying = isCurrent && isPlayingVideo,
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = isSelected,
+                                        accent = accent,
+                                        dangerColor = dangerColor,
+                                        onClick = {
+                                            if (isSelectionMode) toggleKey(entry.selectionKey)
+                                            else onPlayHiddenVideo(video, hiddenVideos)
+                                        },
+                                        onLongClick = { toggleKey(entry.selectionKey) },
+                                        onToggleChecked = { checked ->
+                                            selectedKeys = if (checked) selectedKeys + entry.selectionKey else selectedKeys - entry.selectionKey
+                                        },
+                                        onUnhide = { onUnhideVideos(setOf(video.contentUri)) },
+                                        onToggleFavorite = { onToggleVideoFavorite(video) },
+                                        onRateAndMood = onRateAndMoodVideo?.let { cb -> { cb(video) } },
+                                        onCopy = { onCopyVideos(listOf(video)) },
+                                        onMove = { onMoveVideos(listOf(video)) },
+                                        onShare = { onShareVideos(listOf(video)) },
+                                        onShowInfo = { infoVideo = video },
+                                        onMoveToTrash = { pendingTrashMixed = emptyList<Song>() to listOf(video) },
+                                        onMoreClick = onVideoMoreClick?.let { cb -> { cb(video) } }
+                                    )
+                                }
                             }
                         }
                     }

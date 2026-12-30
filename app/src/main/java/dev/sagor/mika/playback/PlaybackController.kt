@@ -2461,6 +2461,14 @@ class PlaybackController(
     fun extendSleepTimer(extraMinutes: Int = 5) {
         val cur = _sleepTimerState.value
         if (!cur.isActive || cur.stopAtEndOfTrack) return
+        if (cur.remainingTracks > 0) {
+            val next = cur.remainingTracks + 1
+            _sleepTimerState.value = cur.copy(
+                remainingTracks = next,
+                totalConfiguredTracks = maxOf(cur.totalConfiguredTracks + 1, next)
+            )
+            return
+        }
         val newRemaining = (cur.remainingMs + extraMinutes * 60_000L).coerceAtLeast(60_000L)
         val newTotal = maxOf(cur.totalConfiguredMs + extraMinutes * 60_000L, newRemaining)
         sleepFadeMultiplier = 1f
@@ -2485,7 +2493,9 @@ class PlaybackController(
             remainingMs = remainingStartMs,
             stopAtEndOfTrack = false,
             totalConfiguredMs = totalMs,
-            fadeOutEnabled = fadeOutEnabled
+            fadeOutEnabled = fadeOutEnabled,
+            remainingTracks = 0,
+            totalConfiguredTracks = 0
         )
         val deadlineElapsedMs = android.os.SystemClock.elapsedRealtime() + remainingStartMs
         sleepTimerJob = scope.launch {
@@ -2535,8 +2545,44 @@ class PlaybackController(
             remainingMs = 0L,
             stopAtEndOfTrack = true,
             totalConfiguredMs = 0L,
-            fadeOutEnabled = _sleepTimerState.value.fadeOutEnabled
+            fadeOutEnabled = _sleepTimerState.value.fadeOutEnabled,
+            remainingTracks = 0,
+            totalConfiguredTracks = 0
         )
+    }
+
+    fun setSleepAfterTracks(count: Int, fadeOutEnabled: Boolean = _sleepTimerState.value.fadeOutEnabled) {
+        val safeCount = count.coerceIn(1, 99)
+        sleepTimerJob?.cancel()
+        sleepFadeMultiplier = 1f
+        mediaController?.volume = targetPlayerVolume()
+        _sleepTimerState.value = SleepTimerState(
+            isActive = true,
+            remainingMs = 0L,
+            stopAtEndOfTrack = false,
+            totalConfiguredMs = 0L,
+            fadeOutEnabled = fadeOutEnabled,
+            remainingTracks = safeCount,
+            totalConfiguredTracks = safeCount
+        )
+    }
+
+    internal fun consumeTrackSleepTimerOnAutoTransition(): Boolean {
+        val cur = _sleepTimerState.value
+        if (!cur.isActive) return false
+        if (cur.stopAtEndOfTrack) {
+            cancelSleepTimer()
+            return true
+        }
+        if (cur.remainingTracks > 0) {
+            val next = cur.remainingTracks - 1
+            if (next <= 0) {
+                cancelSleepTimer()
+                return true
+            }
+            _sleepTimerState.value = cur.copy(remainingTracks = next)
+        }
+        return false
     }
 
     fun cancelSleepTimer() {

@@ -99,7 +99,10 @@ fun MikaNavigationDrawerContent(
     isPlaylistsSelected: Boolean = false,
     onOpenQueues: () -> Unit = {},
     onOpenLibraryCategory: (LibraryCategoryMode) -> Unit = {},
-    onOpenProfile: () -> Unit = {}
+    onOpenProfile: () -> Unit = {},
+    onOpenAlbums: () -> Unit = { onSelectTab(MainTab.ALBUMS) },
+    onOpenArtists: () -> Unit = { onSelectTab(MainTab.ARTISTS) },
+    activeDrawerKey: String? = null
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val mikaColors = LocalMikaColors.current
@@ -201,6 +204,7 @@ fun MikaNavigationDrawerContent(
                             label = "Home",
                             icon = MikaIcons.HomeLinear,
                             badgeText = null,
+                            selected = activeDrawerKey == "home",
                             accent = accent,
                             cornerDp = cornerDp,
                             onClick = {
@@ -214,6 +218,7 @@ fun MikaNavigationDrawerContent(
                             label = "Folders",
                             icon = MikaIcons.Folder,
                             badgeText = foldersCount.takeIf { it > 0 }?.toString(),
+                            selected = activeDrawerKey == "folders",
                             accent = accent,
                             cornerDp = cornerDp,
                             onClick = {
@@ -232,6 +237,7 @@ fun MikaNavigationDrawerContent(
                             label = "Videos",
                             icon = MikaIcons.VideoLinear,
                             badgeText = videosCount.takeIf { it > 0 }?.toString(),
+                            selected = activeDrawerKey == "videos",
                             accent = accent,
                             cornerDp = cornerDp,
                             onClick = {
@@ -245,6 +251,7 @@ fun MikaNavigationDrawerContent(
                             label = "Radio",
                             icon = dev.sagor.mika.ui.icons.RadioBrokenIcons.Radio,
                             badgeText = null,
+                            selected = activeDrawerKey == "radio",
                             accent = accent,
                             cornerDp = cornerDp,
                             onClick = {
@@ -262,7 +269,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Tracks",
                     icon = MikaIcons.MusicNote,
-                    selected = !isPlaylistsSelected && selectedTab == MainTab.SONGS,
+                    selected = activeDrawerKey == "tracks",
                     badgeText = allSongsCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onSelectTab(MainTab.SONGS)
@@ -273,40 +280,40 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Albums",
                     icon = MikaIcons.Disc,
-                    selected = !isPlaylistsSelected && selectedTab == MainTab.ALBUMS,
+                    selected = activeDrawerKey == "albums",
                     badgeText = albumsCount.takeIf { it > 0 }?.toString(),
                     onClick = {
-                        onSelectTab(MainTab.ALBUMS)
                         onCloseDrawer()
+                        onOpenAlbums()
                     },
                     testTag = "drawer_tab_albums"
                 )
                 DrawerMenuRow(
                     label = "Artists",
                     icon = MikaIcons.User,
-                    selected = !isPlaylistsSelected && selectedTab == MainTab.ARTISTS,
+                    selected = activeDrawerKey == "artists",
                     badgeText = artistsCount.takeIf { it > 0 }?.toString(),
                     onClick = {
-                        onSelectTab(MainTab.ARTISTS)
                         onCloseDrawer()
+                        onOpenArtists()
                     },
                     testTag = "drawer_tab_artists"
                 )
                 DrawerMenuRow(
                     label = "Genres",
                     icon = MikaIcons.Category,
-                    selected = !isPlaylistsSelected && selectedTab == MainTab.GENRES && MainTab.GENRES in tabs,
+                    selected = activeDrawerKey == "genres",
                     badgeText = genresCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
-                        if (MainTab.GENRES in tabs) onSelectTab(MainTab.GENRES) else onOpenGenres()
+                        onOpenGenres()
                     },
                     testTag = "drawer_genres_item"
                 )
                 DrawerMenuRow(
                     label = "Queues",
                     icon = MikaIcons.Queue,
-                    selected = false,
+                    selected = activeDrawerKey == "queues",
                     badgeText = null,
                     onClick = {
                         onCloseDrawer()
@@ -324,7 +331,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Playlists",
                     icon = MikaIcons.Playlist,
-                    selected = isPlaylistsSelected,
+                    selected = activeDrawerKey == "playlists" || (activeDrawerKey == null && isPlaylistsSelected),
                     badgeText = playlistsCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -336,7 +343,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Favourites",
                     icon = MikaIcons.HeartBold,
-                    selected = false,
+                    selected = activeDrawerKey == "collection_FAVORITES",
                     badgeText = favoritesCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -347,7 +354,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Lyrics Tracks",
                     icon = MikaIcons.Lyrics,
-                    selected = false,
+                    selected = activeDrawerKey == "collection_LYRICS",
                     badgeText = lyricsCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -358,7 +365,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Recently Played",
                     icon = MikaIcons.Clock,
-                    selected = false,
+                    selected = activeDrawerKey == "collection_RECENTLY_PLAYED",
                     badgeText = recentlyPlayedCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -369,7 +376,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "History",
                     icon = MikaIcons.Changelog,
-                    selected = false,
+                    selected = activeDrawerKey == "collection_HISTORY",
                     badgeText = historyCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -380,7 +387,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Most Played",
                     icon = MikaIcons.Star,
-                    selected = false,
+                    selected = activeDrawerKey == "collection_MOST_PLAYED",
                     badgeText = mostPlayedCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -391,7 +398,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Moods",
                     icon = MikaIcons.Mood,
-                    selected = false,
+                    selected = activeDrawerKey == "category_MOODS",
                     badgeText = moodCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -402,7 +409,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Rating",
                     icon = MikaIcons.Star,
-                    selected = false,
+                    selected = activeDrawerKey == "category_RATING",
                     badgeText = ratingCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -413,7 +420,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Recently Added",
                     icon = MikaIcons.AudioFile,
-                    selected = false,
+                    selected = activeDrawerKey == "collection_RECENTLY_ADDED",
                     badgeText = recentlyAddedCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -425,7 +432,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Hidden Tracks",
                     icon = MikaIcons.EyeSlash,
-                    selected = false,
+                    selected = activeDrawerKey == "hidden",
                     badgeText = hiddenCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -443,7 +450,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Statistics",
                     icon = MikaIcons.Chart,
-                    selected = false,
+                    selected = activeDrawerKey == "stats",
                     badgeText = null,
                     onClick = {
                         onCloseDrawer()
@@ -454,7 +461,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Mini Player",
                     icon = MikaIcons.MusicPlay,
-                    selected = false,
+                    selected = activeDrawerKey == "mini_player",
                     badgeText = null,
                     onClick = {
                         onCloseDrawer()
@@ -465,7 +472,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Player",
                     icon = MikaIcons.StyleTune,
-                    selected = false,
+                    selected = activeDrawerKey == "player",
                     badgeText = null,
                     onClick = {
                         onCloseDrawer()
@@ -476,7 +483,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Trash Bin",
                     icon = MikaIcons.Trash,
-                    selected = false,
+                    selected = activeDrawerKey == "trash",
                     badgeText = trashedCount.takeIf { it > 0 }?.toString(),
                     onClick = {
                         onCloseDrawer()
@@ -487,7 +494,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Backup & Restore",
                     icon = MikaIcons.BackupUpload,
-                    selected = false,
+                    selected = activeDrawerKey == "backup",
                     badgeText = null,
                     onClick = {
                         onCloseDrawer()
@@ -498,7 +505,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "Settings",
                     icon = MikaIcons.Settings,
-                    selected = false,
+                    selected = activeDrawerKey == "settings",
                     badgeText = null,
                     onClick = {
                         onCloseDrawer()
@@ -509,7 +516,7 @@ fun MikaNavigationDrawerContent(
                 DrawerMenuRow(
                     label = "About Mika Player",
                     icon = MikaIcons.InfoCircle,
-                    selected = false,
+                    selected = activeDrawerKey == "about",
                     badgeText = null,
                     onClick = {
                         onCloseDrawer()
@@ -530,6 +537,8 @@ fun MikaNavigationDrawerContent(
             ) {
                 val sleepLabel = when {
                     sleepTimerState.stopAtEndOfTrack -> "End of track"
+                    sleepTimerState.isActive && sleepTimerState.remainingTracks > 0 ->
+                        "${sleepTimerState.remainingTracks} ${if (sleepTimerState.remainingTracks == 1) "song" else "songs"} left"
                     sleepTimerState.isActive && sleepTimerState.remainingMs > 0L ->
                         Formatters.formatDuration(sleepTimerState.remainingMs)
                     else -> "Off"
@@ -723,6 +732,7 @@ private fun DrawerQuickGridTile(
     label: String,
     icon: ImageVector,
     badgeText: String?,
+    selected: Boolean = false,
     accent: Color,
     cornerDp: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
@@ -732,8 +742,11 @@ private fun DrawerQuickGridTile(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(cornerDp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) accent.copy(alpha = 0.72f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+        ),
         modifier = modifier
             .height(74.dp)
             .testTag(testTag)

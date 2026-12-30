@@ -10,13 +10,12 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal enum class StatsPeriodFilter(val label: String, val days: Int?) {
-    WEEK("Week", 7),
-    MONTH("Month", 30),
-    THREE_MONTHS("3 Months", 90),
-    SIX_MONTHS("6 Months", 180),
-    YEAR("Year", 365),
-    ALL("All", null)
+internal enum class StatsPeriodFilter(val label: String, val fullLabel: String, val days: Int) {
+    DAY("Day", "Today", 1),
+    WEEK("Week", "Last 7 days", 7),
+    THREE_MONTHS("3M", "Last 3 months", 90),
+    SIX_MONTHS("6M", "Last 6 months", 180),
+    YEAR("Year", "Last 12 months", 365)
 }
 
 internal data class ComputedStatsSnapshot(
@@ -28,7 +27,11 @@ internal data class ComputedStatsSnapshot(
     val totalSpanDays: Int,
     val currentStreakDays: Int,
     val longestStreakDays: Int,
+    val avgDailyMinutes: Long,
     val busiestDayText: String,
+    val weekDayLabels: List<String>,
+    val weekDayCounts: IntArray,
+    val todayHourCounts: IntArray,
     val monthlyCounts: IntArray,
     val cumulativeCurve: List<Float>,
     val rangeStartLabel: String,
@@ -54,6 +57,17 @@ internal data class ComputedStatsSnapshot(
     val streakSong: Pair<Song, Int>?
 )
 
+private fun startOfDayMs(timeMs: Long): Long {
+    val c = Calendar.getInstance().apply {
+        timeInMillis = timeMs
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return c.timeInMillis
+}
+
 internal fun buildStatsSnapshot(
     stats: LibraryStats,
     songs: List<Song>,
@@ -62,30 +76,62 @@ internal fun buildStatsSnapshot(
     period: StatsPeriodFilter
 ): ComputedStatsSnapshot {
     val nowMs = System.currentTimeMillis()
-    val cutoffMs = period.days?.let { nowMs - it * 86_400_000L } ?: 0L
-    val filteredHistory = history
-        .filter { it.playedAt >= cutoffMs }
-        .sortedBy { it.playedAt }
+    val todayStartMs = startOfDayMs(nowMs)
+    val cutoffMs = when (period) {
+        StatsPeriodFilter.DAY -> todayStartMs
+        StatsPeriodFilter.WEEK -> todayStartMs - 6L * 86_400_000L
+        else -> todayStartMs - (period.days - 1).toLong() * 86_400_000L
+    }
+
+    val sortedAllHistory = history.sortedBy { it.playedAt }
+    val filteredHistory = sortedAllHistory.filter { it.playedAt >= cutoffMs }
 
     val songMap = songs.associateBy { it.id }
     val dateFmt = SimpleDateFormat("dd MMM", Locale.getDefault())
     val timeFmt = SimpleDateFormat("hh:mm a", Locale.getDefault())
     val dayKeyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    val shortDayFmt = SimpleDateFormat("EEE", Locale.getDefault())
+    val monthFmt = SimpleDateFormat("MMM", Locale.getDefault())
 
     val cal = Calendar.getInstance()
     val currentYear = cal.get(Calendar.YEAR)
 
     val monthlyCounts = IntArray(12)
     val hourCounts = IntArray(24)
+    val todayHourCounts = IntArray(24)
     val weekdayCounts = IntArray(7)
     val dayHourMatrix = Array(7) { IntArray(24) }
     val dayPlayCounts = linkedMapOf<String, Int>()
+    val allDayPlayCounts = linkedMapOf<String, Int>()
     val songPlayCountsFromHistory = HashMap<Long, Int>()
     val songFirstPlayAt = HashMap<Long, Long>()
 
+    // Populate all-time day buckets for accurate streaks
+    sortedAllHistory.forEach { entry ->
+        val dayKey = dayKeyFmt.format(Date(entry.playedAt))
+        allDayPlayCounts[dayKey] = (allDayPlayCounts[dayKey] ?: 0) + 1
+        songFirstPlayAt.putIfAbsent(entry.songId, entry.playedAt)
+        if (entry.playedAt >= todayStartMs) {
+            cal.timeInMillis = entry.playedAt
+            todayHourCounts[cal.get(Calendar.HOUR_OF_DAY)]++
+        }
+    }
+
+    // Build exact trailing 7-day pulse from real history
+    val weekDayLabels = mutableListOf<String>()
+    val weekDayCounts = IntArray(7)
+    for (offset in 6 downTo 0) {
+        val dStart = todayStartMs - offset * 86_400_000L
+        val key = dayKeyFmt.format(Date(dStart))
+        weekDayLabels.add(shortDayFmt.format(Date(dStart)))
+        weekDayCounts[6 - offset] = allDayPlayCounts[key] ?: 0
+    }
+
+    // Populate period-filtered aggregates
+    var periodListenMs = 0L
     filteredHistory.forEach { entry ->
         cal.timeInMillis = entry.playedAt
-        if (cal.get(Calendar.YEAR) == currentYear || period != StatsPeriodFilter.ALL) {
+        if (period != StatsPeriodFilter.YEAR || entry.playedAt >= cutoffMs) {
             monthlyCounts[cal.get(Calendar.MONTH)]++
         }
         val hour = cal.get(Calendar.HOUR_OF_DAY)
@@ -97,56 +143,77 @@ internal fun buildStatsSnapshot(
         val dayKey = dayKeyFmt.format(Date(entry.playedAt))
         dayPlayCounts[dayKey] = (dayPlayCounts[dayKey] ?: 0) + 1
         songPlayCountsFromHistory[entry.songId] = (songPlayCountsFromHistory[entry.songId] ?: 0) + 1
-        songFirstPlayAt.putIfAbsent(entry.songId, entry.playedAt)
+        periodListenMs += songMap[entry.songId]?.durationMs?.coerceAtLeast(0L) ?: 0L
     }
 
-    // Fallback to Song.lastPlayedAt / playCount when play_history table is empty
-    if (filteredHistory.isEmpty()) {
+    // Fallback to Song.lastPlayedAt / playCount only when the entire play_history table is empty
+    val useSongFallback = sortedAllHistory.isEmpty()
+    if (useSongFallback) {
         songs.filter { it.playCount > 0 }.forEach { song ->
             val ts = if (song.lastPlayedAt > 0L) song.lastPlayedAt else song.dateAddedSec * 1000L
-            cal.timeInMillis = ts
-            monthlyCounts[cal.get(Calendar.MONTH)] += song.playCount
-            val hour = cal.get(Calendar.HOUR_OF_DAY)
-            val dow = (cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY).coerceIn(0, 6)
-            hourCounts[hour] += song.playCount
-            weekdayCounts[dow] += song.playCount
-            dayHourMatrix[dow][hour] += song.playCount
             val dayKey = dayKeyFmt.format(Date(ts))
-            dayPlayCounts[dayKey] = (dayPlayCounts[dayKey] ?: 0) + song.playCount
+            allDayPlayCounts[dayKey] = (allDayPlayCounts[dayKey] ?: 0) + song.playCount
+            if (ts >= cutoffMs) {
+                cal.timeInMillis = ts
+                if (cal.get(Calendar.YEAR) == currentYear || period == StatsPeriodFilter.YEAR) {
+                    monthlyCounts[cal.get(Calendar.MONTH)] += song.playCount
+                }
+                val hour = cal.get(Calendar.HOUR_OF_DAY)
+                val dow = (cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY).coerceIn(0, 6)
+                hourCounts[hour] += song.playCount
+                weekdayCounts[dow] += song.playCount
+                dayHourMatrix[dow][hour] += song.playCount
+                dayPlayCounts[dayKey] = (dayPlayCounts[dayKey] ?: 0) + song.playCount
+                songPlayCountsFromHistory[song.id] = (songPlayCountsFromHistory[song.id] ?: 0) + song.playCount
+                periodListenMs += song.durationMs.coerceAtLeast(0L) * song.playCount
+                if (ts >= todayStartMs) {
+                    todayHourCounts[hour] += song.playCount
+                }
+            }
+        }
+        for (offset in 6 downTo 0) {
+            val dStart = todayStartMs - offset * 86_400_000L
+            val key = dayKeyFmt.format(Date(dStart))
+            weekDayCounts[6 - offset] = allDayPlayCounts[key] ?: 0
         }
     }
 
-    // Build cumulative curve (12 buckets)
-    val totalHistoryPlays = filteredHistory.size.takeIf { it > 0 } ?: maxOf(stats.totalPlayEvents, stats.totalPlayCountSum)
-    val cumulativeCurve = if (filteredHistory.size >= 2) {
-        val buckets = 12
-        val minT = filteredHistory.first().playedAt
-        val spanT = (filteredHistory.last().playedAt - minT).coerceAtLeast(1L)
-        val counts = IntArray(buckets)
+    // Build real cumulative curve (12 buckets across the selected period)
+    val curveBuckets = 12
+    val spanMs = (nowMs - cutoffMs).coerceAtLeast(1L)
+    val bucketCounts = IntArray(curveBuckets)
+    if (filteredHistory.isNotEmpty()) {
         filteredHistory.forEach { e ->
-            val b = (((e.playedAt - minT).toDouble() / spanT) * (buckets - 1)).toInt().coerceIn(0, buckets - 1)
-            counts[b]++
+            val idx = (((e.playedAt - cutoffMs).toDouble() / spanMs) * (curveBuckets - 1)).toInt().coerceIn(0, curveBuckets - 1)
+            bucketCounts[idx]++
         }
-        var running = 0f
-        counts.map {
-            running += it
-            running
+    } else if (useSongFallback) {
+        songs.filter { it.playCount > 0 }.forEach { song ->
+            val ts = if (song.lastPlayedAt > 0L) song.lastPlayedAt else song.dateAddedSec * 1000L
+            if (ts >= cutoffMs) {
+                val idx = (((ts - cutoffMs).toDouble() / spanMs) * (curveBuckets - 1)).toInt().coerceIn(0, curveBuckets - 1)
+                bucketCounts[idx] += song.playCount
+            }
         }
-    } else {
-        listOf(0f, totalHistoryPlays * 0.2f, totalHistoryPlays * 0.55f, totalHistoryPlays.toFloat())
+    }
+    var running = 0f
+    val cumulativeCurve = bucketCounts.map {
+        running += it
+        running
     }
 
-    // Build 18-week trailing heatmap grid
-    val weekCount = 18
+    // Build heatmap grid tailored to selected range (13w for 3M, 26w for 6M, 18w otherwise)
+    val weekCount = when (period) {
+        StatsPeriodFilter.THREE_MONTHS -> 13
+        StatsPeriodFilter.SIX_MONTHS -> 26
+        StatsPeriodFilter.YEAR -> 26
+        else -> 13
+    }
     val heatmapCal = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
+        timeInMillis = todayStartMs
         val dowOffset = get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
         add(Calendar.DAY_OF_YEAR, -dowOffset - (weekCount - 1) * 7)
     }
-    val monthFmt = SimpleDateFormat("MMM", Locale.getDefault())
     var prevMonth = -1
     val monthHeaders = mutableListOf<String>()
     val heatmapWeeks = List(weekCount) {
@@ -159,19 +226,19 @@ internal fun buildStatsSnapshot(
         }
         IntArray(7) {
             val key = dayKeyFmt.format(heatmapCal.time)
-            val v = dayPlayCounts[key] ?: 0
+            val v = allDayPlayCounts[key] ?: 0
             heatmapCal.add(Calendar.DAY_OF_YEAR, 1)
             v
         }
     }
 
-    // Streaks
-    val sortedDays = dayPlayCounts.keys.sorted()
-    var longestStreak = if (sortedDays.isEmpty()) 0 else 1
+    // Accurate longest streak & current streak anchored to today/yesterday
+    val sortedAllDays = allDayPlayCounts.keys.sorted()
+    var longestStreak = if (sortedAllDays.isEmpty()) 0 else 1
     var runStreak = 1
-    for (i in 1 until sortedDays.size) {
-        val d1 = dayKeyFmt.parse(sortedDays[i - 1])?.time ?: 0L
-        val d2 = dayKeyFmt.parse(sortedDays[i])?.time ?: 0L
+    for (i in 1 until sortedAllDays.size) {
+        val d1 = dayKeyFmt.parse(sortedAllDays[i - 1])?.time ?: 0L
+        val d2 = dayKeyFmt.parse(sortedAllDays[i])?.time ?: 0L
         if (d2 - d1 in 80_000_000L..92_000_000L) {
             runStreak++
             if (runStreak > longestStreak) longestStreak = runStreak
@@ -179,40 +246,76 @@ internal fun buildStatsSnapshot(
             runStreak = 1
         }
     }
-    val currentStreak = runStreak.takeIf { sortedDays.isNotEmpty() } ?: 0
-    val busiestEntry = dayPlayCounts.maxByOrNull { it.value }
+    var currentStreak = 0
+    val todayKey = dayKeyFmt.format(Date(todayStartMs))
+    val yesterdayKey = dayKeyFmt.format(Date(todayStartMs - 86_400_000L))
+    var streakOffset = when {
+        allDayPlayCounts.containsKey(todayKey) -> 0
+        allDayPlayCounts.containsKey(yesterdayKey) -> 1
+        else -> -1
+    }
+    if (streakOffset >= 0) {
+        while (streakOffset < 366) {
+            val k = dayKeyFmt.format(Date(todayStartMs - streakOffset * 86_400_000L))
+            if (allDayPlayCounts.containsKey(k)) {
+                currentStreak++
+                streakOffset++
+            } else {
+                break
+            }
+        }
+    }
+
+    val busiestEntry = dayPlayCounts.maxByOrNull { it.value } ?: allDayPlayCounts.maxByOrNull { it.value }
     val busiestDayText = busiestEntry?.let { "${it.key} (${it.value})" } ?: "No sessions"
 
-    val peakHour = hourCounts.indices.maxByOrNull { hourCounts[it] } ?: 20
+    val activeHourSource = if (period == StatsPeriodFilter.DAY) todayHourCounts else hourCounts
+    val peakHour = activeHourSource.indices.maxByOrNull { activeHourSource[it] } ?: 20
     val peakHourLabel = when {
+        activeHourSource.all { it == 0 } -> "—"
         peakHour == 0 -> "12 AM"
         peakHour < 12 -> "$peakHour AM"
         peakHour == 12 -> "12 PM"
         else -> "${peakHour - 12} PM"
     }
     val dayNames = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-    val peakDow = weekdayCounts.indices.maxByOrNull { weekdayCounts[it] } ?: 4
+    val peakDow = weekdayCounts.indices.maxByOrNull { weekdayCounts[it] } ?: 0
+    val peakDayLabel = if (weekdayCounts.all { it == 0 }) "—" else dayNames[peakDow]
 
-    val topTrackPairs = if (songPlayCountsFromHistory.isNotEmpty()) {
-        songPlayCountsFromHistory.entries
-            .mapNotNull { (id, cnt) -> songMap[id]?.let { it to cnt } }
-            .sortedByDescending { it.second }
-    } else {
-        songs.filter { it.playCount > 0 }
-            .sortedByDescending { it.playCount }
-            .map { it to it.playCount }
-            .ifEmpty { stats.topPlayedSongs.map { it to it.playCount } }
+    val topTrackPairs = songPlayCountsFromHistory.entries
+        .mapNotNull { (id, cnt) -> songMap[id]?.let { it to cnt } }
+        .sortedByDescending { it.second }
+
+    // Library-wide habits (combined audio + video)
+    val playedMediaCount = songs.count { s ->
+        s.playCount > 0 || (songPlayCountsFromHistory[s.id] ?: 0) > 0 || sortedAllHistory.any { it.songId == s.id }
+    }
+    val unplayedCount = (songs.size - playedMediaCount).coerceAtLeast(0)
+    val repeatTracks = songs.count { s ->
+        val histCount = sortedAllHistory.count { it.songId == s.id }
+        maxOf(s.playCount, histCount) > 1
+    }
+    val heavyTracks = songs.count { s ->
+        val histCount = sortedAllHistory.count { it.songId == s.id }
+        maxOf(s.playCount, histCount) >= 10
     }
 
-    val repeatTracks = songs.count { it.playCount > 1 }
-    val heavyTracks = songs.count { it.playCount >= 10 }
-    val totalPlaysSum = topTrackPairs.sumOf { it.second }.coerceAtLeast(stats.totalPlayCountSum)
-    val repeatRate = if (totalPlaysSum > 0 && topTrackPairs.isNotEmpty()) {
-        (((totalPlaysSum - topTrackPairs.size).coerceAtLeast(0).toFloat() / totalPlaysSum.toFloat()) * 100f).roundToInt()
+    val totalPeriodPlays = if (useSongFallback) {
+        songPlayCountsFromHistory.values.sum()
+    } else {
+        filteredHistory.size
+    }
+    val repeatRate = if (totalPeriodPlays > 0 && topTrackPairs.isNotEmpty()) {
+        (((totalPeriodPlays - topTrackPairs.size).coerceAtLeast(0).toFloat() / totalPeriodPlays.toFloat()) * 100f).roundToInt()
     } else 0
     val libraryReach = if (songs.isNotEmpty()) {
-        ((songs.count { it.playCount > 0 }.toFloat() / songs.size.toFloat()) * 100f).roundToInt()
+        ((playedMediaCount.toFloat() / songs.size.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
     } else 0
+
+    val activeDaysCount = dayPlayCounts.size
+    val avgDailyMinutes = if (activeDaysCount > 0) {
+        (periodListenMs / 60_000L) / activeDaysCount
+    } else 0L
 
     val albumStats = albums
         .map { alb ->
@@ -234,24 +337,31 @@ internal fun buildStatsSnapshot(
             song to (song.playCount.coerceAtLeast(1) to d)
         }
 
-    val startLabel = filteredHistory.firstOrNull()?.let { dateFmt.format(Date(it.playedAt)) } ?: "Start"
-    val endLabel = filteredHistory.lastOrNull()?.let { dateFmt.format(Date(it.playedAt)) } ?: "Today"
-    val midLabel = if (filteredHistory.size >= 2) {
-        dateFmt.format(Date((filteredHistory.first().playedAt + filteredHistory.last().playedAt) / 2L))
-    } else ""
+    val startLabel = dateFmt.format(Date(cutoffMs))
+    val endLabel = if (period == StatsPeriodFilter.DAY) "Now" else "Today"
+    val midLabel = dateFmt.format(Date((cutoffMs + nowMs) / 2L))
 
-    val listenMs = topTrackPairs.sumOf { (s, c) -> s.durationMs.coerceAtLeast(0L) * c }
+    val uniqueArtistCount = topTrackPairs.map { it.first.artist.ifBlank { "Unknown" } }.distinct().size
+    val allTimeListenMs = maxOf(
+        periodListenMs,
+        songs.sumOf { s -> s.durationMs.coerceAtLeast(0L) * s.playCount },
+        stats.estimatedListeningMs
+    )
 
     return ComputedStatsSnapshot(
-        totalListens = totalPlaysSum,
-        totalListenMs = listenMs,
-        uniqueTrackCount = topTrackPairs.size.takeIf { it > 0 } ?: stats.songsPlayedCount,
-        uniqueArtistCount = topTrackPairs.map { it.first.artist }.distinct().size.takeIf { it > 0 } ?: stats.artistsCount,
-        activeDaysCount = dayPlayCounts.size,
-        totalSpanDays = (period.days ?: 365).coerceAtLeast(dayPlayCounts.size),
+        totalListens = totalPeriodPlays,
+        totalListenMs = periodListenMs.takeIf { it > 0L || period != StatsPeriodFilter.YEAR } ?: allTimeListenMs,
+        uniqueTrackCount = topTrackPairs.size,
+        uniqueArtistCount = uniqueArtistCount,
+        activeDaysCount = activeDaysCount,
+        totalSpanDays = period.days,
         currentStreakDays = currentStreak,
         longestStreakDays = longestStreak,
+        avgDailyMinutes = avgDailyMinutes,
         busiestDayText = busiestDayText,
+        weekDayLabels = weekDayLabels,
+        weekDayCounts = weekDayCounts,
+        todayHourCounts = todayHourCounts,
         monthlyCounts = monthlyCounts,
         cumulativeCurve = cumulativeCurve,
         rangeStartLabel = startLabel,
@@ -263,12 +373,12 @@ internal fun buildStatsSnapshot(
         weekdayCounts = weekdayCounts,
         dayHourMatrix = dayHourMatrix,
         peakHourLabel = peakHourLabel,
-        peakDayLabel = dayNames[peakDow],
+        peakDayLabel = peakDayLabel,
         repeatRatePct = repeatRate,
         tracksOver1 = repeatTracks,
         tracksOver10 = heavyTracks,
         libraryReachPct = libraryReach,
-        unplayedCount = (stats.totalSongs - stats.songsPlayedCount).coerceAtLeast(0),
+        unplayedCount = unplayedCount,
         firstListenTimeLabel = filteredHistory.firstOrNull()?.let { timeFmt.format(Date(it.playedAt)) } ?: "—",
         lastListenTimeLabel = filteredHistory.lastOrNull()?.let { timeFmt.format(Date(it.playedAt)) } ?: "—",
         obsessionEntries = obsessionList,

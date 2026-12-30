@@ -780,7 +780,8 @@ class MusicRepository(
         trackNumber: Int? = null,
         artworkUri: Uri? = null,
         clearArtwork: Boolean = false,
-        preserveDateModified: Boolean = false
+        preserveDateModified: Boolean = false,
+        extraTags: AudioTagWriter.ExtendedTagMetadata? = null
     ): TagUpdateBatchOutcome = withContext(Dispatchers.IO) {
         if (songIds.isEmpty()) return@withContext TagUpdateBatchOutcome()
         val nowMs = System.currentTimeMillis()
@@ -876,7 +877,14 @@ class MusicRepository(
                     else -> trackNumber
                 },
                 artworkJpegBytes = preparedArtworkJpeg,
-                removeArtwork = clearArtwork
+                removeArtwork = clearArtwork,
+                albumArtist = extraTags?.albumArtist?.trim(),
+                composer = extraTags?.composer?.trim(),
+                discNumber = extraTags?.discNumber?.takeIf { isSingle || it > 0 },
+                comment = extraTags?.comment?.trim(),
+                bpm = extraTags?.bpm?.takeIf { isSingle || it > 0 },
+                publisher = extraTags?.publisher?.trim(),
+                copyright = extraTags?.copyright?.trim()
             )
 
             val writeResult = AudioTagWriter.writeTags(
@@ -907,6 +915,9 @@ class MusicRepository(
                         trackNumber = finalTrack,
                         dateModifiedSec = finalModified
                     )
+                    extraTags?.albumArtist?.let { aa ->
+                        dao.updateSongAlbumArtist(id, aa.trim())
+                    }
                     val resolvedTrackKey = entity.trackKey.ifBlank {
                         computeTrackKey(entity.filePath, entity.contentUri, entity.id)
                     }
@@ -1027,7 +1038,8 @@ class MusicRepository(
         trackNumber: Int? = null,
         artworkUri: Uri? = null,
         clearArtwork: Boolean = false,
-        preserveDateModified: Boolean = false
+        preserveDateModified: Boolean = false,
+        extraTags: AudioTagWriter.ExtendedTagMetadata? = null
     ): VideoTagUpdateBatchOutcome = withContext(Dispatchers.IO) {
         if (videoUris.isEmpty()) return@withContext VideoTagUpdateBatchOutcome()
         val nowSec = System.currentTimeMillis() / 1000L
@@ -1092,7 +1104,14 @@ class MusicRepository(
                     else -> trackNumber
                 },
                 artworkJpegBytes = preparedArtworkJpeg,
-                removeArtwork = clearArtwork
+                removeArtwork = clearArtwork,
+                albumArtist = extraTags?.albumArtist?.trim(),
+                composer = extraTags?.composer?.trim(),
+                discNumber = extraTags?.discNumber?.takeIf { isSingle || it > 0 },
+                comment = extraTags?.comment?.trim(),
+                bpm = extraTags?.bpm?.takeIf { isSingle || it > 0 },
+                publisher = extraTags?.publisher?.trim(),
+                copyright = extraTags?.copyright?.trim()
             )
 
             val writeResult = AudioTagWriter.writeTags(

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -409,9 +410,8 @@ fun QueueSheet(
             playbackState.currentSong?.let { currentSong ->
                 Surface(
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 12.dp, bottomEnd = 12.dp),
                     color = mikaColors.glassSurface,
-                    border = BorderStroke(1.dp, mikaColors.glassBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(swipeHeaderModifier)
@@ -499,22 +499,27 @@ fun QueueSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 8.dp),
+                                    .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 4.dp)
+                                ) {
                                     Text(
                                         text = "Queue",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
+                                        softWrap = false,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "$queuePos/$queueCount • ${Formatters.formatDurationNoSeconds(totalDurationMs)}",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -522,43 +527,186 @@ fun QueueSheet(
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(0.dp)
+                                    horizontalArrangement = Arrangement.spacedBy((-10).dp)
                                 ) {
-                                    Box {
+                                    val canLocateCurrent = playbackState.queue.isNotEmpty() &&
+                                        playbackState.currentIndex in playbackState.queue.indices
+                                    MikaTooltipIconButton(
+                                        description = "Locate current track",
+                                        enabled = canLocateCurrent,
+                                        onClick = {
+                                            if (canLocateCurrent) {
+                                                coroutineScope.launch {
+                                                    listState.animateScrollToItem(
+                                                        playbackState.currentIndex.coerceIn(0, playbackState.queue.lastIndex)
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("queue_locate_current_btn")
+                                    ) {
+                                        Icon(
+                                            MikaIcons.LocateCurrent,
+                                            contentDescription = "Locate current track",
+                                            tint = if (canLocateCurrent) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                            },
+                                            modifier = Modifier.size(mikaScaledIcon(19.dp))
+                                        )
+                                    }
+                                    if (onSaveQueueAsPlaylist != null) {
+                                        val canSaveQueue = playbackState.queue.isNotEmpty()
                                         MikaTooltipIconButton(
-                                            description = "Queue options",
-                                            onClick = { showMoreMenu = true },
-                                            modifier = Modifier.size(48.dp)
+                                            description = "Save queue as playlist",
+                                            enabled = canSaveQueue,
+                                            onClick = {
+                                                savePlaylistName = "Queue • ${playbackState.queue.size} tracks"
+                                                showSavePlaylistDialog = true
+                                            },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("queue_save_playlist_btn")
                                         ) {
                                             Icon(
-                                                MikaIcons.MoreVert,
-                                                contentDescription = "Queue options",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(mikaScaledIcon(21.dp))
+                                                MikaIcons.PlaylistAdd,
+                                                contentDescription = "Save queue as playlist",
+                                                tint = if (canSaveQueue) {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                                },
+                                                modifier = Modifier.size(mikaScaledIcon(19.dp))
                                             )
                                         }
-                                        MikaDropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                                            MikaDropdownMenuItem(
-                                                leadingIcon = { Icon(MikaIcons.LocateCurrent, null, modifier = Modifier.size(18.dp)) },
-                                                text = { Text("Locate current track") },
-                                                onClick = {
-                                                    showMoreMenu = false
-                                                    if (playbackState.queue.isNotEmpty() && playbackState.currentIndex >= 0) {
-                                                        coroutineScope.launch {
-                                                            listState.animateScrollToItem(playbackState.currentIndex.coerceIn(0, playbackState.queue.lastIndex))
-                                                        }
-                                                    }
+                                    }
+                                    MikaTooltipIconButton(
+                                        description = "Filter queue",
+                                        onClick = { showFilter = !showFilter; if (!showFilter) filterQuery = "" },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            MikaIcons.Filter,
+                                            contentDescription = "Filter queue",
+                                            tint = if (showFilter) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(mikaScaledIcon(19.dp))
+                                        )
+                                    }
+                                    Box {
+                                        MikaTooltipIconButton(
+                                            description = "Add Tracks",
+                                            onClick = { showAddTracksMenu = true },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("queue_add_tracks_button")
+                                        ) {
+                                            Icon(
+                                                MikaIcons.AddCircle,
+                                                contentDescription = "Add Tracks",
+                                                tint = accent,
+                                                modifier = Modifier.size(mikaScaledIcon(19.dp))
+                                            )
+                                        }
+                                        MikaDropdownMenu(
+                                            expanded = showAddTracksMenu,
+                                            onDismissRequest = { showAddTracksMenu = false },
+                                            modifier = Modifier.testTag("queue_add_tracks_menu")
+                                        ) {
+                                            dev.sagor.mika.ui.components.QueueAddTrackMode.entries.forEach { mode ->
+                                                val modeIcon = when (mode) {
+                                                    dev.sagor.mika.ui.components.QueueAddTrackMode.RANDOM -> MikaIcons.Shuffle
+                                                    dev.sagor.mika.ui.components.QueueAddTrackMode.TIME_RANGE -> MikaIcons.Clock
+                                                    dev.sagor.mika.ui.components.QueueAddTrackMode.MOOD -> MikaIcons.Mood
+                                                    dev.sagor.mika.ui.components.QueueAddTrackMode.RATINGS -> MikaIcons.Star
+                                                    dev.sagor.mika.ui.components.QueueAddTrackMode.SIMILAR_TRACKS -> MikaIcons.MusicNote
+                                                    dev.sagor.mika.ui.components.QueueAddTrackMode.RECOMMENDED -> MikaIcons.TrendUp
                                                 }
+                                                MikaDropdownMenuItem(
+                                                    leadingIcon = { Icon(modeIcon, null, modifier = Modifier.size(18.dp)) },
+                                                    text = { Text(mode.label) },
+                                                    enabled = allSongs.isNotEmpty(),
+                                                    onClick = {
+                                                        showAddTracksMenu = false
+                                                        activeAddTrackMode = mode
+                                                    },
+                                                    modifier = Modifier.testTag("queue_add_option_${mode.name.lowercase()}")
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Box {
+                                        MikaTooltipIconButton(
+                                            description = "Clear queue options",
+                                            enabled = playbackState.queue.isNotEmpty(),
+                                            onClick = { showClearMenu = true },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("queue_clear_button")
+                                        ) {
+                                            Icon(
+                                                MikaIcons.Cleaning,
+                                                contentDescription = "Clear queue",
+                                                tint = if (playbackState.queue.isNotEmpty()) {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                                },
+                                                modifier = Modifier.size(mikaScaledIcon(19.dp))
+                                            )
+                                        }
+                                        MikaDropdownMenu(
+                                            expanded = showClearMenu,
+                                            onDismissRequest = { showClearMenu = false },
+                                            modifier = Modifier.testTag("queue_clear_menu")
+                                        ) {
+                                            val hasPrev = playbackState.currentIndex > 0
+                                            val hasNext = playbackState.currentIndex in playbackState.queue.indices &&
+                                                playbackState.currentIndex < playbackState.queue.lastIndex
+                                            val hasDuplicates = remember(playbackState.queue) {
+                                                playbackState.queue.size != playbackState.queue.map { it.id }.distinct().size
+                                            }
+                                            MikaDropdownMenuItem(
+                                                leadingIcon = { Icon(MikaIcons.Filter, null, modifier = Modifier.size(18.dp)) },
+                                                text = { Text(dev.sagor.mika.ui.components.QueueClearMode.DUPLICATED_TRACKS.label) },
+                                                enabled = hasDuplicates,
+                                                onClick = {
+                                                    showClearMenu = false
+                                                    onClearDuplicates()
+                                                },
+                                                modifier = Modifier.testTag("queue_clear_duplicates_option")
+                                            )
+                                            MikaDropdownMenuItem(
+                                                leadingIcon = { Icon(MikaIcons.ArrowLeft, null, modifier = Modifier.size(18.dp)) },
+                                                text = { Text(dev.sagor.mika.ui.components.QueueClearMode.PREVIOUS.label) },
+                                                enabled = hasPrev,
+                                                onClick = {
+                                                    showClearMenu = false
+                                                    onClearPrevious()
+                                                },
+                                                modifier = Modifier.testTag("queue_clear_previous_option")
+                                            )
+                                            MikaDropdownMenuItem(
+                                                leadingIcon = { Icon(MikaIcons.ArrowRight, null, modifier = Modifier.size(18.dp)) },
+                                                text = { Text(dev.sagor.mika.ui.components.QueueClearMode.NEXT.label) },
+                                                enabled = hasNext,
+                                                onClick = {
+                                                    showClearMenu = false
+                                                    onClearNext()
+                                                },
+                                                modifier = Modifier.testTag("queue_clear_next_option")
                                             )
                                             MikaDropdownMenuItem(
                                                 leadingIcon = { Icon(MikaIcons.Cleaning, null, modifier = Modifier.size(18.dp)) },
-                                                text = { Text("Clear Queue") },
+                                                text = { Text(dev.sagor.mika.ui.components.QueueClearMode.ALL.label) },
                                                 enabled = playbackState.queue.isNotEmpty(),
                                                 onClick = {
-                                                    showMoreMenu = false
-                                                    showClearMenu = true
+                                                    showClearMenu = false
+                                                    showClearQueueConfirm = true
                                                 },
-                                                modifier = Modifier.testTag("queue_menu_clear_button")
+                                                modifier = Modifier.testTag("queue_clear_all_option")
                                             )
                                         }
                                     }
@@ -573,198 +721,7 @@ fun QueueSheet(
                                             MikaIcons.ArrowDown,
                                             contentDescription = "Close queue",
                                             tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(mikaScaledIcon(23.dp))
-                                        )
-                                    }
-                                }
-                            }
-                            // Dedicated action bar so the Queue title never crowds on compact phones
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp)
-                                    .padding(bottom = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val canLocateCurrent = playbackState.queue.isNotEmpty() &&
-                                    playbackState.currentIndex in playbackState.queue.indices
-                                MikaTooltipIconButton(
-                                    description = "Locate current track",
-                                    enabled = canLocateCurrent,
-                                    onClick = {
-                                        if (canLocateCurrent) {
-                                            coroutineScope.launch {
-                                                listState.animateScrollToItem(
-                                                    playbackState.currentIndex.coerceIn(0, playbackState.queue.lastIndex)
-                                                )
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("queue_locate_current_btn")
-                                ) {
-                                    Icon(
-                                        MikaIcons.LocateCurrent,
-                                        contentDescription = "Locate current track",
-                                        tint = if (canLocateCurrent) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                                        },
-                                        modifier = Modifier.size(mikaScaledIcon(20.dp))
-                                    )
-                                }
-                                if (onSaveQueueAsPlaylist != null) {
-                                    val canSaveQueue = playbackState.queue.isNotEmpty()
-                                    MikaTooltipIconButton(
-                                        description = "Save queue as playlist",
-                                        enabled = canSaveQueue,
-                                        onClick = {
-                                            savePlaylistName = "Queue • ${playbackState.queue.size} tracks"
-                                            showSavePlaylistDialog = true
-                                        },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("queue_save_playlist_btn")
-                                    ) {
-                                        Icon(
-                                            MikaIcons.PlaylistAdd,
-                                            contentDescription = "Save queue as playlist",
-                                            tint = if (canSaveQueue) {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                                            },
-                                            modifier = Modifier.size(mikaScaledIcon(20.dp))
-                                        )
-                                    }
-                                }
-                                MikaTooltipIconButton(
-                                    description = "Filter queue",
-                                    onClick = { showFilter = !showFilter; if (!showFilter) filterQuery = "" },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        MikaIcons.Filter,
-                                        contentDescription = "Filter queue",
-                                        tint = if (showFilter) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(mikaScaledIcon(21.dp))
-                                    )
-                                }
-                                Box {
-                                    MikaTooltipIconButton(
-                                        description = "Add Tracks",
-                                        onClick = { showAddTracksMenu = true },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("queue_add_tracks_button")
-                                    ) {
-                                        Icon(
-                                            MikaIcons.AddCircle,
-                                            contentDescription = "Add Tracks",
-                                            tint = accent,
                                             modifier = Modifier.size(mikaScaledIcon(21.dp))
-                                        )
-                                    }
-                                    MikaDropdownMenu(
-                                        expanded = showAddTracksMenu,
-                                        onDismissRequest = { showAddTracksMenu = false },
-                                        modifier = Modifier.testTag("queue_add_tracks_menu")
-                                    ) {
-                                        dev.sagor.mika.ui.components.QueueAddTrackMode.entries.forEach { mode ->
-                                            val modeIcon = when (mode) {
-                                                dev.sagor.mika.ui.components.QueueAddTrackMode.RANDOM -> MikaIcons.Shuffle
-                                                dev.sagor.mika.ui.components.QueueAddTrackMode.TIME_RANGE -> MikaIcons.Clock
-                                                dev.sagor.mika.ui.components.QueueAddTrackMode.MOOD -> MikaIcons.Mood
-                                                dev.sagor.mika.ui.components.QueueAddTrackMode.RATINGS -> MikaIcons.Star
-                                                dev.sagor.mika.ui.components.QueueAddTrackMode.SIMILAR_TRACKS -> MikaIcons.MusicNote
-                                                dev.sagor.mika.ui.components.QueueAddTrackMode.RECOMMENDED -> MikaIcons.TrendUp
-                                            }
-                                            MikaDropdownMenuItem(
-                                                leadingIcon = { Icon(modeIcon, null, modifier = Modifier.size(18.dp)) },
-                                                text = { Text(mode.label) },
-                                                enabled = allSongs.isNotEmpty(),
-                                                onClick = {
-                                                    showAddTracksMenu = false
-                                                    activeAddTrackMode = mode
-                                                },
-                                                modifier = Modifier.testTag("queue_add_option_${mode.name.lowercase()}")
-                                            )
-                                        }
-                                    }
-                                }
-                                Box {
-                                    MikaTooltipIconButton(
-                                        description = "Clear queue options",
-                                        enabled = playbackState.queue.isNotEmpty(),
-                                        onClick = { showClearMenu = true },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("queue_clear_button")
-                                    ) {
-                                        Icon(
-                                            MikaIcons.Cleaning,
-                                            contentDescription = "Clear queue",
-                                            tint = if (playbackState.queue.isNotEmpty()) {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                                            },
-                                            modifier = Modifier.size(mikaScaledIcon(20.dp))
-                                        )
-                                    }
-                                    MikaDropdownMenu(
-                                        expanded = showClearMenu,
-                                        onDismissRequest = { showClearMenu = false },
-                                        modifier = Modifier.testTag("queue_clear_menu")
-                                    ) {
-                                        val hasPrev = playbackState.currentIndex > 0
-                                        val hasNext = playbackState.currentIndex in playbackState.queue.indices &&
-                                            playbackState.currentIndex < playbackState.queue.lastIndex
-                                        val hasDuplicates = remember(playbackState.queue) {
-                                            playbackState.queue.size != playbackState.queue.map { it.id }.distinct().size
-                                        }
-                                        MikaDropdownMenuItem(
-                                            leadingIcon = { Icon(MikaIcons.Filter, null, modifier = Modifier.size(18.dp)) },
-                                            text = { Text(dev.sagor.mika.ui.components.QueueClearMode.DUPLICATED_TRACKS.label) },
-                                            enabled = hasDuplicates,
-                                            onClick = {
-                                                showClearMenu = false
-                                                onClearDuplicates()
-                                            },
-                                            modifier = Modifier.testTag("queue_clear_duplicates_option")
-                                        )
-                                        MikaDropdownMenuItem(
-                                            leadingIcon = { Icon(MikaIcons.ArrowLeft, null, modifier = Modifier.size(18.dp)) },
-                                            text = { Text(dev.sagor.mika.ui.components.QueueClearMode.PREVIOUS.label) },
-                                            enabled = hasPrev,
-                                            onClick = {
-                                                showClearMenu = false
-                                                onClearPrevious()
-                                            },
-                                            modifier = Modifier.testTag("queue_clear_previous_option")
-                                        )
-                                        MikaDropdownMenuItem(
-                                            leadingIcon = { Icon(MikaIcons.ArrowRight, null, modifier = Modifier.size(18.dp)) },
-                                            text = { Text(dev.sagor.mika.ui.components.QueueClearMode.NEXT.label) },
-                                            enabled = hasNext,
-                                            onClick = {
-                                                showClearMenu = false
-                                                onClearNext()
-                                            },
-                                            modifier = Modifier.testTag("queue_clear_next_option")
-                                        )
-                                        MikaDropdownMenuItem(
-                                            leadingIcon = { Icon(MikaIcons.Cleaning, null, modifier = Modifier.size(18.dp)) },
-                                            text = { Text(dev.sagor.mika.ui.components.QueueClearMode.ALL.label) },
-                                            enabled = playbackState.queue.isNotEmpty(),
-                                            onClick = {
-                                                showClearMenu = false
-                                                showClearQueueConfirm = true
-                                            },
-                                            modifier = Modifier.testTag("queue_clear_all_option")
                                         )
                                     }
                                 }
@@ -1153,9 +1110,14 @@ fun SleepTimerSheet(
     onSetEndOfTrack: () -> Unit,
     onToggleFadeOut: (Boolean) -> Unit,
     onCancelTimer: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onStartAfterTracks: (Int, Boolean) -> Unit = { _, _ -> }
 ) {
+    var timerMode by remember(sleepTimerState.isActive, sleepTimerState.remainingTracks) {
+        mutableStateOf(if (sleepTimerState.remainingTracks > 0) 1 else 0)
+    }
     var customMinutes by remember { mutableFloatStateOf(25f) }
+    var customSongs by remember { mutableFloatStateOf(3f) }
     val accent = MaterialTheme.colorScheme.primary
 
     ModalBottomSheet(
@@ -1203,7 +1165,7 @@ fun SleepTimerSheet(
                 Column {
                     Text("Sleep Timer", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        text = if (sleepTimerState.isActive) "Playback will pause automatically" else "Auto-stop playback with gentle fade",
+                        text = if (sleepTimerState.isActive) "Playback will pause automatically" else "Stop by time or number of songs",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1211,6 +1173,7 @@ fun SleepTimerSheet(
             }
 
             if (sleepTimerState.isActive) {
+                val isTrackCount = sleepTimerState.remainingTracks > 0
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = accent.copy(alpha = 0.14f)
@@ -1226,17 +1189,17 @@ fun SleepTimerSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "TIMER ACTIVE",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = accent
                                 )
                                 Text(
-                                    text = if (sleepTimerState.stopAtEndOfTrack) {
-                                        "Stops at end of current track"
-                                    } else {
-                                        Formatters.formatDuration(sleepTimerState.remainingMs)
+                                    text = when {
+                                        sleepTimerState.stopAtEndOfTrack -> "Stops at end of current track"
+                                        isTrackCount -> "${sleepTimerState.remainingTracks} ${if (sleepTimerState.remainingTracks == 1) "song" else "songs"} remaining"
+                                        else -> Formatters.formatDuration(sleepTimerState.remainingMs)
                                     },
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold
@@ -1245,7 +1208,7 @@ fun SleepTimerSheet(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (!sleepTimerState.stopAtEndOfTrack) {
                                     FilledTonalButton(onClick = { onExtendTimer(5) }) {
-                                        Text("+5m", fontWeight = FontWeight.Bold)
+                                        Text(if (isTrackCount) "+1" else "+5m", fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 OutlinedButton(onClick = {
@@ -1257,108 +1220,237 @@ fun SleepTimerSheet(
                             }
                         }
 
-                        if (!sleepTimerState.stopAtEndOfTrack && sleepTimerState.totalConfiguredMs > 0L) {
-                            val ratio = (sleepTimerState.remainingMs.toFloat() / sleepTimerState.totalConfiguredMs.toFloat())
-                                .coerceIn(0f, 1f)
-                            LinearProgressIndicator(
-                                progress = { ratio },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(50))
+                        if (!sleepTimerState.stopAtEndOfTrack) {
+                            val ratio = if (isTrackCount && sleepTimerState.totalConfiguredTracks > 0) {
+                                (sleepTimerState.remainingTracks.toFloat() / sleepTimerState.totalConfiguredTracks.toFloat())
+                                    .coerceIn(0f, 1f)
+                            } else if (sleepTimerState.totalConfiguredMs > 0L) {
+                                (sleepTimerState.remainingMs.toFloat() / sleepTimerState.totalConfiguredMs.toFloat())
+                                    .coerceIn(0f, 1f)
+                            } else null
+                            if (ratio != null) {
+                                LinearProgressIndicator(
+                                    progress = { ratio },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(50))
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Mode selector: Time vs Songs
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(0 to "By Time", 1 to "By Songs").forEach { (idx, label) ->
+                        val selected = timerMode == idx
+                        Surface(
+                            onClick = { timerMode = idx },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) accent else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag(if (idx == 0) "sleep_mode_time" else "sleep_mode_songs")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (idx == 0) MikaIcons.Clock else MikaIcons.MusicNote,
+                                    contentDescription = null,
+                                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (timerMode == 0) {
+                // Preset Durations
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(5, 10, 15, 30, 45, 60, 90)) { mins ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                onStartTimer(mins, sleepTimerState.fadeOutEnabled)
+                                onDismiss()
+                            },
+                            label = { Text("${mins}m", fontWeight = FontWeight.Bold) }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = sleepTimerState.stopAtEndOfTrack,
+                            onClick = {
+                                onSetEndOfTrack()
+                                onDismiss()
+                            },
+                            label = { Text("End of Track", fontWeight = FontWeight.Bold) }
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Custom Duration", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "${customMinutes.toInt()} min",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = accent
+                            )
+                        }
+                        CompactSlimSlider(
+                            value = customMinutes,
+                            onValueChange = { customMinutes = it },
+                            valueRange = 1f..120f,
+                            accentColor = accent
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(MikaIcons.Equalizer, null, tint = accent, modifier = Modifier.size(mikaScaledIcon(20.dp)))
+                                Column {
+                                    Text("Gentle Fade-Out", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "Smoothly lowers volume in final 10 seconds",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            MikaSwitch(
+                                checked = sleepTimerState.fadeOutEnabled,
+                                onCheckedChange = onToggleFadeOut
                             )
                         }
                     }
                 }
-            }
 
-            // Preset Durations
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf(5, 10, 15, 30, 45, 60, 90)) { mins ->
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            onStartTimer(mins, sleepTimerState.fadeOutEnabled)
-                            onDismiss()
-                        },
-                        label = { Text("${mins}m", fontWeight = FontWeight.Bold) }
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = sleepTimerState.stopAtEndOfTrack,
-                        onClick = {
-                            onSetEndOfTrack()
-                            onDismiss()
-                        },
-                        label = { Text("End of Track", fontWeight = FontWeight.Bold) }
-                    )
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Button(
+                    onClick = {
+                        onStartTimer(customMinutes.toInt(), sleepTimerState.fadeOutEnabled)
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sleep_start_time_button")
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Custom Duration", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "${customMinutes.toInt()} min",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = accent
-                        )
-                    }
-                    CompactSlimSlider(
-                        value = customMinutes,
-                        onValueChange = { customMinutes = it },
-                        valueRange = 1f..120f,
-                        accentColor = accent
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(MikaIcons.Equalizer, null, tint = accent, modifier = Modifier.size(mikaScaledIcon(20.dp)))
-                            Column {
-                                Text("Gentle Fade-Out", style = MaterialTheme.typography.titleSmall)
+                    Text("Start ${customMinutes.toInt()} min Sleep Timer", fontWeight = FontWeight.Bold)
+                }
+            } else {
+                // Preset song counts
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(1, 2, 3, 5, 10, 15, 20)) { count ->
+                        val selected = sleepTimerState.isActive && sleepTimerState.remainingTracks == count
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                if (count == 1) onSetEndOfTrack()
+                                else onStartAfterTracks(count, sleepTimerState.fadeOutEnabled)
+                                onDismiss()
+                            },
+                            label = {
                                 Text(
-                                    "Smoothly lowers volume in final 10 seconds",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    if (count == 1) "1 song" else "$count songs",
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
-                        }
-                        MikaSwitch(
-                            checked = sleepTimerState.fadeOutEnabled,
-                            onCheckedChange = onToggleFadeOut
                         )
                     }
                 }
-            }
 
-            Button(
-                onClick = {
-                    onStartTimer(customMinutes.toInt(), sleepTimerState.fadeOutEnabled)
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Start ${customMinutes.toInt()} min Sleep Timer", fontWeight = FontWeight.Bold)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val songsInt = customSongs.toInt().coerceIn(1, 30)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Stop after songs", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                if (songsInt == 1) "1 song" else "$songsInt songs",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = accent
+                            )
+                        }
+                        CompactSlimSlider(
+                            value = customSongs,
+                            onValueChange = { customSongs = it },
+                            valueRange = 1f..30f,
+                            accentColor = accent
+                        )
+                        Text(
+                            text = "Playback pauses automatically when the selected number of tracks finishes playing.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                val songsInt = customSongs.toInt().coerceIn(1, 30)
+                Button(
+                    onClick = {
+                        onStartAfterTracks(songsInt, sleepTimerState.fadeOutEnabled)
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sleep_start_songs_button")
+                ) {
+                    Text(
+                        if (songsInt == 1) "Stop after 1 song" else "Stop after $songsInt songs",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }

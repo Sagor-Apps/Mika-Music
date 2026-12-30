@@ -159,6 +159,13 @@ object FlacTagWriter {
         if (request.genre != null) updatedKeys += "GENRE"
         if (request.year != null) updatedKeys += "DATE"
         if (request.trackNumber != null) updatedKeys += "TRACKNUMBER"
+        if (request.albumArtist != null) updatedKeys += "ALBUMARTIST"
+        if (request.composer != null) updatedKeys += "COMPOSER"
+        if (request.discNumber != null) updatedKeys += "DISCNUMBER"
+        if (request.comment != null) updatedKeys += "COMMENT"
+        if (request.bpm != null) updatedKeys += "BPM"
+        if (request.publisher != null) updatedKeys += "PUBLISHER"
+        if (request.copyright != null) updatedKeys += "COPYRIGHT"
 
         val finalComments = comments.filter { it.first.uppercase() !in updatedKeys }.toMutableList()
         request.title?.takeIf { it.isNotBlank() }?.let { finalComments += "TITLE" to it }
@@ -167,6 +174,13 @@ object FlacTagWriter {
         request.genre?.takeIf { it.isNotBlank() }?.let { finalComments += "GENRE" to it }
         request.year?.takeIf { it > 0 }?.let { finalComments += "DATE" to it.toString() }
         request.trackNumber?.takeIf { it > 0 }?.let { finalComments += "TRACKNUMBER" to it.toString() }
+        request.albumArtist?.takeIf { it.isNotBlank() }?.let { finalComments += "ALBUMARTIST" to it }
+        request.composer?.takeIf { it.isNotBlank() }?.let { finalComments += "COMPOSER" to it }
+        request.discNumber?.takeIf { it > 0 }?.let { finalComments += "DISCNUMBER" to it.toString() }
+        request.comment?.takeIf { it.isNotBlank() }?.let { finalComments += "COMMENT" to it }
+        request.bpm?.takeIf { it > 0 }?.let { finalComments += "BPM" to it.toString() }
+        request.publisher?.takeIf { it.isNotBlank() }?.let { finalComments += "PUBLISHER" to it }
+        request.copyright?.takeIf { it.isNotBlank() }?.let { finalComments += "COPYRIGHT" to it }
 
         val out = ByteArrayOutputStream()
         val vendorBytes = vendor.toByteArray(StandardCharsets.UTF_8)

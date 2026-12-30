@@ -110,6 +110,7 @@ fun TagEditorSheet(
     ) -> Unit)? = null,
     isVideoMode: Boolean = false,
     videoThumbnailModel: Any? = null,
+    onExtraTagsSave: ((AudioTagWriter.ExtendedTagMetadata) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     if (songs.isEmpty()) return
@@ -159,6 +160,37 @@ fun TagEditorSheet(
     }
     var rating by remember(songs) { mutableStateOf(initialRating) }
     var ratingModified by remember(songs) { mutableStateOf(false) }
+
+    var albumArtist by remember(songs) { mutableStateOf(if (isBatch) commonValue { it.albumArtist } else singleSong.albumArtist) }
+    var composer by remember(songs) { mutableStateOf("") }
+    var discNumberText by remember(songs) { mutableStateOf("") }
+    var bpmText by remember(songs) { mutableStateOf("") }
+    var publisher by remember(songs) { mutableStateOf("") }
+    var copyright by remember(songs) { mutableStateOf("") }
+    var comment by remember(songs) { mutableStateOf("") }
+    var extraTagsModified by remember(songs) { mutableStateOf(false) }
+
+    LaunchedEffect(singleSong.id, isBatch) {
+        if (!isBatch) {
+            val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                AudioTagWriter.readExtendedTags(
+                    context = context,
+                    filePath = singleSong.filePath,
+                    contentUri = singleSong.contentUri,
+                    mimeType = singleSong.mimeType
+                )
+            }
+            if (!extraTagsModified) {
+                if (albumArtist.isBlank() && loaded.albumArtist.isNotBlank()) albumArtist = loaded.albumArtist
+                if (composer.isBlank() && loaded.composer.isNotBlank()) composer = loaded.composer
+                if (discNumberText.isBlank() && loaded.discNumber > 0) discNumberText = loaded.discNumber.toString()
+                if (bpmText.isBlank() && loaded.bpm > 0) bpmText = loaded.bpm.toString()
+                if (publisher.isBlank() && loaded.publisher.isNotBlank()) publisher = loaded.publisher
+                if (copyright.isBlank() && loaded.copyright.isNotBlank()) copyright = loaded.copyright
+                if (comment.isBlank() && loaded.comment.isNotBlank()) comment = loaded.comment
+            }
+        }
+    }
 
     var preserveDateModified by remember(songs) { mutableStateOf(true) }
     var pickedArtworkUri by remember(songs) { mutableStateOf<Uri?>(null) }
@@ -246,6 +278,7 @@ fun TagEditorSheet(
             }
             if (moodModified) count++
             if (ratingModified) count++
+            if (extraTagsModified) count++
             if (pickedArtworkUri != null || clearCustomArtwork) count++
             count
         }
@@ -1083,6 +1116,156 @@ fun TagEditorSheet(
                                 )
                             }
                         }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = discNumberText,
+                                onValueChange = { input ->
+                                    discNumberText = input.filter { it.isDigit() }.take(2)
+                                    extraTagsModified = true
+                                },
+                                label = { Text("Disc #") },
+                                singleLine = true,
+                                shape = fieldShape,
+                                colors = fieldColors,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tag_disc_input")
+                            )
+                            OutlinedTextField(
+                                value = bpmText,
+                                onValueChange = { input ->
+                                    bpmText = input.filter { it.isDigit() }.take(3)
+                                    extraTagsModified = true
+                                },
+                                label = { Text("BPM") },
+                                singleLine = true,
+                                shape = fieldShape,
+                                colors = fieldColors,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("tag_bpm_input")
+                            )
+                        }
+                    }
+                }
+
+                // Extended Metadata Card
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = cardBorder,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "EXTENDED TAGS",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = accent,
+                            modifier = Modifier.padding(start = 2.dp, bottom = 2.dp)
+                        )
+                        OutlinedTextField(
+                            value = albumArtist,
+                            onValueChange = {
+                                albumArtist = it
+                                extraTagsModified = true
+                            },
+                            label = { Text("Album Artist") },
+                            placeholder = if (isBatch) { { Text("Keep existing") } } else null,
+                            singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = MikaIcons.User,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tag_album_artist_input")
+                        )
+                        OutlinedTextField(
+                            value = composer,
+                            onValueChange = {
+                                composer = it
+                                extraTagsModified = true
+                            },
+                            label = { Text("Composer") },
+                            placeholder = if (isBatch) { { Text("Keep existing") } } else null,
+                            singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = MikaIcons.Edit,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tag_composer_input")
+                        )
+                        OutlinedTextField(
+                            value = publisher,
+                            onValueChange = {
+                                publisher = it
+                                extraTagsModified = true
+                            },
+                            label = { Text("Publisher / Label") },
+                            placeholder = if (isBatch) { { Text("Keep existing") } } else null,
+                            singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tag_publisher_input")
+                        )
+                        OutlinedTextField(
+                            value = copyright,
+                            onValueChange = {
+                                copyright = it
+                                extraTagsModified = true
+                            },
+                            label = { Text("Copyright") },
+                            placeholder = if (isBatch) { { Text("Keep existing") } } else null,
+                            singleLine = true,
+                            shape = fieldShape,
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tag_copyright_input")
+                        )
+                        OutlinedTextField(
+                            value = comment,
+                            onValueChange = {
+                                comment = it
+                                extraTagsModified = true
+                            },
+                            label = { Text("Comment") },
+                            placeholder = if (isBatch) { { Text("Keep existing") } } else null,
+                            minLines = 2,
+                            maxLines = 4,
+                            shape = fieldShape,
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("tag_comment_input")
+                        )
                     }
                 }
             }
@@ -1140,6 +1323,19 @@ fun TagEditorSheet(
                         } else null
                         val safeMood = if (moodModified) mood.trim() else null
                         val safeRating = if (ratingModified) rating else null
+                        if (extraTagsModified && onExtraTagsSave != null) {
+                            onExtraTagsSave(
+                                AudioTagWriter.ExtendedTagMetadata(
+                                    albumArtist = albumArtist.trim(),
+                                    composer = composer.trim(),
+                                    discNumber = discNumberText.trim().toIntOrNull() ?: 0,
+                                    comment = comment.trim(),
+                                    bpm = bpmText.trim().toIntOrNull() ?: 0,
+                                    publisher = publisher.trim(),
+                                    copyright = copyright.trim()
+                                )
+                            )
+                        }
                         if (onSaveWithExtras != null) {
                             onSaveWithExtras(
                                 safeTitle,

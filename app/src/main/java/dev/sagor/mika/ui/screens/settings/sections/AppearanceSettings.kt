@@ -632,8 +632,18 @@ internal fun LazyListScope.settingsAppearanceCategoryItems(
     }
 
     item {
+        val mergedIntoCharts = remember {
+            setOf(
+                StatsSectionId.PULSE_STREAK_7D,
+                StatsSectionId.TOTAL_LISTENS,
+                StatsSectionId.DAYS,
+                StatsSectionId.MONTHS
+            )
+        }
         val orderedStats = remember(settings.statsSectionOrder) {
-            (settings.statsSectionOrder + StatsSectionId.entries).distinct()
+            (settings.statsSectionOrder + StatsSectionId.entries)
+                .distinct()
+                .filter { it !in mergedIntoCharts }
         }
         val visibleStatsCount = orderedStats.count { it !in settings.hiddenStatsSections }
         SettingsSectionCard(

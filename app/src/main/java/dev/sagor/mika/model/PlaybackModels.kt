@@ -53,7 +53,9 @@ data class SleepTimerState(
     val remainingMs: Long = 0L,
     val stopAtEndOfTrack: Boolean = false,
     val totalConfiguredMs: Long = 0L,
-    val fadeOutEnabled: Boolean = true
+    val fadeOutEnabled: Boolean = true,
+    val remainingTracks: Int = 0,
+    val totalConfiguredTracks: Int = 0
 )
 
 @Immutable

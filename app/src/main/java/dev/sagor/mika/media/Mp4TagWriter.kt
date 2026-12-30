@@ -202,6 +202,12 @@ object Mp4TagWriter {
         if (request.genre != null) replaceTypes += "\u00A9gen"
         if (request.year != null) replaceTypes += "\u00A9day"
         if (request.trackNumber != null) replaceTypes += "trkn"
+        if (request.albumArtist != null) replaceTypes += "aART"
+        if (request.composer != null) replaceTypes += "\u00A9wrt"
+        if (request.discNumber != null) replaceTypes += "disk"
+        if (request.comment != null) replaceTypes += "\u00A9cmt"
+        if (request.bpm != null) replaceTypes += "tmpo"
+        if (request.copyright != null) replaceTypes += "cprt"
         if (request.removeArtwork || request.artworkJpegBytes != null) replaceTypes += "covr"
 
         val out = ByteArrayOutputStream()
@@ -221,11 +227,36 @@ object Mp4TagWriter {
         request.genre?.takeIf { it.isNotBlank() }?.let { out.write(buildTextIlstItem("\u00A9gen", it)) }
         request.year?.takeIf { it > 0 }?.let { out.write(buildTextIlstItem("\u00A9day", it.toString())) }
         request.trackNumber?.takeIf { it > 0 }?.let { out.write(buildTrknAtom(it, 0)) }
+        request.albumArtist?.takeIf { it.isNotBlank() }?.let { out.write(buildTextIlstItem("aART", it)) }
+        request.composer?.takeIf { it.isNotBlank() }?.let { out.write(buildTextIlstItem("\u00A9wrt", it)) }
+        request.discNumber?.takeIf { it > 0 }?.let { out.write(buildDiskAtom(it, 0)) }
+        request.comment?.takeIf { it.isNotBlank() }?.let { out.write(buildTextIlstItem("\u00A9cmt", it)) }
+        request.bpm?.takeIf { it > 0 }?.let { out.write(buildTmpoAtom(it)) }
+        request.copyright?.takeIf { it.isNotBlank() }?.let { out.write(buildTextIlstItem("cprt", it)) }
         request.artworkJpegBytes?.takeIf { it.isNotEmpty() }?.let { jpeg ->
             out.write(buildCovrAtom(jpeg))
         }
 
         return wrapAtom("ilst", out.toByteArray())
+    }
+
+    private fun buildDiskAtom(discNumber: Int, totalDiscs: Int): ByteArray {
+        val dataPayload = ByteArrayOutputStream()
+        dataPayload.write(encodeBeInt(0))
+        dataPayload.write(ByteArray(4))
+        dataPayload.write(byteArrayOf(0, 0))
+        dataPayload.write(byteArrayOf(((discNumber ushr 8) and 0xFF).toByte(), (discNumber and 0xFF).toByte()))
+        dataPayload.write(byteArrayOf(((totalDiscs ushr 8) and 0xFF).toByte(), (totalDiscs and 0xFF).toByte()))
+        return wrapAtom("disk", wrapAtom("data", dataPayload.toByteArray()))
+    }
+
+    private fun buildTmpoAtom(bpm: Int): ByteArray {
+        val safeBpm = bpm.coerceIn(0, 65535)
+        val dataPayload = ByteArrayOutputStream()
+        dataPayload.write(encodeBeInt(21)) // signed integer BE
+        dataPayload.write(ByteArray(4))
+        dataPayload.write(byteArrayOf(((safeBpm ushr 8) and 0xFF).toByte(), (safeBpm and 0xFF).toByte()))
+        return wrapAtom("tmpo", wrapAtom("data", dataPayload.toByteArray()))
     }
 
     private fun wrapMeta(otherChildren: List<ByteArray>, ilstAtom: ByteArray): ByteArray {

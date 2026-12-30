@@ -128,6 +128,7 @@ fun VideosScreen(
     onDeepScan: () -> Unit = {},
     onOpenDrawer: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSearch: () -> Unit = {},
     onPickVideos: () -> Unit = {},
     onPickVideoFolder: () -> Unit = {},
     isGridView: Boolean = false,
@@ -155,12 +156,10 @@ fun VideosScreen(
     val accent = MaterialTheme.colorScheme.primary
     val mikaColors = LocalMikaColors.current
     val coroutineScope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     val listState = dev.sagor.mika.ui.components.rememberPersistentLazyListState("videos_list")
     val gridState = dev.sagor.mika.ui.components.rememberPersistentLazyGridState("videos_grid")
     var showSortMenu by remember { mutableStateOf(false) }
     var showViewModeMenu by remember { mutableStateOf(false) }
-    var showOverflowMenu by remember { mutableStateOf(false) }
     val resolvedViewMode = remember(persistedViewMode, isGridView) {
         persistedViewMode?.let { raw ->
             if (raw == "YOUTUBE") VideoViewMode.WIDE_FEED
@@ -182,7 +181,7 @@ fun VideosScreen(
     val bottomContentPadding = if (bottomNavVisible || selectedVideoUris.isNotEmpty()) 184.dp else 124.dp
 
     LaunchedEffect(scrollToTopTrigger) {
-        if (scrollToTopTrigger > 0 && pagerState.currentPage == 0) {
+        if (scrollToTopTrigger > 0) {
             if (viewMode.isGrid) {
                 gridState.animateScrollToItem(0)
             } else {
@@ -246,32 +245,13 @@ fun VideosScreen(
         selectedFolderPath?.let { path -> folderSummaries.firstOrNull { it.path == path } }
     }
 
-    val activeVisibleVideos = remember(
-        pagerState.currentPage,
-        filteredVideos,
-        activeFolderSummary
-    ) {
-        when (pagerState.currentPage) {
-            1 -> activeFolderSummary?.videos ?: filteredVideos
-            else -> filteredVideos
-        }
-    }
+    val activeVisibleVideos = filteredVideos
 
     val selectedVideos = remember(selectedVideoUris, videos) {
         videos.filter { it.contentUri in selectedVideoUris }
     }
 
-    val countLabel = when (pagerState.currentPage) {
-        1 -> {
-            val drilled = activeFolderSummary
-            if (drilled != null) {
-                formatVideoCountLabel(drilled.videos.size)
-            } else {
-                formatFolderCountLabel(folderSummaries.size)
-            }
-        }
-        else -> formatVideoCountLabel(filteredVideos.size)
-    }
+    val countLabel = formatVideoCountLabel(filteredVideos.size)
 
     fun toggleVideoSelection(uri: String) {
         val next = selectedVideoUris.toMutableSet()
@@ -333,8 +313,8 @@ fun VideosScreen(
                 MikaSelectionTopBar(
                     selectedCount = selectedVideoUris.size,
                     totalVisibleCount = activeVisibleVideos.size,
-                    dragSelectActive = if (!isGridView && pagerState.currentPage == 0) dragSelectActive else false,
-                    onToggleDragSelect = if (!isGridView && pagerState.currentPage == 0) {
+                    dragSelectActive = if (!isGridView) dragSelectActive else false,
+                    onToggleDragSelect = if (!isGridView) {
                         { dragSelectActive = !dragSelectActive }
                     } else null,
                     showQuickActionsInTopBar = false,
@@ -352,97 +332,21 @@ fun VideosScreen(
                     applyStatusBarsPadding = true
                 )
             } else {
-                MikaAutoHideHeaderContainer(state = headerState, forceVisible = searchExpanded) {
+                MikaAutoHideHeaderContainer(state = headerState) {
                     MikaGlobalHeader(
                         onOpenDrawer = onOpenDrawer,
-                        onOpenSearch = {
-                            if (searchExpanded) {
-                                searchExpanded = false
-                                query = ""
-                            } else {
-                                searchExpanded = true
-                            }
-                        },
+                        onOpenSearch = onOpenSearch,
                         onOpenSettings = onOpenSettings,
                         drawerButtonTestTag = "videos_drawer_button",
                         searchButtonTestTag = "videos_search_button",
                         settingsButtonTestTag = "videos_settings_button",
-                        searchActive = searchExpanded,
-                        searchDescription = if (searchExpanded) "Close search" else "Search videos",
-                        searchIconOverride = true
+                        searchDescription = "Search"
                     )
                 }
             }
 
-            AnimatedVisibility(visible = searchExpanded && !isSelectionMode) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                        .height(42.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(MikaIcons.Search, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            if (query.isEmpty()) {
-                                Text(
-                                    text = "Search video title or folder...",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            val videoSearchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-                            val videoKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-                            LaunchedEffect(Unit) {
-                                runCatching { videoSearchFocus.requestFocus() }
-                                videoKeyboard?.show()
-                            }
-                            BasicTextField(
-                                value = query,
-                                onValueChange = { query = it },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                    color = MaterialTheme.colorScheme.onSurface
-                                ),
-                                cursorBrush = SolidColor(accent),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(videoSearchFocus)
-                                    .testTag("videos_search_input")
-                            )
-                        }
-                        if (query.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .clickable { query = "" },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(MikaIcons.Close, contentDescription = "Clear search", modifier = Modifier.size(15.dp))
-                            }
-                        }
-                    }
-                }
-            }
-
             VideoLibraryHeader(
-                selectedTabIndex = pagerState.currentPage,
-                tabScrollProgress = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f),
-                onSelectTab = { targetPage ->
-                    coroutineScope.launch {
-                        pagerState.animateScrollToPage(targetPage)
-                    }
-                },
+                showTabs = false,
                 countLabel = countLabel,
                 isGridView = viewMode.isGrid,
                 onToggleGridView = { showViewModeMenu = true },
@@ -522,70 +426,7 @@ fun VideosScreen(
                         onSelect = onSetSort
                     )
                 },
-                overflowAction = {
-                    Box {
-                        MikaTooltipIconButton(
-                            description = "More options",
-                            onClick = { showOverflowMenu = true },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("videos_more_menu")
-                        ) {
-                            Icon(
-                                imageVector = MikaIcons.MoreVert,
-                                contentDescription = "More options",
-                                modifier = Modifier.size(mikaScaledIcon(22.dp))
-                            )
-                        }
-                        MikaDropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false }
-                        ) {
-                            MikaDropdownMenuItem(
-                                text = { Text("Refresh") },
-                                leadingIcon = {
-                                    Icon(MikaIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onRefresh()
-                                },
-                                modifier = Modifier.testTag("videos_refresh_action")
-                            )
-                            MikaDropdownMenuItem(
-                                text = { Text("Deep scan") },
-                                leadingIcon = {
-                                    Icon(MikaIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onDeepScan()
-                                },
-                                modifier = Modifier.testTag("videos_deep_scan_action")
-                            )
-                            MikaDropdownMenuItem(
-                                text = { Text("Add Folder") },
-                                leadingIcon = {
-                                    Icon(MikaIcons.FolderAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onPickVideoFolder()
-                                }
-                            )
-                            MikaDropdownMenuItem(
-                                text = { Text("Pick Videos") },
-                                leadingIcon = {
-                                    Icon(MikaIcons.VideoLinear, contentDescription = null, modifier = Modifier.size(18.dp))
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onPickVideos()
-                                }
-                            )
-                        }
-                    }
-                }
+                overflowAction = null
             )
 
             if (isLoading && videos.isNotEmpty()) {
@@ -606,13 +447,11 @@ fun VideosScreen(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                HorizontalPager(
-                    state = pagerState,
-                    beyondViewportPageCount = 1,
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .testTag("videos_horizontal_pager")
-                ) { page ->
+                        .testTag("videos_content_box")
+                ) {
                     when {
                         !hasStoragePermission && videos.isEmpty() && !isLoading -> {
                             VideosMissingPermissionState(
@@ -655,7 +494,7 @@ fun VideosScreen(
                                 )
                             }
                         }
-                        page == 0 -> {
+                        else -> {
                             AnimatedContent(
                                 targetState = viewMode,
                                 transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
@@ -788,7 +627,7 @@ fun VideosScreen(
                                                     ),
                                                 contentPadding = PaddingValues(
                                                     start = 10.dp,
-                                                    end = 10.dp,
+                                                    end = 2.dp,
                                                     top = 8.dp,
                                                     bottom = bottomContentPadding
                                                 ),
@@ -856,7 +695,7 @@ fun VideosScreen(
                                                     ),
                                                 contentPadding = PaddingValues(
                                                     start = 10.dp,
-                                                    end = 10.dp,
+                                                    end = 2.dp,
                                                     top = 8.dp,
                                                     bottom = bottomContentPadding
                                                 ),
@@ -969,36 +808,6 @@ fun VideosScreen(
                                     }
                                 }
                             }
-                        }
-                        else -> {
-                            VideoFoldersTabContent(
-                                folders = folderSummaries,
-                                selectedFolderPath = selectedFolderPath,
-                                onSelectFolderPath = { selectedFolderPath = it },
-                                isGridView = viewMode.isGrid,
-                                currentVideoId = currentVideoId,
-                                isPlaying = isPlaying,
-                                isSelectionMode = isSelectionMode,
-                                selectedVideoUris = selectedVideoUris,
-                                dragSelectActive = dragSelectActive,
-                                onSelectionChange = { selectedVideoUris = it },
-                                onToggleVideoSelection = ::toggleVideoSelection,
-                                onPlayVideo = onPlayVideo,
-                                onToggleVideoFavorite = onToggleVideoFavorite,
-                                onRateAndMoodVideo = onRateAndMoodVideo,
-                                onEditVideoTags = { video -> onEditVideoTags(listOf(video)) },
-                                onAddToPlaylist = { video -> onAddVideosToPlaylist(listOf(video)) },
-                                onCopyVideos = onCopyVideos,
-                                onMoveVideos = onMoveVideos,
-                                onHideVideos = onHideVideos,
-                                onShareVideos = onShareVideos,
-                                onInfoVideo = { infoVideo = it },
-                                onDeleteVideos = ::deleteTargetVideos,
-                                onExcludeFolder = onExcludeFolder,
-                                bottomPadding = bottomContentPadding,
-                                scrollToTopTrigger = if (pagerState.currentPage == 1) scrollToTopTrigger else 0,
-                                onVideoMoreClick = onVideoMoreClick
-                            )
                         }
                     }
                 }
@@ -1448,7 +1257,7 @@ internal fun VideoListCard(
                     onClick = onClick,
                     onLongClick = onLongClick
                 )
-                .padding(10.dp),
+                .padding(start = 10.dp, end = 0.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (isSelectionMode) {
@@ -1742,7 +1551,7 @@ internal fun VideoCompactListCard(
                     onClick = onClick,
                     onLongClick = onLongClick
                 )
-                .padding(horizontal = 6.dp, vertical = 5.dp),
+                .padding(start = 6.dp, end = 0.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (isSelectionMode) {

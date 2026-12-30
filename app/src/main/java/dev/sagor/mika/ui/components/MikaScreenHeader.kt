@@ -57,15 +57,7 @@ fun MikaScreenHeader(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        accent.copy(alpha = if (mikaColors.isDark) 0.16f else 0.11f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = if (mikaColors.isDark) 0.90f else 0.94f),
-                        MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
-                    )
-                )
-            )
+            .background(Color.Transparent)
             .statusBarsPadding()
     ) {
         Row(
@@ -162,17 +154,8 @@ fun MikaScreenHeader(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            accent.copy(alpha = if (mikaColors.isDark) 0.42f else 0.30f),
-                            mikaColors.accentSecondary.copy(alpha = if (mikaColors.isDark) 0.28f else 0.20f),
-                            Color.Transparent
-                        )
-                    )
-                )
+                .height(0.75.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
         )
     }
 }

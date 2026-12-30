@@ -656,6 +656,126 @@ fun SongRow(
 }
 
 @Composable
+fun MikaSwipeableRow(
+    key: Any,
+    isFavorite: Boolean,
+    swipeLeftAction: TrackSwipeAction,
+    swipeRightAction: TrackSwipeAction,
+    onExecuteSwipeAction: ((TrackSwipeAction) -> Unit)?,
+    enabled: Boolean = true,
+    shape: RoundedCornerShape = RoundedCornerShape(12.dp),
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 84.dp.toPx() }
+    val maxSwipePx = with(density) { 126.dp.toPx() }
+    val offsetX = remember(key) { Animatable(0f) }
+
+    val latestSwipeLeft by rememberUpdatedState(swipeLeftAction)
+    val latestSwipeRight by rememberUpdatedState(swipeRightAction)
+    val latestOnSwipe by rememberUpdatedState(onExecuteSwipeAction)
+
+    val canSwipe = enabled && onExecuteSwipeAction != null &&
+        (swipeLeftAction != TrackSwipeAction.NONE || swipeRightAction != TrackSwipeAction.NONE)
+
+    val swipeDirection by remember {
+        derivedStateOf {
+            val x = offsetX.value
+            when {
+                x > 14f -> 1
+                x < -14f -> -1
+                else -> 0
+            }
+        }
+    }
+    val activeSwipeAction = when (swipeDirection) {
+        1 -> swipeRightAction
+        -1 -> swipeLeftAction
+        else -> TrackSwipeAction.NONE
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+    ) {
+        if (canSwipe && activeSwipeAction != TrackSwipeAction.NONE) {
+            SongRowSwipeBackdrop(
+                activeSwipeAction = activeSwipeAction,
+                isFavorite = isFavorite,
+                isRight = swipeDirection > 0,
+                offsetProvider = { offsetX.value },
+                swipeThresholdPx = swipeThresholdPx,
+                accent = accent,
+                shape = shape,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .then(
+                    if (canSwipe) {
+                        Modifier.pointerInput(key, swipeLeftAction, swipeRightAction) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    val x = offsetX.value
+                                    val triggered = when {
+                                        x >= swipeThresholdPx && latestSwipeRight != TrackSwipeAction.NONE -> latestSwipeRight
+                                        x <= -swipeThresholdPx && latestSwipeLeft != TrackSwipeAction.NONE -> latestSwipeLeft
+                                        else -> TrackSwipeAction.NONE
+                                    }
+                                    if (triggered != TrackSwipeAction.NONE) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        latestOnSwipe?.invoke(triggered)
+                                    }
+                                    scope.launch {
+                                        offsetX.animateTo(
+                                            0f,
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        offsetX.animateTo(
+                                            0f,
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
+                                },
+                                onHorizontalDrag = { _, dragAmount ->
+                                    val damping = if (abs(offsetX.value) >= swipeThresholdPx) 0.42f else 0.92f
+                                    val current = offsetX.value + dragAmount * damping
+                                    val clamped = when {
+                                        current > 0f && latestSwipeRight == TrackSwipeAction.NONE -> 0f
+                                        current < 0f && latestSwipeLeft == TrackSwipeAction.NONE -> 0f
+                                        else -> current.coerceIn(-maxSwipePx, maxSwipePx)
+                                    }
+                                    scope.launch { offsetX.snapTo(clamped) }
+                                }
+                            )
+                        }
+                    } else Modifier
+                )
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
 private fun SongRowSwipeBackdrop(
     activeSwipeAction: TrackSwipeAction,
     isFavorite: Boolean,

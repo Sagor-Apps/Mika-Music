@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -128,49 +129,64 @@ fun MikaSecondaryTabRow(
 @Composable
 fun VideoLibraryHeader(
     tabs: List<String> = listOf("Video", "Folder"),
-    selectedTabIndex: Int,
-    tabScrollProgress: Float,
-    onSelectTab: (Int) -> Unit,
+    selectedTabIndex: Int = 0,
+    tabScrollProgress: Float = 0f,
+    onSelectTab: (Int) -> Unit = {},
     countLabel: String,
     isGridView: Boolean,
     onToggleGridView: () -> Unit,
     onOpenSort: () -> Unit,
     modifier: Modifier = Modifier,
+    showTabs: Boolean = true,
     viewModeMenu: @Composable () -> Unit = {},
     sortMenu: @Composable () -> Unit = {},
     overflowAction: (@Composable () -> Unit)? = null
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        MikaSecondaryTabRow(
-            tabs = tabs,
-            selectedTabIndex = selectedTabIndex,
-            tabScrollProgress = tabScrollProgress,
-            onSelectTab = onSelectTab,
-            tabTestTagProvider = { index, _ -> "videos_tab_$index" },
-            indicatorTestTag = "videos_tab_indicator"
-        )
+        if (showTabs && tabs.size > 1) {
+            MikaSecondaryTabRow(
+                tabs = tabs,
+                selectedTabIndex = selectedTabIndex,
+                tabScrollProgress = tabScrollProgress,
+                onSelectTab = onSelectTab,
+                tabTestTagProvider = { index, _ -> "videos_tab_$index" },
+                indicatorTestTag = "videos_tab_indicator"
+            )
+        }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                .padding(horizontal = 14.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = countLabel,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .align(Alignment.CenterVertically)
-                    .testTag("videos_count_label")
-            )
-            Spacer(Modifier.width(8.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                modifier = Modifier.testTag("videos_count_pill")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = MikaIcons.VideoLinear,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = countLabel,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("videos_count_label")
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(0.dp)

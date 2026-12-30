@@ -74,9 +74,11 @@ import com.example.R
 import dev.sagor.mika.model.Song
 import dev.sagor.mika.model.TrackSwipeAction
 import dev.sagor.mika.model.VideoItem
+import dev.sagor.mika.model.toLibrarySong
 import dev.sagor.mika.ui.components.MikaDropdownMenu
 import dev.sagor.mika.ui.components.MikaDropdownMenuItem
 import dev.sagor.mika.ui.components.MikaSelectionTopBar
+import dev.sagor.mika.ui.components.MikaSwipeableRow
 import dev.sagor.mika.ui.components.MikaTooltipIconButton
 import dev.sagor.mika.ui.components.PlaylistCollageArtwork
 import dev.sagor.mika.ui.components.SongRow
@@ -838,6 +840,15 @@ fun SearchScreen(
                     item { GroupTitle("Videos (${results.videos.size})") }
                     items(results.videos, key = { "vd_${it.id}_${it.contentUri}" }, contentType = { "video_row" }) { video ->
                         var showVideoMenu by remember(video.contentUri) { mutableStateOf(false) }
+                        MikaSwipeableRow(
+                            key = "search_vd_${video.id}_${video.contentUri}",
+                            isFavorite = video.isFavorite,
+                            swipeLeftAction = swipeLeftAction,
+                            swipeRightAction = swipeRightAction,
+                            onExecuteSwipeAction = { action ->
+                                onExecuteSwipeAction(video.toLibrarySong(), action)
+                            }
+                        ) {
                         Surface(
                             onClick = {
                                 onCommitQuery(query)
@@ -920,6 +931,7 @@ fun SearchScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

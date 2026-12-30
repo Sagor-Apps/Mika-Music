@@ -200,6 +200,17 @@ fun AppWallpaperBackground(
                     drawIslamicLotusRosette(primary, secondary, tertiary, highlight, baseAlphaScale, isPreview)
                 AppBackgroundWallpaper.ISLAMIC_HEX_ROSETTE ->
                     drawIslamicHexRosette(primary, secondary, tertiary, highlight, baseAlphaScale, isPreview)
+                AppBackgroundWallpaper.GRADIENT_DAWN_MIST,
+                AppBackgroundWallpaper.GRADIENT_OCEAN_BREEZE,
+                AppBackgroundWallpaper.GRADIENT_LAVENDER_HAZE,
+                AppBackgroundWallpaper.GRADIENT_PEACH_VELVET,
+                AppBackgroundWallpaper.GRADIENT_SAGE_DEW,
+                AppBackgroundWallpaper.GRADIENT_TWILIGHT_SILK,
+                AppBackgroundWallpaper.GRADIENT_ROSE_QUARTZ,
+                AppBackgroundWallpaper.GRADIENT_ARCTIC_SKY,
+                AppBackgroundWallpaper.GRADIENT_AMBER_GLOW,
+                AppBackgroundWallpaper.GRADIENT_MINT_CLOUD ->
+                    drawSoftGradientBackdrop(wallpaper, isDark, legacySoftFactor)
             }
         }
 
@@ -1119,4 +1130,103 @@ private fun DrawScope.drawDotGrid(
     }
 }
 
-
+private fun DrawScope.drawSoftGradientBackdrop(
+    wallpaper: AppBackgroundWallpaper,
+    isDark: Boolean,
+    softFactor: Float
+) {
+    val palette: List<Color> = when (wallpaper) {
+        AppBackgroundWallpaper.GRADIENT_DAWN_MIST -> if (isDark) {
+            listOf(Color(0xFF3E2634), Color(0xFF2B2440), Color(0xFF1A2033))
+        } else {
+            listOf(Color(0xFFFFE5DC), Color(0xFFF6DFF2), Color(0xFFE1E8FA))
+        }
+        AppBackgroundWallpaper.GRADIENT_OCEAN_BREEZE -> if (isDark) {
+            listOf(Color(0xFF14353C), Color(0xFF162C3B), Color(0xFF121E2E))
+        } else {
+            listOf(Color(0xFFD6F5F0), Color(0xFFD8EDF8), Color(0xFFE3ECFA))
+        }
+        AppBackgroundWallpaper.GRADIENT_LAVENDER_HAZE -> if (isDark) {
+            listOf(Color(0xFF2E2346), Color(0xFF26233E), Color(0xFF1C2032))
+        } else {
+            listOf(Color(0xFFEFE4FD), Color(0xFFE3E0FA), Color(0xFFDDE7F9))
+        }
+        AppBackgroundWallpaper.GRADIENT_PEACH_VELVET -> if (isDark) {
+            listOf(Color(0xFF432924), Color(0xFF3A2431), Color(0xFF231D28))
+        } else {
+            listOf(Color(0xFFFFE9D6), Color(0xFFFCE0E2), Color(0xFFF8ECEF))
+        }
+        AppBackgroundWallpaper.GRADIENT_SAGE_DEW -> if (isDark) {
+            listOf(Color(0xFF1E332C), Color(0xFF1B2B2B), Color(0xFF162223))
+        } else {
+            listOf(Color(0xFFE1F2E6), Color(0xFFE2F0EB), Color(0xFFEDF4F1))
+        }
+        AppBackgroundWallpaper.GRADIENT_TWILIGHT_SILK -> if (isDark) {
+            listOf(Color(0xFF1D2246), Color(0xFF2D2144), Color(0xFF1E192E))
+        } else {
+            listOf(Color(0xFFDCE1F9), Color(0xFFE8DCF6), Color(0xFFF1E3F3))
+        }
+        AppBackgroundWallpaper.GRADIENT_ROSE_QUARTZ -> if (isDark) {
+            listOf(Color(0xFF3C2230), Color(0xFF2F2334), Color(0xFF211C28))
+        } else {
+            listOf(Color(0xFFFCE1EB), Color(0xFFF5E5F1), Color(0xFFEDEAF5))
+        }
+        AppBackgroundWallpaper.GRADIENT_ARCTIC_SKY -> if (isDark) {
+            listOf(Color(0xFF192E42), Color(0xFF1D2A3A), Color(0xFF17202B))
+        } else {
+            listOf(Color(0xFFD8EEFD), Color(0xFFE4F0FA), Color(0xFFEEF3F8))
+        }
+        AppBackgroundWallpaper.GRADIENT_AMBER_GLOW -> if (isDark) {
+            listOf(Color(0xFF3E301C), Color(0xFF33261E), Color(0xFF211B18))
+        } else {
+            listOf(Color(0xFFFFF0D4), Color(0xFFFAE6D2), Color(0xFFF6EFE6))
+        }
+        AppBackgroundWallpaper.GRADIENT_MINT_CLOUD -> if (isDark) {
+            listOf(Color(0xFF163434), Color(0xFF1A2D39), Color(0xFF15222C))
+        } else {
+            listOf(Color(0xFFD7F6EE), Color(0xFFDDF3F7), Color(0xFFE7EFFA))
+        }
+        else -> return
+    }
+    val w = size.width
+    val h = size.height
+    drawRect(
+        brush = Brush.linearGradient(
+            colors = palette,
+            start = Offset(0f, 0f),
+            end = Offset(w, h)
+        )
+    )
+    // Soft luminous radial blooms for velvety depth
+    val bloomAlpha = (if (isDark) 0.28f else 0.42f) * softFactor
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(palette[0].copy(alpha = bloomAlpha), Color.Transparent),
+            center = Offset(w * 0.18f, h * 0.16f),
+            radius = maxOf(w, h) * 0.62f
+        ),
+        radius = maxOf(w, h) * 0.62f,
+        center = Offset(w * 0.18f, h * 0.16f)
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(palette[2].copy(alpha = bloomAlpha * 0.9f), Color.Transparent),
+            center = Offset(w * 0.86f, h * 0.82f),
+            radius = maxOf(w, h) * 0.58f
+        ),
+        radius = maxOf(w, h) * 0.58f,
+        center = Offset(w * 0.86f, h * 0.82f)
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                (if (isDark) Color.White else Color.White).copy(alpha = (if (isDark) 0.045f else 0.34f) * softFactor),
+                Color.Transparent
+            ),
+            center = Offset(w * 0.52f, h * 0.42f),
+            radius = maxOf(w, h) * 0.50f
+        ),
+        radius = maxOf(w, h) * 0.50f,
+        center = Offset(w * 0.52f, h * 0.42f)
+    )
+}
